@@ -68,6 +68,9 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="WeldingRow"/> (table 20, size 24).</summary>
     public WeldingRow AsWelding() => WeldingRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="DrawingRow"/> (table 27, size 256).</summary>
+    public DrawingRow AsDrawing() => DrawingRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="NumAttrRow"/> (table 38, size 24).</summary>
     public NumAttrRow AsNumAttr() => NumAttrRow.Decode(this);
 

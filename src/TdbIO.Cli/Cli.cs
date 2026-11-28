@@ -248,6 +248,14 @@ internal static class Cli
                 Add("idMapField73", db1.IdMapField73);
                 try
                 {
+                    Add("drawings", db1.ReadDrawings().Count);
+                }
+                catch (InvalidDataException e)
+                {
+                    error ??= e.Message;
+                }
+                try
+                {
                     var sections = db1.ReadTextSections();
                     var chains = sections.SelectMany(s => s.Chains).ToList();
                     Add("textSections", sections.Count);

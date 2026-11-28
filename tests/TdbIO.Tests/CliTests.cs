@@ -226,6 +226,42 @@ public sealed class CliTests : IDisposable
         Assert.DoesNotContain("m.db1", stdout);
     }
 
+    // drawings
+
+    private static byte[] DrawingRowBody()
+    {
+        var body = new byte[DrawingRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(0), 1001);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 34);
+        Encoding.ASCII.GetBytes("G   [1]").CopyTo(body.AsSpan(8));
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(88), 1708336801);
+        Encoding.ASCII.GetBytes("D00000000-0000-0000-0000-000000000000.dg").CopyTo(body.AsSpan(100));
+        Encoding.ASCII.GetBytes("GA-drawing").CopyTo(body.AsSpan(144));
+        return body;
+    }
+
+    private string Db1WithDrawings() => File("d.db1", Gzip(Db1TablesPayload(
+        Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)),
+        Db1Section(27, 256, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0], (0x04, DrawingRowBody(), 1, 2)))));
+
+    [Fact]
+    public void InfoCountsTheDrawingsOfTheDrawingTable()
+    {
+        var (exit, stdout, stderr) = Run("info", Db1WithDrawings());
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        Assert.Equal("1", Fields(stdout)["drawings"]);
+
+        var (jsonExit, jsonOut, _) = Run("info", Db1WithDrawings(), "--json");
+        Assert.Equal(Cli.ExitOk, jsonExit);
+        using var json = JsonDocument.Parse(jsonOut);
+        Assert.Equal(1, json.RootElement.GetProperty("drawings").GetInt32());
+
+        // A file without the drawing table reports none.
+        var (_, without, _) = Run("info", Db1WithTables());
+        Assert.Equal("0", Fields(without)["drawings"]);
+    }
+
     // tables
 
     [Fact]

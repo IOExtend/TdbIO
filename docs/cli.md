@@ -76,7 +76,7 @@ JSON.
 
 | Kind | Keys |
 | --- | --- |
-| `Db1` | `version`, `modelGuid`, `idMapEntries`, `idMapField65` (hex in text), `idMapField73`, `textSections`, `textChains`, `saveStamps`, `lastSavedAt` (the latest save stamp date) |
+| `Db1` | `version`, `modelGuid`, `idMapEntries`, `idMapField65` (hex in text), `idMapField73`, `drawings` (the number of rows in the drawing table), `textSections`, `textChains`, `saveStamps`, `lastSavedAt` (the latest save stamp date) |
 | `Db2` | `version`, `modelGuid`, `records`, `rows` (the sum of the row counts) |
 | `GuidMapper` | `pairs` |
 | `IdRanges` | `next`, `ranges` |

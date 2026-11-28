@@ -110,6 +110,56 @@ public class TableRowDecoderTests
         Assert.Equal(21, e.Offset);
         Assert.Contains("cp1251", e.Message);
     }
+    [Fact]
+    public void DrawingRowDecodesMarkFileNameTypeAndTimes()
+    {
+        // The layout of the drawing table (table 27, size 256) is section 1.11 of the format notes of the project.
+        var row = MakeRow(DrawingRow.ExpectedRowSize, span =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(span[0..], 97358816);
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 34);
+            Encoding.ASCII.GetBytes("G   [6]").CopyTo(span[8..]);
+            BinaryPrimitives.WriteUInt32LittleEndian(span[88..], 1708336801);
+            BinaryPrimitives.WriteUInt32LittleEndian(span[92..], 1711022910);
+            Encoding.ASCII.GetBytes("D83a6d6c9-dd0c-4bbd-b977-553b6cf3701c.dg").CopyTo(span[100..]);
+            Encoding.ASCII.GetBytes("GA-drawing").CopyTo(span[144..]);
+        });
+
+        var drawing = row.AsDrawing();
+        Assert.Equal(97358816, drawing.Id);
+        Assert.Equal(34, drawing.ObjType);
+        Assert.Equal("G   [6]", drawing.Mark);
+        Assert.Equal(1708336801u, drawing.CreatedAt);
+        Assert.Equal(1711022910u, drawing.ModifiedAt);
+        Assert.Equal("D83a6d6c9-dd0c-4bbd-b977-553b6cf3701c.dg", drawing.FileName);
+        Assert.Equal("GA-drawing", DrawingRow.Decode(row.Body.Span).TypeName);
+    }
+
+    [Fact]
+    public void DrawingRowDecodesTheSingleByteTextOfTheSavingSystem()
+    {
+        var row = MakeRow(DrawingRow.ExpectedRowSize, span =>
+        {
+            CodePagesEncodingProvider.Instance.GetEncoding(1251)!.GetBytes("План").CopyTo(span[8..]);
+        });
+
+        Assert.Equal("План", row.AsDrawing().Mark);
+    }
+
+    [Fact]
+    public void DrawingRowTextWithAnUndefinedByteIsAnErrorAtItsOffset()
+    {
+        // One high byte of the upper half of two chooses code page 1251, which does not define 0x98.
+        var row = MakeRow(DrawingRow.ExpectedRowSize, span =>
+        {
+            span[8] = 0xC0;
+            span[9] = 0x98;
+        });
+
+        var e = Assert.Throws<InvalidDataException>(() => row.AsDrawing());
+        Assert.Equal(9, e.Offset);
+        Assert.Contains("cp1251", e.Message);
+    }
 
     [Fact]
     public void CoordsysRowDecodesCorrectly()
