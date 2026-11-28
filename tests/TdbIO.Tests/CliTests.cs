@@ -469,6 +469,48 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Export_IfcHeaderNamesTheOutputFile()
+    {
+        string input = File("header.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)))));
+        string folder = Directory.CreateDirectory(Path.Combine(_folder, "out")).FullName;
+        string output = Path.Combine(folder, "building.ifc");
+
+        var (exit, _, err) = Run("export", input, output);
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(err);
+        Assert.Contains("FILE_NAME('building.ifc',", System.IO.File.ReadAllText(output));
+        // Nothing of the temporary write stays next to the output.
+        Assert.Equal(output, Assert.Single(Directory.GetFileSystemEntries(folder)));
+    }
+
+    [Fact]
+    public void Export_IntoAMissingFolderIsAnInputErrorAndCreatesNothing()
+    {
+        string input = File("header.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)))));
+        string folder = Path.Combine(_folder, "missing");
+
+        var (exit, _, err) = Run("export", input, Path.Combine(folder, "building.ifc"));
+        Assert.Equal(Cli.ExitInput, exit);
+        Assert.Contains(folder, err);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void Export_ThatCannotReplaceItsOutputLeavesNothingBehind()
+    {
+        string input = File("header.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)))));
+        string folder = Directory.CreateDirectory(Path.Combine(_folder, "out")).FullName;
+        // A folder stands where the output goes: the temporary file is written and then cannot be moved there.
+        string output = Directory.CreateDirectory(Path.Combine(folder, "taken.ifc")).FullName;
+
+        var (exit, _, err) = Run("export", input, output);
+        Assert.Equal(Cli.ExitInput, exit);
+        Assert.NotEmpty(err);
+        Assert.Equal(output, Assert.Single(Directory.GetFileSystemEntries(folder)));
+        Assert.Empty(Directory.GetFileSystemEntries(output));
+    }
+
+    [Fact]
     public void Export_RejectsOutputPathIdenticalToInputFile()
     {
         var objBytes = new byte[ObjectRow.ExpectedRowSize];

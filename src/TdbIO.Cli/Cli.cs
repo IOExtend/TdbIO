@@ -542,9 +542,24 @@ internal static class Cli
         {
             dir = ".";
         }
-        string tempPath = Path.Combine(dir, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+        // Checked here, because creating the temporary folder would also create the missing ones above it.
+        if (!Directory.Exists(dir))
+        {
+            throw new DirectoryNotFoundException($"The output folder '{dir}' does not exist.");
+        }
+        // The temporary file has the output's own name in a folder of its own: IFC writes that name into its header.
+        string tempFolder = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
+        string tempPath = Path.Combine(tempFolder, Path.GetFileName(fullPath));
+        Directory.CreateDirectory(tempFolder);
         try
         {
+            // The umask applies to the new folder and can leave even its owner unable to create a file in it.
+            if (!OperatingSystem.IsWindows())
+            {
+                const UnixFileMode ownerRights = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+                UnixFileMode mode = File.GetUnixFileMode(tempFolder);
+                if ((mode & ownerRights) != ownerRights) File.SetUnixFileMode(tempFolder, mode | ownerRights);
+            }
             writeAction(tempPath);
             if (AreSameFile(inputPath, outputPath))
             {
@@ -554,10 +569,7 @@ internal static class Cli
         }
         finally
         {
-            if (File.Exists(tempPath))
-            {
-                try { File.Delete(tempPath); } catch { /* ignore temp cleanup error */ }
-            }
+            try { Directory.Delete(tempFolder, recursive: true); } catch { /* ignore temp cleanup error */ }
         }
     }
 
