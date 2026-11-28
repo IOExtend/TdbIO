@@ -427,6 +427,29 @@ public sealed class IfcExportTests
         Assert.All(columns, c => Assert.Equal("$", c.Args[6]));
     }
 
+    // An axis shorter than 0.001 mm gives no direction to build a box along, in either unit of the output.
+    [Theory]
+    [InlineData(0.0, true, 0)]
+    [InlineData(0.0005, true, 0)]
+    [InlineData(0.0005, false, 0)]
+    [InlineData(0.002, true, 1)]
+    [InlineData(0.002, false, 1)]
+    public void Ifc_PartWithCoincidentEndPoints_HasNoBody(double lengthMm, bool metres, int bodies)
+    {
+        var p0 = new ModelPoint(1, 100, 200, 300);
+        var p1 = new ModelPoint(2, 100, 200, 300 + lengthMm);
+        var part = new ModelPart(1, Guid.Empty, 1, 0, 1, null, null, "PART", "PL10", "S235", "", 1, 1, 1, "", p0, p1, lengthMm, null);
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = new TeklaModel(doc, Guid.Empty, [], [part], [], [], [part]);
+
+        var entities = ParseIfcEntities(model.ToIfc(new TeklaIfcExportOptions { ConvertMmToMetres = metres }));
+
+        Assert.Equal(bodies, entities.Values.Count(e => e.Type == "IFCFACETEDBREP"));
+        Assert.Equal(bodies, entities.Values.Count(e => e.Type == "IFCPRODUCTDEFINITIONSHAPE"));
+        var element = Assert.Single(entities.Values, e => e.Type is "IFCBEAM" or "IFCCOLUMN" or "IFCPLATE" or "IFCMEMBER");
+        Assert.Equal(bodies == 0, element.Args[6] == "$");
+    }
+
     [Fact]
     public void Ifc_Units_ConvertMmToMetres_ScalesLengthAndDeclaresUnit()
     {

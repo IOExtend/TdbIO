@@ -147,9 +147,11 @@ internal static class IfcExporter
             {
                 var p0 = part.StartPoint.Value;
                 var p1 = part.EndPoint.Value;
-                int geomId = WritePartFacetedBrep(w, p0, p1, part.Profile, scale);
-                shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
-                    $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
+                if (WritePartFacetedBrep(w, p0, p1, part.Profile, scale) is int geomId)
+                {
+                    shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
+                        $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
+                }
             }
 
             int? prodShapeId = shapeRepId.HasValue
@@ -350,7 +352,8 @@ internal static class IfcExporter
         };
     }
 
-    private static int WritePartFacetedBrep(StepWriter w, ModelPoint p0, ModelPoint p1, string profile, double scale)
+    // Null, with nothing written, when the axis is too short to give the box a direction.
+    private static int? WritePartFacetedBrep(StepWriter w, ModelPoint p0, ModelPoint p1, string profile, double scale)
     {
         // Vector along the beam axis
         double dx = (p1.X - p0.X) * scale;
@@ -358,10 +361,16 @@ internal static class IfcExporter
         double dz = (p1.Z - p0.Z) * scale;
         double len = Math.Sqrt(dx * dx + dy * dy + dz * dz);
 
+        // 0.001 mm in the units of the output: the same limit as in the scene export.
+        if (len < 0.001 * scale)
+        {
+            return null;
+        }
+
         // Normalize direction
-        double dirX = len > 1e-6 ? dx / len : 1.0;
-        double dirY = len > 1e-6 ? dy / len : 0.0;
-        double dirZ = len > 1e-6 ? dz / len : 0.0;
+        double dirX = dx / len;
+        double dirY = dy / len;
+        double dirZ = dz / len;
 
         // Find perpendicular vectors (u and v)
         double perpX, perpY, perpZ;

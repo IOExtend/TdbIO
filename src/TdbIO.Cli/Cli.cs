@@ -388,8 +388,7 @@ internal static class Cli
 
         if (cmd.Ifc)
         {
-            // The parts the IFC output gives a body: those with both points.
-            int boxes = model.Parts.Count(part => part.StartPoint.HasValue && part.EndPoint.HasValue);
+            int boxes = model.Parts.Count(HasIfcBody);
             if (boxes > 0) geometryWarnings.Add(ProxyBoxWarning(boxes, model.Parts.Count));
             if (cmd.OutputPath != null)
             {
@@ -474,6 +473,14 @@ internal static class Cli
             }
         }
         return geometryWarnings;
+    }
+
+    // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.
+    private static bool HasIfcBody(ModelPart part)
+    {
+        if (part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
+        double dx = end.X - start.X, dy = end.Y - start.Y, dz = end.Z - start.Z;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= 0.001;
     }
 
     // The warning lines for the geometry of a scene conversion: one line for the proxy boxes, then for the parts with
