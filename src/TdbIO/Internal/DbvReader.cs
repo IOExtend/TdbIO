@@ -68,11 +68,8 @@ internal static class DbvReader
         Expect(warnings, c == 5, "word C", p + 4);
         long listLength = k32;
         Bytes.Need(p, 12 + 8 * listLength + 24, length, "DBV@ lists");
-        p += 12;
-        var l1 = ReadU32s(d, p, (int)listLength);
-        p += 4 * listLength;
-        var l2 = new int[listLength];
-        for (int i = 0; i < l2.Length; i++, p += 4) l2[i] = Bytes.I32(d, p);
+        // L1 and L2 are skipped: the reader does not use or check them, and the payload keeps their bytes.
+        p += 12 + 8 * listLength;
 
         var t = ReadU32s(d, p, 6);
         if (t[0] != listHeader[3])
@@ -95,8 +92,7 @@ internal static class DbvReader
 
         var sections = SectionWalker.Walk(payload, (int)p, 0, SectionMode.Dbv, warnings, textEncoding);
         return new DbvDocument(warnings.AsReadOnly(), name, Array.AsReadOnly(prologue), Array.AsReadOnly(listHeader),
-            Array.AsReadOnly(records), b, c, Array.AsReadOnly(l1), Array.AsReadOnly(l2), Array.AsReadOnly(t), Array.AsReadOnly(c9),
-            sections, payload);
+            Array.AsReadOnly(records), b, t[1], t[4], Array.AsReadOnly(c9), sections, payload);
     }
 
     private static uint[] ReadU32s(ReadOnlySpan<byte> d, long at, int count)

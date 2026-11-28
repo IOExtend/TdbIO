@@ -29,6 +29,16 @@ API between minor releases.
   name, and the parts without a usable geometry; `TdbSceneResult.PartCount` counts the parts. The IFC, scene JSON and
   HTML exports of `tdbio` warn on standard error how many parts are rectangular proxy boxes, and the last two also list
   the findings. The warnings are not part of the exported data.
+- `DbvDocument.DomainId`, `Generation`, `BaseOffset`, `CurrentOffset` and `LastEventOffset`: names for `Prologue[1]`,
+  `ListHeader[3]` and the byte offsets of the domain events.
+
+### Breaking
+
+- `DbvDocument` no longer has the raw properties `B`, `C`, `L1`, `L2` and `T` of 0.1.0. Use `BaseOffset` for `B`,
+  `CurrentOffset` for `T[1]`, `LastEventOffset` for `T[4]`, `ListHeader[3]` for `T[0]` (the reader rejects a file where
+  they differ) and `C9Records.Count` for `T[5]`. `C`, `L1`, `L2`, `T[2]` and `T[3]` have no property; their bytes stay
+  in `Payload`, at the offsets `docs/public-api.md` gives. The reader warns when `C` is not 5 or when `T[2]` or `T[3]`
+  is not 0; it does not check `L1` and `L2`.
 
 ### Changed
 
