@@ -11,8 +11,8 @@ Build settings shared by every project live in `Directory.Build.props`; the SDK 
 ## Runtime packages
 
 None for the core engine (`TdbIO`). The engine library references no external packages and contains no third-party code.
-`TdbIO.Scene` references `IOScene` `[0.1.0, 0.2.0-0.0)` as the neutral scene contract and depends on exactly the
-version of `TdbIO` it ships with. `TdbIO.Cli` references `TdbIO.Scene` and `IOViewer` `0.3.1`, whose library writes the
+`TdbIO.Scene` references `IOScene` `[0.1.2, 0.2.0-0.0)` as the neutral scene contract and depends on exactly the
+version of `TdbIO` it ships with. `TdbIO.Cli` references `TdbIO.Scene` and `IOViewer` `0.4.2`, whose library writes the
 standalone HTML viewer of a scene; the tool is the only project that combines the adapter with the viewer.
 
 They use the following .NET runtime libraries:
@@ -39,7 +39,7 @@ They use the following .NET runtime libraries:
 ## Test packages
 
 Pinned to exact versions: Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3 and xunit.runner.visualstudio 4.0.1. Besides
-these, the test projects reference `IOViewer` `0.3.1`: the command line is compiled into the tests and writes the HTML
+these, the test projects reference `IOViewer` `0.4.2`: the command line is compiled into the tests and writes the HTML
 viewer with it, and the scene tests check that viewer. `TestVectors` reads its manifests with `System.Text.Json`.
 
 ## Tools
