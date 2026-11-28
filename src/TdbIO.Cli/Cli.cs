@@ -546,6 +546,13 @@ internal static class Cli
         Directory.CreateDirectory(tempFolder);
         try
         {
+            // The umask applies to the new folder and can leave even its owner unable to create a file in it.
+            if (!OperatingSystem.IsWindows())
+            {
+                const UnixFileMode ownerRights = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+                UnixFileMode mode = File.GetUnixFileMode(tempFolder);
+                if ((mode & ownerRights) != ownerRights) File.SetUnixFileMode(tempFolder, mode | ownerRights);
+            }
             writeAction(tempPath);
             if (AreSameFile(inputPath, outputPath))
             {
