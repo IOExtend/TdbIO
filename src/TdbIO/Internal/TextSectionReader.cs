@@ -24,6 +24,9 @@ internal static class TextSectionReader
 
     private static ReadOnlySpan<byte> Closer => [0x4F, 0x61, 0xBC, 0x00];
 
+    /// <summary>True when <paramref name="data"/> begins with the signature of a text section.</summary>
+    public static bool StartsSection(ReadOnlySpan<byte> data) => data.StartsWith(Signature);
+
     /// <summary>Every text section in file order.</summary>
     public static IReadOnlyList<TextSection> ReadAll(ReadOnlyMemory<byte> payload)
     {

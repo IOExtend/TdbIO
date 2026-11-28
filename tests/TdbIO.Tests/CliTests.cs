@@ -132,6 +132,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(ContainerGuidText, f["modelGuid"]);
         Assert.Equal("1", f["idMapEntries"]);
         Assert.Equal("0xD", f["idMapField65"]);
+        Assert.Equal("0", f["drawings"]);
         Assert.Equal("1", f["textSections"]);
         Assert.Equal("2", f["textChains"]);
         Assert.Equal("1", f["saveStamps"]);
@@ -224,6 +225,85 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1, root.GetProperty("warnings").GetArrayLength());
         Assert.DoesNotContain(_folder.Replace(@"\", @"\\"), stdout);
         Assert.DoesNotContain("m.db1", stdout);
+    }
+
+    // drawings
+
+    private static byte[] DrawingRowBody()
+    {
+        var body = new byte[DrawingRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(0), 1001);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 34);
+        Encoding.ASCII.GetBytes("Mark [1]").CopyTo(body.AsSpan(8));
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(88), 1000000001);
+        Encoding.ASCII.GetBytes("D00000000-0000-0000-0000-000000000000.dg").CopyTo(body.AsSpan(100));
+        Encoding.ASCII.GetBytes("Made-up type").CopyTo(body.AsSpan(144));
+        return body;
+    }
+
+    private string Db1WithDrawings() => File("d.db1", Gzip(Db1TablesPayload(
+        Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)),
+        Db1Section(27, 256, [1], (0x04, DrawingRowBody(), 1, 2)))));
+
+    [Fact]
+    public void InfoCountsTheDrawingsOfTheDrawingTable()
+    {
+        var (exit, stdout, stderr) = Run("info", Db1WithDrawings());
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        Assert.Equal("1", Fields(stdout)["drawings"]);
+
+        var (jsonExit, jsonOut, _) = Run("info", Db1WithDrawings(), "--json");
+        Assert.Equal(Cli.ExitOk, jsonExit);
+        using var json = JsonDocument.Parse(jsonOut);
+        Assert.Equal(1, json.RootElement.GetProperty("drawings").GetInt32());
+
+        // A file without the drawing table reports none.
+        var (_, without, _) = Run("info", Db1WithTables());
+        Assert.Equal("0", Fields(without)["drawings"]);
+    }
+
+    [Fact]
+    public void InfoOnUnreadableTablesWarnsAndLeavesOutDrawings()
+    {
+        // A good drawing table before a section with a damaged closer: the drawings are not counted, a warning says
+        // why, and the exit code stays 0.
+        byte[] broken = Db1Section(99, 4, [1], (0x04, Counting(4), 1, 2));
+        broken[^1] ^= 0xFF;
+        string path = File("broken_tables.db1", Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(27, 256, [1], (0x04, DrawingRowBody(), 1, 2)), broken)));
+
+        var (exit, stdout, stderr) = Run("info", path);
+        Assert.Equal(Cli.ExitOk, exit);
+        var f = Fields(stdout);
+        Assert.False(f.ContainsKey("drawings"));
+        Assert.Equal("0", f["textSections"]);
+        Assert.Equal("1", f["warnings"]);
+        string warning = Assert.Single(Lines(stderr));
+        Assert.StartsWith("tdbio: warning: drawings are not counted: ", warning);
+        Assert.Contains("closer", warning);
+
+        var (jsonExit, jsonOut, _) = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, jsonExit);
+        using var json = JsonDocument.Parse(jsonOut);
+        Assert.False(json.RootElement.TryGetProperty("drawings", out _));
+        var listed = Assert.Single(json.RootElement.GetProperty("warnings").EnumerateArray());
+        Assert.Equal(warning["tdbio: warning: ".Length..], listed.GetString());
+    }
+
+    [Fact]
+    public void InfoWarnsWhenTheTextOfADrawingDoesNotDecode()
+    {
+        byte[] body = DrawingRowBody();
+        body[8] = 0xC0;
+        string path = File("text.db1", Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(27, 256, [1], (0x04, body, 1, 2)))));
+
+        var (exit, stdout, stderr) = Run("info", path, "--encoding", "ascii");
+
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.False(Fields(stdout).ContainsKey("drawings"));
+        Assert.StartsWith("tdbio: warning: drawings are not counted: ", Assert.Single(Lines(stderr)));
     }
 
     // tables

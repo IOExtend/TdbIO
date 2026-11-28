@@ -310,6 +310,58 @@ public readonly record struct WeldingRow(int Id, int CommonAttrId, int Seam1Id, 
     public static WeldingRow Decode(TableRow row) => Decode(row.Body.Span);
 }
 
+/// <summary>Decoded row of table 27 (size 256): one drawing of the model database, with its mark, file name, type name
+/// and save times. The words the meaning of which is not known stay in the raw body (<see cref="TableRow.Body"/>).</summary>
+/// <param name="Id">The drawing identifier; the object of type 34 in table 1 with the same identifier.</param>
+/// <param name="ObjType">The object type code of the drawing; 34 in the samples.</param>
+/// <param name="Mark">The mark of the drawing.</param>
+/// <param name="CreatedAt">The creation time of the drawing, as Unix seconds.</param>
+/// <param name="ModifiedAt">The last modification time of the drawing, as Unix seconds, or 0 when there is none.</param>
+/// <param name="FileName">The name of the <c>.dg</c> file of the drawing, next to the model database.</param>
+/// <param name="TypeName">The type name of the drawing.</param>
+public readonly record struct DrawingRow(
+    int Id,
+    int ObjType,
+    string Mark,
+    uint CreatedAt,
+    uint ModifiedAt,
+    string FileName,
+    string TypeName)
+{
+    /// <summary>The expected row body size in bytes: 256.</summary>
+    public const int ExpectedRowSize = 256;
+
+    /// <summary>The table key in model database sections: 27.</summary>
+    public const int TableKey = 27;
+
+    /// <summary>Decodes a row body into a <see cref="DrawingRow"/>, choosing the encoding of its text values from their bytes.</summary>
+    public static DrawingRow Decode(ReadOnlySpan<byte> body) => Decode(body, null);
+
+    /// <summary>Decodes a row body into a <see cref="DrawingRow"/>, reading its text values in <paramref name="textEncoding"/>.</summary>
+    /// <param name="body">The row body.</param>
+    /// <param name="textEncoding">The encoding of the text values, or null to choose it from the bytes of each value:
+    /// ASCII, UTF-8, then code page 1251 or 1252.</param>
+    public static DrawingRow Decode(ReadOnlySpan<byte> body, Encoding? textEncoding) => Decode(body, textEncoding, null);
+
+    // codePage: the code page chosen for the whole file for the values that are neither ASCII nor UTF-8 (RowText).
+    internal static DrawingRow Decode(ReadOnlySpan<byte> body, Encoding? textEncoding, int? codePage)
+    {
+        if (body.Length < ExpectedRowSize)
+            throw new ArgumentException($"Row body length {body.Length} is smaller than expected size {ExpectedRowSize}.", nameof(body));
+        return new(
+            Bytes.I32(body, 0),
+            Bytes.I32(body, 4),
+            Bytes.Text(body, 8, 64, textEncoding, codePage),
+            Bytes.U32(body, 88),
+            Bytes.U32(body, 92),
+            Bytes.Text(body, 100, 44, textEncoding, codePage),
+            Bytes.Text(body, 144, 84, textEncoding, codePage));
+    }
+
+    /// <summary>Decodes the body of <paramref name="row"/> into a <see cref="DrawingRow"/>.</summary>
+    public static DrawingRow Decode(TableRow row) => Decode(row.Body.Span, row.Text?.Encoding, row.Text?.CodePage);
+}
+
 /// <summary>Decoded row of table 38 (<c>numattr</c>, size 24): numeric attribute association.</summary>
 /// <param name="Id">The numeric attribute row identifier (primary key).</param>
 /// <param name="AttrId">Identifier of the attribute value in table 48 (<c>numattr_attr</c>).</param>

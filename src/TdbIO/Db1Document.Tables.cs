@@ -1,3 +1,4 @@
+using System.Globalization;
 using TdbIO.Internal;
 
 namespace TdbIO;
@@ -16,4 +17,25 @@ public sealed partial class Db1Document
     /// <summary>Decodes the table sections into a connected, read-only object model of parts, assemblies, bolts, welds and attributes.</summary>
     /// <returns>A new <see cref="TeklaModel"/> representing the decoded model object graph.</returns>
     public TeklaModel ReadModel() => ModelBuilder.Build(this);
+
+    /// <summary>Reads the drawing table (the section with key 27 and rows of 256 bytes) and decodes its rows, leaving
+    /// out the deleted and superseded ones; <see cref="TableSection.AsDrawings"/> decodes every row of the section.
+    /// Builds a new list on each call.</summary>
+    /// <returns>The drawings in file order; an empty list when the file has no drawing table. A file whose section
+    /// separators all open text sections has no table-section area; that is an empty list too.</returns>
+    /// <exception cref="InvalidDataException">The tables cannot be read, as <see cref="ReadTables"/>, the drawing table
+    /// has rows of another size, or a text value of a drawing does not decode.</exception>
+    public IReadOnlyList<DrawingRow> ReadDrawings()
+    {
+        if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+        var tables = ReadTables().Where(s => s.Key == DrawingRow.TableKey).ToList();
+        var section = tables.Find(s => s.RowSize == DrawingRow.ExpectedRowSize);
+        if (section is null && tables.Find(s => s.Rows.Count > 0) is { } other)
+        {
+            string problem = string.Create(CultureInfo.InvariantCulture,
+                $"the drawing table has rows of {other.RowSize} bytes, not {DrawingRow.ExpectedRowSize}");
+            throw FormatError.At(problem, other.Offset);
+        }
+        return section?.Rows.Where(r => !r.IsDeleted).Select(r => r.AsDrawing()).ToArray() ?? [];
+    }
 }

@@ -112,6 +112,56 @@ public class TableRowDecoderTests
     }
 
     [Fact]
+    public void DrawingRowDecodesMarkFileNameTypeAndTimes()
+    {
+        var row = MakeRow(DrawingRow.ExpectedRowSize, span =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(span[0..], 1001);
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 34);
+            Encoding.ASCII.GetBytes("Mark [1]").CopyTo(span[8..]);
+            BinaryPrimitives.WriteUInt32LittleEndian(span[88..], 1000000001);
+            BinaryPrimitives.WriteUInt32LittleEndian(span[92..], 1000000002);
+            Encoding.ASCII.GetBytes("D11111111-2222-4333-8444-555555555555.dg").CopyTo(span[100..]);
+            Encoding.ASCII.GetBytes("Made-up type").CopyTo(span[144..]);
+        });
+
+        var drawing = row.AsDrawing();
+        Assert.Equal(1001, drawing.Id);
+        Assert.Equal(34, drawing.ObjType);
+        Assert.Equal("Mark [1]", drawing.Mark);
+        Assert.Equal(1000000001u, drawing.CreatedAt);
+        Assert.Equal(1000000002u, drawing.ModifiedAt);
+        Assert.Equal("D11111111-2222-4333-8444-555555555555.dg", drawing.FileName);
+        Assert.Equal("Made-up type", DrawingRow.Decode(row.Body.Span).TypeName);
+    }
+
+    [Fact]
+    public void DrawingRowDecodesTheSingleByteTextOfTheSavingSystem()
+    {
+        var row = MakeRow(DrawingRow.ExpectedRowSize, span =>
+        {
+            CodePagesEncodingProvider.Instance.GetEncoding(1251)!.GetBytes("План").CopyTo(span[8..]);
+        });
+
+        Assert.Equal("План", row.AsDrawing().Mark);
+    }
+
+    [Fact]
+    public void DrawingRowTextWithAnUndefinedByteIsAnErrorAtItsOffset()
+    {
+        // One high byte of the upper half of two chooses code page 1251, which does not define 0x98.
+        var row = MakeRow(DrawingRow.ExpectedRowSize, span =>
+        {
+            span[8] = 0xC0;
+            span[9] = 0x98;
+        });
+
+        var e = Assert.Throws<InvalidDataException>(() => row.AsDrawing());
+        Assert.Equal(9, e.Offset);
+        Assert.Contains("cp1251", e.Message);
+    }
+
+    [Fact]
     public void CoordsysRowDecodesCorrectly()
     {
         var row = MakeRow(CoordsysRow.ExpectedRowSize, span =>

@@ -13,6 +13,7 @@ internal sealed class RowText(Encoding? encoding)
     [
         (AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize, [(20, 64)]),
         (RelationRow.TableKey, RelationRow.ExpectedRowSize, [(16, 40)]),
+        (DrawingRow.TableKey, DrawingRow.ExpectedRowSize, [(8, 64), (100, 44), (144, 84)]),
         (PartAttrRow.TableKey, PartAttrRow.ExpectedRowSize,
             [(32, 22), (54, 62), (116, 62), (184, 22), (206, 62), (268, 32), (300, 62)]),
         (NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize, [(16, 21)]),

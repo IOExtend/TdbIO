@@ -36,6 +36,26 @@ internal static class SectionWalker
         0xC9, 0xC0, 0xCE, 0xDB, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
     ];
 
+    /// <summary>True when there is at least one section separator after the header and every one opens a text section:
+    /// such a payload holds no table-section area. A text section begins with the same separator as a table section.
+    /// Its rows are skipped, because their bytes may hold the separator too.</summary>
+    public static bool HoldsOnlyTextSections(ReadOnlySpan<byte> payload)
+    {
+        bool text = false;
+        int at = BodyStart;
+        while (at < payload.Length)
+        {
+            int found = payload[at..].IndexOf(Separator);
+            if (found < 0) break;
+            at += found;
+            if (!TextSectionReader.StartsSection(payload[at..])) return false;
+            text = true;
+            at += TextSectionReader.SignatureLength;
+            while (at < payload.Length && payload[at] != 0) at += TextSectionReader.RowLength;
+        }
+        return text;
+    }
+
     /// <summary>The offset of the first section of a <c>.db1</c> payload: the first separator at or after 49, which must be
     /// preceded by the fixed 40-byte lead.</summary>
     public static int FindFirstSection(ReadOnlySpan<byte> payload)

@@ -34,7 +34,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | Option | Commands | Effect |
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
-| `--encoding <name>` | `info`, `export` | Read a template or report, or the text values of the table rows of a model database (`.db1`) or DBV@ file, with this encoding instead of detecting it: `ascii`, `utf-8`, `cp1251` or `cp1252`. Give it for a model saved with a Western European code page, which the detection reads as `cp1251`. The encoding is strict: a byte it does not define is an input error. Given for any other kind of file, it is a usage error. |
+| `--encoding <name>` | `info`, `export` | Read a template or report, or the text values of the table rows of a model database (`.db1`) or DBV@ file, with this encoding instead of detecting it: `ascii`, `utf-8`, `cp1251` or `cp1252`. Give it for a model saved with a Western European code page, which the detection reads as `cp1251`. The encoding is strict: a byte it does not define is an input error, except in the text of a drawing under `info`, which then warns instead of counting the drawings. Given for any other kind of file, it is a usage error. |
 
 An option given twice is a usage error.
 
@@ -78,7 +78,7 @@ JSON.
 
 | Kind | Keys |
 | --- | --- |
-| `Db1` | `version`, `modelGuid`, `idMapEntries`, `idMapField65` (hex in text), `idMapField73`, `textSections`, `textChains`, `saveStamps`, `lastSavedAt` (the latest save stamp date) |
+| `Db1` | `version`, `modelGuid`, `idMapEntries`, `idMapField65` (hex in text), `idMapField73`, `drawings` (the rows of the drawing table that are not deleted or superseded), `textSections`, `textChains`, `saveStamps`, `lastSavedAt` (the latest save stamp date) |
 | `Db2` | `version`, `modelGuid`, `records`, `rows` (the sum of the row counts) |
 | `GuidMapper` | `pairs` |
 | `IdRanges` | `next`, `ranges` |
@@ -89,6 +89,9 @@ JSON.
 | `Report` | `encoding`, `lines`, `pages` (the number of form feeds), `endsWithLineBreak` |
 
 For a model database `info` also reads the text sections, so a malformed text section makes it fail with exit code 2.
+It reads the table sections to count the drawings. When it cannot (the tables cannot be read, the drawing table has rows
+of another size, or a text value of a drawing does not decode), it leaves `drawings` out and adds a warning that says
+why; like other warnings, it does not change the exit code.
 
 Example, on a synthetic DSTV NC file:
 

@@ -82,6 +82,9 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="WeldingRow"/> (size 24).</summary>
     public IReadOnlyList<WeldingRow> AsWeldings() => DecodeRows(WeldingRow.ExpectedRowSize, r => r.AsWelding());
 
+    /// <summary>Decodes all rows of this section as <see cref="DrawingRow"/> (size 256).</summary>
+    public IReadOnlyList<DrawingRow> AsDrawings() => DecodeRows(DrawingRow.ExpectedRowSize, r => r.AsDrawing());
+
     /// <summary>Decodes all rows of this section as <see cref="NumAttrRow"/> (size 24).</summary>
     public IReadOnlyList<NumAttrRow> AsNumAttrs() => DecodeRows(NumAttrRow.ExpectedRowSize, r => r.AsNumAttr());
 
