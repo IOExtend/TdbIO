@@ -106,8 +106,11 @@ that breaks a consumer fails the pack. Record an intended removal in
   exceptions, and values that are kept despite a mismatch as warnings.
 - Treat every file as untrusted input: bound every read and size, and
   report malformed data with `InvalidDataException` and its offset.
-- Describe only what the code does. A field whose meaning is not known is
-  exposed as a raw value and documented as such.
+- Describe only what the code does. A public property for a value whose meaning
+  is not known is named by its byte offset, as `Db1Document.IdMapField65`, and
+  documented as raw. A value whose role the files confirm gets a role name. A
+  value without a property of its own stays in the raw bytes that the type
+  gives, as `DbvDocument.Payload`.
 
 ## Validating output
 

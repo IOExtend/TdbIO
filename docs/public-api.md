@@ -82,9 +82,16 @@ offset or line number. A warning never contains text from the file. Warnings are
 | --- | --- |
 | `TableSection` | A section of fixed-size rows, from `Db1Document.ReadTables()` or `DbvDocument.Sections`. `Ordinal`, `Offset`, `End`, `Key` (schema table number in `.db1`, else null), `RowSize`, `Descriptors` (primary and secondary index specifications), `RowsOffset` and `Rows`. `Rows` is a view over the data: a row is built when it is read. Typed bulk decoders (`AsObjects()`, `AsParts()`, `AsPoints()`, etc.) decode all rows into typed record structs. |
 | `TableRow` | `Offset` (of the marker byte), `Marker` (0x04 active, 0x0C deleted/superseded in `.db1`), `Body` (`RowSize` raw bytes), `A` / `CreationTimeId` (creation transaction TimeId) and `B` / `DeletionTimeId` (deletion or superseding transaction TimeId). `IsActive` and `IsDeleted` inspect the marker. `TextEncoding`: the encoding the typed decoders read the text values with, the `TdbReadOptions.TextEncoding` the file was opened with or null. Typed decoders (`AsObject()`, `AsPart()`, `AsPoint()`, etc.) decode the row body into typed record structs. |
-| `DbvDocument` | A DBV@ file: `Name`, `DomainId` (`Prologue[1]`), `Generation` (`ListHeader[3]`), `BaseOffset`, `CurrentOffset` and `LastEventOffset` (the byte offsets of the domain events, checked against the relations the files always keep), `Prologue`, `ListHeader`, `GuidRecords`, `C9Records`, `Sections` and `Payload`. Raw values whose meaning is not known are not separate properties: the reader checks them against the values always seen, reports deviations in `Warnings`, and `Payload` holds the raw bytes. |
+| `DbvDocument` | A DBV@ file: `Name`, `DomainId` (`Prologue[1]`), `Generation` (`ListHeader[3]`), `BaseOffset`, `CurrentOffset` and `LastEventOffset` (the byte offsets of the domain events), `Prologue`, `ListHeader`, `GuidRecords`, `C9Records`, `Sections` and `Payload`. Some of the numbers have no property; see below. |
 | `DbvGuidRecord` | `Value` (raw), `Index` (1-based, checked against the position) and `Id`. |
 | `DbvC9Record` | A record that starts with `C9 C0 CE DB`: four raw numbers `R0` to `R3`. |
+
+After the GUID records of a DBV@ file come little-endian 32-bit words, from offset
+`52 + Name.Length + 24 * GuidRecords.Count` of `Payload`: `B`, `C`, the length `K`, the `K` words of `L1`, the `K`
+signed words of `L2` and the six words `T[0]` to `T[5]`. Warnings and errors name them like this. `BaseOffset` is `B`,
+`CurrentOffset` is `T[1]` and `LastEventOffset` is `T[4]`. The reader warns when `C` is not 5, `T[1]` is not
+`B + 32 * K`, `T[2]` or `T[3]` is not 0, or `T[4]` is not `T[1] - 32`. It rejects a file where `T[0]` differs from
+`ListHeader[3]`. `T[5]` is the number of C9 records. `L1` and `L2` are not checked.
 
 The walk of a model database starts at its first table section and must end exactly at the end of `Payload`; a section
 without a key after one with a key, a gap or bytes after the last section is an error. The bytes before the first

@@ -4,9 +4,9 @@ using TdbIO.Internal;
 namespace TdbIO;
 
 /// <summary>A gzip file whose content starts with <c>DBV@</c>: a name, a GUID list, a few lists of numbers and table
-/// sections. Raw values whose meaning is not known are not separate properties: the reader checks each of them against
-/// the values always seen, reports deviations in <see cref="TdbDocument.Warnings"/>, and <see cref="Payload"/> holds
-/// the raw bytes.</summary>
+/// sections. Some of the numbers have no property and stay in <see cref="Payload"/>. The reader checks only part of the
+/// numbers; where one of those differs from what is always seen, it is reported in <see cref="TdbDocument.Warnings"/>
+/// or the file is rejected.</summary>
 public sealed class DbvDocument : TdbDocument
 {
     internal DbvDocument(IReadOnlyList<string> warnings, string name, IReadOnlyList<uint> prologue, IReadOnlyList<uint> listHeader,
@@ -35,16 +35,16 @@ public sealed class DbvDocument : TdbDocument
     /// <summary>The generation/version number of the domain file (from <see cref="ListHeader"/> word 3), equals <c>GuidRecords.Count + 1</c>.</summary>
     public uint Generation => ListHeader[3];
 
-    /// <summary>The base byte offset of the domain events: the row enders of the sections lie inside the interval that
-    /// starts here and ends at <see cref="CurrentOffset"/>. The raw word is checked to be a multiple of 32.</summary>
+    /// <summary>The base byte offset of the domain events, as stored after the GUID records. The reader does not check
+    /// it on its own; it is part of the check of <see cref="CurrentOffset"/>.</summary>
     public uint BaseOffset { get; }
 
-    /// <summary>The byte offset after the domain events, which the reader checks to equal
-    /// <c>BaseOffset + 32 · K</c> for the length <c>K</c> stored before the lists.</summary>
+    /// <summary>The byte offset after the domain events. The reader warns when it is not <c>BaseOffset + 32 · K</c>,
+    /// where <c>K</c> is the length stored before the lists.</summary>
     public uint CurrentOffset { get; }
 
-    /// <summary>The byte offset of the last domain event, which the reader checks to equal
-    /// <c>CurrentOffset − 32</c>.</summary>
+    /// <summary>The byte offset of the last domain event. The reader warns when it is not
+    /// <c>CurrentOffset - 32</c>.</summary>
     public uint LastEventOffset { get; }
 
     /// <summary>The six raw numbers after the name.</summary>

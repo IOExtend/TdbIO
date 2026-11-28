@@ -260,8 +260,8 @@ public partial class VectorTests
                 Assert.True(string.Equals(guid.GetProperty("bytes").GetString(), Convert.ToHexString(r.Id.ToByteArray()), StringComparison.OrdinalIgnoreCase),
                     $"{name}: guid record {i} bytes");
             }
-            // The raw words B, C, K, L1, L2 and T are read back from the payload: the API no longer exposes them, and
-            // the reader checks their relations against the values always seen. The marker offset is computed above.
+            // The API has no list of the raw words B, C, K, L1, L2 and T, so they are read back from the payload to check
+            // the vector. The values the reader exposes (B, T[1] and T[4]) are compared with them.
             int bOff = marker + 20 + 24 * doc.GuidRecords.Count;
             uint ReadU32(int at) => BinaryPrimitives.ReadUInt32LittleEndian(doc.Payload.Span.Slice(at, 4));
             Assert.True(expected.GetProperty("B").GetUInt32() == doc.BaseOffset, $"{name}: B");
@@ -275,6 +275,8 @@ public partial class VectorTests
             Assert.True(TableJson.Ints(expected.GetProperty("L2")).SequenceEqual(l2), $"{name}: L2");
             var t = Enumerable.Range(0, 6).Select(i => ReadU32(bOff + 12 + 8 * k + 4 * i)).ToArray();
             Assert.True(TableJson.UInts(expected.GetProperty("T")).SequenceEqual(t), $"{name}: T");
+            Assert.True(t[1] == doc.CurrentOffset, $"{name}: CurrentOffset");
+            Assert.True(t[4] == doc.LastEventOffset, $"{name}: LastEventOffset");
             var c9 = expected.GetProperty("c9_records").EnumerateArray().Select(r => TableJson.Ints(r).ToArray()).ToList();
             Assert.True(c9.Count == doc.C9Records.Count, $"{name}: c9_records");
             for (int i = 0; i < c9.Count; i++)

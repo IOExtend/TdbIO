@@ -38,6 +38,14 @@ public class DbvTests
         Assert.Equal(new[] { new DbvC9Record(0, 1, 0, -1), new DbvC9Record(0, 1, 0, -1) }, doc.C9Records);
         Assert.Empty(doc.Sections);
         Assert.Equal(data, doc.Payload.ToArray());
+
+        // The layout docs/public-api.md gives for the numbers without a property, checked against the reader's offsets.
+        uint Word(int at) => BinaryPrimitives.ReadUInt32LittleEndian(doc.Payload.Span[at..]);
+        int raw = 52 + doc.Name.Length + 24 * doc.GuidRecords.Count;
+        int tail = raw + 12 + 8 * (int)Word(raw + 8);
+        Assert.Equal(doc.BaseOffset, Word(raw));
+        Assert.Equal(doc.CurrentOffset, Word(tail + 4));
+        Assert.Equal(doc.LastEventOffset, Word(tail + 16));
     }
 
     [Fact]

@@ -29,13 +29,16 @@ API between minor releases.
   name, and the parts without a usable geometry; `TdbSceneResult.PartCount` counts the parts. The IFC, scene JSON and
   HTML exports of `tdbio` warn on standard error how many parts are rectangular proxy boxes, and the last two also list
   the findings. The warnings are not part of the exported data.
+- `DbvDocument.DomainId`, `Generation`, `BaseOffset`, `CurrentOffset` and `LastEventOffset`: names for `Prologue[1]`,
+  `ListHeader[3]` and the byte offsets of the domain events.
 
 ### Breaking
 
-- `DbvDocument`: the raw fields `B`, `C`, `L1`, `L2`, `T` and `EventLevel` are removed. The offsets of the domain
-  events stay as `BaseOffset`, `CurrentOffset` and `LastEventOffset`; the reader checks every other raw value
-  against the ones always seen and reports deviations in `Warnings`, and `Payload` holds the raw bytes. Raw values
-  of unknown meaning are named by byte offset everywhere (`Db1Document.IdMapField65` and `IdMapField73`).
+- `DbvDocument` no longer has the raw properties `B`, `C`, `L1`, `L2` and `T` of 0.1.0. Use `BaseOffset` for `B`,
+  `CurrentOffset` for `T[1]`, `LastEventOffset` for `T[4]`, `ListHeader[3]` for `T[0]` (the reader rejects a file where
+  they differ) and `C9Records.Count` for `T[5]`. `C`, `L1`, `L2`, `T[2]` and `T[3]` have no property; their bytes stay
+  in `Payload`, at the offsets `docs/public-api.md` gives. The reader warns when `C` is not 5 or when `T[2]` or `T[3]`
+  is not 0; it does not check `L1` and `L2`.
 
 ### Changed
 
@@ -52,6 +55,7 @@ API between minor releases.
 - The DSTV NC reader and the template lexer stream their lines and tokens instead of holding them as lists.
 - The gzip reader takes the unpacked size in the trailer as the initial size of its buffer.
 - Text rows with marker `0x0C` are rejected; only `0x04` was seen in text sections.
+
 ### Fixed
 
 - The text values of table rows are no longer required to be UTF-8. They are single-byte in the code page of the system
