@@ -153,6 +153,25 @@ public class RowTextTests
         Assert.Equal(["Колонна", "№5", "Ёж"], AssemblyNames(file));
     }
 
+    [Theory]
+    [InlineData(8)]   // mark
+    [InlineData(100)] // file name
+    [InlineData(144)] // type name
+    public void EveryDrawingTextFieldCountsForTheCodePageOfTheFile(int at)
+    {
+        // As above, with the Cyrillic letters in one text field of the drawing table only.
+        var letters = new byte[DrawingRow.ExpectedRowSize];
+        Cp1251.GetBytes("Колонна").CopyTo(letters, at);
+        var number = new byte[DrawingRow.ExpectedRowSize];
+        Cp1251.GetBytes("№5").CopyTo(number, 8);
+        var document = Db1Document.Create(Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(DrawingRow.TableKey, DrawingRow.ExpectedRowSize, [1],
+                (4, letters, 1, 1), (4, number, 1, 1))));
+
+        Assert.Equal("№5", document.ReadDrawings()[1].Mark);
+    }
+
     [Fact]
     public void RowsOfTwoReadsOfTheSameFileAreEqual()
     {

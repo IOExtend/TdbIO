@@ -97,17 +97,17 @@ internal static class Cli
             // Everything is read before anything is written, so an error never leaves half an output.
             var output = new StringWriter();
             string? error = null;
-            var exportWarnings = new List<string>();
+            var commandWarnings = new List<string>();
             switch (command.Name)
             {
-                case "info": error = Info(output, doc, command.Json); break;
+                case "info": error = Info(output, doc, command.Json, commandWarnings); break;
                 case "tables": Tables(output, doc, command.Json); break;
-                case "export": exportWarnings.AddRange(Export(output, doc, command)); break;
+                case "export": commandWarnings.AddRange(Export(output, doc, command)); break;
                 default: Text(output, doc, command.Json); break;
             }
             stdout.Write(output.ToString());
             foreach (string warning in doc.Warnings) stderr.WriteLine($"tdbio: warning: {warning}");
-            foreach (string warning in exportWarnings) stderr.WriteLine($"tdbio: warning: {warning}");
+            foreach (string warning in commandWarnings) stderr.WriteLine($"tdbio: warning: {warning}");
             if (error != null)
             {
                 stderr.WriteLine($"tdbio: {error}");
@@ -231,7 +231,7 @@ internal static class Cli
         _ => throw new UsageException($"Unknown encoding '{name}'."),
     };
 
-    private static string? Info(TextWriter w, TdbDocument doc, bool json)
+    private static string? Info(TextWriter w, TdbDocument doc, bool json, List<string> infoWarnings)
     {
         var fields = new List<KeyValuePair<string, object?>>();
         void Add(string key, object? value) => fields.Add(new(key, value));
@@ -252,7 +252,8 @@ internal static class Cli
                 }
                 catch (InvalidDataException e)
                 {
-                    error ??= e.Message;
+                    // info did not read the tables before it counted drawings, so a failure to count them stays a warning.
+                    infoWarnings.Add($"drawings are not counted: {e.Message}");
                 }
                 try
                 {
@@ -323,12 +324,12 @@ internal static class Cli
             Output.WriteJson(w, j =>
             {
                 Output.WriteProperties(j, fields);
-                Output.WriteProperties(j, [new("warnings", doc.Warnings)]);
+                Output.WriteProperties(j, [new("warnings", (string[])[.. doc.Warnings, .. infoWarnings])]);
             });
         }
         else
         {
-            Add("warnings", doc.Warnings.Count);
+            Add("warnings", doc.Warnings.Count + infoWarnings.Count);
             Output.WriteFields(w, fields);
         }
         return error;

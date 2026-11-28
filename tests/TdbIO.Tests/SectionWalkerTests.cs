@@ -264,6 +264,81 @@ public class SectionWalkerTests
         Assert.Equal(6, tables[1].Rows[0].B);
     }
 
+    // A drawing row with this mark; every other byte is zero.
+    private static (byte Marker, byte[] Body, int A, int B) DrawingTableRow(byte marker, string mark)
+    {
+        var body = new byte[DrawingRow.ExpectedRowSize];
+        Ascii(mark).CopyTo(body, 8);
+        return (marker, body, 1, 2);
+    }
+
+    [Fact]
+    public void ReadDrawingsSkipsDeletedAndSupersededRows()
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(DrawingRow.TableKey, DrawingRow.ExpectedRowSize, [1],
+                DrawingTableRow(0x0C, "A old"), DrawingTableRow(0x04, "A new"), DrawingTableRow(0x0C, "B gone"))));
+
+        Assert.Equal(["A new"], document.ReadDrawings().Select(d => d.Mark));
+        // The bulk decoder keeps every row, as the other bulk decoders do.
+        Assert.Equal(3, document.ReadTables()[1].AsDrawings().Count);
+    }
+
+    [Fact]
+    public void ReadDrawingsWithADamagedLeadThrows()
+    {
+        byte[] payload = Db1TablesPayload(Db1Section(null, 4, [1]));
+        payload[payload.Length - 17 - 1] = 0; // last byte of the lead
+
+        var e = Assert.Throws<InvalidDataException>(() => Db1Document.Create(payload).ReadDrawings());
+        Assert.Contains("lead", e.Message);
+    }
+
+    [Fact]
+    public void ReadDrawingsOfTextSectionsWithoutATableAreaIsEmpty()
+    {
+        // A text section opens with the bytes of the table section separator, and still is no table area. The text of a
+        // row may hold these bytes too.
+        byte[] payload = Concat(XsteelHead(), IdMapBody([]),
+            TextSectionBytes(ChainRows(1, 3, Ascii("One"))), TextSectionBytes(ChainRows(10, 3, SectionSeparator)));
+
+        Assert.Empty(Db1Document.Create(payload).ReadDrawings());
+    }
+
+    [Fact]
+    public void ReadDrawingsDoesNotTakeALeadingTextSectionForTheWholeFile()
+    {
+        // Here the first separator opens a text section but a table section follows: tables that cannot be read, not a
+        // file without drawings.
+        byte[] payload = Concat(XsteelHead(), IdMapBody([]), TextSectionBytes(ChainRows(1, 3, Ascii("One"))),
+            FirstSectionLead(), Db1Section(null, 4, [1]));
+
+        Assert.Throws<InvalidDataException>(() => Db1Document.Create(payload).ReadDrawings());
+    }
+
+    [Fact]
+    public void ReadDrawingsWithNoSeparatorAtAllThrows()
+    {
+        // The lead with nothing after it: tables that cannot be read, not a file without drawings.
+        Assert.Throws<InvalidDataException>(() => Db1Document.Create(Db1TablesPayload()).ReadDrawings());
+    }
+
+    [Fact]
+    public void ReadDrawingsOfADrawingTableWithRowsOfAnotherSizeThrows()
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(DrawingRow.TableKey, 8, [1], (0x04, Counting(8), 1, 2))));
+
+        var e = Assert.Throws<InvalidDataException>(() => document.ReadDrawings());
+        Assert.Contains("rows of 8 bytes", e.Message);
+        Assert.Equal(document.ReadTables()[1].Offset, e.Offset);
+
+        // A section of another size without rows holds no drawing.
+        Assert.Empty(Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(DrawingRow.TableKey, 8, [1]))).ReadDrawings());
+    }
+
     [Fact]
     public void DbvSectionsReadUnsignedNumbersAndAnyType()
     {

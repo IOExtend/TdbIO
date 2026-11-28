@@ -1,3 +1,4 @@
+using System.Globalization;
 using TdbIO.Internal;
 
 namespace TdbIO;
@@ -17,27 +18,24 @@ public sealed partial class Db1Document
     /// <returns>A new <see cref="TeklaModel"/> representing the decoded model object graph.</returns>
     public TeklaModel ReadModel() => ModelBuilder.Build(this);
 
-    /// <summary>Reads the drawing table (the section with key 27 and rows of 256 bytes) and decodes its rows. Builds a
-    /// new list on each call.</summary>
-    /// <returns>The drawings in file order; an empty list when the file has no drawing table. A file can hold text
-    /// sections only, with no table-section area after the id map at all; that is an empty list too.</returns>
-    /// <exception cref="InvalidDataException">The table-section area exists but a section in it is malformed, as
-    /// <see cref="ReadTables"/>.</exception>
+    /// <summary>Reads the drawing table (the section with key 27 and rows of 256 bytes) and decodes its rows, leaving
+    /// out the deleted and superseded ones; <see cref="TableSection.AsDrawings"/> decodes every row of the section.
+    /// Builds a new list on each call.</summary>
+    /// <returns>The drawings in file order; an empty list when the file has no drawing table. A file whose section
+    /// separators all open text sections has no table-section area; that is an empty list too.</returns>
+    /// <exception cref="InvalidDataException">The tables cannot be read, as <see cref="ReadTables"/>, the drawing table
+    /// has rows of another size, or a text value of a drawing does not decode.</exception>
     public IReadOnlyList<DrawingRow> ReadDrawings()
     {
-        int first;
-        try
+        if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+        var tables = ReadTables().Where(s => s.Key == DrawingRow.TableKey).ToList();
+        var section = tables.Find(s => s.RowSize == DrawingRow.ExpectedRowSize);
+        if (section is null && tables.Find(s => s.Rows.Count > 0) is { } other)
         {
-            first = SectionWalker.FindFirstSection(Payload.Span);
+            string problem = string.Create(CultureInfo.InvariantCulture,
+                $"the drawing table has rows of {other.RowSize} bytes, not {DrawingRow.ExpectedRowSize}");
+            throw FormatError.At(problem, other.Offset);
         }
-        catch (InvalidDataException)
-        {
-            // No table-section area: the payload ends after the id map or holds text sections only.
-            return Array.Empty<DrawingRow>();
-        }
-
-        var section = SectionWalker.Walk(Payload, first, 0, SectionMode.Db1, null, _textEncoding)
-            .FirstOrDefault(s => s.Key == DrawingRow.TableKey && s.RowSize == DrawingRow.ExpectedRowSize);
-        return section?.AsDrawings() ?? Array.Empty<DrawingRow>();
+        return section?.Rows.Where(r => !r.IsDeleted).Select(r => r.AsDrawing()).ToArray() ?? [];
     }
 }

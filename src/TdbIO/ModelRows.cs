@@ -314,11 +314,11 @@ public readonly record struct WeldingRow(int Id, int CommonAttrId, int Seam1Id, 
 /// and save times. The words the meaning of which is not known stay in the raw body (<see cref="TableRow.Body"/>).</summary>
 /// <param name="Id">The drawing identifier; the object of type 34 in table 1 with the same identifier.</param>
 /// <param name="ObjType">The object type code of the drawing; 34 in the samples.</param>
-/// <param name="Mark">The mark of the drawing (for example "G   [6]", "C   [W.20 - 1]").</param>
+/// <param name="Mark">The mark of the drawing.</param>
 /// <param name="CreatedAt">The creation time of the drawing, as Unix seconds.</param>
 /// <param name="ModifiedAt">The last modification time of the drawing, as Unix seconds, or 0 when there is none.</param>
-/// <param name="FileName">The file name of the drawing next to the model database (for example "D304d0d41-fe43-….dg").</param>
-/// <param name="TypeName">The type name of the drawing (for example "GA-drawing", "CAST UNIT - FRAME 4xA3", "BEAM").</param>
+/// <param name="FileName">The name of the <c>.dg</c> file of the drawing, next to the model database.</param>
+/// <param name="TypeName">The type name of the drawing.</param>
 public readonly record struct DrawingRow(
     int Id,
     int ObjType,

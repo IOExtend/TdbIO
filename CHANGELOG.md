@@ -22,9 +22,10 @@ API between minor releases.
 - A standalone HTML viewer of the scene: `tdbio export model.db1 viewer.html`.
 - `TableRow.TextEncoding` and `Decode(ReadOnlySpan<byte>, Encoding)` on the decoded row types with text: the text values
   of table rows can be read in a given encoding. `TdbReadOptions.TextEncoding` now applies to them too.
-- `DrawingRow`, the typed decoder of the drawing table (table 27, size 256): `Db1Document.ReadDrawings()` and the
-  `AsDrawings()` bulk decoder give the mark, file name, type name and the save times of every drawing of a model
-  database. `tdbio info` prints their number as `drawings`.
+- `DrawingRow`, the typed decoder of the drawing table (table 27, size 256), with the mark, file name, type name and
+  the save times of a drawing. `Db1Document.ReadDrawings()` gives the drawings of a model database without the deleted
+  and superseded rows, and the `AsDrawings()` bulk decoder decodes every row of a section. `tdbio info` prints the
+  number of drawings as `drawings`, or warns why it cannot count them.
 - Tests of the adapter in `TdbIO.Scene.Tests`, and test runs on Linux and macOS in CI.
 - `docs/versions.md`: differences between Tekla Structures versions.
 - Geometry diagnostics of the scene adapter: `TdbSceneResult.GeometryDiagnostics` (`TdbGeometryDiagnostic`) reports
