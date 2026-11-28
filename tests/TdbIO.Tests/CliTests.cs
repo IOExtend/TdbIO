@@ -783,6 +783,59 @@ public sealed class CliTests : IDisposable
         Assert.Contains("CUSTOM_NANO200", System.IO.File.ReadAllText(htmlPath));
     }
 
+    [Fact]
+    public void Export_IfcCountsNoProxyBoxForAPartWithCoincidentEndPoints()
+    {
+        byte[] ObjectBytes(int id)
+        {
+            var bytes = new byte[ObjectRow.ExpectedRowSize];
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0), id);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(28), 1);
+            return bytes;
+        }
+
+        byte[] PointBytes(int id, double x)
+        {
+            var bytes = new byte[PointRow.ExpectedRowSize];
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0), id);
+            BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(8), x);
+            return bytes;
+        }
+
+        byte[] PartBytes(int id, int startPoint, int endPoint)
+        {
+            var bytes = new byte[PartRow.ExpectedRowSize];
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0), id);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12), startPoint);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), endPoint);
+            return bytes;
+        }
+
+        string path = File("coincident.db1", Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)),
+            Db1Section(ObjectRow.TableKey, ObjectRow.ExpectedRowSize, [1, 1],
+                (0x04, ObjectBytes(101), 1, 2), (0x04, ObjectBytes(102), 2, 3)),
+            Db1Section(PointRow.TableKey, PointRow.ExpectedRowSize, [1, 1],
+                (0x04, PointBytes(201, 0), 1, 2), (0x04, PointBytes(202, 6000), 2, 3)),
+            Db1Section(PartRow.TableKey, PartRow.ExpectedRowSize, [1, 1],
+                (0x04, PartBytes(101, 201, 202), 1, 2), (0x04, PartBytes(102, 201, 201), 2, 3)))));
+
+        var (ifcExit, ifcOut, ifcErr) = Run("export", path, "--ifc");
+        Assert.Equal(Cli.ExitOk, ifcExit);
+        string warning = Assert.Single(Lines(ifcErr));
+        Assert.StartsWith("tdbio: warning: 1 of 2 parts uses rectangular proxy boxes", warning);
+        Assert.Single(Lines(ifcOut), line => line.Contains("IFCFACETEDBREP(", StringComparison.Ordinal));
+        // Both parts stay, each with its ID as the tag; only the first one refers to a shape.
+        string[] elements = Lines(ifcOut).Where(line => line.Contains("=IFCMEMBER(", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, elements.Length);
+        Assert.Matches(@",'Part_101',\$,\$,#\d+,#\d+,'101'\);$", elements[0]);
+        Assert.Matches(@",'Part_102',\$,\$,#\d+,\$,'102'\);$", elements[1]);
+
+        var (sceneExit, _, sceneErr) = Run("export", path, "--scene-json");
+        Assert.Equal(Cli.ExitOk, sceneExit);
+        Assert.Equal(warning, Lines(sceneErr)[0]);
+    }
+
     private static void AssertInputError(params string[] args)
     {
         var (exit, stdout, stderr) = Run(args);

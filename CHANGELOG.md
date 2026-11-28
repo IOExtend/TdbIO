@@ -16,7 +16,8 @@ API between minor releases.
   their attributes.
 - JSON output of the object model: `TeklaModel.ToJson()` and `WriteJson`, and `tdbio export model.db1 model.json`.
 - IFC output of the object model: `TeklaModel.ToIfc()` and `WriteIfc` with `TeklaIfcExportOptions` (IFC2x3 and IFC4),
-  and `tdbio export model.db1 model.ifc`. Each straight part is approximated by a box.
+  and `tdbio export model.db1 model.ifc`. Each straight part is approximated by a box; a part whose end points are less
+  than 0.001 mm apart gets no body.
 - The `TdbIO.Scene` package: `TdbSceneReader` turns the object model into an IOScene scene document in metres, and
   `tdbio export model.db1 model.scene.json --scene-json` writes it.
 - A standalone HTML viewer of the scene: `tdbio export model.db1 viewer.html`.

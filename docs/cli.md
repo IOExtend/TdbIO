@@ -40,11 +40,13 @@ An option given twice is a usage error.
 
 ## Geometry warnings of an export
 
-The IFC, scene JSON and HTML viewer exports draw every part as a rectangular proxy box between its start and end point,
+The IFC, scene JSON and HTML viewer exports draw each part as a rectangular proxy box between its start and end point,
 with the width and height estimated from the numbers in the profile name (150 mm × 150 mm when none are read). The
-estimate does not check the profile. The meshes are not decoded Tekla solids and are not made for clash detection or
-exact measurement. The warnings go to standard error, so the output on standard output or in the file holds none of
-them, and they do not change the exit code. The JSON export of the object model has no geometry and no such warning.
+estimate does not check the profile. A part with no start or end point, or with the two less than 0.001 mm apart, gets
+no box; the IFC export keeps its element without a body. The meshes are not decoded Tekla solids and are not made for
+clash detection or exact measurement. The warnings go to standard error, so the output on standard output or in the file
+holds none of them, and they do not change the exit code. The JSON export of the object model has no geometry and no
+such warning.
 
 All three exports print one line with the number of proxy boxes. The scene JSON export (`--scene-json`) and the HTML
 viewer export build the scene of the `TdbIO.Scene` adapter and then also print, each after a summary line, one line per
