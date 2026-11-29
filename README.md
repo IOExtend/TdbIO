@@ -203,7 +203,7 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 
 ## Limitations
 
-- Version 0.1.0 is a preview. The API can change before 1.0.
+- Version 0.2.0 is a preview. The API can change before 1.0.
 - Reading only. There is no support for writing or changing files.
 - Rows are decoded into typed values only for the most used tables of a model database. `.db2` rows and the rows of the
   other tables are given as raw bytes with their offsets. The meaning of section keys, of descriptor words and of the

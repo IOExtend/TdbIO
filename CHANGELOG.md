@@ -4,7 +4,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html); versions before 1.0 may change the
 API between minor releases.
 
-## [Unreleased]
+## [0.2.0] - 2026-11-29
 
 ### Added
 

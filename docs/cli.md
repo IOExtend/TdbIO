@@ -24,7 +24,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio text <file>` | model databases (`.db1`) | A tab-separated header line, then one line per text chain, then one line per orphan row. |
 | `tdbio export <file> [output]` | model databases (`.db1`) | The object model as JSON (default), or with an option: `--ifc` (IFC), `--scene-json` (an IOScene scene), or no format option and an `.html` output (a standalone viewer). |
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
-| `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.1.0`. |
+| `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
 The command comes first; options may come before or after the file. The kind of the file is found from its content, not
 from its extension (reports, which have no signature, are recognised by the `.xsr` file name).
