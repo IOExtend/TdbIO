@@ -162,6 +162,8 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(new DrawingPoint2D(14, -8), header.PaperOrigin);
         Assert.Equal(new DrawingViewCoordinateSystem(new(3.25, 4, -5), new(4.25, 4, -5), new(3.25, 4, 995)),
             header.CoordinateSystem);
+        Assert.Equal(new DrawingPoint2D(16, -11), header.ToPaperPoint(new(2, -3)));
+        Assert.Equal(new DrawingPoint3D(43.25, 4, -65), header.ToModelPlanePoint(new(2, -3)));
 
         using var json = JsonDocument.Parse(snapshot.ToJson());
         var jsonHeader = json.RootElement.GetProperty("views")[0].GetProperty("header");
@@ -176,6 +178,32 @@ public sealed class DrawingSnapshotTests
         var header = Assert.Single(Open(bytes).ReadLeadingViewHeaders());
         Assert.Equal(0u, header.StoredObjectCount);
         Assert.Null(header.CoordinateSystem);
+        Assert.Null(header.ToModelPlanePoint(new(1, 1)));
+        Assert.Equal(new DrawingPoint2D(15, -7), header.ToPaperPoint(new(1, 1)));
+    }
+
+    [Fact]
+    public void ModelPlaneProjectionUsesTheStoredDirectionsAndTheirSigns()
+    {
+        byte[] view = ViewHeader(121, 101, 4, 8, 5, 0);
+        Coordinates(7, 8, 9, 4, 12, 9, 7, 8, -991).CopyTo(view, 21);
+        var header = Assert.Single(Open(SnapshotWithViews(0x78, view)).ReadLeadingViewHeaders());
+
+        Assert.Equal(new DrawingPoint3D(1, 16, -6), header.ToModelPlanePoint(new(2, 3)));
+        Assert.Throws<InvalidOperationException>(() => header.ToModelPlanePoint(new(double.MaxValue, 0)));
+        Assert.Throws<InvalidOperationException>(() => header.ToPaperPoint(new(double.NaN, 0)));
+    }
+
+    [Theory]
+    [InlineData(3.25, 4, -5)]
+    [InlineData(4.25, 4, -5)]
+    public void RejectsADegenerateViewPlaneDuringProjection(double yX, double yY, double yZ)
+    {
+        byte[] view = ViewHeader(121, 101, 4, 8, 20, 0);
+        Coordinates(3.25, 4, -5, 4.25, 4, -5, yX, yY, yZ).CopyTo(view, 21);
+        var header = Assert.Single(Open(SnapshotWithViews(0x78, view)).ReadLeadingViewHeaders());
+
+        Assert.Throws<InvalidOperationException>(() => header.ToModelPlanePoint(new(1, 1)));
     }
 
     [Fact]
