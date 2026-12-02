@@ -18,7 +18,7 @@ internal static class CenteredPlateReader
         double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out thickness) &&
         double.IsFinite(thickness) && thickness > 0;
 
-    internal static bool HasSupportedPositioning(ReadOnlySpan<byte> body)
+    internal static bool HasSupportedPositioning(ReadOnlySpan<byte> body, bool allowCenteredOffset = false)
     {
         const int depthModeOffset = 44;
         if (body[sizeof(int)..depthModeOffset].IndexOfAnyExcept((byte)0) >= 0)
@@ -29,10 +29,29 @@ internal static class CenteredPlateReader
         // In these variants the saved contour is already on the positioned midplane.
         return mode switch
         {
-            0 or 1 => depthOffset == 0,
+            0 => allowCenteredOffset ? float.IsFinite(depthOffset) : depthOffset == 0,
+            1 => depthOffset == 0,
             2 => float.IsFinite(depthOffset),
             _ => false,
         };
+    }
+
+    internal static ModelPlateGeometry? ReadPolygonalCut(ReadOnlySpan<char> parameters, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    {
+        const double anchorTolerance = 0.001;
+        if (Bytes.I32(positioning, 44) != 0 || !HasSupportedPositioning(positioning, allowCenteredOffset: true) ||
+            start is not { } anchor || !TryReadThickness(parameters, out double thickness) ||
+            Read(thickness, frame, contour) is not { } cutter)
+            return null;
+
+        // K10 stores the positioned contour origin. K13 retains its reference point before the depth offset.
+        double offset = Bytes.F32(positioning, 48);
+        ModelVector3D origin = frame.Origin, normal = cutter.Normal;
+        double x = origin.X - anchor.X - normal.X * offset;
+        double y = origin.Y - anchor.Y - normal.Y * offset;
+        double z = origin.Z - anchor.Z - normal.Z * offset;
+        return double.Hypot(double.Hypot(x, y), z) <= anchorTolerance ? cutter : null;
     }
 
     internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame, IReadOnlyList<GeometryListPoint> contour)

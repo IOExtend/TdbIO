@@ -452,8 +452,9 @@ Z and the flanges open in the positive Z direction. Native JSON uses `channelSec
 `ModelPart.GeometryOperations` links a target part to its stored operands through active table 16
 rows. Each operation exposes its `Relation` and `Operand` from the model's part records.
 Native JSON includes `geometryOperations` with the relation ID, stored type code and operand ID,
-and tags linked part-cut operands with `isCuttingOperand`. For supported centered PL cutting operands,
-`CenteredPlateGeometry` also gives the two face contours. The target's native geometry describes the
+and tags linked part-cut operands with `isCuttingOperand`. For supported PL and BL cutting operands,
+`CenteredPlateGeometry` gives the two face contours. A BL tool's stored contour frame already
+includes its centered depth offset. The target's native geometry describes the
 base body. Scene, HTML and IFC omit cutting operands from their exported elements.
 
 `TeklaModel.PlaneOperations` gives the fittings (type 9) and plane cuts (type 12) in stored relationship order.

@@ -221,10 +221,34 @@ public sealed class ModelPlateGeometryTests
         }
     }
 
+    [Theory]
+    [InlineData(2, 7, 7, 0, true)]
+    [InlineData(2, -7, -7, 0, true)]
+    [InlineData(62, -7, -7, 0, true)]
+    [InlineData(62, 7, 8, 0, false)]
+    [InlineData(62, 0, 0, 1, false)]
+    [InlineData(82, 7, 7, 0, false)]
+    public void ResolvesPolygonalCutAtItsAlreadyPositionedMidplane(int form, float offset, double referenceOffset,
+        int mode, bool supported)
+    {
+        var model = Open(prefix: "BL", objType: 11, form: form, identityType: 11,
+            depthMode: mode, depthOffset: offset, referenceOffset: referenceOffset).ReadModel();
+        var cutter = Assert.Single(model.Parts).CenteredPlateGeometry;
+        if (!supported)
+        {
+            Assert.Null(cutter);
+            return;
+        }
+        Assert.NotNull(cutter);
+        Assert.Equal(12.5, cutter.Thickness);
+        Assert.All(cutter.NegativeFace, p => Assert.Equal(3.75, p.X));
+        Assert.All(cutter.PositiveFace, p => Assert.Equal(16.25, p.X));
+    }
+
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
         int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
         GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null,
-        string prefix = "PL", int objType = 0, int form = 0, int identityType = 2)
+        string prefix = "PL", int objType = 0, int form = 0, int identityType = 2, double? referenceOffset = null)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -232,6 +256,7 @@ public sealed class ModelPlateGeometryTests
         Le32(1).CopyTo(identity, 32);
         var part = Concat(Le32(15), Le32(31), Le32(41), new byte[8], Le32(51), Le32(61), new byte[4],
             Double(10), Double(20), Double(30), Double(80));
+        if (referenceOffset.HasValue) Le32(91).CopyTo(part, 12);
         var attributes = new byte[372];
         Le32(31).CopyTo(attributes, 0);
         Le32(objType).CopyTo(attributes, 4);
@@ -280,6 +305,8 @@ public sealed class ModelPlateGeometryTests
             Section(50, parameters),
             Section(127, node),
         };
+        if (referenceOffset is double offset)
+            sections.Add(Section(13, Concat(Le32(91), Le32(0), Double(10 - offset), Double(20), Double(30))));
         if (positions)
         {
             var positioning = new byte[52];

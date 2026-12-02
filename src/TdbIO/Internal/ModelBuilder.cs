@@ -261,7 +261,7 @@ internal static class ModelBuilder
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
             var (sweptRectangle, sweptPlacement) =
                 ParametricSectionReader.ReadPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position);
-            var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position);
+            var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position, startPt);
 
             var part = new ModelPart(
                 p.Id,
@@ -725,11 +725,18 @@ internal static class ModelBuilder
 
     private static (ModelPlateGeometry? ExplicitPlate, ModelPlateGeometry? NumericPlate) ReadPlateGeometry(
         ObjectRow obj, PartAttrRow attributes, string profile, string parameters, ModelPartFrame? frame,
-        ModelPartGeometry? geometry, TableRow? positioning)
+        ModelPartGeometry? geometry, TableRow? positioning, ModelPoint? start)
     {
         if (obj.Subtype != 1 || obj.Type is not (2 or 11) || frame is not { } basis ||
             geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
-            positioning is not { } row || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
+            positioning is not { } row)
+            return default;
+
+        if (obj.Type == 11 && attributes is { ObjType: 11, FormType: 2 or 62 } &&
+            string.Equals(attributes.Profile, "BL", StringComparison.OrdinalIgnoreCase))
+            return (CenteredPlateReader.ReadPolygonalCut(parameters.AsSpan(), basis, points, row.Body.Span, start), null);
+
+        if (!CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
             return default;
 
         if (attributes is { FormType: 82, Profile: "" } && attributes.ObjType == obj.Type &&

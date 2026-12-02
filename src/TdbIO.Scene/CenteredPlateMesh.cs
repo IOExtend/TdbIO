@@ -5,16 +5,25 @@ namespace TdbIO.Scene;
 internal static class CenteredPlateMesh
 {
     public static bool TryCreate(int id, ModelPlateGeometry plate, IReadOnlyList<ModelPartGeometryOperation> operations,
-        out SceneGeometry? mesh)
+        ProfileCatalogDocument? catalog, out SceneGeometry? mesh)
     {
+        mesh = null;
         var normal = Scale(plate.Normal, 1);
         Vector3d[] top = SampleBoundary(plate.PositiveFace, plate.Arcs, normal, plate.Thickness / 2);
         Vector3d[] bottom = SampleBoundary(plate.NegativeFace, plate.Arcs, normal, -plate.Thickness / 2);
-        if (plate.Arcs.Count == 0 && operations.Count != 0 &&
-            PlanarPlateCuts.TryCreate(id, top, bottom, normal, operations, out mesh))
+        bool throughCutsApplied = plate.Arcs.Count == 0 && operations.Count != 0 &&
+            PlanarPlateCuts.TryCreate(id, top, bottom, normal, operations, out mesh);
+        if (!throughCutsApplied)
+            mesh = ExtrusionMesh.Create(id, top, bottom, normal);
+        if (mesh is not null && Math.Abs(normal.Z) >= 1 - 1e-10 &&
+            operations.Any(op => op.IsCut && op.Operand.CenteredPlateGeometry is not null &&
+                op.Operand.Profile.StartsWith("BL", StringComparison.OrdinalIgnoreCase)) &&
+            ParallelPrismCuts.TryApply(mesh, operations, catalog, out var layered, throughCutsApplied))
+        {
+            mesh = layered;
             return true;
-        mesh = ExtrusionMesh.Create(id, top, bottom, normal);
-        return mesh is not null;
+        }
+        return throughCutsApplied || mesh is not null;
     }
 
     internal static Vector3d[] SampleBoundary(IReadOnlyList<ModelVector3D> face, IReadOnlyList<ModelPlateArc> arcs,

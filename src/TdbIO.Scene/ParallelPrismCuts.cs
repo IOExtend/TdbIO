@@ -11,7 +11,7 @@ internal static class ParallelPrismCuts
     private const double HeightTolerance = 1e-8;
 
     internal static bool TryApply(SceneGeometry source, IReadOnlyList<ModelPartGeometryOperation> operations,
-        ProfileCatalogDocument? catalog, out SceneGeometry? result)
+        ProfileCatalogDocument? catalog, out SceneGeometry? result, bool throughCutsApplied = false)
     {
         result = null;
         if (operations.Count == 0)
@@ -19,8 +19,7 @@ internal static class ParallelPrismCuts
 
         double bottom = source.Vertices.Min(p => p.Z), top = source.Vertices.Max(p => p.Z);
         var grid = new HorizontalGrid(source.Vertices[0]);
-        var tools = new Paths64();
-        double lower = bottom, upper = top;
+        var tools = new List<Tool>();
         foreach (var operation in operations)
         {
             if (!operation.IsCut || operation.Operand.GetCenteredPlateGeometry(catalog) is not { } cutter ||
@@ -28,6 +27,9 @@ internal static class ParallelPrismCuts
                 continue;
             double a = cutter.NegativeFace[0].Z * SectionExtrusionFrame.MetresPerMillimetre;
             double b = cutter.PositiveFace[0].Z * SectionExtrusionFrame.MetresPerMillimetre;
+            if (throughCutsApplied && operation.Operand.CenteredPlateGeometry is { Arcs.Count: 0 } &&
+                Math.Min(a, b) < bottom - HeightTolerance && Math.Max(a, b) > top + HeightTolerance)
+                continue;
             double low = Math.Max(Math.Min(a, b), bottom), high = Math.Min(Math.Max(a, b), top);
             if (high - low <= HeightTolerance)
                 continue;
@@ -37,44 +39,75 @@ internal static class ParallelPrismCuts
             var boundary = CenteredPlateMesh.SampleBoundary(cutter.PositiveFace, cutter.Arcs, normal, cutter.Thickness / 2);
             if (grid.Project(boundary) is not { } path)
                 continue;
-            if (tools.Count != 0 && (Math.Abs(low - lower) > HeightTolerance || Math.Abs(high - upper) > HeightTolerance))
-                return false;
-            tools.Add(path);
-            lower = low;
-            upper = high;
+            tools.Add(new(path, low, high));
         }
 
-        if (tools.Count == 0 || grid.ReadPrismOutline(source, bottom, top) is not { } outline ||
-            Clip(outline, tools, ClipType.Intersection) is not { Count: > 0 } inside ||
-            Clip(outline, tools, ClipType.Difference) is not { } outside)
+        if (tools.Count == 0 || grid.ReadPrismOutline(source, bottom, top) is not { } outline)
             return false;
 
-        // Give both regions identical subdivisions along shared boundaries, even if clipping
-        // retained a collinear vertex in only one region.
-        Point64[] nodes = inside.Concat(outside).SelectMany(path => path).Distinct().ToArray();
-        Edge[] cut = Subdivide(inside, nodes).ToArray();
-        Edge[] retained = Subdivide(outside, nodes).ToArray();
-        var perimeter = new HashSet<Edge>(retained);
-        foreach (Edge edge in cut)
+        var levels = new List<double> { bottom };
+        foreach (double level in tools.SelectMany(tool => new[] { tool.Lower, tool.Upper }).Order())
+            if (level - levels[^1] > HeightTolerance && top - level > HeightTolerance)
+                levels.Add(level);
+        levels.Add(top);
+
+        var sections = new Paths64[levels.Count - 1];
+        Int128 area = TwiceArea(outline);
+        bool changed = false;
+        for (int i = 0; i < sections.Length; i++)
         {
-            if (!perimeter.Remove(edge.Reverse) && !perimeter.Add(edge))
+            double height = (levels[i] + levels[i + 1]) / 2;
+            var active = new Paths64(tools.Where(tool => height > tool.Lower && height < tool.Upper)
+                .Select(tool => tool.Footprint));
+            if (active.Count == 0)
+            {
+                sections[i] = outline;
+                continue;
+            }
+            if (Clip(outline, active, ClipType.Intersection) is not { } removed)
                 return false;
+            if (TwiceArea(removed) <= 0)
+            {
+                sections[i] = outline;
+                continue;
+            }
+            if (Clip(outline, active, ClipType.Difference) is not { } section || TwiceArea(section) >= area)
+                return false;
+            sections[i] = section;
+            changed = true;
         }
+        if (!changed) return false;
 
+        var caps = new List<LayerCap> { new(bottom, sections[0], Up: false) };
+        for (int i = 1; i < levels.Count - 1; i++)
+        {
+            Paths64 below = sections[i - 1], above = sections[i];
+            if (ReferenceEquals(below, above)) continue;
+            if (Difference(below, above) is not { } upperCap || Difference(above, below) is not { } lowerCap)
+                return false;
+            caps.Add(new(levels[i], upperCap, Up: true));
+            caps.Add(new(levels[i], lowerCap, Up: false));
+        }
+        caps.Add(new(top, sections[^1], Up: true));
+
+        // Match wall and cap subdivisions even if clipping left collinear nodes on only one side of an interface.
+        Point64[] nodes = sections.Concat(caps.Select(cap => cap.Paths))
+            .SelectMany(paths => paths).SelectMany(path => path).Distinct().ToArray();
         var mesh = new LayerMesh(grid);
-        bool below = lower > bottom, above = upper < top;
-        if (below) mesh.Walls(perimeter, bottom, lower);
-        mesh.Walls(retained, lower, upper);
-        if (above) mesh.Walls(perimeter, upper, top);
-        if (!mesh.Cap(retained, bottom, up: false) || !mesh.Cap(retained, top, up: true) ||
-            (below && (!mesh.Cap(cut, bottom, up: false) || !mesh.Cap(cut, lower, up: true))) ||
-            (above && (!mesh.Cap(cut, upper, up: false) || !mesh.Cap(cut, top, up: true))) ||
-            !mesh.HasPairedEdges())
-            return false;
-
+        for (int i = 0; i < sections.Length; i++)
+            mesh.Walls(Subdivide(sections[i], nodes), levels[i], levels[i + 1]);
+        foreach (var cap in caps)
+            if (!mesh.Cap(Subdivide(cap.Paths, nodes), cap.Height, cap.Up)) return false;
+        if (!mesh.HasPairedEdges()) return false;
         result = mesh.Build(source.Id);
         return true;
     }
+
+    private readonly record struct Tool(Path64 Footprint, double Lower, double Upper);
+    private readonly record struct LayerCap(double Height, Paths64 Paths, bool Up);
+
+    private static Paths64? Difference(Paths64 left, Paths64 right) =>
+        left.Count == 0 || right.Count == 0 ? left : Clip(left, right, ClipType.Difference);
 
     private static Paths64? Clip(Paths64 outline, Paths64 tools, ClipType type)
     {

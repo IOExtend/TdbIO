@@ -1252,16 +1252,38 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(volume, ClosedVolume(mesh), 12);
     }
 
-    [Fact]
-    public void SubtractsTheUnionOfHorizontalToolsInOneLayer()
+    [Theory]
+    [InlineData(40, 70, 0.0352)]
+    [InlineData(60, 90, 0.0344)]
+    public void SubtractsTheUnionOfHorizontalToolsAtTheirOwnDepths(double secondBottom, double secondTop, double volume)
     {
         var model = RectangularPrismWithCut(200, 600, 0, 40, 70, numeric: false);
-        var other = RectangularPrismWithCut(400, 800, 100, 40, 70, numeric: false);
+        var other = RectangularPrismWithCut(400, 800, 100, secondBottom, secondTop, numeric: false);
         var part = model.Parts[0];
         part.GeometryOperations = [.. part.GeometryOperations, .. other.Parts[0].GeometryOperations];
 
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
-        Assert.Equal(0.0352, ClosedVolume(mesh), 12);
+        Assert.Equal(volume, ClosedVolume(mesh), 12);
+    }
+
+    [Fact]
+    public void AppliesAShallowLayerAfterAThroughCutOnAPlate()
+    {
+        ModelVector3D[] lower = [new(0, -200, 0), new(1000, -200, 0), new(1000, 200, 0), new(0, 200, 0)];
+        var plate = new ModelPlateGeometry(100, new(0, 0, 1), lower,
+            lower.Select(p => p with { Z = 100 }).ToArray());
+        var first = RectangularPrismWithCut(200, 600, 0, -10, 110, numeric: false);
+        var second = RectangularPrismWithCut(400, 800, 100, 70, 120, numeric: false);
+        var model = PlateWithCuts(plate, first.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!,
+            second.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!);
+        var part = model.Parts[0];
+        var shallow = part.GeometryOperations[1];
+        var polygonalOperand = SinglePartModel("BL50", null, null, type: 11,
+            plate: shallow.Operand.CenteredPlateGeometry).Parts[0];
+        part.GeometryOperations = [part.GeometryOperations[0], shallow with { Operand = polygonalOperand }];
+        var result = TdbSceneReader.Read(model);
+        Assert.Equal(1, result.CenteredPlateCount);
+        Assert.Equal(0.0296, ClosedVolume(Assert.Single(result.Document.Geometries)), 12);
     }
 
     [Fact]

@@ -40,6 +40,7 @@ API between minor releases.
 - The native model exposes supported polybeam paths with tangent rounds or three-point arcs. Scene JSON and HTML sweep centered hollow round sections along those paths.
 - The native model reads the height and radial placement of supported rectangular sections on horizontal arcs. Scene JSON and HTML sweep those sections and apply vertical end fittings at reference endpoints.
 - Scene JSON and HTML subtract horizontal plate tools from supported straight and curved rectangular prisms, including partial cuts within the height. A supplied catalog can resolve numeric plate thicknesses for these tools.
+- The native model reads positioned BL polygonal cutters. Scene JSON and HTML apply supported horizontal cutters to slabs and handle overlapping cuts at different heights.
 - Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.
 - The native model reads straight L section dimensions and supported placement offsets. A matching fixed profile in the supplied catalog adds root and toe radii for scene and HTML export.
 - Straight PL sections expose native dimensions and supported positioning. Scene and HTML export place the flat bar using its saved axes and end offsets.
