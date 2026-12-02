@@ -247,19 +247,87 @@ public sealed class DrawingSnapshotTests
     }
 
     [Fact]
-    public void UnknownStyleInALaterViewLeavesThePrecedingViewAvailable()
+    public void TruncatedHatchInALaterViewLeavesThePrecedingViewAvailable()
     {
         byte[] view = ViewHeader(121, 101, 4, 8, 20, 1);
         byte[] sheet = GraphicObject(31, 10, new byte[8]);
-        byte[] style = [1, 0, 0, 0, 1, 1, 0, 0, 0, 13];
+        byte[] style = Concat([1, 0, 0, 0, 1, 1, 0, 0, 0, 1], new byte[97], new byte[40], [2]);
         byte[] item = GraphicObject(42, 10, Concat([1], style));
         var snapshot = Open(SnapshotWithViews(0x78, view, sheet, view, item));
 
         using var views = snapshot.ReadGraphicViews().GetEnumerator();
         Assert.True(views.MoveNext());
         Assert.Equal(sheet, Assert.Single(views.Current.Objects).Record.ToArray());
-        var error = Assert.Throws<NotSupportedException>(() => views.MoveNext());
-        Assert.Contains("graphic style 0x0D", error.Message);
+        var error = Assert.Throws<InvalidDataException>(() => views.MoveNext());
+        Assert.Equal((long)snapshot.Payload.Length, Assert.IsType<long>(error.Data["Offset"]));
+    }
+
+    [Fact]
+    public void ReadsCountedHatchFamiliesWithViewTagInDashCount()
+    {
+        byte[] view = ViewHeader(121, 101, 4, 8, 20, 1);
+        byte[] firstFamily = Concat(Coordinates(30, 100, -50, 0, 0), [6], Coordinates(1, -2, 0, -3, 1, -4));
+        byte[] secondFamily = Concat(Coordinates(45, 0, 0, 1, 0), [0]);
+        byte[] style = Concat([1, 0, 0, 0, 1, 1, 0, 0, 0, 2], new byte[97], firstFamily, secondFamily);
+        byte[] item = GraphicObject(42, 10, Concat([1], style, [2], Coordinates(1, 2, 3, 4)));
+        var snapshot = Open(SnapshotWithViews(0x78, view, item, view, item));
+
+        var views = snapshot.ReadGraphicViews().ToArray();
+        Assert.Equal(2, views.Length);
+        Assert.All(views, current =>
+        {
+            var record = Assert.Single(current.Objects);
+            Assert.Equal(item, record.Record.ToArray());
+            Assert.Equal(new DrawingLineSegment(new(1, 2), new(3, 4)), Assert.Single(record.Lines));
+        });
+    }
+
+    [Theory]
+    [InlineData(0x71, 95, 85, 2)]
+    [InlineData(0x74, 113, 93, 4)]
+    [InlineData(0x76, 113, 93, 4)]
+    public void ReadsLegacyGraphicViewsWithSinglePrecisionCoordinates(int layout, int headerLength,
+        int scaleOffset, int headerCountWidth)
+    {
+        byte[] view = ViewHeader(headerLength, scaleOffset, headerCountWidth, 7, 12, 1);
+        byte[] runCount = layout == 0x71 ? [3, 0] : [3];
+        byte[] batchCount = layout == 0x71 ? [1, 0] : [1];
+        byte[] style = [9, 1, 1, 0, 1, 0, 0, 8];
+        byte[] line = SingleCoordinates(1.25f, -2.5f, 3, 4);
+        byte[] batchLine = SingleCoordinates(-7, -8.5f, 9, 10);
+        byte[] resource = Concat([14], SingleCoordinates(3, 2, 1, 0), [3, 2, 4, 6]);
+        byte[] batch = Concat([13], Le32(0), batchCount, new byte[4], batchLine);
+        byte[] item = GraphicObject(42, 10, Concat(runCount, style, [2], line, resource, batch));
+        byte[] laterRecord = GraphicObject(43, 7, Concat(batchCount, [0, 1, 0, 0, 4], [2], line));
+        var snapshot = Open(SnapshotWithViews(layout, view, item, view, laterRecord, laterRecord));
+
+        var leading = Assert.Single(snapshot.ReadLeadingViewObjects());
+        Assert.Equal(item, leading.Record.ToArray());
+        Assert.Equal([new DrawingLineSegment(new(1.25, -2.5), new(3, 4)), new DrawingLineSegment(new(-7, -8.5), new(9, 10))],
+            leading.Lines);
+        var views = snapshot.ReadGraphicViews().ToArray();
+        Assert.Equal(2, views.Length);
+        Assert.Equal(144L + headerLength + item.Length, views[1].Header.Offset);
+        Assert.Equal([43, 43], views[1].Objects.Select(record => record.Id));
+        Assert.All(views[1].Objects, record =>
+        {
+            Assert.Equal(laterRecord, record.Record.ToArray());
+            Assert.Equal(new DrawingLineSegment(new(1.25, -2.5), new(3, 4)), Assert.Single(record.Lines));
+        });
+    }
+
+    [Fact]
+    public void Layout71ReadsPrimitiveCountsAsTwoBytes()
+    {
+        byte[] line = SingleCoordinates(1, 2, 3, 4);
+        byte[] batch = Concat([13], Le32(0), [4, 1], new byte[4],
+            Concat(Enumerable.Repeat(line, 260).ToArray()));
+        byte[] item = GraphicObject(42, 10, Concat([1, 0], new byte[4], batch));
+        var snapshot = Open(SnapshotWithViews(0x71, ViewHeader(95, 85, 2, 7, 12, 1), item));
+
+        var record = Assert.Single(snapshot.ReadLeadingViewObjects());
+        Assert.Equal(item, record.Record.ToArray());
+        Assert.Equal(260, record.Lines.Count);
     }
 
     private static byte[] GraphicObject(int id, byte kind, byte[] run) =>
@@ -267,6 +335,9 @@ public sealed class DrawingSnapshotTests
 
     private static byte[] Coordinates(params double[] coordinates) =>
         Concat(coordinates.Select(value => Le64(BitConverter.DoubleToUInt64Bits(value))).ToArray());
+
+    private static byte[] SingleCoordinates(params float[] coordinates) =>
+        Concat(coordinates.Select(value => Le32(BitConverter.SingleToUInt32Bits(value))).ToArray());
 
     private static DrawingSnapshotDocument Open(byte[] bytes) =>
         Assert.IsType<DrawingSnapshotDocument>(TdbFile.Open(new MemoryStream(bytes)));

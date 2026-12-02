@@ -230,15 +230,17 @@ title decoding. The `tdbio info` command reports the snapshot title, dimensions,
 objects. The supported layouts have marker 0x71, 0x74, 0x76 or 0x78 at byte 4. Each header exposes
 its ID, paper origin, stored scale, stored object count and the offset after the header.
 
-`ReadLeadingViewObjects()` reads the first view with graphic objects in layout 0x78. It follows counted
+`ReadLeadingViewObjects()` reads the first view with graphic objects. It follows counted
 primitive runs and returns the straight segments of each object in view-relative paper millimetres.
 Each `Record` also preserves the object's style and other graphic commands as bytes.
 
-`ReadGraphicViews()` enumerates the views of layout 0x78 in file order, including empty views. Each
-`DrawingSnapshotGraphicView` returns its header and the physical graphic records of that view. A view's
+`ReadGraphicViews()` enumerates the views in file order, including empty views. Both graphic readers support
+layouts 0x71, 0x74, 0x76 and 0x78. Layouts 0x71, 0x74 and 0x76 store single-precision graphic coordinates.
+Each `DrawingSnapshotGraphicView` returns its header and the physical graphic records of that view. A view's
 `StoredObjectCount` can differ from the number of physical records. Objects can repeat an ID and empty
-records are preserved. Straight contour segments appear in `Lines` in file order. If enumeration reaches
-an unsupported style or command, it reports the byte offset. Previously yielded views and the raw
+records are preserved. Straight contour segments appear in `Lines` in file order. The raw records include
+counted hatch families and their dash arrays. If enumeration reaches a malformed record or an unsupported
+command, it reports the byte offset. Previously yielded views and the raw
 `Content` remain available.
 
 ## Drawing layouts

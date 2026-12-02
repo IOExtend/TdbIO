@@ -1,16 +1,15 @@
 namespace TdbIO.Internal;
 
-/// <summary>Reads graphic records of a layout 0x78 snapshot.</summary>
+/// <summary>Reads graphic records in a drawing snapshot.</summary>
 internal static class DrawingSnapshotGraphicsReader
 {
     public static IReadOnlyList<DrawingSnapshotGraphicObject> ReadObjects(ReadOnlyMemory<byte> payload,
-        DrawingSnapshotViewHeader view, bool counted, out long next)
+        DrawingSnapshotViewHeader view, byte layout, bool counted, out long next)
     {
-        const int minimumObjectLength = 17;
+        var reader = new GraphicReader(payload.Span, view.ContentOffset, layout);
         if (counted)
-            Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * minimumObjectLength, payload.Length,
+            Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * reader.MinimumObjectLength, payload.Length,
                 "drawing snapshot graphic objects");
-        var reader = new GraphicReader(payload.Span, view.ContentOffset);
         var objects = new List<DrawingSnapshotGraphicObject>();
         // The first populated view counts physical records. Subsequent views can repeat an ID.
         while (counted ? (uint)objects.Count < view.StoredObjectCount : reader.HasTag(4))
@@ -37,14 +36,23 @@ internal static class DrawingSnapshotGraphicsReader
     private ref struct GraphicReader
     {
         private readonly ReadOnlySpan<byte> _data;
+        private readonly bool _modern;
+        private readonly bool _fixedCount16;
 
-        public GraphicReader(ReadOnlySpan<byte> data, long offset)
+        public GraphicReader(ReadOnlySpan<byte> data, long offset, byte layout)
         {
             _data = data;
+            _modern = layout == 0x78;
+            _fixedCount16 = layout == 0x71;
             Offset = offset;
         }
 
         public long Offset { get; private set; }
+
+        private int CoordinateWidth => _modern ? sizeof(double) : sizeof(float);
+        private int ColorWidth => _modern ? sizeof(uint) : sizeof(byte);
+        private int EmptyStyleLength => ColorWidth + 3;
+        public int MinimumObjectLength => 9 + (_fixedCount16 ? sizeof(ushort) : sizeof(byte)) + EmptyStyleLength;
 
         public bool HasTag(byte tag) => Offset < _data.Length && _data[(int)Offset] == tag;
 
@@ -86,7 +94,7 @@ internal static class DrawingSnapshotGraphicsReader
                     lines.Add(ReadLine());
                     break;
                 case 3:
-                    Skip(4 * sizeof(double) + sizeof(float));
+                    SkipCurvedSegment();
                     break;
                 case 5:
                     SkipPositionAndMetrics();
@@ -99,10 +107,10 @@ internal static class DrawingSnapshotGraphicsReader
                     SkipText();
                     break;
                 case 8:
-                    Skip(2 * sizeof(double) + sizeof(float));
+                    Skip(2 * CoordinateWidth + sizeof(float));
                     break;
                 case 9:
-                    Skip(2 * sizeof(double));
+                    Skip(2 * CoordinateWidth);
                     break;
                 case 10:
                     ReadContour(lines);
@@ -120,6 +128,10 @@ internal static class DrawingSnapshotGraphicsReader
                     uint count = ReadRunHeader();
                     for (uint i = 0; i < count; i++)
                         lines.Add(ReadLine());
+                    break;
+                case 14 when !_modern:
+                    Skip(4 * CoordinateWidth);
+                    SkipText();
                     break;
                 case 16:
                     SkipPositionAndMetrics();
@@ -151,7 +163,7 @@ internal static class DrawingSnapshotGraphicsReader
                         lines.Add(ReadLine());
                         break;
                     case 3:
-                        Skip(4 * sizeof(double) + sizeof(float));
+                        SkipCurvedSegment();
                         break;
                     default:
                         throw FormatError.At("unexpected drawing snapshot contour segment tag", offset);
@@ -161,6 +173,12 @@ internal static class DrawingSnapshotGraphicsReader
 
         private uint ReadCount()
         {
+            if (_fixedCount16)
+            {
+                ushort count16 = Bytes.U16(_data, Offset);
+                Offset += sizeof(ushort);
+                return count16;
+            }
             byte count = ReadByte();
             if (count != byte.MaxValue) return count;
             uint extended = Bytes.U32(_data, Offset);
@@ -171,7 +189,7 @@ internal static class DrawingSnapshotGraphicsReader
         private uint ReadRunHeader()
         {
             uint count = ReadCount();
-            const int emptyStyleLength = 7;
+            int emptyStyleLength = EmptyStyleLength;
             Bytes.Need(Offset, emptyStyleLength, _data.Length, "drawing snapshot graphic style");
             var prefix = _data.Slice((int)Offset, emptyStyleLength);
             if (prefix.IndexOfAnyExcept((byte)0) < 0)
@@ -179,25 +197,33 @@ internal static class DrawingSnapshotGraphicsReader
                 Offset += emptyStyleLength;
                 return count;
             }
-            ReadOnlySpan<byte> compactStyle = [0, 0, 0, 0, 1, 0, 0];
+            ReadOnlySpan<byte> compactStyle = _modern ? [0, 0, 0, 0, 1, 0, 0] : [0, 1, 0, 0];
             if (prefix.SequenceEqual(compactStyle))
             {
-                Skip(11);
+                Skip(emptyStyleLength + ColorWidth);
                 return count;
             }
 
-            const int styleLength = 10;
+            int styleLength = emptyStyleLength + 3;
             Bytes.Need(Offset, styleLength, _data.Length, "drawing snapshot graphic style");
             int start = (int)Offset;
-            int patternLength = _data[start + 9] switch
-            {
-                0 => 0,
-                1 => 138,
-                byte pattern => throw new NotSupportedException(
-                    $"Drawing snapshot graphic style 0x{pattern:X2} at offset 0x{start + 9:X} is not supported."),
-            };
-            Skip(styleLength + (_data[start + 7] != 0 ? sizeof(uint) : 0) + patternLength);
+            int hatchFamilyCount = _data[start + styleLength - 1];
+            int additionalColorLength = _data[start + emptyStyleLength] != 0 ? ColorWidth : 0;
+            Skip(styleLength + additionalColorLength);
+            if (hatchFamilyCount != 0)
+                SkipHatch(hatchFamilyCount);
             return count;
+        }
+
+        private void SkipHatch(int familyCount)
+        {
+            // Two colors, four doubles, a flag, and seven doubles precede the families in all layouts.
+            Skip(2 * ColorWidth + 11 * sizeof(double) + sizeof(byte));
+            for (int i = 0; i < familyCount; i++)
+            {
+                Skip(5 * sizeof(double));
+                Skip(ReadByte() * sizeof(double));
+            }
         }
 
         private DrawingLineSegment ReadLine()
@@ -209,10 +235,10 @@ internal static class DrawingSnapshotGraphicsReader
 
         private double ReadCoordinate()
         {
-            double value = Bytes.F64(_data, Offset);
+            double value = _modern ? Bytes.F64(_data, Offset) : Bytes.F32(_data, Offset);
             if (!double.IsFinite(value))
                 throw FormatError.At("drawing snapshot line coordinate must be finite", Offset);
-            Offset += sizeof(double);
+            Offset += CoordinateWidth;
             return value;
         }
 
@@ -222,7 +248,9 @@ internal static class DrawingSnapshotGraphicsReader
             return _data[(int)Offset++];
         }
 
-        private void SkipPositionAndMetrics() => Skip(2 * sizeof(double) + 3 * sizeof(float));
+        private void SkipCurvedSegment() => Skip(4 * CoordinateWidth + sizeof(float));
+
+        private void SkipPositionAndMetrics() => Skip(2 * CoordinateWidth + 3 * sizeof(float));
 
         private void SkipText() => Skip(ReadByte());
 
