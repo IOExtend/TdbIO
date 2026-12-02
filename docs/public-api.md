@@ -105,6 +105,12 @@ drawing record ID, a view number and a stored model object GUID. Match the view 
 same drawing and use `TeklaModel.FindObject(Guid)` on the corresponding model to resolve the object.
 The stored GUID remains available when the current model has no matching object.
 
+`ReadObjectIndex()` returns the stored object IDs, type codes, view numbers and related object IDs in file
+order. The index may include objects with no separate record. Join a nonzero `RelatedObjectId` to `Id` in
+the same index. Some view numbers have no matching `DrawingView`.
+`DrawingModelObjectLabelLink.DrawingObjectId` and object-scoped `DrawingPropertyLink.ScopeId` values can
+be matched to `Id` in this index within the same drawing.
+
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
 on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding model for each `ModelObjectGuid`.
