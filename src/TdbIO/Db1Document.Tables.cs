@@ -5,6 +5,10 @@ namespace TdbIO;
 
 public sealed partial class Db1Document
 {
+    private const int GridPlaneExtentTableKey = 138;
+    private const int GridPlaneExtentRowSize = 276;
+    private const int GridPlaneSecondLengthOffset = 264;
+
     /// <summary>Reads the table sections of the model database, from the first section to the end of
     /// <see cref="Payload"/>, which they must fill exactly. The rows are a view over the payload, so large tables cost no
     /// memory per row. Builds a new list on each call.</summary>
@@ -69,6 +73,8 @@ public sealed partial class Db1Document
             .ToLookup(row => Bytes.I32(row.Body.Span, 0));
         var directions = ReadActiveTableRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize,
             "coordinate system directions").ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
+        var extents = ReadActiveTableRows(sections, GridPlaneExtentTableKey, GridPlaneExtentRowSize,
+            "grid plane extent").ToLookup(row => Bytes.I32(row.Body.Span, 0));
 
         var planes = new List<GridPlaneGeometry>(labels.Length);
         foreach (var labelRow in labels)
@@ -81,7 +87,17 @@ public sealed partial class Db1Document
 
             CoordsysAxesRow axes = ReadSingleGridCoordinateRow(directions[coordinateSystem.AttrId],
                 origin.Offset + 1 + 4, "direction").AsCoordsysAxes();
-            planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes));
+            double? secondLength = null;
+            if (extents.Contains(label.Id))
+            {
+                var extent = ReadSingleGridCoordinateRow(extents[label.Id], labelRow.Offset + 1, "extent");
+                double value = Bytes.F64(extent.Body.Span, GridPlaneSecondLengthOffset);
+                if (!double.IsFinite(value) || value < 0)
+                    throw FormatError.At("grid plane second length must be finite and nonnegative",
+                        extent.Offset + 1 + GridPlaneSecondLengthOffset);
+                secondLength = value;
+            }
+            planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes) { SecondLength = secondLength });
         }
         return planes;
     }

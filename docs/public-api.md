@@ -158,6 +158,9 @@ origin and both stored direction vectors of each plane. Resolve the GUID of a `D
 `TeklaModel.FindObject(Guid)` and match the object's `Id` to `GridPlaneGeometry.Id`.
 `GridPlaneGeometry.IntersectView(frame, bounds)` returns the geometric intersection clipped to the supplied
 view bounds. Pass a coordinate system and matching bounds from `ReadViewGeometry()`.
+`GridPlaneGeometry.SecondLength` gives the optional span along the second stored direction from
+table 138. `CoordinateSystem.Length` gives the first span. With both spans available,
+`IntersectFiniteView(frame, bounds)` also clips the result to the saved grid plane rectangle.
 
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`

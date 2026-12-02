@@ -7,6 +7,10 @@ namespace TdbIO;
 /// <param name="Axes">The stored direction vectors, in the order given by the file.</param>
 public readonly record struct GridPlaneGeometry(int Id, string Label, CoordsysRow CoordinateSystem, CoordsysAxesRow Axes)
 {
+    /// <summary>The stored span along the second direction, or null when the extent row is absent.
+    /// <see cref="CoordsysRow.Length"/> is the span along the first direction.</summary>
+    public double? SecondLength { get; init; }
+
     /// <summary>Intersects the grid plane with the supplied view plane and clips the result to the view bounds.</summary>
     /// <param name="frame">The drawing view coordinate system in which to express the segment.</param>
     /// <param name="bounds">The clipping rectangle in the supplied frame.</param>
@@ -63,6 +67,67 @@ public readonly record struct GridPlaneGeometry(int Id, string Label, CoordsysRo
             ? new DrawingLineSegment(new(start, first), new(end, second))
             : new DrawingLineSegment(new(first, start), new(second, end));
     }
+
+    /// <summary>Intersects the saved rectangular grid plane with the view and clips it to the view bounds.</summary>
+    /// <param name="frame">The drawing view coordinate system in which to express the segment.</param>
+    /// <param name="bounds">The clipping rectangle in the supplied frame.</param>
+    /// <returns>A segment within both rectangles, or null when they have no unique intersection.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The clipping bounds are nonfinite or reversed.</exception>
+    /// <exception cref="InvalidOperationException">A plane span is missing or invalid, or the calculation is nonfinite.</exception>
+    public DrawingLineSegment? IntersectFiniteView(DrawingViewCoordinateSystem frame, DrawingPlanarBounds bounds)
+    {
+        double firstLength = CoordinateSystem.Length;
+        if (SecondLength is not double secondLength ||
+            !double.IsFinite(firstLength) || !double.IsFinite(secondLength) || firstLength < 0 || secondLength < 0)
+            throw new InvalidOperationException("Both grid plane spans must be available, finite and nonnegative.");
+
+        if (IntersectView(frame, bounds) is not { } line) return null;
+
+        ModelVector3D normal = Cross(Axes.FirstDirection, Axes.SecondDirection);
+        double normalSquared = Dot(normal, normal);
+        if (!double.IsFinite(normalSquared) || normalSquared <= 0)
+            throw new InvalidOperationException("The grid plane basis cannot be used to clip the line.");
+
+        var planeOrigin = new DrawingPoint3D(CoordinateSystem.X, CoordinateSystem.Y, CoordinateSystem.Z);
+        ModelVector3D viewOrigin = FromOrigin(frame.Origin, planeOrigin);
+        ModelVector3D xAxis = FromOrigin(frame.XAxisPoint, frame.Origin);
+        ModelVector3D yAxis = FromOrigin(frame.YAxisPoint, frame.Origin);
+        ModelVector3D from = ViewDisplacement(line.Start, viewOrigin, xAxis, yAxis);
+        ModelVector3D to = ViewDisplacement(line.End, viewOrigin, xAxis, yAxis);
+        ModelVector3D firstDual = Cross(Axes.SecondDirection, normal);
+        ModelVector3D secondDual = Cross(normal, Axes.FirstDirection);
+
+        double start = 0;
+        double end = 1;
+        if (!ClipSpan(Dot(firstDual, from) / normalSquared, Dot(firstDual, to) / normalSquared, firstLength, ref start, ref end) ||
+            !ClipSpan(Dot(secondDual, from) / normalSquared, Dot(secondDual, to) / normalSquared, secondLength, ref start, ref end))
+            return null;
+
+        return new DrawingLineSegment(PointAlong(line, start), PointAlong(line, end));
+    }
+
+    private static ModelVector3D ViewDisplacement(DrawingPoint2D point, ModelVector3D origin,
+        ModelVector3D xAxis, ModelVector3D yAxis) =>
+        new(origin.X + point.X * xAxis.X + point.Y * yAxis.X, origin.Y + point.X * xAxis.Y + point.Y * yAxis.Y,
+            origin.Z + point.X * xAxis.Z + point.Y * yAxis.Z);
+
+    private static bool ClipSpan(double from, double to, double length, ref double start, ref double end)
+    {
+        double span = to - from;
+        if (!double.IsFinite(from) || !double.IsFinite(to) || !double.IsFinite(span))
+            throw new InvalidOperationException("Grid plane line coordinates must be finite.");
+        if (span == 0) return from >= 0 && from <= length;
+
+        double first = -from / span;
+        double second = (length - from) / span;
+        start = Math.Max(start, Math.Min(first, second));
+        end = Math.Min(end, Math.Max(first, second));
+        return start <= end;
+    }
+
+    private static DrawingPoint2D PointAlong(DrawingLineSegment line, double offset) =>
+        new(Math.FusedMultiplyAdd(line.End.X - line.Start.X, offset, line.Start.X),
+            Math.FusedMultiplyAdd(line.End.Y - line.Start.Y, offset, line.Start.Y));
 
     private static ModelVector3D FromOrigin(DrawingPoint3D point, DrawingPoint3D origin) =>
         new(point.X - origin.X, point.Y - origin.Y, point.Z - origin.Z);

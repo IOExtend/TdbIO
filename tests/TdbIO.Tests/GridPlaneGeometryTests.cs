@@ -17,7 +17,28 @@ public sealed class GridPlaneGeometryTests
         Assert.Equal("X1", plane.Label);
         Assert.Equal(new CoordsysRow(81, 250, 4.5, -12, 7, 20), plane.CoordinateSystem);
         Assert.Equal(new CoordsysAxesRow(250, new(-0.8, 0.6, 0), new(0, 0, 1)), plane.Axes);
+        Assert.Null(plane.SecondLength);
         Assert.Equal(3, document.ReadTables()[2].AsCoordsysAxes().Count);
+    }
+
+    [Fact]
+    public void ReadsTheSecondLengthFromTheActivePlaneExtentRow()
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250))),
+            Extents(Row(Extent(81, 30), 0x0C), Row(Extent(81, 48))));
+
+        Assert.Equal(48, Assert.Single(document.ReadGridPlaneGeometry()).SecondLength);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.PositiveInfinity)]
+    public void InvalidSecondLengthReportsTheExtentFieldOffset(double length)
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250))), Extents(Row(Extent(81, length))));
+
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadGridPlaneGeometry());
+        Assert.Equal(document.ReadTables()[3].Rows[0].Offset + 265, error.Data["Offset"]);
     }
 
     [Theory]
@@ -99,16 +120,54 @@ public sealed class GridPlaneGeometryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => plane.IntersectView(view, new DrawingPlanarBounds(3, 2, 0, 1)));
     }
 
+    [Fact]
+    public void ClipsToBothSavedSpansAndTheView()
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var bounds = new DrawingPlanarBounds(0, 10, -5, 3);
+        var plane = Plane(4, 2, -1, new(0, 1, 0), new(0, 0, 1));
+        plane = plane with { CoordinateSystem = plane.CoordinateSystem with { Length = 2 }, SecondLength = 3 };
+
+        Assert.Equal(new DrawingLineSegment(new(4, -5), new(4, 3)), plane.IntersectView(view, bounds));
+        Assert.Equal(new DrawingLineSegment(new(4, 2), new(4, 3)), plane.IntersectFiniteView(view, bounds));
+        Assert.Null((plane with { SecondLength = 0.5 }).IntersectFiniteView(view, bounds));
+        Assert.Throws<InvalidOperationException>(() => (plane with { SecondLength = null }).IntersectFiniteView(view, bounds));
+    }
+
+    [Fact]
+    public void ClipsFiniteGeometryInAnObliquePlaneBasis()
+    {
+        var view = new DrawingViewCoordinateSystem(new(0, 0, 3), new(1, 0, 3), new(0, 1, 3));
+        var bounds = new DrawingPlanarBounds(-5, 5, -5, 5);
+        var plane = Plane(0, 0, 0, new(1, 0, 1), new(0, 1, 1));
+        plane = plane with { CoordinateSystem = plane.CoordinateSystem with { Length = 2 }, SecondLength = 2 };
+
+        var line = Assert.IsType<DrawingLineSegment>(plane.IntersectFiniteView(view, bounds));
+        Assert.Equal(1, line.Start.X, 12);
+        Assert.Equal(2, line.Start.Y, 12);
+        Assert.Equal(2, line.End.X, 12);
+        Assert.Equal(1, line.End.Y, 12);
+    }
+
     private static GridPlaneGeometry Plane(double x, double y, double z, ModelVector3D first, ModelVector3D second) =>
         new(81, "X1", new CoordsysRow(81, 250, x, y, z, 20), new CoordsysAxesRow(250, first, second));
 
-    private static Db1Document Open(byte[] origins, byte[] axes) =>
-        Db1Document.Create(Db1TablesPayload(Db1Section(null, 4, [1]), origins, axes,
-            Db1Section(139, 100, [1], Row(Concat(Le32(81), Ascii("X1"), new byte[94])))));
+    private static Db1Document Open(byte[] origins, byte[] axes, byte[]? extents = null)
+    {
+        byte[] unkeyed = Db1Section(null, 4, [1]);
+        byte[] labels = Db1Section(139, 100, [1], Row(Concat(Le32(81), Ascii("X1"), new byte[94])));
+        return Db1Document.Create(Db1TablesPayload(extents is null
+            ? [unkeyed, origins, axes, labels]
+            : [unkeyed, origins, axes, extents, labels]));
+    }
 
     private static byte[] Origins(params (byte Marker, byte[] Body, int A, int B)[] rows) => Db1Section(3, 40, [1], rows);
 
     private static byte[] Axes(params (byte Marker, byte[] Body, int A, int B)[] rows) => Db1Section(47, 52, [1], rows);
+
+    private static byte[] Extents(params (byte Marker, byte[] Body, int A, int B)[] rows) => Db1Section(138, 276, [1], rows);
+
+    private static byte[] Extent(uint id, double length) => Concat(Le32(id), new byte[260], Double(length), new byte[4]);
 
     private static (byte Marker, byte[] Body, int A, int B) Row(byte[] body, byte marker = 4) => (marker, body, 1, 2);
 

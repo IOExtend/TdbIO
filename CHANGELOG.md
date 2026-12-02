@@ -25,6 +25,7 @@ API between minor releases.
 - `Db1Document.ReadGridDefinitions()` reads rectangular grid definitions and expands their coordinate expressions.
 - `Db1Document.ReadGridPlaneGeometry()` resolves the saved origin and direction vectors of model grid planes.
   `GridPlaneGeometry.IntersectView()` computes a clipped segment in a supplied drawing view frame.
+  `GridPlaneGeometry.IntersectFiniteView()` additionally clips to the saved grid plane spans.
   `ReadMarkPositionLinks()` and `ReadMarkPositions()` expose mark position links and coordinate pairs.
   `ReadModelObjectLabelLinks()` exposes the stored model object GUIDs and links to drawing label text chains.
   `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.
