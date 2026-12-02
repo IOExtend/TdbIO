@@ -55,6 +55,10 @@ from the flag are the record identifier and view number. Two coordinate systems 
 Each consists of three XYZ points stored as f64 values, in origin, X-axis point and Y-axis point order.
 All nine zero coordinates denote an unspecified system. The stored scale is an f64 at byte 385.
 
+Section 3 contains model object references with 664-byte bodies and row type 259. From the row flag,
+the drawing record ID and view number are u32 values at bytes 5 and 9. The model object GUID at
+byte 17 has its fields in big-endian order.
+
 Section 6 has 584-byte bodies and row type 264.
 Its u32 values at bytes 5 and 9 are the record identifier and the number of its view. Stored links to
 mark text chains are u32 values at bytes 409, 413, 417, 429 and 433 from the flag.

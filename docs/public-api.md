@@ -98,6 +98,11 @@ The chains expose their source bytes and IDs in chain order. `IsSaveStamp` is fa
 Each system consists of an origin and two points on its axes, as doubles. An all-zero system is null.
 `StoredScale` is the positive value from the file. The reader preserves its representation.
 
+`ReadModelObjectReferences()` reads drawing records of type 259 in file order. Each reference has a
+drawing record ID, a view number and a stored model object GUID. Match the view number within the
+same drawing and use `TeklaModel.FindObject(Guid)` on the corresponding model to resolve the object.
+The stored GUID remains available when the current model has no matching object.
+
 `ReadMarkTextLinks()` returns the five stored text links per type-264 row, in row and field order.
 Join each `ViewNumber` to a `DrawingView.Number` and each `TextHeadId` to a `TextChain.HeadId`
 within the same drawing. `FieldOffset` gives the link's position relative to the row flag.

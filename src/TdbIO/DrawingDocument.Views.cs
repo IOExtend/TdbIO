@@ -4,6 +4,8 @@ namespace TdbIO;
 
 public sealed partial class DrawingDocument
 {
+    private const int ModelObjectReferenceSectionOrdinal = 3;
+    private const int ModelObjectReferenceRowSize = 664;
     private const int ViewSectionOrdinal = 4;
     private const int ViewRowSize = 4740;
     private const int FirstViewCoordinateSystemOffset = 49;
@@ -13,6 +15,24 @@ public sealed partial class DrawingDocument
     private const int MarkRowSize = 584;
     private const string ViewPropertyPresetKey = "gr_cl_view_prop";
     private static readonly int[] MarkTextOffsets = [409, 413, 417, 429, 433];
+
+    /// <summary>Reads model object references from drawing records with type code 259.</summary>
+    /// <returns>References in file order, with the stored view numbers and object GUIDs.</returns>
+    /// <exception cref="InvalidDataException">A section through the model object reference section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingModelObjectReference> ReadModelObjectReferences()
+    {
+        DrawingSection section = ReadSection(ModelObjectReferenceSectionOrdinal, ModelObjectReferenceRowSize,
+            "model object reference");
+        long start = section.Offset + SectionHeaderLength;
+        for (int offset = 0; offset < section.Rows.Length; offset += ModelObjectReferenceRowSize + 1)
+        {
+            long row = start + offset;
+            if (Bytes.U32(_payload, row + 1) != 259)
+                throw FormatError.At("unexpected drawing model object reference type", row + 1);
+            yield return new DrawingModelObjectReference(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9),
+                Bytes.Guid(_payload, row + 17));
+        }
+    }
 
     /// <summary>Reads the drawing views in file order.</summary>
     /// <returns>The stored view identifiers and numbers.</returns>

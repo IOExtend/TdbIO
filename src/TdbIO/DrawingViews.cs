@@ -1,5 +1,12 @@
 namespace TdbIO;
 
+/// <summary>A reference from a drawing record to a model object.</summary>
+/// <param name="Offset">The offset of the row flag in the unpacked file.</param>
+/// <param name="Id">The stored drawing record identifier.</param>
+/// <param name="ViewNumber">The stored number of the containing view.</param>
+/// <param name="ModelObjectGuid">The stored object GUID. The corresponding object may be absent from the current model.</param>
+public readonly record struct DrawingModelObjectReference(long Offset, uint Id, uint ViewNumber, Guid ModelObjectGuid);
+
 /// <summary>A view record of a drawing.</summary>
 /// <param name="Offset">The offset of the row flag in the unpacked file.</param>
 /// <param name="Id">The stored record identifier.</param>
