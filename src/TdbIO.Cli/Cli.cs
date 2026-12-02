@@ -42,7 +42,7 @@ internal static class Cli
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
-          --profile-catalog <file>  Use catalog dimensions for rectangular proxies in scene JSON or HTML.
+          --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
                         drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
 
@@ -318,6 +318,7 @@ internal static class Cli
                 Add("sections", profiles.Sections.Count);
                 Add("profiles", profiles.Profiles.Count);
                 Add("properties", profiles.Properties.Count);
+                Add("definitions", profiles.Definitions.Count);
                 break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);

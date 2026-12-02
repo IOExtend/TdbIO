@@ -16,7 +16,9 @@ public sealed class ModelPlateGeometryTests
     public void ConvertsBothPlateFacesFromTheStoredMidplane(int depthMode, float depthOffset)
     {
         var model = Open(depthMode: depthMode, depthOffset: depthOffset).ReadModel();
-        var plate = Assert.IsType<ModelPlateGeometry>(Assert.Single(model.Parts).CenteredPlateGeometry);
+        var part = Assert.Single(model.Parts);
+        Assert.Equal(depthMode == 0 && depthOffset == 0, part.HasDefaultPositioning);
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
         Assert.Equal(12.5, plate.Thickness);
         Assert.Equal(new ModelVector3D(1, 0, 0), plate.Normal);
         Assert.Equal([new(3.75, 20, 30), new(3.75, 100, 30), new(3.75, 100, 60), new(3.75, 20, 60)], plate.NegativeFace);

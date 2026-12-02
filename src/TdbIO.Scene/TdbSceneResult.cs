@@ -14,7 +14,8 @@ public sealed class TdbSceneResult
         int elementCount,
         int elementsWithGeometry,
         int partCount,
-        int centeredPlateCount)
+        int centeredPlateCount,
+        int catalogISectionCount)
     {
         Document = document;
         Diagnostics = diagnostics;
@@ -23,6 +24,7 @@ public sealed class TdbSceneResult
         ElementsWithGeometry = elementsWithGeometry;
         PartCount = partCount;
         CenteredPlateCount = centeredPlateCount;
+        CatalogISectionCount = catalogISectionCount;
     }
 
     /// <summary>The scene, in metres with Z up.</summary>
@@ -41,14 +43,17 @@ public sealed class TdbSceneResult
     /// <summary>Number of converted Tekla model elements, with or without geometry (excluding model root).</summary>
     public int ElementCount { get; }
 
-    /// <summary>Number of converted elements that have geometry, including reconstructed plates and proxy boxes.</summary>
+    /// <summary>Number of converted elements that have geometry, including reconstructed parts and proxy boxes.</summary>
     public int ElementsWithGeometry { get; }
 
     /// <summary>Number of parts with meshes reconstructed from their centered base plate contours.</summary>
     public int CenteredPlateCount { get; }
 
+    /// <summary>Number of parts extruded from a supported I-section of the supplied profile catalog.</summary>
+    public int CatalogISectionCount { get; }
+
     /// <summary>Number of parts represented by rectangular proxy boxes.</summary>
-    public int ProxyBoxCount => ElementsWithGeometry - CenteredPlateCount;
+    public int ProxyBoxCount => ElementsWithGeometry - CenteredPlateCount - CatalogISectionCount;
 
     /// <summary>Number of converted parts, with or without geometry.</summary>
     public int PartCount { get; }

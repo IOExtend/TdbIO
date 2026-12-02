@@ -28,6 +28,6 @@ public sealed class TdbSceneOptions
     /// </summary>
     public bool GenerateGeometry { get; set; } = true;
 
-    /// <summary>Optional catalog used to size rectangular proxies by exact profile name.</summary>
+    /// <summary>Optional catalog for reconstructed I-sections and rectangular proxy dimensions by exact profile name.</summary>
     public ProfileCatalogDocument? ProfileCatalog { get; set; }
 }

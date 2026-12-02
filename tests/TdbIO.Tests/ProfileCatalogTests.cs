@@ -112,6 +112,26 @@ public sealed class ProfileCatalogTests
         Assert.Equal(expected, ReadCatalog(properties.ToArray()).TryGetDimensions("Section-\u00e9", out _));
     }
 
+    [Theory]
+    [InlineData(1, 1001, 0.0, 3166.0, true)]
+    [InlineData(1, 1001, 0.14, 3166.0, false)]
+    [InlineData(1, 1001, 0.0, 4000.0, false)]
+    [InlineData(4, 4001, 0.0, 3166.0, false)]
+    public void JoinsFixedDefinitionsAndPropertiesForParallelISections(int family, int shape, double slope, double area, bool resolved)
+    {
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("SECTION"))],
+            [CatalogProperty(5, 2, 200), CatalogProperty(5, 3, 100), CatalogProperty(5, 4, 6), CatalogProperty(5, 5, 10),
+             CatalogProperty(5, 6, 10), CatalogProperty(5, 7, area), CatalogProperty(5, 177, slope)],
+            [CatalogDefinition("SECTION", family, shape)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        Assert.Equal(shape, Assert.Single(catalog.Definitions).ShapeCode);
+        Assert.Equal(resolved, catalog.TryGetParallelISection("SECTION", out var section));
+        if (resolved) Assert.Equal(new ProfileCatalogISection(200, 100, 6, 10, 10), section);
+
+        using var json = JsonDocument.Parse(catalog.ToJson());
+        Assert.Equal("SECTION", json.RootElement.GetProperty("definitions")[0].GetProperty("name").GetString());
+    }
+
     [Fact]
     public void RejectsNonfinitePropertyValuesAtTheirOffset()
     {

@@ -238,6 +238,40 @@ public sealed class TdbSceneReaderTests
         Assert.Empty(result.GeometryDiagnostics);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExtrudesAnISectionOnlyWithDefaultPositioning(bool defaultPosition)
+    {
+        const string name = "SECTION";
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(name))],
+            [Synthetic.CatalogProperty(7, 2, 200), Synthetic.CatalogProperty(7, 3, 100), Synthetic.CatalogProperty(7, 4, 6),
+             Synthetic.CatalogProperty(7, 5, 10), Synthetic.CatalogProperty(7, 6, 10), Synthetic.CatalogProperty(7, 7, 3166)],
+            [Synthetic.CatalogDefinition(name)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel(name, new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 4000, 0, 0),
+            type: 2, frame: frame, defaultPosition: defaultPosition);
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        Assert.Equal(defaultPosition ? 1 : 0, result.CatalogISectionCount);
+        Assert.Equal(defaultPosition ? 0 : 1, result.ProxyBoxCount);
+
+        var mesh = Assert.Single(result.Document.Geometries);
+        if (defaultPosition)
+        {
+            Assert.Equal(4, mesh.Vertices.Max(v => v.X), 12);
+            Assert.Equal(0.1, mesh.Vertices.Max(v => v.Y), 12);
+            Assert.Equal(0.05, mesh.Vertices.Max(v => v.Z), 12);
+            Assert.Equal(332, mesh.Indices.Count / 3);
+            Assert.Contains(mesh.Vertices, v => Math.Abs(v.Y - 0.09) < 1e-12 && Math.Abs(v.Z - 0.013) < 1e-12);
+        }
+        else
+        {
+            Assert.Equal(36, mesh.Indices.Count);
+        }
+    }
+
     [Fact]
     public void Read_UnrecognizedProfileReportsFallbackDimensions()
     {
@@ -516,12 +550,12 @@ public sealed class TdbSceneReaderTests
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
     private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",
-        ModelPlateGeometry? plate = null)
+        ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null, bool defaultPosition = false)
     {
         var part = new ModelPart(
             id: 101,
             guid: Guid.NewGuid(),
-            type: 1,
+            type: type,
             subtype: 0,
             phase: 1,
             parentId: null,
@@ -540,6 +574,8 @@ public sealed class TdbSceneReaderTests
             coordinateSystem: null)
         {
             CenteredPlateGeometry = plate,
+            LocalFrame = frame,
+            HasDefaultPositioning = defaultPosition,
         };
 
         var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));

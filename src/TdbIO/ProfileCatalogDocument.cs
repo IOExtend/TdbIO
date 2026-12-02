@@ -9,23 +9,27 @@ public sealed class ProfileCatalogDocument : TdbDocument
 {
     private const int SupportedVersion = 10;
     private const int RulesRowSize = 1068;
+    private const int DefinitionRowSize = 152;
     private const int PropertySectionIndex = 3;
     private const int PropertyRowSize = 24;
     private const int NameIndexRowSize = 45;
-    private static ReadOnlySpan<int> SectionRowSizes => [RulesRowSize, 152, 16, PropertyRowSize, 16, 52, 560, 296, NameIndexRowSize];
+    private static ReadOnlySpan<int> SectionRowSizes => [RulesRowSize, DefinitionRowSize, 16, PropertyRowSize, 16, 52, 560, 296, NameIndexRowSize];
 
     private readonly Dictionary<string, ProfileCatalogDimensions> dimensionsByName;
+    private readonly Dictionary<string, ProfileCatalogISection> iSectionsByName;
 
     private ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles,
-        ProfileCatalogProperty[] properties, int trailerOffset)
+        ProfileCatalogProperty[] properties, ProfileCatalogDefinition[] definitions, int trailerOffset)
         : base(TdbFileKind.ProfileCatalog, [])
     {
         Payload = data;
         Sections = Array.AsReadOnly(sections);
         Profiles = Array.AsReadOnly(profiles);
         Properties = Array.AsReadOnly(properties);
+        Definitions = Array.AsReadOnly(definitions);
         Trailer = Payload[trailerOffset..];
         dimensionsByName = IndexDimensions(profiles, properties);
+        iSectionsByName = ProfileCatalogISections.Index(profiles, definitions, properties);
     }
 
     /// <summary>The catalog version.</summary>
@@ -39,6 +43,13 @@ public sealed class ProfileCatalogDocument : TdbDocument
 
     /// <summary>The stored numeric profile properties in file order, including unclassified property codes.</summary>
     public IReadOnlyList<ProfileCatalogProperty> Properties { get; }
+
+    /// <summary>The fixed profile definitions in file order, including their stored shape codes.</summary>
+    public IReadOnlyList<ProfileCatalogDefinition> Definitions { get; }
+
+    /// <summary>Looks up a verified doubly symmetric I-section with parallel flanges by exact, case-sensitive name.</summary>
+    public bool TryGetParallelISection(string profileName, out ProfileCatalogISection section) =>
+        iSectionsByName.TryGetValue(profileName, out section);
 
     /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
     /// Returns false for a missing or repeated name, duplicate dimensions, or a missing or nonpositive dimension.</summary>
@@ -104,7 +115,16 @@ public sealed class ProfileCatalogDocument : TdbDocument
             properties[i] = new(offset, Bytes.I32(data, body), Bytes.I32(data, body + 4),
                 Bytes.I32(data, body + 8), Bytes.I32(data, body + 12), value);
         }
-        return new(data, sections, profiles, properties, at);
+        ProfileCatalogSection definitionSection = sections[1];
+        var definitions = new ProfileCatalogDefinition[definitionSection.RowCount];
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            int offset = definitionSection.Offset + 8 + i * (DefinitionRowSize + 1);
+            int body = offset + 1;
+            definitions[i] = new(offset, Bytes.Text(data, body, 61, textEncoding),
+                Bytes.I32(data, body + 64), Bytes.I32(data, body + 68));
+        }
+        return new(data, sections, profiles, properties, definitions, at);
     }
 
     private static Dictionary<string, ProfileCatalogDimensions> IndexDimensions(
@@ -136,7 +156,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         }
     }
 
-    /// <summary>Returns the catalog headers, name index and numeric properties as native JSON.</summary>
+    /// <summary>Returns the catalog headers, profile records and numeric properties as native JSON.</summary>
     public string ToJson(bool indented = false)
     {
         using var stream = new MemoryStream();
@@ -144,7 +164,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
-    /// <summary>Writes the catalog headers, name index and numeric properties as native JSON, leaving the stream open.</summary>
+    /// <summary>Writes the catalog headers, profile records and numeric properties as native JSON, leaving the stream open.</summary>
     public void WriteJson(Stream stream, bool indented = false)
     {
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = indented });
@@ -188,6 +208,17 @@ public sealed class ProfileCatalogDocument : TdbDocument
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
+        writer.WriteStartArray("definitions");
+        foreach (ProfileCatalogDefinition definition in Definitions)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("offset", definition.Offset);
+            writer.WriteString("name", definition.Name);
+            writer.WriteNumber("familyCode", definition.FamilyCode);
+            writer.WriteNumber("shapeCode", definition.ShapeCode);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
         writer.WriteBase64String("trailer", Trailer.Span);
         writer.WriteEndObject();
     }
@@ -222,3 +253,18 @@ public readonly record struct ProfileCatalogProperty(int Offset, int ProfileId, 
 /// <param name="Height">The stored height.</param>
 /// <param name="Width">The stored width.</param>
 public readonly record struct ProfileCatalogDimensions(double Height, double Width);
+
+/// <summary>A fixed profile definition in the catalog.</summary>
+/// <param name="Offset">The offset of the row marker in the unpacked catalog.</param>
+/// <param name="Name">The name that links the definition to the profile name index.</param>
+/// <param name="FamilyCode">The stored profile family code.</param>
+/// <param name="ShapeCode">The stored shape code within the family.</param>
+public readonly record struct ProfileCatalogDefinition(int Offset, string Name, int FamilyCode, int ShapeCode);
+
+/// <summary>The cross-section of a doubly symmetric I-profile with parallel flanges, in millimetres.</summary>
+/// <param name="Height">The outside distance between the flanges.</param>
+/// <param name="Width">The outside width of either flange.</param>
+/// <param name="WebThickness">The width of the web joining the flanges.</param>
+/// <param name="FlangeThickness">The thickness of each flange.</param>
+/// <param name="RootRadius">The radius at each of the four web-to-flange junctions.</param>
+public readonly record struct ProfileCatalogISection(double Height, double Width, double WebThickness, double FlangeThickness, double RootRadius);

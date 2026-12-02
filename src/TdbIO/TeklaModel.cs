@@ -416,6 +416,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The origin and stored axes of the part, or null when the directions could not be resolved.</summary>
     public ModelPartFrame? LocalFrame { get; internal init; }
 
+    /// <summary>True when one active table 119 positioning record resolves and all fields after its ID are zero.</summary>
+    public bool HasDefaultPositioning { get; internal init; }
+
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
 

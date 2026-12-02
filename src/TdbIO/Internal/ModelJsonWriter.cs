@@ -135,6 +135,9 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.HasDefaultPositioning)
+                writer.WriteBoolean("hasDefaultPositioning", true);
+
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
 

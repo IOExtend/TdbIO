@@ -255,6 +255,7 @@ internal static class ModelBuilder
             int? assId = obj.AssemblyId > 0 ? obj.AssemblyId : null;
             ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, partAxes);
             ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
+            TableRow? position = ReadUniquePositioning(positioning, p.PositioningAttrId);
 
             var part = new ModelPart(
                 p.Id,
@@ -283,9 +284,8 @@ internal static class ModelBuilder
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
                 LocalFrame = localFrame,
                 StoredGeometry = geometry,
-                CenteredPlateGeometry = p.PositioningAttrId > 0
-                    ? ReadCenteredPlate(obj, profile, localFrame, geometry, positioning[p.PositioningAttrId])
-                    : null,
+                HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
+                CenteredPlateGeometry = ReadCenteredPlate(obj, profile, localFrame, geometry, position),
             };
 
             parts.Add(part);
@@ -615,19 +615,25 @@ internal static class ModelBuilder
     }
 
     private static ModelPlateGeometry? ReadCenteredPlate(ObjectRow obj, string profile, ModelPartFrame? frame,
-        ModelPartGeometry? geometry, IEnumerable<TableRow> rows)
+        ModelPartGeometry? geometry, TableRow? positioning)
     {
         if (frame is not { } basis || geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
             !CenteredPlateReader.HasCenteredPlateProfile(obj.Type, obj.Subtype, profile, out double thickness))
             return null;
 
-        using var matches = rows.GetEnumerator();
-        if (!matches.MoveNext()) return null;
-        TableRow row = matches.Current;
-        if (matches.MoveNext() || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
+        if (positioning is not { } row || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
             return null;
 
         return CenteredPlateReader.Read(thickness, basis, points);
+    }
+
+    private static TableRow? ReadUniquePositioning(ILookup<int, TableRow> rows, int id)
+    {
+        if (id <= 0) return null;
+        using var matches = rows[id].GetEnumerator();
+        if (!matches.MoveNext()) return null;
+        TableRow row = matches.Current;
+        return matches.MoveNext() ? null : row;
     }
 
     private static ILookup<int, TableRow> IndexActiveRows(IReadOnlyList<TableSection> sections, int key,

@@ -423,15 +423,17 @@ base plate before other model operations.
 | Type | Use |
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
-| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for rectangular proxy dimensions. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for I-sections and rectangular proxy dimensions. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
-Circular edges are sampled in steps of up to five degrees. Other parts
-with usable axes get rectangular proxies. `ElementsWithGeometry` includes both kinds of mesh.
-The scene is intended for viewing. Reconstructed meshes represent the base plates before other
-model operations.
+Circular edges are sampled in steps of up to five degrees. With a supplied catalog, the adapter
+also extrudes supported I-sections for straight parts with `ModelPart.HasDefaultPositioning`
+and usable local axes. The property is true when a unique active table 119 record resolves with
+all positioning fields zero. Other parts with usable axes get rectangular proxies.
+`ElementsWithGeometry` counts every mesh. Reconstructed meshes represent base solids before
+cuts and other model operations.
 
 ## Profile catalogs
 
@@ -441,8 +443,12 @@ ID, any stored link to another profile ID and the unclassified words at offsets 
 Names can repeat. `Properties` returns the numeric properties and their stored codes in file
 order. `TryGetDimensions(name, out dimensions)` returns the height and width in millimetres
 from codes 2 and 3 for a unique exact name and a single positive value per dimension.
-`Sections` exposes the raw rows including their marker bytes, and `Trailer` holds the final
-eight bytes. `ToJson()` and `WriteJson()` export the headers, index, properties and trailer.
+`Definitions` reads fixed profile names and shape codes. `TryGetParallelISection` resolves a
+unique doubly symmetric I-section with parallel flanges and returns its dimensions and root
+radius. It requires matching fixed profile and index names, the I-section shape code, a zero
+or absent flange slope, and dimensions consistent with the catalog cross-sectional area.
+`Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
+bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
 
 ## Files next to the model
 

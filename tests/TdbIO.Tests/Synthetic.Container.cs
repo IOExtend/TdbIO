@@ -30,7 +30,10 @@ internal static partial class Synthetic
         Concat(XsteelHead(), IdMapBody(entries), Concat(rest));
 
     public static byte[] ProfileCatalogPayload(byte[][] profiles, params byte[][] properties) =>
-        Concat(Le32(10), Le32(0), Le32(1068), Le32(0), Le32(152),
+        ProfileCatalogPayload(profiles, properties, []);
+
+    public static byte[] ProfileCatalogPayload(byte[][] profiles, byte[][] properties, byte[][] definitions) =>
+        Concat(Le32(10), Le32(0), Le32(1068), Le32(definitions.Length), Le32(152), Concat(definitions),
             Le32(0), Le32(16), Le32(properties.Length), Le32(24), Concat(properties),
             Le32(0), Le32(16), Le32(0), Le32(52), Le32(0), Le32(560), Le32(0), Le32(296),
             Le32(profiles.Length), Le32(45), Concat(profiles), [7, 6, 5, 4, 3, 2, 1, 0]);
@@ -40,6 +43,15 @@ internal static partial class Synthetic
         var text = new byte[29];
         name.CopyTo(text, 0);
         return Concat([4], Le32(id), Le32(related), Le32(field8), Le32(field12), text);
+    }
+
+    public static byte[] CatalogDefinition(string name, int family = 1, int shape = 1001)
+    {
+        var body = new byte[152];
+        Ascii(name).CopyTo(body, 0);
+        Le32(family).CopyTo(body, 64);
+        Le32(shape).CopyTo(body, 68);
+        return Concat([4], body);
     }
 
     public static byte[] CatalogProperty(int id, int code, double value, int field4 = 1, int field12 = 0) =>
