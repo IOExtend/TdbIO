@@ -1158,6 +1158,24 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(TdbGeometryDiagnosticKind.FallbackDimensions, Assert.Single(result.GeometryDiagnostics).Kind);
     }
 
+    [Fact]
+    public void SweepsAClosedHollowSectionAlongBothLegsAndTheBend()
+    {
+        var path = new ModelPolybeamPath([new(0, 0, 0), new(80, 0, 0), new(100, 20, 0), new(100, 100, 0)],
+            new(1, new(80, 20, 0), new(0, 0, 1), 20, Math.PI / 2));
+        var result = TdbSceneReader.Read(SinglePartModel("PIPE", new(1, 0, 0, 0), new(2, 100, 0, 0),
+            type: 2, roundSection: new(20, 12), polybeamPath: path));
+
+        Assert.Equal(1, result.RoundSectionCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(0.1, mesh.Vertices.Max(p => p.Y), 12);
+        Assert.Equal(0.11, mesh.Vertices.Max(p => p.X), 12);
+        double capArea = 36 * Math.Sin(Math.Tau / 72) * (0.01 * 0.01 - 0.006 * 0.006);
+        Assert.Equal(capArea, AssertClosedAndMeasureCap(mesh, new(-1, 0, 0)), 12);
+        Assert.Equal(capArea, AssertClosedAndMeasureCap(mesh, new(0, 1, 0)), 12);
+    }
+
     private static ModelPlateGeometry TestPlate(ModelVector3D[] boundary) =>
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
@@ -1166,13 +1184,14 @@ public sealed class TdbSceneReaderTests
         ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null,
         ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null,
         ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null,
-        ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null)
+        ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null,
+        ModelPolybeamPath? polybeamPath = null)
     {
         var part = new ModelPart(
             id: 101,
             guid: Guid.NewGuid(),
             type: type,
-            subtype: 0,
+            subtype: polybeamPath is null ? 0 : 2,
             phase: 1,
             parentId: null,
             assemblyId: null,
@@ -1194,6 +1213,7 @@ public sealed class TdbSceneReaderTests
             LocalFrame = frame,
             ISectionPlacement = placement,
             RoundSection = roundSection,
+            PolybeamPath = polybeamPath,
             AngleSection = angleSection,
             AngleSectionPlacement = anglePlacement,
             RectangularSection = rectangularSection,

@@ -219,6 +219,8 @@ internal static class ModelJsonWriter
 
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
+            if (p.PolybeamPath is { } path)
+                WritePolybeamPath(writer, path);
 
             if (p.CenteredPlateGeometry is { } plate)
                 WritePlateGeometry(writer, plate);
@@ -399,6 +401,23 @@ internal static class ModelJsonWriter
             }
             writer.WriteEndArray();
         }
+        writer.WriteEndObject();
+    }
+
+    private static void WritePolybeamPath(Utf8JsonWriter writer, ModelPolybeamPath path)
+    {
+        writer.WriteStartObject("polybeamPath");
+        writer.WriteStartArray("vertices");
+        foreach (ModelVector3D point in path.Vertices)
+            WriteVector(writer, null, point);
+        writer.WriteEndArray();
+        writer.WriteStartObject("arc");
+        writer.WriteNumber("startVertexIndex", path.Arc.StartVertexIndex);
+        WriteVector(writer, "center", path.Arc.Center);
+        WriteVector(writer, "normal", path.Arc.Normal);
+        writer.WriteNumber("radius", path.Arc.Radius);
+        writer.WriteNumber("sweepRadians", path.Arc.SweepRadians);
+        writer.WriteEndObject();
         writer.WriteEndObject();
     }
 

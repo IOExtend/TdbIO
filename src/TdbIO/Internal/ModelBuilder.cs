@@ -255,6 +255,7 @@ internal static class ModelBuilder
             int? assId = obj.AssemblyId > 0 ? obj.AssemblyId : null;
             ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, partAxes);
             ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
+            ModelPolybeamPath? polybeamPath = PolybeamPathReader.Read(obj, startPt, endPt, geometry);
             TableRow? position = FindUniqueRow(positioning, p.PositioningAttrId);
             ModelAngleSection? angle = ParametricSectionReader.ReadAngle(obj, pa, paramStr);
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
@@ -287,9 +288,11 @@ internal static class ModelBuilder
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
                 LocalFrame = localFrame,
                 StoredGeometry = geometry,
+                PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
                 ISectionPlacement = ReadISectionPlacement(obj, position),
-                RoundSection = ParametricSectionReader.ReadRound(obj, pa, paramStr),
+                RoundSection = polybeamPath is null ? ParametricSectionReader.ReadRound(obj, pa, paramStr) :
+                    ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position),
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
                 RectangularSection = rectangle,

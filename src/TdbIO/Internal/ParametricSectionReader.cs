@@ -22,6 +22,25 @@ internal static class ParametricSectionReader
             !ReadPositiveNumber(values[(separator + 1)..], out double wall) || wall >= diameter / 2)
             return null;
 
+        return HollowRound(diameter, wall);
+    }
+
+    internal static ModelRoundSection? ReadPolybeamRound(ObjectRow part, PartAttrRow attributes,
+        string parameters, TableRow? positioning)
+    {
+        if (part is not { Type: 2 or 11, Subtype: 2 } || attributes.ObjType != part.Type ||
+            attributes is not { Profile: "O", FormType: 4 } ||
+            ReadSectionOffsets(positioning) is not { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 })
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        int separator = values.IndexOf('-');
+        return separator >= 0 && ReadPositiveNumber(values[..separator], out double diameter) &&
+            ReadPositiveNumber(values[(separator + 1)..], out double wall) ? HollowRound(diameter, wall) : null;
+    }
+
+    private static ModelRoundSection? HollowRound(double diameter, double wall)
+    {
         double inner = diameter - 2 * wall;
         return inner > 0 && inner < diameter ? new(diameter, inner) : null;
     }

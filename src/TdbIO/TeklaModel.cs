@@ -428,7 +428,7 @@ public sealed class ModelPart : ModelObject
     /// <summary>The center shift for supported positioning of a straight symmetric I-section, or null if unresolved.</summary>
     public ModelISectionPlacement? ISectionPlacement { get; internal init; }
 
-    /// <summary>The circular geometry of a supported parametric D or PD section on a straight part.</summary>
+    /// <summary>The circular dimensions of a supported straight section or centered round polybeam.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 
     /// <summary>The nominal dimensions of a supported parametric L section on a straight part.</summary>
@@ -448,6 +448,9 @@ public sealed class ModelPart : ModelObject
 
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
+
+    /// <summary>The open reference path of a supported polybeam or cut operand, when resolved.</summary>
+    public ModelPolybeamPath? PolybeamPath { get; internal init; }
 
     /// <summary>The resolved solid operations that target this part in relation row order.</summary>
     public IReadOnlyList<ModelPartGeometryOperation> GeometryOperations { get; internal set; } = [];

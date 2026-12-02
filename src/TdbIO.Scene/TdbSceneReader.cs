@@ -288,6 +288,13 @@ public static class TdbSceneReader
             }
 
             ModelRoundSection? round = part.RoundSection;
+            if (part.PolybeamPath is { } polybeamPath && round is { } tube &&
+                RoundPolybeamMesh.Create(nextGeomId, polybeamPath, tube) is { } bentTube)
+            {
+                if (AddSolidGeometry(bentTube)) roundSectionCount++;
+                continue;
+            }
+
             if (round is null && options.ProfileCatalog is { } roundCatalog &&
                 roundCatalog.TryGetCircularHollowSection(part.Profile, out ModelRoundSection circular))
                 round = circular;

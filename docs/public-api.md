@@ -424,6 +424,12 @@ A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside
 diameters are in millimetres. The inner diameter is zero for a solid round section.
 
+`ModelPart.PolybeamPath` and native JSON `polybeamPath` expose ordered model-space path vertices in
+millimetres and one circular edge for supported polybeams and polybeam cut operands. The path resolves
+a tangent round or an arc through three stored points. The arc identifies its first vertex and carries
+its center, unit normal, radius and sweep in radians. `ModelPart.RoundSection` also carries the outer
+and inner diameters of supported centered hollow round polybeams.
+
 `ModelPart.AngleSection` exposes the nominal height, width and common leg thickness in millimetres
 for supported straight L profiles. `ModelPart.AngleSectionPlacement` gives the signed axial offsets
 at the start and end along X and the outside corner offset along local Y and Z. Native JSON uses

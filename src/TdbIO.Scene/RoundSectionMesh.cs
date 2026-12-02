@@ -4,7 +4,7 @@ namespace TdbIO.Scene;
 
 internal static class RoundSectionMesh
 {
-    private const int Segments = 72;
+    internal const int Segments = 72;
 
     internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end, ModelRoundSection section)
     {
