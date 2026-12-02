@@ -62,6 +62,9 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="PointRow"/> (table 13, size 32).</summary>
     public PointRow AsPoint() => PointRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="GridDefinitionRow"/> (table 14, size 6288).</summary>
+    public GridDefinitionRow AsGridDefinition() => GridDefinitionRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="RelationRow"/> (table 16, size 60).</summary>
     public RelationRow AsRelation() => RelationRow.Decode(this);
 

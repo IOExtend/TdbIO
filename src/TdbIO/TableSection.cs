@@ -76,6 +76,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="PointRow"/> (size 32).</summary>
     public IReadOnlyList<PointRow> AsPoints() => DecodeRows(PointRow.ExpectedRowSize, r => r.AsPoint());
 
+    /// <summary>Decodes all rows of this section as <see cref="GridDefinitionRow"/> (size 6288).</summary>
+    public IReadOnlyList<GridDefinitionRow> AsGridDefinitions() =>
+        DecodeRows(GridDefinitionRow.ExpectedRowSize, row => row.AsGridDefinition());
+
     /// <summary>Decodes all rows of this section as <see cref="RelationRow"/> (size 60).</summary>
     public IReadOnlyList<RelationRow> AsRelations() => DecodeRows(RelationRow.ExpectedRowSize, r => r.AsRelation());
 

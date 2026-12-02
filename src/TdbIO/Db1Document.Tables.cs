@@ -43,25 +43,35 @@ public sealed partial class Db1Document
     /// <returns>The active labels, or an empty list when the file has no label rows.</returns>
     /// <exception cref="InvalidDataException">The tables are malformed, the label table has rows of an unexpected size,
     /// or a label cannot be decoded.</exception>
-    public IReadOnlyList<GridPlaneLabelRow> ReadGridPlaneLabels()
+    public IReadOnlyList<GridPlaneLabelRow> ReadGridPlaneLabels() =>
+        ReadActiveRows(GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize, "grid plane label", row => row.AsGridPlaneLabel());
+
+    /// <summary>Reads active rectangular grid definitions from table 14, in file order.</summary>
+    /// <returns>The active grid definitions, or an empty list when the file has no grid rows.</returns>
+    /// <exception cref="InvalidDataException">The tables are malformed, the grid table has rows of an unexpected size,
+    /// or a text value cannot be decoded.</exception>
+    public IReadOnlyList<GridDefinitionRow> ReadGridDefinitions() =>
+        ReadActiveRows(GridDefinitionRow.TableKey, GridDefinitionRow.ExpectedRowSize, "grid definition", row => row.AsGridDefinition());
+
+    private IReadOnlyList<T> ReadActiveRows<T>(int key, int expectedSize, string name, Func<TableRow, T> decode)
     {
         if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
 
-        var labels = new List<GridPlaneLabelRow>();
+        var rows = new List<T>();
         foreach (var section in ReadTables())
         {
-            if (section.Key != GridPlaneLabelRow.TableKey || section.Rows.Count == 0) continue;
-            if (section.RowSize != GridPlaneLabelRow.ExpectedRowSize)
+            if (section.Key != key || section.Rows.Count == 0) continue;
+            if (section.RowSize != expectedSize)
             {
                 string problem = string.Create(CultureInfo.InvariantCulture,
-                    $"the grid plane label table has rows of {section.RowSize} bytes, not {GridPlaneLabelRow.ExpectedRowSize}");
+                    $"the {name} table has rows of {section.RowSize} bytes, not {expectedSize}");
                 throw FormatError.At(problem, section.Offset);
             }
 
             foreach (var row in section.Rows)
                 if (row.IsActive)
-                    labels.Add(row.AsGridPlaneLabel());
+                    rows.Add(decode(row));
         }
-        return labels;
+        return rows;
     }
 }

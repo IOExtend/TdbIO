@@ -145,6 +145,12 @@ For the model grid plane's label, match the resolved model object's `Id` to the 
 `Db1Document.ReadGridPlaneLabels()`. That method returns the active rows of table 139.
 `TableSection.AsGridPlaneLabels()` decodes all rows of that table.
 
+`Db1Document.ReadGridDefinitions()` reads active rectangular grid definitions from table 14.
+It preserves the three coordinate expressions and three label strings. `GridDefinitionRow.GetAxisPositions(axis)`
+expands repetitions, accumulates X and Y spacings and preserves Z elevations. It pairs each position with its
+stored label when available. Positions are local to the definition. Actual model plane coordinates can differ
+from these values. Match the model grid's object ID to `GridDefinitionRow.Id`.
+
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
 on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding model for each `ModelObjectGuid`.
