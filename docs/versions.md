@@ -50,6 +50,11 @@ fragment. Tag `0xFFFFFFFF` marks a continuation. A row with a link contributes 2
 ends the chain, and the final fragment ends at the first zero byte. Follow the stored IDs to recover
 strings in chain order, including XML markup.
 
+View records are in section 4, with a 4740-byte body and row type 260. The u32 values at bytes 5 and 9
+from the flag are the record identifier and view number. Section 6 has 584-byte bodies and row type 264.
+Its u32 values at bytes 5 and 9 are the record identifier and the number of its view. Stored links to
+mark text chains are u32 values at bytes 409, 413, 417, 429 and 433 from the flag.
+
 The numeric property section is at ordinal 19, counting from zero. Its row body is a u32 identifier, a u32 type
 code (0 or 1), an f64 value and a 21-byte name field. The text property section is at ordinal 21. Its row body
 is a u32 identifier, u32 type code 2, a 21-byte name field and an 81-byte text field. The names and values

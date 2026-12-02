@@ -93,6 +93,11 @@ whole unpacked file.
 `TextChain` values, including embedded XML. `TextSection.Offset` refers to the section header.
 The chains expose their source bytes and IDs in chain order. `IsSaveStamp` is false for drawing chains.
 
+`ReadViews()` returns the stored view record offset, identifier and view number.
+`ReadMarkTextLinks()` returns the five stored text links per type-264 row, in row and field order.
+Join each `ViewNumber` to a `DrawingView.Number` and each `TextHeadId` to a `TextChain.HeadId`
+within the same drawing. `FieldOffset` gives the link's position relative to the row flag.
+
 `ReadNumericProperties()` returns records with `Offset`, `Id`, `TypeCode`, `Name` and a double-precision `Value`.
 The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offset`, `Id`, `Name` and a text
 `Value`. Names are decoded as strict ASCII. Text values use the encoding in `TdbReadOptions.TextEncoding` when

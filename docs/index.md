@@ -17,6 +17,7 @@ and reports (`.xsr`).
 - Builds a read-only object model of a model database (parts, assemblies, bolts, welds) and writes it as JSON or IFC.
 - Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.
 - Joins stored text chains in version 9.52 drawings, including embedded XML.
+- Reads view records and mark text links in version 9.52 drawings.
 - Reads stored layout options and frame records in version 9.52.
 - Reads DSTV NC parts, the block tree of templates and the pages of reports.
 - Gives every value whose meaning is not known as stored, and reports unexpected values as warnings.

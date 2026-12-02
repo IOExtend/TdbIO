@@ -11,6 +11,7 @@ API between minor releases.
 - `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
   `ReadTextSection()` joins drawing text chains, including embedded XML.
+  `ReadViews()` and `ReadMarkTextLinks()` expose view numbers and stored links to these text chains.
   `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.
   `ReadSize()` reads the saved drawing width and height in millimetres and verifies the duplicate values.
   `tdbio info` reports the header entry count and the location and length of the content.
