@@ -16,3 +16,13 @@ public readonly record struct DrawingLayoutSize(
 /// <param name="TypeCode">The raw table set type code.</param>
 /// <param name="Name">The stored name of the table set.</param>
 public readonly record struct DrawingLayoutTableSet(long Offset, uint Id, uint TypeCode, string Name);
+
+/// <summary>A table record of a drawing layout.</summary>
+/// <param name="Offset">The offset of the row flag in the file.</param>
+/// <param name="Id">The stored table identifier.</param>
+/// <param name="TypeCode">The raw table type code, 262 or 263.</param>
+/// <param name="Name">The stored table name.</param>
+/// <param name="TableSetId">The stored table-set identifier. The corresponding set may be absent from the file.</param>
+/// <param name="ReferencedTableId">The stored reference to another table, or null when the field is zero.</param>
+public readonly record struct DrawingLayoutTable(
+    long Offset, uint Id, uint TypeCode, string Name, uint TableSetId, uint? ReferencedTableId);

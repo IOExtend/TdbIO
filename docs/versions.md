@@ -66,6 +66,10 @@ after the flag. The two size f64 values start at byte 113 in 7.98 and byte 97 in
 from the flag. The second section has 176-byte row bodies. Its table set identifiers and names start
 at bytes 5 and 13 from the flag.
 
+The third section contains table records with row body sizes of 572 in 7.98 and 580 in 9.52. From the flag,
+the type code, identifier and name start at bytes 1, 5 and 13. The two u32 values starting at byte 269 store
+the table-set identifier and the reference to another table. A zero in the second field leaves the reference empty.
+
 ### Gzip compression: Single-member vs Multi-member streams
 
 A key variation across releases lies in how gzip compression is written to disk:

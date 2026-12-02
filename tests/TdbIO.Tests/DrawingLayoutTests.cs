@@ -91,6 +91,64 @@ public sealed class DrawingLayoutTests
         Assert.Equal("\u00E9orkshop", layout.ReadSizes().First().Name);
     }
 
+    [Theory]
+    [InlineData("7.98", 572)]
+    [InlineData("9.52", 580)]
+    public void ReadsTableLinksAndKeepsAnUnresolvedSetIdentifier(string version, int width)
+    {
+        byte[] header = DrawingLayoutPayload(version);
+        long firstRow = header.Length + 8L;
+        string name = new('x', 88);
+        byte[] payload = Concat(header, Le32(3), Le32(width),
+            TableRow(width, 262, 390, name, 901, 0),
+            TableRow(width, 263, 391, "Summary", 901, 390),
+            TableRow(width, 263, 392, "Title", 355, 0));
+
+        Assert.Equal(
+            [new DrawingLayoutTable(firstRow, 390, 262, name, 901, null),
+             new DrawingLayoutTable(firstRow + width + 1, 391, 263, "Summary", 901, 390),
+             new DrawingLayoutTable(firstRow + 2 * (width + 1), 392, 263, "Title", 355, null)],
+            Open(payload).ReadTables());
+    }
+
+    [Fact]
+    public void MissingTableSectionReportsTheEndOfTheFile()
+    {
+        byte[] payload = DrawingLayoutPayload("9.52");
+        var error = Assert.Throws<InvalidDataException>(() => Open(payload).ReadTables().ToArray());
+        Assert.Equal((long)payload.Length, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void UnexpectedTableSectionWidthReportsTheWidthField()
+    {
+        byte[] header = DrawingLayoutPayload("9.52");
+        byte[] payload = Concat(header, Le32(1), Le32(572), TableRow(572, 263, 390, "Summary", 355, 0));
+        var error = Assert.Throws<InvalidDataException>(() => Open(payload).ReadTables().ToArray());
+        Assert.Equal(header.Length + 4L, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void InvalidTableTagReportsTheTagOffset()
+    {
+        byte[] header = DrawingLayoutPayload("9.52");
+        byte[] payload = Concat(header, Le32(1), Le32(580), TableRow(580, 261, 390, "Summary", 355, 0));
+        var error = Assert.Throws<InvalidDataException>(() => Open(payload).ReadTables().ToArray());
+        Assert.Equal(header.Length + 9L, error.Data["Offset"]);
+    }
+
+    private static byte[] TableRow(int width, uint type, uint id, string name, uint set, uint reference)
+    {
+        var row = new byte[width + 1];
+        row[0] = 4;
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(1), type);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(5), id);
+        Ascii(name).CopyTo(row, 13);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(269), set);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(273), reference);
+        return row;
+    }
+
     private static DrawingLayoutDocument Open(byte[] payload, TdbReadOptions? options = null) =>
         Assert.IsType<DrawingLayoutDocument>(TdbFile.Open(new MemoryStream(payload), options: options));
 }

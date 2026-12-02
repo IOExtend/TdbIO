@@ -108,9 +108,14 @@ uncompressed file. `ReadSections()` enumerates the raw `DrawingSection` values i
 `ReadSizes()` returns `DrawingLayoutSize` records with the row `Offset`, `Id`, raw `TypeCode`, `Name`,
 nullable `StoredSize` in millimetres and the stored `TableSetId`. A zero pair gives a null `StoredSize`.
 `ReadTableSets()` returns `DrawingLayoutTableSet` records with `Offset`, `Id`, raw `TypeCode` and `Name`.
-Match a size's `TableSetId` to a table set's `Id` to find its primary table set. The methods decode names with
-`TdbReadOptions.TextEncoding` when given or strict ASCII otherwise. Invalid rows give an `InvalidDataException`
-during enumeration.
+Match a size's `TableSetId` to a table set's `Id` to find its primary table set.
+
+`ReadTables()` returns `DrawingLayoutTable` records with `Offset`, `Id`, raw `TypeCode`, `Name`, `TableSetId`
+and nullable `ReferencedTableId`. A zero reference gives null. The reader preserves table-set identifiers
+even when the corresponding set is absent from the layout.
+
+The methods decode names with `TdbReadOptions.TextEncoding` when given or strict ASCII otherwise. Invalid rows
+give an `InvalidDataException` during enumeration.
 
 ## Table sections and DBV@ files
 

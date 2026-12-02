@@ -10,6 +10,8 @@ public sealed class DrawingLayoutDocument : TdbDocument
     private const int NameLength = 64;
     private const int TableSetIdOffset = 81;
     private const uint TableSetRowSize = 176;
+    private const int TableOwnerIdOffset = 269;
+    private const int ReferencedTableIdOffset = TableOwnerIdOffset + sizeof(uint);
 
     private readonly byte[] _payload;
     private readonly Encoding _textEncoding;
@@ -95,10 +97,7 @@ public sealed class DrawingLayoutDocument : TdbDocument
     /// <exception cref="InvalidDataException">The table set section or one of its records is malformed.</exception>
     public IEnumerable<DrawingLayoutTableSet> ReadTableSets()
     {
-        DrawingSection section = ReadSections().Skip(1).FirstOrDefault();
-        if (section.RowSize == 0) throw FormatError.At("drawing layout table set section is missing", _payload.Length);
-        if (section.RowSize != TableSetRowSize)
-            throw FormatError.At("unexpected drawing layout table set row size", section.Offset + sizeof(uint));
+        DrawingSection section = ReadNamedSection(1, TableSetRowSize, "table set");
 
         long start = section.Offset + DrawingSectionReader.HeaderLength;
         for (int offset = 0; offset < section.Rows.Length; offset += (int)TableSetRowSize + 1)
@@ -111,9 +110,42 @@ public sealed class DrawingLayoutDocument : TdbDocument
         }
     }
 
-    private string ReadName(long row)
+    /// <summary>Reads the layout tables and their stored links in file order.</summary>
+    /// <returns>The named table records with their table-set and referenced-table identifiers.</returns>
+    /// <exception cref="InvalidDataException">The table section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingLayoutTable> ReadTables()
     {
-        string name = Bytes.Text(_payload, row + NameOffset, NameLength, _textEncoding);
+        uint rowSize = Version == "7.98" ? 572u : 580u;
+        DrawingSection section = ReadNamedSection(2, rowSize, "table");
+        long start = section.Offset + DrawingSectionReader.HeaderLength;
+        int stride = (int)rowSize + 1;
+        for (int offset = 0; offset < section.Rows.Length; offset += stride)
+        {
+            long row = start + offset;
+            uint type = Bytes.U32(_payload, row + 1);
+            if (type is not (262 or 263))
+                throw FormatError.At("unexpected drawing layout table type", row + 1);
+
+            uint reference = Bytes.U32(_payload, row + ReferencedTableIdOffset);
+            yield return new DrawingLayoutTable(row, Bytes.U32(_payload, row + 5), type,
+                ReadName(row, TableOwnerIdOffset - NameOffset), Bytes.U32(_payload, row + TableOwnerIdOffset),
+                reference == 0 ? null : reference);
+        }
+    }
+
+    private DrawingSection ReadNamedSection(int ordinal, uint rowSize, string name)
+    {
+        DrawingSection section = ReadSections().Skip(ordinal).FirstOrDefault();
+        if (section.RowSize == 0)
+            throw FormatError.At($"drawing layout {name} section is missing", _payload.Length);
+        if (section.RowSize != rowSize)
+            throw FormatError.At($"unexpected drawing layout {name} row size", section.Offset + sizeof(uint));
+        return section;
+    }
+
+    private string ReadName(long row, int length = NameLength)
+    {
+        string name = Bytes.Text(_payload, row + NameOffset, length, _textEncoding);
         if (name.Length == 0) throw FormatError.At("drawing layout name is empty", row + NameOffset);
         return name;
     }

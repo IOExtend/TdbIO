@@ -14,7 +14,7 @@ API between minor releases.
   `ReadSize()` reads the saved drawing width and height in millimetres and verifies the duplicate values.
   `tdbio info` reports the header entry count and the location and length of the content.
 - `DrawingLayoutDocument` opens uncompressed drawing layouts (`.lay`) of versions 7.98 and 9.52.
-  It reads layout sections, named sizes and table sets. `tdbio info` reports the layout header.
+  It reads layout sections, named sizes, table sets and stored table references. `tdbio info` reports the layout header.
 
 ## [0.2.0] - 2026-11-29
 
