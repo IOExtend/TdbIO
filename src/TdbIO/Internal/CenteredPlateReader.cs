@@ -34,11 +34,9 @@ internal static class CenteredPlateReader
 
     internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame, IReadOnlyList<GeometryListPoint> contour)
     {
-        int count = contour.Count;
-        if (contour[0].Position == contour[^1].Position)
-            count--;
-        if (count < 3 || contour.Any(point => point.Code != 0 || point.Parameters != default || point.Position.Z != 0))
+        if (ReadPlanarBoundary(contour) is not { } boundary)
             return null;
+        int count = boundary.Count;
 
         ModelVector3D a = frame.Axes.FirstDirection;
         ModelVector3D b = frame.Axes.SecondDirection;
@@ -54,12 +52,12 @@ internal static class CenteredPlateReader
 
         var negativeFace = new ModelVector3D[count];
         var positiveFace = new ModelVector3D[count];
-        var first = contour[0].Position;
+        var first = boundary[0];
         double twiceArea = 0;
         for (int i = 0; i < count; i++)
         {
-            ModelVector3D point = contour[i].Position;
-            ModelVector3D next = contour[(i + 1) % count].Position;
+            ModelVector3D point = boundary[i];
+            ModelVector3D next = boundary[(i + 1) % count];
             if (point == next) return null;
 
             twiceArea += (point.X - first.X) * (next.Y - first.Y) - (point.Y - first.Y) * (next.X - first.X);
@@ -77,6 +75,57 @@ internal static class CenteredPlateReader
             ? new ModelPlateGeometry(thickness, normal, negativeFace, positiveFace)
             : null;
     }
+
+    private static List<ModelVector3D>? ReadPlanarBoundary(IReadOnlyList<GeometryListPoint> points)
+    {
+        int count = points.Count;
+        if (points[0].Position == points[^1].Position)
+        {
+            if (points[0] != points[^1]) return null;
+            count--;
+        }
+        if (count < 3) return null;
+
+        var trims = new double[count];
+        for (int i = 0; i < count; i++)
+        {
+            var point = points[i];
+            if (point.Position.Z != 0) return null;
+            var parameters = point.Parameters;
+            if (point.Code == 0 && parameters == default) continue;
+            if (point.Code != 10 || parameters.Field256 != parameters.Field296 ||
+                parameters.Field376 != 0 || parameters.Field416 != 0 ||
+                parameters.Field256 <= 0)
+                return null;
+            trims[i] = parameters.Field256;
+        }
+
+        var boundary = new List<ModelVector3D>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int nextIndex = (i + 1) % count;
+            ModelVector3D point = points[i].Position;
+            ModelVector3D next = points[nextIndex].Position;
+            double length = EdgeLength(point, next);
+            if (!double.IsFinite(length) || length <= trims[i] + trims[nextIndex])
+                return null;
+            if (trims[i] == 0)
+            {
+                boundary.Add(point);
+                continue;
+            }
+            ModelVector3D previous = points[i == 0 ? count - 1 : i - 1].Position;
+            boundary.Add(TrimPoint(point, previous, trims[i] / EdgeLength(point, previous)));
+            boundary.Add(TrimPoint(point, next, trims[i] / length));
+        }
+        return boundary;
+    }
+
+    private static double EdgeLength(ModelVector3D a, ModelVector3D b) =>
+        double.Hypot(b.X - a.X, b.Y - a.Y);
+
+    private static ModelVector3D TrimPoint(ModelVector3D from, ModelVector3D to, double ratio) =>
+        new(from.X + (to.X - from.X) * ratio, from.Y + (to.Y - from.Y) * ratio, 0);
 
     private static ModelVector3D Offset(ModelVector3D point, ModelVector3D direction, double distance) =>
         new(point.X + direction.X * distance, point.Y + direction.Y * distance, point.Z + direction.Z * distance);

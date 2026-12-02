@@ -28,6 +28,45 @@ public sealed class ModelPlateGeometryTests
         Assert.Equal(16.25, geometry.GetProperty("positiveFace")[3].GetProperty("x").GetDouble());
     }
 
+    [Fact]
+    public void ExpandsAStoredSymmetricChamferOnBothFaces()
+    {
+        var model = Open(pointCode: 10, corner: new(5, 5, 0, 0)).ReadModel();
+        var part = Assert.Single(model.Parts);
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.Equal(4, part.StoredGeometry?.Points?.Count);
+        Assert.Equal([new(3.75, 20, 30), new(3.75, 95, 30), new(3.75, 100, 35),
+            new(3.75, 100, 60), new(3.75, 20, 60)], plate.NegativeFace);
+        Assert.Equal([new(16.25, 20, 30), new(16.25, 95, 30), new(16.25, 100, 35),
+            new(16.25, 100, 60), new(16.25, 20, 60)], plate.PositiveFace);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var value = json.RootElement.GetProperty("parts")[0].GetProperty("centeredPlateGeometry");
+        Assert.Equal(95, value.GetProperty("positiveFace")[1].GetProperty("y").GetDouble());
+        Assert.Equal(35, value.GetProperty("positiveFace")[2].GetProperty("z").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(5f, 4f, 0f)]
+    [InlineData(-5f, -5f, 0f)]
+    [InlineData(5f, 5f, 2f)]
+    [InlineData(31f, 31f, 0f)]
+    public void PreservesUnsupportedChamferParametersWithoutCreatingAFace(float first, float second, float height)
+    {
+        var parameters = new GeometryListPointParameters(first, second, height, 0);
+        var part = Assert.Single(Open(pointCode: 10, corner: parameters).ReadModel().Parts);
+        Assert.Equal(parameters, part.StoredGeometry?.Points?[1].Parameters);
+        Assert.Null(part.CenteredPlateGeometry);
+    }
+
+    [Fact]
+    public void RejectsAdjacentChamfersThatOverlapOnTheirSharedEdge()
+    {
+        var part = Assert.Single(Open(pointCode: 10, corner: new(20, 20, 0, 0),
+            nextChamferDistance: 20).ReadModel().Parts);
+        Assert.Null(part.CenteredPlateGeometry);
+    }
+
     [Theory]
     [InlineData("12.5", false, false, 0, 0)]
     [InlineData("12.5", true, true, 0, 0)]
@@ -59,7 +98,8 @@ public sealed class ModelPlateGeometryTests
     }
 
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
-        int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0)
+        int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
+        GeometryListPointParameters corner = default, float nextChamferDistance = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -84,6 +124,16 @@ public sealed class ModelPlateGeometryTests
         Double(30).CopyTo(points, 120);
         Double(pointZ).CopyTo(points, 184);
         Le32(pointCode).CopyTo(points, 340);
+        BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(260), corner.Field256);
+        BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(300), corner.Field296);
+        BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(380), corner.Field376);
+        BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(420), corner.Field416);
+        if (nextChamferDistance != 0)
+        {
+            Le32(10).CopyTo(points, 344);
+            BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(264), nextChamferDistance);
+            BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(304), nextChamferDistance);
+        }
         Le32(int.MaxValue).CopyTo(points, 352);
 
         var sections = new List<byte[]>

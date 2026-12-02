@@ -17,9 +17,9 @@ public sealed class ModelPlateGeometry
     /// <summary>The unit normal pointing from <see cref="NegativeFace"/> to <see cref="PositiveFace"/>.</summary>
     public ModelVector3D Normal { get; }
 
-    /// <summary>The model-space contour at minus half the thickness, in stored point order.</summary>
+    /// <summary>The model-space contour at minus half the thickness, in boundary order.</summary>
     public IReadOnlyList<ModelVector3D> NegativeFace { get; }
 
-    /// <summary>The model-space contour at plus half the thickness, in stored point order.</summary>
+    /// <summary>The model-space contour at plus half the thickness, in boundary order.</summary>
     public IReadOnlyList<ModelVector3D> PositiveFace { get; }
 }
