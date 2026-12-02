@@ -6,6 +6,9 @@ public sealed partial class DrawingDocument
 {
     private const int ViewSectionOrdinal = 4;
     private const int ViewRowSize = 4740;
+    private const int FirstViewCoordinateSystemOffset = 49;
+    private const int SecondViewCoordinateSystemOffset = 169;
+    private const int ViewScaleOffset = 385;
     private const int MarkSectionOrdinal = 6;
     private const int MarkRowSize = 584;
     private const string ViewPropertyPresetKey = "gr_cl_view_prop";
@@ -25,6 +28,43 @@ public sealed partial class DrawingDocument
                 throw FormatError.At("unexpected drawing view type", row + 1);
             yield return new DrawingView(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9));
         }
+    }
+
+    /// <summary>Reads the stored coordinate systems and scale values in view order.</summary>
+    /// <returns>View geometry with its original three-point coordinate systems and stored scale.</returns>
+    /// <exception cref="InvalidDataException">The view section, a view record, or a stored coordinate or scale is malformed.</exception>
+    public IEnumerable<DrawingViewGeometry> ReadViewGeometry()
+    {
+        foreach (DrawingView view in ReadViews())
+        {
+            long scaleOffset = view.Offset + ViewScaleOffset;
+            double scale = Bytes.F64(_payload, scaleOffset);
+            if (!double.IsFinite(scale) || scale <= 0)
+                throw FormatError.At("drawing view scale must be positive and finite", scaleOffset);
+
+            yield return new DrawingViewGeometry(view, ReadViewCoordinateSystem(view.Offset + FirstViewCoordinateSystemOffset),
+                ReadViewCoordinateSystem(view.Offset + SecondViewCoordinateSystemOffset), scale);
+        }
+    }
+
+    private DrawingViewCoordinateSystem? ReadViewCoordinateSystem(long offset)
+    {
+        const int pointLength = 3 * sizeof(double);
+        var frame = new DrawingViewCoordinateSystem(ReadViewPoint(offset), ReadViewPoint(offset + pointLength),
+            ReadViewPoint(offset + 2 * pointLength));
+        return frame == default ? null : frame;
+    }
+
+    private DrawingPoint3D ReadViewPoint(long offset) =>
+        new(ReadFiniteViewCoordinate(offset), ReadFiniteViewCoordinate(offset + sizeof(double)),
+            ReadFiniteViewCoordinate(offset + 2 * sizeof(double)));
+
+    private double ReadFiniteViewCoordinate(long offset)
+    {
+        double coordinate = Bytes.F64(_payload, offset);
+        if (!double.IsFinite(coordinate))
+            throw FormatError.At("drawing view coordinate must be finite", offset);
+        return coordinate;
     }
 
     /// <summary>Reads the stored property preset names assigned to drawing views.</summary>

@@ -31,6 +31,54 @@ public sealed class DrawingViewTests
         Assert.Empty(text[links[1].TextHeadId].Text.ToArray());
     }
 
+    [Theory]
+    [InlineData(12.5)]
+    [InlineData(0.1)]
+    public void ReadsBothCoordinateSystemsAndTheStoredScale(double scale)
+    {
+        byte[] payload = WithViewAndMark();
+        WriteViewNumbers(payload, 49, [4, 5, 6, 4, 6, 6, 3, 5, 6]);
+        WriteViewNumbers(payload, 169, [40, 50, 60, 41, 50, 60, 40, 50, 61]);
+        WriteViewNumbers(payload, 385, [scale]);
+        var drawing = Open(payload);
+
+        DrawingViewGeometry geometry = Assert.Single(drawing.ReadViewGeometry());
+        Assert.Equal(new DrawingView(ViewRowOffset, 784, 202), geometry.View);
+        Assert.Equal(new DrawingViewCoordinateSystem(new(4, 5, 6), new(4, 6, 6), new(3, 5, 6)),
+            geometry.FirstCoordinateSystem);
+        Assert.Equal(new DrawingViewCoordinateSystem(new(40, 50, 60), new(41, 50, 60), new(40, 50, 61)),
+            geometry.SecondCoordinateSystem);
+        Assert.Equal(scale, geometry.StoredScale);
+    }
+
+    [Fact]
+    public void AllZeroCoordinateSystemsAreUnspecified()
+    {
+        byte[] payload = WithViewAndMark();
+        WriteViewNumbers(payload, 385, [1]);
+
+        DrawingViewGeometry geometry = Assert.Single(Open(payload).ReadViewGeometry());
+        Assert.Null(geometry.FirstCoordinateSystem);
+        Assert.Null(geometry.SecondCoordinateSystem);
+        Assert.Equal(1, geometry.StoredScale);
+    }
+
+    [Theory]
+    [InlineData(385, 0)]
+    [InlineData(385, double.PositiveInfinity)]
+    [InlineData(169 + 16, double.NaN)]
+    public void InvalidViewGeometryReportsTheFieldOffset(int field, double value)
+    {
+        byte[] payload = WithViewAndMark();
+        WriteViewNumbers(payload, 385, [1]);
+        WriteViewNumbers(payload, field, [value]);
+        var drawing = Open(payload);
+
+        Assert.Single(drawing.ReadViews());
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewGeometry().ToArray());
+        Assert.Equal(ViewRowOffset + (long)field, error.Data["Offset"]);
+    }
+
     [Fact]
     public void EmptyViewAndMarkSectionsYieldNoRecords()
     {
@@ -70,6 +118,12 @@ public sealed class DrawingViewTests
 
     private static byte[] Prefix() => Concat(DrawingPayload()[..26], [0, 0, 0, 0x80, 0, 0, 0],
         Concat(Enumerable.Repeat(Concat(Le32(0), Le32(7)), 4).ToArray()));
+
+    private static void WriteViewNumbers(byte[] payload, int field, ReadOnlySpan<double> values)
+    {
+        for (int i = 0; i < values.Length; i++)
+            BinaryPrimitives.WriteDoubleLittleEndian(payload.AsSpan(ViewRowOffset + field + i * sizeof(double)), values[i]);
+    }
 
     private static byte[] WithViewAndMark()
     {

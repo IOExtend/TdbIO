@@ -51,7 +51,11 @@ ends the chain, and the final fragment ends at the first zero byte. Follow the s
 strings in chain order, including XML markup.
 
 View records are in section 4, with a 4740-byte body and row type 260. The u32 values at bytes 5 and 9
-from the flag are the record identifier and view number. Section 6 has 584-byte bodies and row type 264.
+from the flag are the record identifier and view number. Two coordinate systems begin at bytes 49 and 169.
+Each consists of three XYZ points stored as f64 values, in origin, X-axis point and Y-axis point order.
+All nine zero coordinates denote an unspecified system. The stored scale is an f64 at byte 385.
+
+Section 6 has 584-byte bodies and row type 264.
 Its u32 values at bytes 5 and 9 are the record identifier and the number of its view. Stored links to
 mark text chains are u32 values at bytes 409, 413, 417, 429 and 433 from the flag.
 

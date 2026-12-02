@@ -6,6 +6,27 @@ namespace TdbIO;
 /// <param name="Number">The stored number used by view-local records.</param>
 public readonly record struct DrawingView(long Offset, uint Id, uint Number);
 
+/// <summary>A three-dimensional point in a drawing view record.</summary>
+/// <param name="X">The stored X coordinate.</param>
+/// <param name="Y">The stored Y coordinate.</param>
+/// <param name="Z">The stored Z coordinate.</param>
+public readonly record struct DrawingPoint3D(double X, double Y, double Z);
+
+/// <summary>A stored coordinate system defined by its origin and two points on its axes.</summary>
+/// <param name="Origin">The origin of the coordinate system.</param>
+/// <param name="XAxisPoint">A point one unit along the X axis from the origin.</param>
+/// <param name="YAxisPoint">A point one unit along the Y axis from the origin.</param>
+public readonly record struct DrawingViewCoordinateSystem(DrawingPoint3D Origin, DrawingPoint3D XAxisPoint, DrawingPoint3D YAxisPoint);
+
+/// <summary>The coordinate systems and scale stored with a drawing view.</summary>
+/// <param name="View">The view that owns this geometry.</param>
+/// <param name="FirstCoordinateSystem">The first stored coordinate system, or null when all nine coordinates are zero.</param>
+/// <param name="SecondCoordinateSystem">The second stored coordinate system, or null when all nine coordinates are zero.</param>
+/// <param name="StoredScale">The scale value as stored in the view record.</param>
+public readonly record struct DrawingViewGeometry(
+    DrawingView View, DrawingViewCoordinateSystem? FirstCoordinateSystem,
+    DrawingViewCoordinateSystem? SecondCoordinateSystem, double StoredScale);
+
 /// <summary>The name of a stored view property preset and its assignment to a view.</summary>
 /// <param name="View">The view resolved in this drawing.</param>
 /// <param name="Link">The stored link to the text property.</param>

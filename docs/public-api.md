@@ -94,6 +94,10 @@ whole unpacked file.
 The chains expose their source bytes and IDs in chain order. `IsSaveStamp` is false for drawing chains.
 
 `ReadViews()` returns the stored view record offset, identifier and view number.
+`ReadViewGeometry()` returns each view with its two stored coordinate systems and `StoredScale`.
+Each system consists of an origin and two points on its axes, as doubles. An all-zero system is null.
+`StoredScale` is the positive value from the file. The reader preserves its representation.
+
 `ReadMarkTextLinks()` returns the five stored text links per type-264 row, in row and field order.
 Join each `ViewNumber` to a `DrawingView.Number` and each `TextHeadId` to a `TextChain.HeadId`
 within the same drawing. `FieldOffset` gives the link's position relative to the row flag.
