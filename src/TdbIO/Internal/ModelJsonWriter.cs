@@ -282,6 +282,14 @@ internal static class ModelJsonWriter
                 writer.WriteStartObject();
                 WriteVector(writer, "position", point.Position);
                 writer.WriteNumber("code", point.Code);
+                writer.WriteStartObject("parameters");
+                writer.WriteNumber("field256", point.Parameters.Field256);
+                writer.WriteNumber("field296", point.Parameters.Field296);
+                writer.WriteNumber("field376", point.Parameters.Field376);
+                writer.WriteNumber("field416", point.Parameters.Field416);
+                writer.WriteEndObject();
+                if (point.CornerRadius is float radius)
+                    writer.WriteNumber("cornerRadius", radius);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();

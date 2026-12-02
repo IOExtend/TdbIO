@@ -342,7 +342,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `RelationRow` | 16 | 60 | `Id`, `Type`, `Id1`, `Id2`, `Guid` (string), `Flags`. |
 | `WeldingRow` | 20 | 24 | `Id`, `CommonAttrId`, `Seam1Id`, `Seam2Id`, `CompoundSeam1Id`, `CompoundSeam2Id`. |
 | `DrawingRow` | 27 | 256 | One drawing of the model database: `Id`, `ObjType` (34 in the samples), `Mark`, `CreatedAt` and `ModifiedAt` (Unix seconds), `FileName` (the `.dg` file next to the model database) and `TypeName`. |
-| `GeometryPointListRow` | 36 | 456 | `Id`, `BlockIndex`, `HasEndMarker` and up to ten points with coordinates and an integer code per point. |
+| `GeometryPointListRow` | 36 | 456 | `Id`, `BlockIndex`, `HasEndMarker` and up to ten points with coordinates, a code and four parameters per point. |
 | `NumAttrRow` | 38 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
 | `StrAttrRow` | 39 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
 | `PartAttrRow` | 44 | 372 | `Id`, `ObjType`, `FormType`, `ObjClass`, `AssStartNo`, `Flags`, `NPoints`, `PartFlags`, `Prefix`, `Name`, `Profile`, `ParameterStringId`, `AssemblyPosition`, `AssemblyName`, `Material`, `Finish`, `AssemblyType`, `PourPhase`. |
@@ -392,7 +392,8 @@ the legacy lookup in table 3.
 when the node kind and link resolve. Blocks with the same list ID are assembled by their
 zero-based block index through the final end marker. Native JSON includes the root ID, kind code,
 and the linked point list ID or raw field at offset 16. Resolved points appear in sequence order
-with their XYZ values and codes.
+with their XYZ values, codes and four raw parameters. `GeometryListPoint.CornerRadius` and the
+JSON field `cornerRadius` give the stored radius in millimetres for codes 20 and 30.
 
 ## Scene adapter
 

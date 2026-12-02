@@ -47,6 +47,10 @@ public readonly record struct GeometryPointListRow(int Id, int BlockIndex, IRead
     private const int XOffset = 16;
     private const int YOffset = 96;
     private const int ZOffset = 176;
+    private const int Parameter1Offset = 256;
+    private const int Parameter2Offset = 296;
+    private const int Parameter3Offset = 376;
+    private const int Parameter4Offset = 416;
 
     /// <summary>Whether this block has an end marker after its points.</summary>
     public bool HasEndMarker => Points is { Count: < SlotCount };
@@ -69,9 +73,17 @@ public readonly record struct GeometryPointListRow(int Id, int BlockIndex, IRead
             if (code == int.MaxValue) break;
 
             int coordinate = i * sizeof(double);
+            int parameter = i * sizeof(float);
             var position = new ModelVector3D(ReadCoordinate(body, XOffset + coordinate, offset),
                 ReadCoordinate(body, YOffset + coordinate, offset), ReadCoordinate(body, ZOffset + coordinate, offset));
-            points.Add(new GeometryListPoint(position, code));
+            points.Add(new GeometryListPoint(position, code)
+            {
+                Parameters = new GeometryListPointParameters(
+                    ReadParameter(body, Parameter1Offset + parameter, offset),
+                    ReadParameter(body, Parameter2Offset + parameter, offset),
+                    ReadParameter(body, Parameter3Offset + parameter, offset),
+                    ReadParameter(body, Parameter4Offset + parameter, offset)),
+            });
         }
         return new GeometryPointListRow(Bytes.I32(body, 0), Bytes.I32(body, BlockIndexOffset), points.AsReadOnly());
     }
@@ -83,12 +95,34 @@ public readonly record struct GeometryPointListRow(int Id, int BlockIndex, IRead
             throw FormatError.At("geometry point coordinate must be finite", offset + index);
         return value;
     }
+
+    private static float ReadParameter(ReadOnlySpan<byte> body, int index, long offset)
+    {
+        float value = Bytes.F32(body, index);
+        if (!float.IsFinite(value))
+            throw FormatError.At("geometry point parameter must be finite", offset + index);
+        return value;
+    }
 }
 
 /// <summary>A point and its stored code in a geometry list.</summary>
 /// <param name="Position">The three coordinates in the point list's own frame.</param>
 /// <param name="Code">The raw integer associated with this point.</param>
-public readonly record struct GeometryListPoint(ModelVector3D Position, int Code);
+public readonly record struct GeometryListPoint(ModelVector3D Position, int Code)
+{
+    /// <summary>The four stored single-precision parameters for this point.</summary>
+    public GeometryListPointParameters Parameters { get; internal init; }
+
+    /// <summary>The stored corner radius in millimetres for rounding code 20 and arc code 30, or null for other codes.</summary>
+    public float? CornerRadius => Code is 20 or 30 ? Parameters.Field256 : null;
+}
+
+/// <summary>Values associated with one point in the four parameter arrays of a table 36 block.</summary>
+/// <param name="Field256">The value from the array at byte 256 of the row body.</param>
+/// <param name="Field296">The value from the array at byte 296 of the row body.</param>
+/// <param name="Field376">The value from the array at byte 376 of the row body.</param>
+/// <param name="Field416">The value from the array at byte 416 of the row body.</param>
+public readonly record struct GeometryListPointParameters(float Field256, float Field296, float Field376, float Field416);
 
 /// <summary>The geometry root resolved for a part.</summary>
 /// <param name="Root">The referenced row of table 127.</param>

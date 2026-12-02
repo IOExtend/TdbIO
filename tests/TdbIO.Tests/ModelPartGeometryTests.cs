@@ -116,6 +116,45 @@ public sealed class ModelPartGeometryTests
         Assert.Equal(row + 1 + 184, error.Data["Offset"]);
     }
 
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(20, true)]
+    [InlineData(30, true)]
+    [InlineData(40, false)]
+    public void ExposesStoredParametersAndOnlyTheConfirmedRadius(int code, bool hasRadius)
+    {
+        byte[] list = PointList(2);
+        BinaryPrimitives.WriteInt32LittleEndian(list.AsSpan(340), code);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(260), 12.5f);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(300), 8.25f);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(380), -3.5f);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(420), 1.75f);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(264), float.PositiveInfinity);
+
+        var model = Open(600, Nodes(Row(Node(1))), Lists(Row(list))).ReadModel();
+        var point = model.Parts[0].StoredGeometry!.Value.Points![1];
+        Assert.Equal(new GeometryListPointParameters(12.5f, 8.25f, -3.5f, 1.75f), point.Parameters);
+        Assert.Equal(hasRadius ? 12.5f : (float?)null, point.CornerRadius);
+
+        using var output = JsonDocument.Parse(model.ToJson());
+        var jsonPoint = output.RootElement.GetProperty("parts")[0].GetProperty("storedGeometry").GetProperty("points")[1];
+        Assert.Equal(-3.5f, jsonPoint.GetProperty("parameters").GetProperty("field376").GetSingle());
+        Assert.Equal(hasRadius, jsonPoint.TryGetProperty("cornerRadius", out var radius));
+        if (hasRadius)
+            Assert.Equal(12.5f, radius.GetSingle());
+    }
+
+    [Fact]
+    public void ReportsNonfinitePointParametersAtTheirStoredOffset()
+    {
+        byte[] list = PointList(2);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(420), float.NaN);
+        var document = Open(600, Nodes(Row(Node(1))), Lists(Row(list)));
+        long row = Assert.Single(document.ReadTables().Single(table => table.Key == 36).Rows).Offset;
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(row + 1 + 420, error.Data["Offset"]);
+    }
+
     private static Db1Document Open(int root, params byte[][] sections)
     {
         byte[] part = Concat(Le32(15), new byte[16], Le32(root), new byte[40]);
