@@ -11,8 +11,8 @@ id range and GUID map files, `history.db`, DSTV NC files (`.nc1`), templates (`.
 - Tells the kind of a file from its content and opens it as a typed, read-only document.
 - Unpacks the gzip wrapper of model files and checks it (size, CRC-32), with a cap on the unpacked size.
 - Reads the header of model databases, the id map, the text chains and the date of each save stamp.
-- Reads the header, identifier list, and named numeric and text properties of version 9.52 drawing files.
-  Drawing sections are also available as raw rows.
+- Reads the header, identifiers, size and named properties of version 9.52 drawing files. Drawing sections
+  are also available as raw rows.
 - Walks the table sections of model databases and DBV@ files to the last byte. Rows are given as raw bytes, and the
   rows of the most used tables of a model database also as typed values.
 - Builds a read-only object model of a model database: parts, assemblies, bolts, welds, their points and attributes.
@@ -199,7 +199,7 @@ file name.
 | `.nc1` (DSTV NC) | `Nc1` | Header fields, blocks, `AK` and `BO` lines | Lines of other blocks, the meaning of number suffixes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
-| Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, raw sections and named properties |
+| Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections and named properties |
 
 Values that differ from the ones always seen are kept and reported in `Warnings`.
 

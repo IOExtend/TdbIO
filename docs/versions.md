@@ -49,6 +49,10 @@ code (0 or 1), an f64 value and a 21-byte name field. The text property section 
 is a u32 identifier, u32 type code 2, a 21-byte name field and an 81-byte text field. The names and values
 use zero padding within their fields.
 
+The width and height are consecutive little-endian f64 values in millimetres. They start at body offset 16
+in section 7 and body offset 112 in section 9, with section ordinals counted from zero. Each section has
+one row. The size row begins with tag 266 and the duplicate row begins with tag 269.
+
 ### Gzip compression: Single-member vs Multi-member streams
 
 A key variation across releases lies in how gzip compression is written to disk:

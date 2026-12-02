@@ -94,6 +94,10 @@ The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offs
 provided or strict ASCII by default. Offsets of both records point to their row flag. Each method checks the
 sections through the requested property section.
 
+`ReadSize()` returns a `DrawingSize` with `Width` and `Height` in millimetres in the stored orientation.
+It checks the two copies of these dimensions in the drawing file. Invalid or conflicting values cause an
+`InvalidDataException` with the unpacked byte offset.
+
 ## Table sections and DBV@ files
 
 | Type | Use |
