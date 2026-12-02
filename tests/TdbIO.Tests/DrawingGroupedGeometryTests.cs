@@ -8,6 +8,7 @@ public sealed class DrawingGroupedGeometryTests
     private const int ObjectSize = 296;
     private const int GroupSize = 496;
     private const int LinkSize = 32;
+    private const int PointRowSize = 144;
     private const int FirstObjectOffset = 26 + 7 + 14 * 8;
 
     [Fact]
@@ -38,6 +39,63 @@ public sealed class DrawingGroupedGeometryTests
         Assert.Empty(drawing.ReadType278Objects());
         Assert.Empty(drawing.ReadGeometryGroups());
         Assert.Empty(drawing.ReadGeometryGroupLinks());
+        Assert.Empty(drawing.ReadGeometryPointRecords());
+        Assert.Empty(drawing.ReadGeometryChain(0));
+    }
+
+    [Fact]
+    public void FollowsPointRecordsFromTheObjectUsingStoredIds()
+    {
+        byte[] point = PointRecord(34, 1, 0);
+        byte[] triangle = PointRecord(42, 3, 34);
+        byte[] quadrilateral = PointRecord(900, 4, 42);
+        byte[] unknown = PointRecord(500, 9, 900);
+        var drawing = Open(Section(ObjectSize, Object(55, geometryHead: 500)), Section(GroupSize), Section(LinkSize),
+            Section(PointRowSize, point, triangle, quadrilateral, unknown));
+        var source = Assert.Single(drawing.ReadType278Objects());
+
+        Assert.Equal(500u, source.GeometryHeadId);
+        Assert.Equal([34u, 42u, 900u, 500u], drawing.ReadGeometryPointRecords().Select(row => row.Id));
+        var chain = drawing.ReadGeometryChain(source.GeometryHeadId);
+        Assert.Equal([500u, 900u, 42u, 34u], chain.Select(row => row.Id));
+        Assert.Equal([900u, 42u, 34u, 0u], chain.Select(row => row.NextId));
+        Assert.Equal([9u, 4u, 3u, 1u], chain.Select(row => row.TypeCode));
+        Assert.Equal([0, 4, 3, 1], chain.Select(row => row.Points.Length));
+        Assert.Equal([default, new DrawingPoint3D(2, 3, -4), new DrawingPoint3D(5, 6, -7), new DrawingPoint3D(8, 9, -10)],
+            chain[1].Points.ToArray());
+        Assert.Equal(default, Assert.Single(chain[3].Points.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(88u, "missing")]
+    [InlineData(16u, "cycle")]
+    public void InvalidChainLinksReportTheirOffset(uint next, string errorText)
+    {
+        var drawing = Open(Section(ObjectSize), Section(GroupSize), Section(LinkSize),
+            Section(PointRowSize, PointRecord(16, 1, 23), PointRecord(23, 1, next)));
+        long second = drawing.ReadGeometryPointRecords().Last().Offset;
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadGeometryChain(16));
+        Assert.Contains(errorText, error.Message);
+        Assert.Equal(second + 141, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void RepeatedPointRecordIdReportsTheIdField()
+    {
+        var drawing = Open(Section(ObjectSize), Section(GroupSize), Section(LinkSize),
+            Section(PointRowSize, PointRecord(16, 1, 0), PointRecord(16, 4, 0)));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadGeometryChain(16));
+        Assert.Equal(drawing.ReadGeometryPointRecords().Last().Offset + 1, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void NonFinitePointCoordinateReportsTheComponentOffset()
+    {
+        byte[] row = PointRecord(16, 3, 0);
+        Double(double.NegativeInfinity).CopyTo(row, 65);
+        var drawing = Open(Section(ObjectSize), Section(GroupSize), Section(LinkSize), Section(PointRowSize, row));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadGeometryChain(16));
+        Assert.Equal(drawing.ReadSections().ElementAt(15).Offset + 8 + 65, error.Data["Offset"]);
     }
 
     [Fact]
@@ -68,11 +126,12 @@ public sealed class DrawingGroupedGeometryTests
         Assert.Equal(FirstObjectOffset + 4L, error.Data["Offset"]);
     }
 
-    private static DrawingDocument Open(byte[] objects, byte[] groups, byte[] links)
+    private static DrawingDocument Open(byte[] objects, byte[] groups, byte[] links, byte[]? points = null)
     {
         byte[][] sections = Enumerable.Repeat(Section(7), 17).ToArray();
         sections[13] = objects;
         sections[14] = groups;
+        sections[15] = points ?? Section(PointRowSize);
         sections[16] = links;
         byte[] payload = Concat(DrawingPayload()[..26], [0, 0, 0, 0x80, 0, 0, 0], Concat(sections));
         return Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
@@ -80,12 +139,23 @@ public sealed class DrawingGroupedGeometryTests
 
     private static byte[] Section(int width, params byte[][] rows) => Concat(Le32(rows.Length), Le32(width), Concat(rows));
 
-    private static byte[] Object(uint id)
+    private static byte[] Object(uint id, uint geometryHead = 0)
     {
         byte[] row = new byte[ObjectSize + 1];
         Concat([4], Le32(278), Le32(id), Le32(17), Le32(13)).CopyTo(row, 0);
         Concat(Double(3), Double(9), Double(-4), Double(3), Double(10), Double(-4),
             Double(2), Double(9), Double(-4), Double(1.5), Double(-4.25)).CopyTo(row, 17);
+        Le32(geometryHead).CopyTo(row, 145);
+        return row;
+    }
+
+    private static byte[] PointRecord(uint id, uint code, uint next)
+    {
+        byte[] row = new byte[PointRowSize + 1];
+        Concat([4], Le32(id), Le32(code)).CopyTo(row, 0);
+        Concat(Double(2), Double(3), Double(-4), Double(5), Double(6), Double(-7),
+            Double(8), Double(9), Double(-10)).CopyTo(row, 33);
+        Le32(next).CopyTo(row, 141);
         return row;
     }
 

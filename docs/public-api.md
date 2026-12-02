@@ -150,6 +150,11 @@ to mark XML in `ReadTextSection()`. A zero ID means the link is absent. `Field13
 type-278 record. `Field89` and `Field97` preserve the two following doubles.
 `ReadGeometryGroupLinks()` returns the type-279 associations. Match `DrawingObjectId` to the type-278
 object's ID and `GroupId` to the ID from `ReadGeometryGroups()`. Each group reports its raw `Field5`.
+`ReadGeometryPointRecords()` returns the geometry records of section 15 in file order. Types 1, 3 and 4
+have one, three and four XYZ points respectively. Unrecognized types retain their IDs and links, with
+their original bytes available through `ReadSections()`.
+Pass a type-278 object's `GeometryHeadId` to `ReadGeometryChain()` to follow the stored records in order.
+The method returns an empty list when the head ID is zero and reports missing, repeated or cyclic IDs.
 
 `ReadGrids()` and `ReadGridLines()` return the stored grids and grid lines. Join
 `DrawingGridLine.GridId` to `DrawingGrid.Id` in the same drawing. Resolve each
