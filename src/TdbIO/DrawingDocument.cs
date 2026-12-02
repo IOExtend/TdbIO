@@ -79,6 +79,13 @@ public sealed partial class DrawingDocument : TdbDocument
         return section;
     }
 
+    private double ReadFiniteCoordinate(long offset, string name)
+    {
+        double coordinate = Bytes.F64(_payload, offset);
+        if (!double.IsFinite(coordinate)) throw FormatError.At($"{name} must be finite", offset);
+        return coordinate;
+    }
+
     private int SectionsOffset()
     {
         int position = ContentOffset;

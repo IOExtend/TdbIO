@@ -111,6 +111,10 @@ the same index. Some view numbers have no matching `DrawingView`.
 `DrawingModelObjectLabelLink.DrawingObjectId` and object-scoped `DrawingPropertyLink.ScopeId` values can
 be matched to `Id` in this index within the same drawing.
 
+`ReadPluginReferences()` returns plug-in object IDs, stored view numbers and `NameTextHeadId` links.
+Match a name link to `TextChain.HeadId` from `ReadTextSection()` in the same drawing. The plug-in object
+ID also matches the type-305 entry in `ReadObjectIndex()` and the scope of its stored properties.
+
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
 on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding model for each `ModelObjectGuid`.
@@ -119,6 +123,11 @@ on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding mode
 `ReadMarkTextLinks()` returns the five stored text links per type-264 row, in row and field order.
 Join each `ViewNumber` to a `DrawingView.Number` and each `TextHeadId` to a `TextChain.HeadId`
 within the same drawing. `FieldOffset` gives the link's position relative to the row flag.
+
+`ReadMarkPositionLinks()` returns links from marks to type-311 objects. Join `MarkId` to
+`DrawingMarkTextLink.ObjectId` and `PositionId` to `DrawingMarkPosition.Id` from `ReadMarkPositions()`
+within the same drawing. A mark can have several positions. `ReadMarkPositions()` preserves both stored
+X/Y pairs, including zero values, and the raw `Field61`. Use `ReadObjectIndex()` for the stored view number.
 
 `ReadNumericProperties()` returns records with `Offset`, `Id`, `TypeCode`, `Name` and a double-precision `Value`.
 The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offset`, `Id`, `Name` and a text

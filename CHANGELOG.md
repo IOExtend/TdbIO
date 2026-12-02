@@ -15,6 +15,8 @@ API between minor releases.
   `ReadViewGeometry()` exposes the two stored view coordinate systems, their planar bounds and the scale value.
   `ReadModelObjectReferences()` reads stored links from drawing records to model objects.
   `ReadObjectIndex()` reads the drawing's stored object IDs, types, view numbers and related object IDs.
+  `ReadPluginReferences()` exposes the stored links to plug-in names.
+  `ReadMarkPositionLinks()` and `ReadMarkPositions()` expose mark position links and coordinate pairs.
   `ReadModelObjectLabelLinks()` exposes the stored model object GUIDs and links to drawing label text chains.
   `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.
   Their link readers expose the stored scopes, and `ReadViewPropertyPresets()` resolves the names assigned to views.

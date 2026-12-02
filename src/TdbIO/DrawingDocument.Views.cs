@@ -100,13 +100,7 @@ public sealed partial class DrawingDocument
         return bounds == default ? null : bounds;
     }
 
-    private double ReadFiniteViewCoordinate(long offset)
-    {
-        double coordinate = Bytes.F64(_payload, offset);
-        if (!double.IsFinite(coordinate))
-            throw FormatError.At("drawing view coordinate must be finite", offset);
-        return coordinate;
-    }
+    private double ReadFiniteViewCoordinate(long offset) => ReadFiniteCoordinate(offset, "drawing view coordinate");
 
     /// <summary>Reads the stored property preset names assigned to drawing views.</summary>
     /// <returns>Assignments in text property link order. Only links with a nonzero view number are eligible.</returns>
