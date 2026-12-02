@@ -97,6 +97,8 @@ PL cuts from centered plates when the tool passes through both faces. Inclined t
 when the boundary topology stays constant through the thickness. The remaining plate may have
 holes, altered outer edges or separate pieces in one mesh. A cut that consumes the entire body leaves the scene
 element with no mesh. IFC still exports its proxy boxes. Other cuts are available as links in the native model.
+Plane cuts on reconstructed plates and straight profiles keep the side opposite the stored normal.
+They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.
 
 All three exports report the number of proxy boxes when any are used. The scene JSON export (`--scene-json`) and the HTML

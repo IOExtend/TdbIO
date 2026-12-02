@@ -1,5 +1,6 @@
 using Clipper2Lib;
 using IOScene;
+using static TdbIO.Scene.PolygonCapTriangulation;
 
 namespace TdbIO.Scene;
 

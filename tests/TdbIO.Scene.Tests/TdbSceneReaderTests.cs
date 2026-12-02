@@ -521,8 +521,7 @@ public sealed class TdbSceneReaderTests
             (9, new(20, 0, 0), new(1, 0, 0)),
             (9, new(30, 0, 0), new(1, 0, 0)),
             (9, new(940, 10, 0), new(-1, 0, 0)),
-            (9, new(940, -12, 34), new(1, 0, 0)),
-            (12, new(900, 0, 0), new(1, 0, 0)));
+            (9, new(940, -12, 34), new(1, 0, 0)));
 
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(0, mesh.Vertices.Min(p => p.X), 12);
@@ -543,6 +542,68 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(0.008, AssertClosedAndMeasureCap(mesh, new(1, 0, 0)), 12);
     }
 
+    [Fact]
+    public void ClipsOnlyThePositiveHalfSpaceOfAPartialCutThroughAFittedEnd()
+    {
+        double diagonal = Math.Sqrt(0.5);
+        var model = SectionWithFittings(shifted: false,
+            (9, new(-20, 0, 0), new(1, 0, 0)),
+            (12, new(0, 0, 0), new(-diagonal, diagonal, 0)));
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        Assert.Equal(-0.02, mesh.Vertices.Min(p => p.X), 12);
+        Assert.Equal(1, mesh.Vertices.Max(p => p.X), 12);
+        Assert.All(mesh.Vertices, point => Assert.True(point.Y - point.X <= 1e-12));
+        Assert.Equal(0.0024, AssertClosedAndMeasureCap(mesh, new(-1, 0, 0)), 12);
+        Assert.Equal(0.0056 * Math.Sqrt(2), AssertClosedAndMeasureCap(mesh, new(-diagonal, diagonal, 0)), 12);
+    }
+
+    [Fact]
+    public void CapsTheCutEndOfAHollowSectionAroundItsHole()
+    {
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("PD80*10", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2, frame: frame,
+            placement: new(0, 0), roundSection: new(80, 60));
+        SetPlaneOperations(model, (12, new(600, 0, 0), new(1, 0, 0)));
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        double expectedArea = 36 * Math.Sin(Math.Tau / 72) * (0.04 * 0.04 - 0.03 * 0.03);
+        Assert.Equal(0.6, mesh.Vertices.Max(p => p.X), 12);
+        Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh, endX: 0.6), 12);
+    }
+
+    [Fact]
+    public void AppliesTwoPlaneCutsToAPlateAndJoinsTheirCaps()
+    {
+        var plate = TestPlate([new(0, 0, 0), new(100, 0, 0), new(100, 100, 0), new(0, 100, 0)]);
+        var model = SinglePartModel("PL5", null, null, plate: plate);
+        SetPlaneOperations(model, (12, new(60, 0, 0), new(1, 0, 0)), (12, new(0, 80, 0), new(0, 1, 0)));
+        var result = TdbSceneReader.Read(model);
+        var mesh = Assert.Single(result.Document.Geometries);
+
+        Assert.Equal(1, result.CenteredPlateCount);
+        Assert.Equal(0.06, mesh.Vertices.Max(p => p.X), 12);
+        Assert.Equal(0.08, mesh.Vertices.Max(p => p.Y), 12);
+        Assert.Equal(0.0048, AssertClosedAndMeasureCap(mesh, new(0, 0, 1)), 12);
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(1000, 1)]
+    [InlineData(1010, 1)]
+    public void HandlesFullRemovalAndPlanesOutsideTheSection(double position, int geometryCount)
+    {
+        var model = SectionWithFittings(shifted: false, (12, new(position, 0, 0), new(1, 0, 0)));
+        var result = TdbSceneReader.Read(model);
+
+        Assert.Equal(1, result.PartCount);
+        Assert.Equal(geometryCount, result.ElementsWithGeometry);
+        Assert.Equal(geometryCount, result.RectangularSectionCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Equal(geometryCount, result.Document.Geometries.Count);
+        if (geometryCount == 1) Assert.Equal(36, result.Document.Geometries[0].Indices.Count);
+    }
+
     private static TeklaModel SectionWithFittings(bool shifted,
         params (int Kind, ModelVector3D Origin, ModelVector3D Normal)[] fittings)
     {
@@ -550,16 +611,22 @@ public sealed class TdbSceneReaderTests
         var model = SinglePartModel("PL100*80", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2, frame: frame,
             rectangularSection: new(100, 80),
             rectangularPlacement: shifted ? new(10, -20, 0, 0) : new(0, 0, 0, 0));
+        SetPlaneOperations(model, fittings);
+        return model;
+    }
+
+    private static void SetPlaneOperations(TeklaModel model,
+        params (int Kind, ModelVector3D Origin, ModelVector3D Normal)[] operations)
+    {
         var target = Assert.Single(model.Parts);
-        target.PlaneOperations = fittings.Select((fitting, i) =>
+        target.PlaneOperations = operations.Select((operation, i) =>
         {
             int operandId = 200 + i;
-            var plane = new ModelObject(operandId, Guid.Empty, fitting.Kind, 0, 0, null, null);
-            var relation = new RelationRow(300 + i, fitting.Kind, target.Id, operandId, "", 0);
-            var coordinates = new CoordsysRow(operandId, 400 + i, fitting.Origin.X, fitting.Origin.Y, fitting.Origin.Z, 100);
-            return new ModelPlaneOperation(relation, target, plane, coordinates, default, fitting.Normal);
+            var plane = new ModelObject(operandId, Guid.Empty, operation.Kind, 0, 0, null, null);
+            var relation = new RelationRow(300 + i, operation.Kind, target.Id, operandId, "", 0);
+            var coordinates = new CoordsysRow(operandId, 400 + i, operation.Origin.X, operation.Origin.Y, operation.Origin.Z, 100);
+            return new ModelPlaneOperation(relation, target, plane, coordinates, default, operation.Normal);
         }).ToArray();
-        return model;
     }
 
     [Theory]

@@ -268,11 +268,8 @@ public static class TdbSceneReader
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, out var plateMesh))
             {
-                if (plateMesh is not null)
-                {
-                    AddGeometry(plateMesh);
+                if (plateMesh is not null && AddSolidGeometry(plateMesh))
                     centeredPlateCount++;
-                }
                 continue;
             }
 
@@ -286,8 +283,7 @@ public static class TdbSceneReader
             if (options.ProfileCatalog is { } catalog && catalog.TryGetParallelISection(part.Profile, out var section) &&
                 CatalogISectionMesh.Create(nextGeomId, part, start, end, section) is { } sectionMesh)
             {
-                AddSectionGeometry(sectionMesh);
-                catalogISectionCount++;
+                if (AddSectionGeometry(sectionMesh)) catalogISectionCount++;
                 continue;
             }
 
@@ -298,8 +294,7 @@ public static class TdbSceneReader
             if (round is { } roundSection &&
                 RoundSectionMesh.Create(nextGeomId, part, start, end, roundSection) is { } roundMesh)
             {
-                AddSectionGeometry(roundMesh);
-                roundSectionCount++;
+                if (AddSectionGeometry(roundMesh)) roundSectionCount++;
                 continue;
             }
 
@@ -307,8 +302,7 @@ public static class TdbSceneReader
                 rectangularCatalog.TryGetRectangularHollowSection(part.Profile, out var rectangular) &&
                 CatalogRectangularHollowSectionMesh.Create(nextGeomId, part, start, end, rectangular) is { } rectangularMesh)
             {
-                AddSectionGeometry(rectangularMesh);
-                rectangularHollowSectionCount++;
+                if (AddSectionGeometry(rectangularMesh)) rectangularHollowSectionCount++;
                 continue;
             }
 
@@ -316,8 +310,7 @@ public static class TdbSceneReader
                 angleCatalog.TryGetAngleSection(part.Profile, out var angle) &&
                 CatalogAngleSectionMesh.Create(nextGeomId, part, start, end, angle) is { } angleMesh)
             {
-                AddSectionGeometry(angleMesh);
-                catalogAngleSectionCount++;
+                if (AddSectionGeometry(angleMesh)) catalogAngleSectionCount++;
                 continue;
             }
 
@@ -325,15 +318,13 @@ public static class TdbSceneReader
                 channelCatalog.TryGetParallelChannel(part.Profile, out var channel) &&
                 CatalogChannelSectionMesh.Create(nextGeomId, part, start, end, channel) is { } channelMesh)
             {
-                AddSectionGeometry(channelMesh);
-                catalogChannelSectionCount++;
+                if (AddSectionGeometry(channelMesh)) catalogChannelSectionCount++;
                 continue;
             }
 
             if (RectangularSectionMesh.Create(nextGeomId, part, start, end) is { } rectangleMesh)
             {
-                AddSectionGeometry(rectangleMesh);
-                rectangularSectionCount++;
+                if (AddSectionGeometry(rectangleMesh)) rectangularSectionCount++;
                 continue;
             }
 
@@ -362,10 +353,18 @@ public static class TdbSceneReader
                     string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
             }
 
-            void AddSectionGeometry(SceneGeometry geometry)
+            bool AddSectionGeometry(SceneGeometry geometry)
             {
                 SectionEndFittings.Apply(geometry, part, start, end);
-                AddGeometry(geometry);
+                return AddSolidGeometry(geometry);
+            }
+
+            bool AddSolidGeometry(SceneGeometry geometry)
+            {
+                if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
+                    return false;
+                AddGeometry(cut);
+                return true;
             }
 
             void AddGeometry(SceneGeometry geometry)

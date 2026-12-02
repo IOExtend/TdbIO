@@ -1,0 +1,155 @@
+using Clipper2Lib;
+using IOScene;
+using static TdbIO.Scene.PolygonCapTriangulation;
+
+namespace TdbIO.Scene;
+
+internal static class PlaneCutCap
+{
+    private const double GridUnitsPerMetre = 10_000_000_000;
+    private const double MaxGridCoordinate = 1e13;
+
+    internal static bool Append(IReadOnlyList<Vector3d> points, Vector3d normal,
+        IReadOnlyCollection<(int Start, int End)> boundary,
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices)
+    {
+        if (boundary.Count == 0) return true;
+        if (TraceLoops(boundary) is not { } loops) return false;
+
+        Vector3d origin = points[loops[0][0]];
+        Vector3d basis = Math.Abs(normal.X) < 0.9 ? Vector3d.UnitX : Vector3d.UnitY;
+        Vector3d x = Vector3d.Cross(basis, normal).Normalized(), y = Vector3d.Cross(normal, x);
+        var rings = new Paths64();
+        var capPoints = new List<int>();
+        var subdivisions = new Dictionary<(int, int), List<int>>();
+        var occupied = new HashSet<Point64>();
+        foreach (int[] loop in loops)
+        {
+            var grid = new Point64[loop.Length];
+            for (int i = 0; i < loop.Length; i++)
+            {
+                Vector3d p = points[loop[i]] - origin;
+                double u = Vector3d.Dot(p, x) * GridUnitsPerMetre;
+                double v = Vector3d.Dot(p, y) * GridUnitsPerMetre;
+                if (!(Math.Abs(u) <= MaxGridCoordinate && Math.Abs(v) <= MaxGridCoordinate))
+                    return false;
+                grid[i] = new((long)Math.Round(u), (long)Math.Round(v));
+                if (!occupied.Add(grid[i])) return false;
+            }
+
+            List<int> corners = FindCorners(grid);
+            var ring = new Path64(corners.Count);
+            for (int i = 0; i < corners.Count; i++)
+            {
+                int a = corners[i], b = corners[(i + 1) % corners.Count];
+                ring.Add(grid[a]);
+                capPoints.Add(loop[a]);
+                int j = (a + 1) % loop.Length;
+                if (j == b) continue;
+
+                var chain = new List<int>();
+                for (; j != b; j = (j + 1) % loop.Length)
+                    chain.Add(loop[j]);
+                subdivisions.Add((loop[a], loop[b]), chain);
+            }
+            rings.Add(ring);
+        }
+
+        Int128 area = TwiceArea(rings);
+        if (area <= 0 || TriangulateCap(rings, area) is not { } triangles) return false;
+        for (int i = 0; i < triangles.Length; i += 3)
+        {
+            int a = capPoints[triangles[i]], b = capPoints[triangles[i + 1]], c = capPoints[triangles[i + 2]];
+            if (subdivisions.ContainsKey((a, b)) || subdivisions.ContainsKey((b, c)) || subdivisions.ContainsKey((c, a)))
+            {
+                // Triangulation can omit collinear boundary vertices. Reinsert their
+                // edges in a fan so every cap edge has an exact wall counterpart.
+                Vector3d center = points[a] + ((points[b] - points[a]) + (points[c] - points[a])) * (1.0 / 3);
+                if (!AppendFan(center, a, b) || !AppendFan(center, b, c) || !AppendFan(center, c, a))
+                    return false;
+            }
+            else if (!AppendTriangle(points[a], points[b], points[c]))
+            {
+                return false;
+            }
+        }
+        return true;
+
+        bool AppendFan(Vector3d center, int first, int last)
+        {
+            int previous = first;
+            if (subdivisions.TryGetValue((first, last), out var chain))
+            {
+                foreach (int next in chain)
+                {
+                    if (!AppendTriangle(center, points[previous], points[next])) return false;
+                    previous = next;
+                }
+            }
+            return AppendTriangle(center, points[previous], points[last]);
+        }
+
+        bool AppendTriangle(Vector3d a, Vector3d b, Vector3d c)
+        {
+            double area = Vector3d.Dot(Vector3d.Cross(b - a, c - a), normal);
+            if (!(area > 0) || !double.IsFinite(area)) return false;
+            int start = vertices.Count;
+            vertices.AddRange([a, b, c]);
+            normals.AddRange([normal, normal, normal]);
+            indices.AddRange([start, start + 1, start + 2]);
+            return true;
+        }
+    }
+
+    private static List<int[]>? TraceLoops(IReadOnlyCollection<(int Start, int End)> boundary)
+    {
+        var next = new Dictionary<int, int>();
+        var previous = new HashSet<int>();
+        foreach (var edge in boundary)
+        {
+            if (!next.TryAdd(edge.End, edge.Start) || !previous.Add(edge.Start)) return null;
+        }
+        var loops = new List<int[]>();
+        foreach (int start in next.Keys.Order().ToArray())
+        {
+            if (!next.ContainsKey(start)) continue;
+            var path = new List<int>();
+            int current = start;
+            do
+            {
+                path.Add(current);
+                if (!next.Remove(current, out current)) return null;
+            } while (current != start);
+            if (path.Count < 3) return null;
+            loops.Add(path.ToArray());
+        }
+        return loops;
+    }
+
+    private static List<int> FindCorners(Point64[] ring)
+    {
+        var corners = Enumerable.Range(0, ring.Length).ToList();
+        bool removed;
+        do
+        {
+            removed = false;
+            for (int i = corners.Count - 1; i >= 0 && corners.Count > 3; i--)
+            {
+                Point64 a = ring[corners[(i + corners.Count - 1) % corners.Count]];
+                Point64 b = ring[corners[i]];
+                Point64 c = ring[corners[(i + 1) % corners.Count]];
+                Point64 edge = c - a, offset = b - a;
+                Int128 along = (Int128)edge.X * offset.X + (Int128)edge.Y * offset.Y;
+                Int128 length = (Int128)edge.X * edge.X + (Int128)edge.Y * edge.Y;
+                if (along <= 0 || along >= length) continue;
+
+                // Rounding the projected endpoints can displace a straight chain by grid units.
+                Int128 cross = (Int128)edge.X * offset.Y - (Int128)edge.Y * offset.X;
+                if (Int128.Abs(cross) > 2 * (Math.Abs(edge.X) + Math.Abs(edge.Y))) continue;
+                corners.RemoveAt(i);
+                removed = true;
+            }
+        } while (removed && corners.Count > 3);
+        return corners;
+    }
+}

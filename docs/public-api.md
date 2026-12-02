@@ -488,6 +488,11 @@ wall edges when the inclined tools have disjoint swept bounds and the cut bounda
 intersections through the thickness. If it cannot verify the correspondence, it applies the supported parallel cuts.
 The mesh can contain holes and separate pieces. A fully consumed plate remains as an element with no mesh.
 Blind cuts and other model operations remain available as native data.
+After fitting a reconstructed straight section or building a reconstructed plate, the adapter applies the linked
+plane cuts (type 12). It clips the triangle mesh to the negative half-space of each plane in relationship order.
+The adapter closes the section with a face normal pointing toward the removed material and respects any holes
+in the section. If a cut cannot form a closed section, the adapter retains the mesh from the preceding operation.
+A fully consumed element has no mesh.
 `ElementsWithGeometry` counts every mesh.
 
 ## Profile catalogs
