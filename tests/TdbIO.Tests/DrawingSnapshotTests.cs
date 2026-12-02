@@ -147,11 +147,35 @@ public sealed class DrawingSnapshotTests
             snapshot.ReadLeadingViewHeaders());
     }
 
+    [Theory]
+    [InlineData(0x71, 95, 85, 2, 13)]
+    [InlineData(0x74, 113, 93, 4, 13)]
+    [InlineData(0x76, 113, 93, 4, 13)]
+    [InlineData(0x78, 121, 101, 4, 21)]
+    public void ReadsViewCoordinateSystemWithItsStoredAxisLengths(int marker, int length, int scaleOffset,
+        int countWidth, int frameOffset)
+    {
+        byte[] view = ViewHeader(length, scaleOffset, countWidth, 8, 20, 0);
+        Coordinates(3.25, 4, -5, 4.25, 4, -5, 3.25, 4, 995).CopyTo(view, frameOffset);
+        var snapshot = Open(SnapshotWithViews(marker, view));
+        var header = Assert.Single(snapshot.ReadGraphicViews()).Header;
+        Assert.Equal(new DrawingPoint2D(14, -8), header.PaperOrigin);
+        Assert.Equal(new DrawingViewCoordinateSystem(new(3.25, 4, -5), new(4.25, 4, -5), new(3.25, 4, 995)),
+            header.CoordinateSystem);
+
+        using var json = JsonDocument.Parse(snapshot.ToJson());
+        var jsonHeader = json.RootElement.GetProperty("views")[0].GetProperty("header");
+        Assert.Equal(-8, jsonHeader.GetProperty("paperOrigin").GetProperty("y").GetDouble());
+        Assert.Equal(995, jsonHeader.GetProperty("coordinateSystem").GetProperty("yAxisPoint").GetProperty("z").GetDouble());
+    }
+
     [Fact]
     public void ReadsACompleteEmptyViewAtTheEndOfTheSnapshot()
     {
         byte[] bytes = SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 0, 1, 0));
-        Assert.Equal(0u, Assert.Single(Open(bytes).ReadLeadingViewHeaders()).StoredObjectCount);
+        var header = Assert.Single(Open(bytes).ReadLeadingViewHeaders());
+        Assert.Equal(0u, header.StoredObjectCount);
+        Assert.Null(header.CoordinateSystem);
     }
 
     [Fact]
@@ -172,6 +196,7 @@ public sealed class DrawingSnapshotTests
 
     [Theory]
     [InlineData(144 + 5, double.NaN)]
+    [InlineData(144 + 21 + 8 * 8, double.PositiveInfinity)]
     [InlineData(144 + 101, 0)]
     public void InvalidViewValuesReportTheFieldOffset(int offset, double value)
     {
@@ -179,6 +204,16 @@ public sealed class DrawingSnapshotTests
         Le64(BitConverter.DoubleToUInt64Bits(value)).CopyTo(bytes, offset);
         var error = Assert.Throws<InvalidDataException>(() => Open(bytes).ReadLeadingViewHeaders().ToArray());
         Assert.Equal((long)offset, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void InvalidLegacyPaperOriginReportsItsSinglePrecisionFieldOffset()
+    {
+        byte[] view = ViewHeader(113, 93, 4, 8, 20, 0);
+        SingleCoordinates(float.NegativeInfinity).CopyTo(view, 9);
+        var snapshot = Open(SnapshotWithViews(0x76, view));
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadGraphicViews().ToArray());
+        Assert.Equal(153L, error.Data["Offset"]);
     }
 
     [Theory]

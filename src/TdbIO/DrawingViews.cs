@@ -32,12 +32,12 @@ public readonly record struct DrawingPoint3D(double X, double Y, double Z);
 
 /// <summary>A stored coordinate system defined by its origin and two points on its axes.</summary>
 /// <param name="Origin">The origin of the coordinate system.</param>
-/// <param name="XAxisPoint">A point one unit along the X axis from the origin.</param>
-/// <param name="YAxisPoint">A point one unit along the Y axis from the origin.</param>
+/// <param name="XAxisPoint">The stored point along the X axis from the origin.</param>
+/// <param name="YAxisPoint">The stored point along the Y axis from the origin.</param>
 public readonly record struct DrawingViewCoordinateSystem(DrawingPoint3D Origin, DrawingPoint3D XAxisPoint, DrawingPoint3D YAxisPoint)
 {
     /// <summary>Transforms a point in the local XY plane into the coordinate space that stores this frame.</summary>
-    /// <param name="point">Coordinates along the stored X and Y directions.</param>
+    /// <param name="point">Multipliers of the stored X and Y axis displacements.</param>
     /// <returns>The origin displaced by the given coordinates along both directions.</returns>
     /// <exception cref="InvalidOperationException">The resulting position is nonfinite.</exception>
     public DrawingPoint3D TransformPlanePoint(DrawingPoint2D point)

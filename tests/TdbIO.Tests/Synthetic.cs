@@ -53,8 +53,16 @@ internal static partial class Synthetic
         var bytes = new byte[length];
         bytes[0] = 6;
         Le32(unchecked((uint)id)).CopyTo(bytes, 1);
-        Le64(BitConverter.DoubleToUInt64Bits(14)).CopyTo(bytes, 5);
-        Le64(BitConverter.DoubleToUInt64Bits(-8)).CopyTo(bytes, 13);
+        if (length == 121)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(5), 14);
+            BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(13), -8);
+        }
+        else
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(5), 14);
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(9), -8);
+        }
         Le64(BitConverter.DoubleToUInt64Bits(scale)).CopyTo(bytes, scaleOffset);
         Le32(objects).AsSpan(0, countWidth).CopyTo(bytes.AsSpan(length - countWidth));
         return bytes;

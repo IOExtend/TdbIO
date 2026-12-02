@@ -49,6 +49,7 @@ API between minor releases.
 - `DrawingSnapshotDocument` reads the size, title and first view ID of an uncompressed `.dg.dpm` drawing snapshot.
   The graphic data is available as raw bytes. `tdbio info` reports the snapshot header.
   `ReadLeadingViewHeaders()` reads view metadata through the first view with graphic objects.
+  View headers expose their stored coordinate systems and read legacy paper origins at single precision.
   `ReadLeadingViewObjects()` reads graphic object boundaries and straight segments of the first populated view.
   `ReadGraphicViews()` also walks subsequent views, retaining repeated graphic records and reading straight
   contour segments. Both readers support layouts 0x71, 0x74, 0x76 and 0x78 and preserve counted hatch families.

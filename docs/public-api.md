@@ -230,7 +230,10 @@ dimensions, first view ID and content range.
 
 `ReadLeadingViewHeaders()` reads consecutive view headers through the first one that declares graphic
 objects. The supported layouts have marker 0x71, 0x74, 0x76 or 0x78 at byte 4. Each header exposes
-its ID, paper origin, stored scale, stored object count and the offset after the header.
+its ID, paper origin, stored scale, stored object count and the offset after the header. The paper origin
+has single precision in 0x71, 0x74 and 0x76 and double precision in 0x78. `CoordinateSystem` is
+null for an all-zero frame. Other frames expose the three stored points at double precision.
+The axis displacements keep their stored lengths, including Y axis displacements longer than one unit.
 
 `ReadLeadingViewObjects()` reads the first view with graphic objects. It follows counted
 primitive runs and returns straight segments, circular arcs, circles and standalone points in view-relative

@@ -125,9 +125,15 @@ public sealed class DrawingSnapshotDocument : TdbDocument
             throw FormatError.At("unexpected drawing snapshot view tag", offset);
 
         int id = Bytes.I32(Payload.Span, offset + 1);
+        int originCoordinateWidth = Layout == 0x78 ? sizeof(double) : sizeof(float);
         var origin = new DrawingPoint2D(
-            ReadFiniteViewValue(offset + 5, "paper origin coordinate"),
-            ReadFiniteViewValue(offset + 13, "paper origin coordinate"));
+            ReadFiniteViewValue(offset + 5, "paper origin coordinate", originCoordinateWidth),
+            ReadFiniteViewValue(offset + 5 + originCoordinateWidth, "paper origin coordinate", originCoordinateWidth));
+        long frameOffset = offset + 5 + 2 * originCoordinateWidth;
+        const int axisPointLength = 3 * sizeof(double);
+        var frame = new DrawingViewCoordinateSystem(ReadViewPoint(frameOffset),
+            ReadViewPoint(frameOffset + axisPointLength), ReadViewPoint(frameOffset + 2 * axisPointLength));
+
         double scale = ReadFiniteViewValue(offset + scaleOffset, "scale");
         if (scale <= 0)
             throw FormatError.At("drawing snapshot view scale must be positive", offset + scaleOffset);
@@ -143,7 +149,10 @@ public sealed class DrawingSnapshotDocument : TdbDocument
                 throw FormatError.At("unexpected first drawing snapshot graphic object tag", next);
         }
 
-        return new DrawingSnapshotViewHeader(offset, id, origin, scale, objects, next);
+        return new DrawingSnapshotViewHeader(offset, id, origin, scale, objects, next)
+        {
+            CoordinateSystem = frame == default ? null : frame,
+        };
     }
 
     internal static bool HasHeader(ReadOnlySpan<byte> head) =>
@@ -170,9 +179,14 @@ public sealed class DrawingSnapshotDocument : TdbDocument
         return dimension;
     }
 
-    private double ReadFiniteViewValue(long offset, string field)
+    private DrawingPoint3D ReadViewPoint(long offset) =>
+        new(ReadFiniteViewValue(offset, "coordinate system value"),
+            ReadFiniteViewValue(offset + sizeof(double), "coordinate system value"),
+            ReadFiniteViewValue(offset + 2 * sizeof(double), "coordinate system value"));
+
+    private double ReadFiniteViewValue(long offset, string field, int width = sizeof(double))
     {
-        double value = Bytes.F64(Payload.Span, offset);
+        double value = width == sizeof(float) ? Bytes.F32(Payload.Span, offset) : Bytes.F64(Payload.Span, offset);
         if (!double.IsFinite(value))
             throw FormatError.At($"drawing snapshot view {field} must be finite", offset);
         return value;

@@ -8,4 +8,8 @@ namespace TdbIO;
 /// <param name="StoredObjectCount">The object count in the header. An object can have multiple graphic records.</param>
 /// <param name="ContentOffset">The snapshot offset immediately after the view header.</param>
 public readonly record struct DrawingSnapshotViewHeader(long Offset, int Id, DrawingPoint2D PaperOrigin,
-    double StoredScale, uint StoredObjectCount, long ContentOffset);
+    double StoredScale, uint StoredObjectCount, long ContentOffset)
+{
+    /// <summary>The stored view coordinate system with its original axis points, or null if all nine values are zero.</summary>
+    public DrawingViewCoordinateSystem? CoordinateSystem { get; internal init; }
+}
