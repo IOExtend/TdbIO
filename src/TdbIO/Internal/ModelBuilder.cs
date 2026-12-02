@@ -257,6 +257,7 @@ internal static class ModelBuilder
             ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
             TableRow? position = ReadUniquePositioning(positioning, p.PositioningAttrId);
             ModelAngleSection? angle = ParametricSectionReader.ReadAngle(obj, pa, paramStr);
+            ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
 
             var part = new ModelPart(
                 p.Id,
@@ -290,6 +291,10 @@ internal static class ModelBuilder
                 RoundSection = ParametricSectionReader.ReadRound(obj, pa, paramStr),
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
+                RectangularSection = rectangle,
+                RectangularSectionPlacement = rectangle is { } section
+                    ? ParametricSectionReader.ReadRectanglePlacement(section, position)
+                    : null,
                 CenteredPlateGeometry = ReadCenteredPlate(obj, profile, localFrame, geometry, position),
             };
 

@@ -85,7 +85,7 @@ locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapsho
 
 Scene JSON and HTML build meshes for supported centered base plates with simple contours, including concave ones. Their boundaries are available in
 the native model JSON. Scene JSON and HTML also reconstruct supported straight I-sections
-and round sections, plus angles and rectangular hollow sections from the optional catalog. The remaining scene parts
+and round sections, straight flat bars, and angles and rectangular hollow sections from the optional catalog. The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.

@@ -1,0 +1,83 @@
+using System.Text.Json;
+using Xunit;
+using static TdbIO.Tests.Synthetic;
+
+namespace TdbIO.Tests;
+
+public sealed class ModelRectangularSectionTests
+{
+    [Theory]
+    [InlineData("8*120", 10, 0, 2, 0, -7, 10, -7, -14, true)]
+    [InlineData("120*8", 0, 0, 1, 0, -7, 0, -7, 4, true)]
+    [InlineData("8*120", 10, 2, 1, 0, -12, 3, -48, 7, true)]
+    [InlineData("8*120", 10, 2, 2, 0, -12, 3, -48, -7, true)]
+    [InlineData("8*120", 10, 0, 1, 0, 10, 3, 0, 0, false)]
+    [InlineData("8*120", 10, 1, 1, 0, 0, 0, 0, 0, false)]
+    [InlineData("8*120", 10, 2, 1, 1, 0, 0, 0, 0, false)]
+    public void ReadsRectangleAndDecodesOnlySupportedPlacement(string parameters, int form, int plane, int depth,
+        int rotation, float heightShift, float depthShift, double shiftY, double shiftZ, bool resolved)
+    {
+        var model = Open("PL", parameters, form, plane, depth, rotation, heightShift, depthShift).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.Equal(new ModelRectangularSection(120, 8), part.RectangularSection);
+        Assert.Equal(resolved ? new ModelRectangularSectionPlacement(-25, 12, shiftY, shiftZ) : null,
+            part.RectangularSectionPlacement);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var item = json.RootElement.GetProperty("parts")[0];
+        Assert.Equal(120, item.GetProperty("rectangularSection").GetProperty("height").GetDouble());
+        Assert.Equal(resolved, item.TryGetProperty("rectangularSectionPlacement", out var placement));
+        if (resolved) Assert.Equal(shiftZ, placement.GetProperty("widthOffset").GetDouble());
+    }
+
+    [Theory]
+    [InlineData("", "PL8*120", 10)]
+    [InlineData("PL", "8", 10)]
+    [InlineData("PL", "8*120*2", 10)]
+    [InlineData("PL", "8*0", 0)]
+    [InlineData("PL", "8*120", 60)]
+    public void UnsupportedProfileOmitsRectangleAndPlacement(string prefix, string parameters, int form)
+    {
+        var part = Assert.Single(Open(prefix, parameters, form, 0, 1, 0, 0, 0).ReadModel().Parts);
+        Assert.Null(part.RectangularSection);
+        Assert.Null(part.RectangularSectionPlacement);
+    }
+
+    private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
+        float heightShift, float depthShift)
+    {
+        var identity = new byte[72];
+        Le32(15).CopyTo(identity, 0);
+        Le32(2).CopyTo(identity, 28);
+        var part = new byte[64];
+        Le32(15).CopyTo(part, 0);
+        Le32(33).CopyTo(part, 4);
+        Le32(52).CopyTo(part, 8);
+        var attributes = new byte[372];
+        Le32(33).CopyTo(attributes, 0);
+        Le32(2).CopyTo(attributes, 4);
+        Le32(form).CopyTo(attributes, 8);
+        Ascii(prefix).CopyTo(attributes, 116);
+        Le32(51).CopyTo(attributes, 180);
+        byte[] pool = TextRow(51, 0, 0, Ascii(parameters))[1..46];
+        var position = new byte[52];
+        Le32(52).CopyTo(position, 0);
+        Le32(BitConverter.SingleToInt32Bits(-25)).CopyTo(position, 4);
+        Le32(BitConverter.SingleToInt32Bits(12)).CopyTo(position, 16);
+        Le32(plane).CopyTo(position, 28);
+        Le32(BitConverter.SingleToInt32Bits(heightShift)).CopyTo(position, 32);
+        Le32(rotation).CopyTo(position, 36);
+        Le32(depth).CopyTo(position, 44);
+        Le32(BitConverter.SingleToInt32Bits(depthShift)).CopyTo(position, 48);
+
+        byte[] data = Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1], (4, identity, 1, 2)),
+            Db1Section(10, 64, [1], (4, part, 1, 2)),
+            Db1Section(44, 372, [1], (4, attributes, 1, 2)),
+            Db1Section(50, 45, [1], (4, pool, 1, 2)),
+            Db1Section(119, 52, [1], (4, position, 1, 2)));
+        using var stream = new MemoryStream(Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+}

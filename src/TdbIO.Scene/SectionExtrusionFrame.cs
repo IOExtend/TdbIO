@@ -42,6 +42,16 @@ internal readonly record struct SectionExtrusionFrame(
         return new(origin, finish, axis, widthAxis, heightAxis);
     }
 
+    internal SectionExtrusionFrame? WithOffsets(double start, double end, double height, double width)
+    {
+        var offset = new Vector2d(width, -height);
+        Vector3d origin = At(Start, offset) + Axis * (start * MetresPerMillimetre);
+        Vector3d finish = At(End, offset) + Axis * (end * MetresPerMillimetre);
+        return Vector3d.Dot(finish - origin, Axis) >= 1e-6
+            ? this with { Start = origin, End = finish }
+            : null;
+    }
+
     internal Vector3d At(Vector3d origin, Vector2d point) =>
         origin + WidthAxis * (point.X * MetresPerMillimetre) + HeightAxis * (point.Y * MetresPerMillimetre);
 

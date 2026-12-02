@@ -380,6 +380,30 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh, endX: 3.75), 12);
     }
 
+    [Theory]
+    [InlineData(12, true)]
+    [InlineData(-5000, false)]
+    public void ExtrudesFlatBarsInTheirSavedOrientationWithShiftedEnds(double endOffset, bool resolved)
+    {
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("PL8*120", new(1, 0, 0, 0), new(2, 4000, 0, 0), type: 2, frame: frame,
+            rectangularSection: new(120, 8), rectangularPlacement: new(-25, endOffset, -25, 7));
+
+        var result = TdbSceneReader.Read(model);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(resolved ? 1 : 0, result.RectangularSectionCount);
+        Assert.Equal(resolved ? 0 : 1, result.ProxyBoxCount);
+        if (!resolved) return;
+
+        Assert.Equal(-0.025, mesh.Vertices.Min(v => v.X), 12);
+        Assert.Equal(4.012, mesh.Vertices.Max(v => v.X), 12);
+        Assert.Equal(-0.011, mesh.Vertices.Min(v => v.Y), 12);
+        Assert.Equal(-0.003, mesh.Vertices.Max(v => v.Y), 12);
+        Assert.Equal(-0.085, mesh.Vertices.Min(v => v.Z), 12);
+        Assert.Equal(0.035, mesh.Vertices.Max(v => v.Z), 12);
+        Assert.Equal(0.120 * 0.008, MeasureClosedMeshEndArea(mesh, endX: 4.012), 12);
+    }
+
     private static double MeasureClosedMeshEndArea(SceneGeometry mesh, double endX = 4)
     {
         Assert.NotNull(mesh.Normals);
@@ -690,7 +714,8 @@ public sealed class TdbSceneReaderTests
     private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",
         ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null,
         ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null,
-        ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null)
+        ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null,
+        ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -719,6 +744,8 @@ public sealed class TdbSceneReaderTests
             RoundSection = roundSection,
             AngleSection = angleSection,
             AngleSectionPlacement = anglePlacement,
+            RectangularSection = rectangularSection,
+            RectangularSectionPlacement = rectangularPlacement,
         };
 
         var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));

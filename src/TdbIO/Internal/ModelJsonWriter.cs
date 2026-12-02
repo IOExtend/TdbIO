@@ -173,6 +173,24 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.RectangularSection is { } rectangle)
+            {
+                writer.WriteStartObject("rectangularSection");
+                writer.WriteNumber("height", rectangle.Height);
+                writer.WriteNumber("width", rectangle.Width);
+                writer.WriteEndObject();
+            }
+
+            if (p.RectangularSectionPlacement is { } rectangularPlacement)
+            {
+                writer.WriteStartObject("rectangularSectionPlacement");
+                writer.WriteNumber("startOffset", rectangularPlacement.StartOffset);
+                writer.WriteNumber("endOffset", rectangularPlacement.EndOffset);
+                writer.WriteNumber("heightOffset", rectangularPlacement.HeightOffset);
+                writer.WriteNumber("widthOffset", rectangularPlacement.WidthOffset);
+                writer.WriteEndObject();
+            }
+
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
 

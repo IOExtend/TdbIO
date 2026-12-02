@@ -7,19 +7,13 @@ internal static class CatalogAngleSectionMesh
     internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end, ProfileCatalogAngleSection section)
     {
         if (part.AngleSection != section.Section || part.AngleSectionPlacement is not { } placement ||
-            SectionExtrusionFrame.Create(part, start, end) is not { } frame)
-            return null;
-
-        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
-        var offset = new Vector2d(placement.WidthOffset, -placement.HeightOffset);
-        Vector3d origin = frame.At(frame.Start, offset) + frame.Axis * (placement.StartOffset * metres);
-        Vector3d finish = frame.At(frame.End, offset) + frame.Axis * (placement.EndOffset * metres);
-        if (!(Vector3d.Dot(finish - origin, frame.Axis) >= 1e-6))
+            SectionExtrusionFrame.Create(part, start, end)?.WithOffsets(
+                placement.StartOffset, placement.EndOffset, placement.HeightOffset, placement.WidthOffset) is not { } frame)
             return null;
 
         Vector2d[] outline = Outline(section);
-        Vector3d[] front = outline.Select(point => frame.At(finish, point)).ToArray();
-        Vector3d[] back = outline.Select(point => frame.At(origin, point)).ToArray();
+        Vector3d[] front = outline.Select(point => frame.At(frame.End, point)).ToArray();
+        Vector3d[] back = outline.Select(point => frame.At(frame.Start, point)).ToArray();
         return ExtrusionMesh.Create(id, front, back, frame.Axis);
     }
 
