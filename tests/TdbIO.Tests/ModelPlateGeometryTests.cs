@@ -1,0 +1,97 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using Xunit;
+using static TdbIO.Tests.Synthetic;
+
+namespace TdbIO.Tests;
+
+public sealed class ModelPlateGeometryTests
+{
+    [Fact]
+    public void ConvertsBothPlateFacesFromTheStoredLocalFrame()
+    {
+        var model = Open().ReadModel();
+        var plate = Assert.IsType<ModelPlateGeometry>(Assert.Single(model.Parts).CenteredPlateGeometry);
+        Assert.Equal(12.5, plate.Thickness);
+        Assert.Equal(new ModelVector3D(1, 0, 0), plate.Normal);
+        Assert.Equal([new(3.75, 20, 30), new(3.75, 100, 30), new(3.75, 100, 60), new(3.75, 20, 60)], plate.NegativeFace);
+        Assert.Equal([new(16.25, 20, 30), new(16.25, 100, 30), new(16.25, 100, 60), new(16.25, 20, 60)], plate.PositiveFace);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var geometry = json.RootElement.GetProperty("parts")[0].GetProperty("centeredPlateGeometry");
+        Assert.Equal(12.5, geometry.GetProperty("thickness").GetDouble());
+        Assert.Equal(16.25, geometry.GetProperty("positiveFace")[3].GetProperty("x").GetDouble());
+    }
+
+    [Theory]
+    [InlineData("12.5", false, false, 0, 0)]
+    [InlineData("12.5", true, true, 0, 0)]
+    [InlineData("12.5", true, false, 10, 0)]
+    [InlineData("12.5", true, false, 0, 5)]
+    [InlineData("12.5*20", true, false, 0, 0)]
+    public void PreservesStoredDataForUnsupportedBasePlates(string profile, bool positions,
+        bool moved, int pointCode, double pointZ)
+    {
+        var model = Open(profile, positions, moved, pointCode, pointZ).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.Null(part.CenteredPlateGeometry);
+        Assert.Equal(4, part.StoredGeometry?.Points?.Count);
+        using var json = JsonDocument.Parse(model.ToJson());
+        Assert.False(json.RootElement.GetProperty("parts")[0].TryGetProperty("centeredPlateGeometry", out _));
+    }
+
+    private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
+        int pointCode = 0, double pointZ = 0)
+    {
+        var identity = new byte[72];
+        Le32(15).CopyTo(identity, 0);
+        Le32(2).CopyTo(identity, 28);
+        Le32(1).CopyTo(identity, 32);
+        var part = Concat(Le32(15), Le32(31), Le32(41), new byte[8], Le32(51), Le32(61), new byte[4],
+            Double(10), Double(20), Double(30), Double(80));
+        var attributes = new byte[372];
+        Le32(31).CopyTo(attributes, 0);
+        Ascii("PL").CopyTo(attributes, 116);
+        Le32(71).CopyTo(attributes, 180);
+        var axes = Concat(Double(0), Double(1), Double(0), Double(0), Double(0), Double(1), Le32(61));
+        var parameters = new byte[45];
+        Le32(71).CopyTo(parameters, 0);
+        Ascii(thickness).CopyTo(parameters, 16);
+        var node = Concat(Le32(51), Le32(0), Le32(1), Le32(0), Le32(81), Le32(0));
+        var points = new byte[456];
+        Le32(81).CopyTo(points, 0);
+        Double(80).CopyTo(points, 24);
+        Double(80).CopyTo(points, 32);
+        Double(30).CopyTo(points, 112);
+        Double(30).CopyTo(points, 120);
+        Double(pointZ).CopyTo(points, 184);
+        Le32(pointCode).CopyTo(points, 340);
+        Le32(int.MaxValue).CopyTo(points, 352);
+
+        var sections = new List<byte[]>
+        {
+            Db1Section(null, 4, [1]),
+            Section(1, identity),
+            Section(10, part),
+            Section(36, points),
+            Section(44, attributes),
+            Section(47, axes),
+            Section(50, parameters),
+            Section(127, node),
+        };
+        if (positions)
+        {
+            var positioning = new byte[52];
+            Le32(41).CopyTo(positioning, 0);
+            positioning[44] = moved ? (byte)1 : (byte)0;
+            sections.Add(Section(119, positioning));
+        }
+
+        using var stream = new MemoryStream(Gzip(Db1TablesPayload([.. sections])));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
+    private static byte[] Section(int key, byte[] body) => Db1Section(key, body.Length, [1], (4, body, 1, 2));
+
+    private static byte[] Double(double value) => Le64(BitConverter.DoubleToUInt64Bits(value));
+}

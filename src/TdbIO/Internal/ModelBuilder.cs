@@ -128,6 +128,7 @@ internal static class ModelBuilder
         var partAxes = IndexActiveRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
         var geometryRoots = IndexActiveRows(sections, PartGeometryNodeRow.TableKey, PartGeometryNodeRow.ExpectedRowSize);
         var geometryPoints = IndexActiveRows(sections, GeometryPointListRow.TableKey, GeometryPointListRow.ExpectedRowSize);
+        var positioning = IndexActiveRows(sections, CenteredPlateReader.PositioningTableKey, CenteredPlateReader.PositioningRowSize);
 
         var partAttrs = new Dictionary<int, PartAttrRow>(paRows.Count);
         foreach (var pa in paRows) partAttrs[pa.Id] = pa;
@@ -252,6 +253,8 @@ internal static class ModelBuilder
             var strAttrs = strAttrsByObj.GetValueOrDefault(p.Id);
 
             int? assId = obj.AssemblyId > 0 ? obj.AssemblyId : null;
+            ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, partAxes);
+            ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
 
             var part = new ModelPart(
                 p.Id,
@@ -278,8 +281,11 @@ internal static class ModelBuilder
                 lengthOffset: pBodyOffset + 56)
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
-                LocalFrame = ReadPartFrame(p, pBodyOffset, partAxes),
-                StoredGeometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints),
+                LocalFrame = localFrame,
+                StoredGeometry = geometry,
+                CenteredPlateGeometry = p.PositioningAttrId > 0
+                    ? ReadCenteredPlate(obj, profile, localFrame, geometry, positioning[p.PositioningAttrId])
+                    : null,
             };
 
             parts.Add(part);
@@ -606,6 +612,22 @@ internal static class ModelBuilder
             return points.AsReadOnly();
         }
         throw FormatError.At("geometry point list has no end marker", linkOffset);
+    }
+
+    private static ModelPlateGeometry? ReadCenteredPlate(ObjectRow obj, string profile, ModelPartFrame? frame,
+        ModelPartGeometry? geometry, IEnumerable<TableRow> rows)
+    {
+        if (frame is not { } basis || geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
+            !CenteredPlateReader.HasCenteredPlateProfile(obj.Type, obj.Subtype, profile, out double thickness))
+            return null;
+
+        using var matches = rows.GetEnumerator();
+        if (!matches.MoveNext()) return null;
+        TableRow row = matches.Current;
+        if (matches.MoveNext() || row.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) >= 0)
+            return null;
+
+        return CenteredPlateReader.Read(thickness, basis, points);
     }
 
     private static ILookup<int, TableRow> IndexActiveRows(IReadOnlyList<TableSection> sections, int key,

@@ -395,6 +395,13 @@ and the linked point list ID or raw field at offset 16. Resolved points appear i
 with their XYZ values, codes and four raw parameters. `GeometryListPoint.CornerRadius` and the
 JSON field `cornerRadius` give the stored radius in millimetres for codes 20 and 30.
 
+`ModelPart.CenteredPlateGeometry` reconstructs the two boundary contours of a straight-edged
+base plate in model millimetres. It requires a part of stored type 2 and subtype 1, a
+thickness-only `PL` profile, an active all-zero positioning payload in table 119, and an
+unmodified planar contour from node kind 1. The face contours are ordered like the stored
+boundary. The `centeredPlateGeometry` JSON object contains the thickness, unit normal and
+both face contours. These are base plate boundaries before other model operations.
+
 ## Scene adapter
 
 `TdbIO.Scene` (a separate package) turns a `TeklaModel` into an IOScene scene document in metres:

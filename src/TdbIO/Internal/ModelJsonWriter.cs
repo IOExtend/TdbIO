@@ -138,6 +138,9 @@ internal static class ModelJsonWriter
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
 
+            if (p.CenteredPlateGeometry is { } plate)
+                WritePlateGeometry(writer, plate);
+
             writer.WriteStartArray("boltIds");
             foreach (var b in p.Bolts) writer.WriteNumberValue(b.Id);
             writer.WriteEndArray();
@@ -255,12 +258,29 @@ internal static class ModelJsonWriter
         writer.WriteEndObject();
     }
 
-    private static void WriteVector(Utf8JsonWriter writer, string propertyName, ModelVector3D vector)
+    private static void WriteVector(Utf8JsonWriter writer, string? propertyName, ModelVector3D vector)
     {
-        writer.WriteStartObject(propertyName);
+        if (propertyName is null) writer.WriteStartObject();
+        else writer.WriteStartObject(propertyName);
         writer.WriteNumber("x", vector.X);
         writer.WriteNumber("y", vector.Y);
         writer.WriteNumber("z", vector.Z);
+        writer.WriteEndObject();
+    }
+
+    private static void WritePlateGeometry(Utf8JsonWriter writer, ModelPlateGeometry plate)
+    {
+        writer.WriteStartObject("centeredPlateGeometry");
+        writer.WriteNumber("thickness", plate.Thickness);
+        WriteVector(writer, "normal", plate.Normal);
+        writer.WriteStartArray("negativeFace");
+        foreach (ModelVector3D point in plate.NegativeFace)
+            WriteVector(writer, null, point);
+        writer.WriteEndArray();
+        writer.WriteStartArray("positiveFace");
+        foreach (ModelVector3D point in plate.PositiveFace)
+            WriteVector(writer, null, point);
+        writer.WriteEndArray();
         writer.WriteEndObject();
     }
 
