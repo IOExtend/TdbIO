@@ -58,7 +58,7 @@ locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapsho
 
 ## Geometry warnings of an export
 
-Scene JSON and HTML build meshes for supported strictly convex centered base plates. Their boundaries are available in
+Scene JSON and HTML build meshes for supported centered base plates with simple contours, including concave ones. Their boundaries are available in
 the native model JSON. For other parts, and for IFC output, the exporters use rectangular proxies between the part
 endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.

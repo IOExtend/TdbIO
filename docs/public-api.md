@@ -403,7 +403,9 @@ supported depth settings. The reader supports stored depth codes 0 and 1 with ze
 code 2 with a finite offset, when the other positioning fields are zero. Plain corners contribute
 one vertex. A supported line chamfer (code 10) contributes two vertices in boundary order. The
 line chamfer requires equal positive distances along the adjacent edges and zero height parameters.
-Chamfers must leave room on their adjacent edges. The `centeredPlateGeometry` JSON object contains the thickness, unit normal and
+Chamfers must leave room on their adjacent edges. The reconstructed midplane projects local
+Z residuals of magnitude at most 0.00000001 mm to zero. The raw coordinates remain available in
+`StoredGeometry`. The `centeredPlateGeometry` JSON object contains the thickness, unit normal and
 both face contours. These are base plate boundaries before other model operations.
 
 ## Scene adapter
@@ -417,7 +419,7 @@ both face contours. These are base plate boundaries before other model operation
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
-The adapter builds closed meshes from strictly convex centered base plate contours. Other parts
+The adapter builds closed meshes from simple centered base plate contours, including concave boundaries. Other parts
 with usable axes get rectangular proxies. `ElementsWithGeometry` includes both kinds of mesh.
 The scene is intended for viewing. Reconstructed meshes represent the base plates before other
 model operations.

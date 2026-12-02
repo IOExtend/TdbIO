@@ -78,19 +78,23 @@ internal static class CenteredPlateReader
 
     private static List<ModelVector3D>? ReadPlanarBoundary(IReadOnlyList<GeometryListPoint> points)
     {
+        const double planeToleranceMm = 1e-8;
         int count = points.Count;
-        if (points[0].Position == points[^1].Position)
+        var first = points[0];
+        var last = points[^1];
+        // Treat roundoff in the stored normal coordinates as zero for the reconstructed contour.
+        if (first.Position.X == last.Position.X && first.Position.Y == last.Position.Y)
         {
-            if (points[0] != points[^1]) return null;
+            if (first.Code != last.Code || first.Parameters != last.Parameters) return null;
             count--;
         }
-        if (count < 3) return null;
+        if (count < 3 || points.Any(point => Math.Abs(point.Position.Z) > planeToleranceMm))
+            return null;
 
         var trims = new double[count];
         for (int i = 0; i < count; i++)
         {
             var point = points[i];
-            if (point.Position.Z != 0) return null;
             var parameters = point.Parameters;
             if (point.Code == 0 && parameters == default) continue;
             if (point.Code != 10 || parameters.Field256 != parameters.Field296 ||
@@ -111,7 +115,7 @@ internal static class CenteredPlateReader
                 return null;
             if (trims[i] == 0)
             {
-                boundary.Add(point);
+                boundary.Add(point with { Z = 0 });
                 continue;
             }
             ModelVector3D previous = points[i == 0 ? count - 1 : i - 1].Position;

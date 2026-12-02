@@ -11,7 +11,12 @@ internal static class CenteredPlateMesh
         Vector3d[] bottom = plate.NegativeFace.Select(point => Scale(point, metres)).ToArray();
         var normal = Scale(plate.Normal, 1);
         int winding = ConvexWinding(top, normal);
-        if (winding == 0) return null;
+        int[]? capTriangles = null;
+        if (winding == 0)
+        {
+            capTriangles = PlateBoundaryTriangulation.Triangulate(top, normal, out winding);
+            if (capTriangles is null) return null;
+        }
         if (winding < 0)
         {
             Array.Reverse(top);
@@ -54,11 +59,22 @@ internal static class CenteredPlateMesh
             vertices.AddRange(boundary);
             for (int i = 0; i < count; i++)
                 normals.Add(outward);
-            for (int i = 1; i + 1 < count; i++)
+            if (capTriangles is null)
             {
-                indices.Add(start);
-                indices.Add(start + (reverse ? i + 1 : i));
-                indices.Add(start + (reverse ? i : i + 1));
+                for (int i = 1; i + 1 < count; i++)
+                    AddTriangle(0, i, i + 1);
+            }
+            else
+            {
+                for (int i = 0; i < capTriangles.Length; i += 3)
+                    AddTriangle(capTriangles[i], capTriangles[i + 1], capTriangles[i + 2]);
+            }
+
+            void AddTriangle(int a, int b, int c)
+            {
+                indices.Add(start + a);
+                indices.Add(start + (reverse ? c : b));
+                indices.Add(start + (reverse ? b : c));
             }
         }
     }

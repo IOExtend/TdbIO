@@ -401,10 +401,58 @@ public sealed class TdbSceneReaderTests
         }
     }
 
-    [Fact]
-    public void AConcavePlateUsesTheExistingProxy()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void TriangulatesAConcavePlateWithCollinearBoundaryPoints(bool reverse, bool vertical)
     {
-        var plate = TestPlate([new(0, 0, 0), new(80, 0, 0), new(40, 20, 0), new(80, 40, 0), new(0, 40, 0)]);
+        ModelVector3D[] boundary = [new(0, 0, 0), new(50, 0, 0), new(100, 0, 0), new(100, 20, 0),
+            new(35, 20, 0), new(35, 60, 0), new(0, 60, 0)];
+        if (reverse) Array.Reverse(boundary);
+        if (vertical)
+            boundary = boundary.Select(point => new ModelVector3D(point.X, 0, point.Y)).ToArray();
+        var normal = vertical ? new ModelVector3D(0, -1, 0) : new ModelVector3D(0, 0, 1);
+        var plate = new ModelPlateGeometry(5, normal, boundary, boundary.Select(point =>
+            new ModelVector3D(point.X, point.Y + 5 * normal.Y, point.Z + 5 * normal.Z)).ToArray());
+        var result = TdbSceneReader.Read(SinglePartModel("PL5", null, null, plate: plate));
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(1, result.CenteredPlateCount);
+        Assert.Equal(4 * boundary.Length - 4, mesh.Indices.Count / 3);
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeometryDiagnostics);
+
+        double positiveFaceArea = 0;
+        double negativeFaceArea = 0;
+        for (int i = 0; i < 2 * (boundary.Length - 2) * 3; i += 3)
+        {
+            var a = mesh.Vertices[mesh.Indices[i]];
+            var b = mesh.Vertices[mesh.Indices[i + 1]];
+            var c = mesh.Vertices[mesh.Indices[i + 2]];
+            double ay = vertical ? a.Z : a.Y;
+            double by = vertical ? b.Z : b.Y;
+            double cy = vertical ? c.Z : c.Y;
+            double area = ((b.X - a.X) * (cy - ay) - (by - ay) * (c.X - a.X)) / 2;
+            if ((vertical ? -a.Y : a.Z) > 0)
+            {
+                Assert.True(area > 0);
+                positiveFaceArea += area;
+            }
+            else
+            {
+                Assert.True(area < 0);
+                negativeFaceArea -= area;
+            }
+        }
+        Assert.Equal(0.0034, positiveFaceArea, 12);
+        Assert.Equal(0.0034, negativeFaceArea, 12);
+    }
+
+    [Fact]
+    public void ASelfIntersectingPlateUsesTheExistingProxy()
+    {
+        var plate = TestPlate([new(0, 0, 0), new(80, 35, 0), new(0, 40, 0), new(45, 0, 0)]);
         var result = TdbSceneReader.Read(SinglePartModel("PL5", new(1, 0, 0, 0), new(2, 80, 0, 0), plate: plate));
         Assert.Equal(0, result.CenteredPlateCount);
         Assert.Equal(1, result.ProxyBoxCount);

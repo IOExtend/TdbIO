@@ -68,6 +68,36 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(0, 1e-8, -1e-8)]
+    [InlineData(10, -1e-8, 1e-8)]
+    public void ProjectsSmallNormalResidualsAndPreservesRawPoints(int code, double pointZ, double closingZ)
+    {
+        GeometryListPointParameters corner = code == 0 ? default : new(5, 5, 0, 0);
+        var expected = Assert.IsType<ModelPlateGeometry>(Assert.Single(
+            Open(pointCode: code, corner: corner).ReadModel().Parts).CenteredPlateGeometry);
+
+        var part = Assert.Single(Open(pointCode: code, pointZ: pointZ, corner: corner,
+            closingPointZ: closingZ).ReadModel().Parts);
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.Equal(expected.NegativeFace.ToArray(), plate.NegativeFace);
+        Assert.Equal(expected.PositiveFace.ToArray(), plate.PositiveFace);
+        var points = Assert.IsAssignableFrom<IReadOnlyList<GeometryListPoint>>(part.StoredGeometry?.Points);
+        Assert.Equal(pointZ, points[1].Position.Z);
+        Assert.Equal(closingZ, points[^1].Position.Z);
+    }
+
+    [Theory]
+    [InlineData(2e-8, null)]
+    [InlineData(-2e-8, null)]
+    [InlineData(0, -2e-8)]
+    public void KeepsPointsOutsideThePlanarToleranceInStoredGeometry(double pointZ, double? closingZ)
+    {
+        var part = Assert.Single(Open(pointZ: pointZ, closingPointZ: closingZ).ReadModel().Parts);
+        Assert.Null(part.CenteredPlateGeometry);
+        Assert.NotNull(part.StoredGeometry?.Points);
+    }
+
+    [Theory]
     [InlineData("12.5", false, false, 0, 0)]
     [InlineData("12.5", true, true, 0, 0)]
     [InlineData("12.5", true, false, 10, 0)]
@@ -99,7 +129,7 @@ public sealed class ModelPlateGeometryTests
 
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
         int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
-        GeometryListPointParameters corner = default, float nextChamferDistance = 0)
+        GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -134,7 +164,13 @@ public sealed class ModelPlateGeometryTests
             BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(264), nextChamferDistance);
             BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(304), nextChamferDistance);
         }
-        Le32(int.MaxValue).CopyTo(points, 352);
+        int endOffset = 352;
+        if (closingPointZ is { } closingZ)
+        {
+            Double(closingZ).CopyTo(points, 208);
+            endOffset += 4;
+        }
+        Le32(int.MaxValue).CopyTo(points, endOffset);
 
         var sections = new List<byte[]>
         {

@@ -35,7 +35,7 @@ API between minor releases.
 - `ModelPart.StoredGeometry` resolves part nodes in table 127 and their stored point lists in table 36. Native model JSON includes the resolved geometry records.
   Each point exposes its stored parameters and the corner radius for rounding and arc codes.
 - `ModelPart.CenteredPlateGeometry` and native JSON expose both face contours of supported base plates in model coordinates, including depth-positioned plates and symmetric line chamfers.
-- Scene JSON and HTML use reconstructed meshes for strictly convex centered plates and report the remaining proxy boxes.
+- Scene JSON and HTML use reconstructed meshes for centered plates with simple convex or concave contours and report the remaining proxy boxes.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
   table 138, including planes without grid labels.
 - `Db1Document.ReadGridDefinitions()` reads rectangular grid definitions and expands their coordinate expressions.
