@@ -342,7 +342,45 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh), 12);
     }
 
-    private static double MeasureClosedMeshEndArea(SceneGeometry mesh)
+    [Theory]
+    [InlineData(80, 100, true)]
+    [InlineData(81, 100, false)]
+    [InlineData(80, 4000, false)]
+    public void ExtrudesAnAngleUsingTheVerifiedPlacementAndCatalogRadii(double width, double startOffset, bool resolved)
+    {
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii("ANGLE"))],
+            [Synthetic.CatalogProperty(7, 2, 100), Synthetic.CatalogProperty(7, 3, 80),
+             Synthetic.CatalogProperty(7, 227, 8), Synthetic.CatalogProperty(7, 228, 8),
+             Synthetic.CatalogProperty(7, 6, 12), Synthetic.CatalogProperty(7, 123, 5),
+             Synthetic.CatalogProperty(7, 7, 1396), Synthetic.CatalogProperty(7, 8, 350558)],
+            [Synthetic.CatalogDefinition("ANGLE", 2, 2001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("ANGLE", new(1, 0, 0, 0), new(2, 4000, 0, 0), type: 2, frame: frame,
+            angleSection: new(100, width, 8), anglePlacement: new(startOffset, -250, -25, 7));
+
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(resolved ? 1 : 0, result.CatalogAngleSectionCount);
+        Assert.Equal(resolved ? 0 : 1, result.ProxyBoxCount);
+        if (!resolved)
+        {
+            Assert.Equal(36, mesh.Indices.Count);
+            return;
+        }
+
+        Assert.Equal(0.1, mesh.Vertices.Min(v => v.X), 12);
+        Assert.Equal(3.75, mesh.Vertices.Max(v => v.X), 12);
+        Assert.Equal(-0.025, mesh.Vertices.Min(v => v.Y), 12);
+        Assert.Equal(0.075, mesh.Vertices.Max(v => v.Y), 12);
+        Assert.Equal(0.007, mesh.Vertices.Min(v => v.Z), 12);
+        Assert.Equal(0.087, mesh.Vertices.Max(v => v.Z), 12);
+        double expectedArea = (8 * (100 + 80 - 8) + (1 - 9 * Math.Sin(Math.PI / 36)) * (12 * 12 - 2 * 5 * 5)) * 1e-6;
+        Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh, endX: 3.75), 12);
+    }
+
+    private static double MeasureClosedMeshEndArea(SceneGeometry mesh, double endX = 4)
     {
         Assert.NotNull(mesh.Normals);
         var edges = new Dictionary<(Vector3d, Vector3d), int>();
@@ -355,7 +393,7 @@ public sealed class TdbSceneReaderTests
             Vector3d normal = Vector3d.Cross(b - a, c - a);
             for (int j = i; j < i + 3; j++)
                 Assert.True(Vector3d.Dot(normal, mesh.Normals[mesh.Indices[j]]) > 0);
-            if (a.X == 4 && b.X == 4 && c.X == 4)
+            if (a.X == endX && b.X == endX && c.X == endX)
                 area += normal.X / 2;
             AddEdge(a, b);
             AddEdge(b, c);
@@ -651,7 +689,8 @@ public sealed class TdbSceneReaderTests
 
     private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",
         ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null,
-        ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null)
+        ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null,
+        ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -678,6 +717,8 @@ public sealed class TdbSceneReaderTests
             LocalFrame = frame,
             ISectionPlacement = placement,
             RoundSection = roundSection,
+            AngleSection = angleSection,
+            AngleSectionPlacement = anglePlacement,
         };
 
         var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));

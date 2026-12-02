@@ -181,6 +181,31 @@ public sealed class ProfileCatalogTests
         }
     }
 
+    [Theory]
+    [InlineData(8, 350558, 1396, true)]
+    [InlineData(8, 350558, 0, true)]
+    [InlineData(8, 350558, 1500, false)]
+    [InlineData(8, 370000, 1396, false)]
+    [InlineData(9, 350558, 1396, false)]
+    public void ResolvesEqualThicknessCatalogAngles(int secondThickness, double cover, double area, bool resolved)
+    {
+        var rows = new List<byte[]>
+        {
+            CatalogProperty(5, 2, 100), CatalogProperty(5, 3, 80), CatalogProperty(5, 227, 8),
+            CatalogProperty(5, 228, secondThickness), CatalogProperty(5, 6, 12), CatalogProperty(5, 123, 5),
+            CatalogProperty(5, 8, cover),
+        };
+        if (area != 0)
+            rows.Add(CatalogProperty(5, 7, area));
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("ANGLE"))],
+            rows.ToArray(), [CatalogDefinition("ANGLE", 2, 2001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        Assert.False(catalog.TryGetAngleSection("angle", out _));
+        Assert.Equal(resolved, catalog.TryGetAngleSection("ANGLE", out var angle));
+        if (resolved)
+            Assert.Equal(new ProfileCatalogAngleSection(new(100, 80, 8), 12, 5), angle);
+    }
+
     [Fact]
     public void RejectsNonfinitePropertyValuesAtTheirOffset()
     {

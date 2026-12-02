@@ -3,16 +3,16 @@ namespace TdbIO.Internal;
 internal static class ProfileCatalogSections
 {
     internal static (Dictionary<string, ProfileCatalogISection>, Dictionary<string, ModelRoundSection>,
-        Dictionary<string, ProfileCatalogRectangularHollowSection>) Index(
+        Dictionary<string, ProfileCatalogRectangularHollowSection>, Dictionary<string, ProfileCatalogAngleSection>) Index(
         IEnumerable<ProfileCatalogEntry> entries, IEnumerable<ProfileCatalogDefinition> definitions,
         IEnumerable<ProfileCatalogProperty> properties)
     {
         var definitionsByName = definitions.ToLookup(definition => definition.Name, StringComparer.Ordinal);
         var propertiesById = properties.Where(property => property.Field4 == 1 && property.Field12 == 0 &&
-            (property.Code is >= 2 and <= 8 or 10 or 11 or 177 or 486 or 588 or 651)).ToLookup(property => property.ProfileId);
+            (property.Code is >= 2 and <= 8 or 10 or 11 or 123 or 177 or 227 or 228 or 486 or 588 or 651)).ToLookup(property => property.ProfileId);
         var iSections = new Dictionary<string, ProfileCatalogISection>(StringComparer.Ordinal);
         var circularHollowSections = new Dictionary<string, ModelRoundSection>(StringComparer.Ordinal);
-
+        var angleSections = new Dictionary<string, ProfileCatalogAngleSection>(StringComparer.Ordinal);
         var rectangularHollowSections = new Dictionary<string, ProfileCatalogRectangularHollowSection>(StringComparer.Ordinal);
 
         foreach (var names in entries.GroupBy(entry => entry.Name, StringComparer.Ordinal))
@@ -33,8 +33,12 @@ internal static class ProfileCatalogSections
                 ReadRectangularHollowSection(values.Where(property => property.Code is 2 or 3 or 7 or 8 or 10 or 11 or 486 or 651))
                     is { } rectangular)
                 rectangularHollowSections.Add(names.Key, rectangular);
+            if (definition is { FamilyCode: 2, ShapeCode: 2001 } &&
+                ReadAngleSection(values.Where(property => property.Code is 2 or 3 or 6 or 7 or 8 or 123 or 227 or 228))
+                    is { } angle)
+                angleSections.Add(names.Key, angle);
         }
-        return (iSections, circularHollowSections, rectangularHollowSections);
+        return (iSections, circularHollowSections, rectangularHollowSections, angleSections);
     }
 
     private static ProfileCatalogISection? ReadParallelISection(IEnumerable<ProfileCatalogProperty> properties)
@@ -68,6 +72,26 @@ internal static class ProfileCatalogSections
 
         double area = Math.PI * wall * (diameter - wall);
         return MatchesRoundedProperty(area, savedArea) ? new(diameter, inner) : null;
+    }
+
+    private static ProfileCatalogAngleSection? ReadAngleSection(IEnumerable<ProfileCatalogProperty> properties)
+    {
+        var values = IndexUniqueProperties(properties);
+        if (values is null || !values.TryGetValue(2, out double height) || !values.TryGetValue(3, out double width) ||
+            !values.TryGetValue(227, out double thickness) || !values.TryGetValue(228, out double otherThickness) ||
+            !values.TryGetValue(6, out double root) || !values.TryGetValue(123, out double toe) ||
+            !values.TryGetValue(8, out double savedCoverArea))
+            return null;
+
+        if (!(thickness > 0 && thickness == otherThickness && toe >= 0 && toe <= thickness &&
+            root >= 0 && root + toe < Math.Min(height, width) - thickness))
+            return null;
+
+        double perimeter = 2 * (height + width) - (2 - Math.PI / 2) * (root + 2 * toe);
+        double area = thickness * (height + width - thickness) + (1 - Math.PI / 4) * (root * root - 2 * toe * toe);
+        return MatchesRoundedProperty(perimeter * 1000, savedCoverArea) &&
+            (!values.TryGetValue(7, out double savedArea) || MatchesRoundedProperty(area, savedArea))
+            ? new(new(height, width, thickness), root, toe) : null;
     }
 
     private static ProfileCatalogRectangularHollowSection? ReadRectangularHollowSection(

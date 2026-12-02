@@ -420,6 +420,11 @@ A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside
 diameters are in millimetres. The inner diameter is zero for a solid round section.
 
+`ModelPart.AngleSection` exposes the nominal height, width and common leg thickness in millimetres
+for supported straight L profiles. `ModelPart.AngleSectionPlacement` gives the signed axial offsets
+at the start and end along X and the outside corner offset along local Y and Z. Native JSON uses
+the optional `angleSection` and `angleSectionPlacement` objects.
+
 ## Scene adapter
 
 `TdbIO.Scene` (a separate package) turns a `TeklaModel` into an IOScene scene document in metres:
@@ -428,7 +433,7 @@ diameters are in millimetres. The inner diameter is zero for a solid round secti
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
 | `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
@@ -439,8 +444,8 @@ fraction of its height and along local Z as a fraction of its width. Native JSON
 values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
-sections for centered parts.
-Other parts with usable axes get rectangular proxies.
+sections for centered parts and fixed angles with matching nominal dimensions and supported
+placement. Other parts with usable axes get rectangular proxies.
 `ElementsWithGeometry` counts every mesh. Reconstructed meshes represent base solids before
 cuts and other model operations.
 
@@ -460,6 +465,9 @@ or absent flange slope, and dimensions consistent with the catalog cross-section
 diameter and wall thickness that agree with its catalog area. `TryGetRectangularHollowSection`
 resolves a fixed rectangular hollow profile when the outside dimensions, wall thickness and
 corner radius agree within 1% with the recorded area, exposed area per metre and both moments of inertia.
+`TryGetAngleSection` resolves an equal-thickness angle with a unique exact name. It returns the
+nominal dimensions and root and toe radii after checking the exposed area per metre and any recorded
+cross-sectional area.
 `Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
 bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
 

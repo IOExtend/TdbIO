@@ -37,7 +37,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
-| `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, circular and rectangular hollow sections, and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
+| `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, hollow sections and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 
 An option given twice is a usage error.
 
@@ -64,7 +64,8 @@ tdbio export model.db1 model.html --profile-catalog profdb.bin
 For straight parts with a supported position, the viewer can extrude symmetric I-sections
 from the catalog, including root radii and the center shift relative to the reference line.
 Centered parts can use circular or rectangular hollow sections from the catalog. The native D and PD
-profile parameters also define centered round parts. For parts using rectangular proxies,
+profile parameters also define centered round parts. Straight angles use the catalog radii when the saved
+placement and nominal dimensions agree with the profile. For parts using rectangular proxies,
 the catalog supplies height and width when both resolve by exact profile name. The usual
 profile-name estimate applies when no unambiguous pair is available.
 
@@ -84,7 +85,7 @@ locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapsho
 
 Scene JSON and HTML build meshes for supported centered base plates with simple contours, including concave ones. Their boundaries are available in
 the native model JSON. Scene JSON and HTML also reconstruct supported straight I-sections
-and round sections, plus rectangular hollow sections from the optional catalog. The remaining scene parts
+and round sections, plus angles and rectangular hollow sections from the optional catalog. The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.

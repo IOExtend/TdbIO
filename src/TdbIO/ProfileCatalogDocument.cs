@@ -19,6 +19,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
     private readonly Dictionary<string, ProfileCatalogISection> iSectionsByName;
     private readonly Dictionary<string, ModelRoundSection> circularHollowSectionsByName;
     private readonly Dictionary<string, ProfileCatalogRectangularHollowSection> rectangularHollowSectionsByName;
+    private readonly Dictionary<string, ProfileCatalogAngleSection> angleSectionsByName;
 
     private ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles,
         ProfileCatalogProperty[] properties, ProfileCatalogDefinition[] definitions, int trailerOffset)
@@ -31,7 +32,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         Definitions = Array.AsReadOnly(definitions);
         Trailer = Payload[trailerOffset..];
         dimensionsByName = IndexDimensions(profiles, properties);
-        (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName) =
+        (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName, angleSectionsByName) =
             ProfileCatalogSections.Index(profiles, definitions, properties);
     }
 
@@ -61,6 +62,10 @@ public sealed class ProfileCatalogDocument : TdbDocument
     /// <summary>Looks up a rectangular hollow section by exact, case-sensitive name.</summary>
     public bool TryGetRectangularHollowSection(string profileName, out ProfileCatalogRectangularHollowSection section) =>
         rectangularHollowSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up an equal-thickness angle section by exact, case-sensitive name.</summary>
+    public bool TryGetAngleSection(string profileName, out ProfileCatalogAngleSection section) =>
+        angleSectionsByName.TryGetValue(profileName, out section);
 
     /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
     /// Returns false for a missing or repeated name, duplicate dimensions, or a missing or nonpositive dimension.</summary>

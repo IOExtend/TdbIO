@@ -425,6 +425,12 @@ public sealed class ModelPart : ModelObject
     /// <summary>The circular geometry of a supported parametric D or PD section on a straight part.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 
+    /// <summary>The nominal dimensions of a supported parametric L section on a straight part.</summary>
+    public ModelAngleSection? AngleSection { get; internal init; }
+
+    /// <summary>Offsets of the outside corner and end faces for a supported angle section placement.</summary>
+    public ModelAngleSectionPlacement? AngleSectionPlacement { get; internal init; }
+
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
 

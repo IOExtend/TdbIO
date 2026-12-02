@@ -9,7 +9,18 @@ internal readonly record struct SectionExtrusionFrame(
 
     internal static SectionExtrusionFrame? Create(ModelPart part, ModelPoint start, ModelPoint end, double height, double width)
     {
-        if (part is not { Type: 2, Subtype: 0, ISectionPlacement: { } placement, LocalFrame: { } frame })
+        if (part.ISectionPlacement is not { } placement || Create(part, start, end) is not { } frame)
+            return null;
+
+        const double metres = MetresPerMillimetre;
+        Vector3d shift = frame.WidthAxis * (placement.WidthFactor * width * metres)
+            - frame.HeightAxis * (placement.HeightFactor * height * metres);
+        return frame with { Start = frame.Start + shift, End = frame.End + shift };
+    }
+
+    internal static SectionExtrusionFrame? Create(ModelPart part, ModelPoint start, ModelPoint end)
+    {
+        if (part is not { Type: 2, Subtype: 0, LocalFrame: { } frame })
             return null;
 
         const double metres = MetresPerMillimetre;
@@ -28,9 +39,7 @@ internal readonly record struct SectionExtrusionFrame(
 
         Vector3d widthAxis = Vector3d.Cross(axis, savedY).Normalized();
         Vector3d heightAxis = Vector3d.Cross(axis, widthAxis);
-        Vector3d shift = widthAxis * (placement.WidthFactor * width * metres)
-            - heightAxis * (placement.HeightFactor * height * metres);
-        return new(origin + shift, finish + shift, axis, widthAxis, heightAxis);
+        return new(origin, finish, axis, widthAxis, heightAxis);
     }
 
     internal Vector3d At(Vector3d origin, Vector2d point) =>
