@@ -62,17 +62,44 @@ public sealed class ModelPolybeamPathTests
         Assert.Null(part.RoundSection);
     }
 
-    private static Db1Document Open(int type, int code, float radius, double anchorShift = 0,
-        bool farMiddle = false, int depth = 0)
+    [Theory]
+    [InlineData(2, 0, -20, 0)]
+    [InlineData(1, 1, 20, 10)]
+    [InlineData(1, 2, 20, -10)]
+    public void ReadsTheRectangularSectionOffsetsOnAHorizontalArc(int plane, int depth, double height, double radial)
     {
+        var model = Open(2, code: 40, radius: 0, farMiddle: true, depth: depth, plane: plane).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.Equal(new ModelRectangularSection(40, 20), part.RectangularSection);
+        Assert.Equal(new ModelPolybeamRectangularPlacement(height, radial), part.PolybeamRectangularPlacement);
+        Assert.Null(part.RectangularSectionPlacement);
+        using var json = JsonDocument.Parse(model.ToJson());
+        JsonElement value = json.RootElement.GetProperty("parts")[0].GetProperty("polybeamRectangularPlacement");
+        Assert.Equal(height, value.GetProperty("heightOffset").GetDouble());
+        Assert.Equal(radial, value.GetProperty("radialOffset").GetDouble());
+    }
+
+    [Fact]
+    public void KeepsTheArcWhenTheRectangularSectionFrameDisagreesWithPositioning()
+    {
+        var part = Assert.Single(Open(2, code: 40, radius: 0, farMiddle: true, plane: 1, centerShift: 1).ReadModel().Parts);
+        Assert.NotNull(part.PolybeamPath);
+        Assert.Null(part.RectangularSection);
+        Assert.Null(part.PolybeamRectangularPlacement);
+    }
+
+    private static Db1Document Open(int type, int code, float radius, double anchorShift = 0,
+        bool farMiddle = false, int depth = 0, int plane = 0, double centerShift = 0)
+    {
+        bool horizontal = plane != 0;
         double middleZ = farMiddle ? -70 : 130;
         double middleY = farMiddle ? 120 : 20;
         var list = new byte[456];
         Le32(725).CopyTo(list, 0);
-        F64(middleY - 20).CopyTo(list, 104);
-        F64(100).CopyTo(list, 112);
-        F64(middleZ - 30).CopyTo(list, 184);
-        F64(100).CopyTo(list, 192);
+        F64(middleY - 20).CopyTo(list, horizontal ? 24 : 104);
+        F64(100).CopyTo(list, horizontal ? 32 : 112);
+        F64(middleZ - 30).CopyTo(list, horizontal ? 104 : 184);
+        F64(100).CopyTo(list, horizontal ? 112 : 192);
         Le32(BitConverter.SingleToInt32Bits(radius)).CopyTo(list, 260);
         Le32(code).CopyTo(list, 340);
         Le32(int.MaxValue).CopyTo(list, 348);
@@ -80,11 +107,12 @@ public sealed class ModelPolybeamPathTests
         var attrs = new byte[372];
         Le32(33).CopyTo(attrs, 0);
         Le32(type).CopyTo(attrs, 4);
-        Le32(4).CopyTo(attrs, 8);
-        Ascii("O").CopyTo(attrs, 116);
+        Le32(horizontal ? 74 : 4).CopyTo(attrs, 8);
+        if (!horizontal) Ascii("O").CopyTo(attrs, 116);
         Le32(51).CopyTo(attrs, 180);
         var pose = new byte[52];
         Le32(52).CopyTo(pose, 0);
+        Le32(plane).CopyTo(pose, 28);
         Le32(depth).CopyTo(pose, 44);
         // Signed zeros are equivalent to positive zeros for numeric offsets.
         Le32(int.MinValue).CopyTo(pose, 48);
@@ -92,11 +120,16 @@ public sealed class ModelPolybeamPathTests
         byte[] data = Db1TablesPayload(
             Db1Section(null, 4, [1]),
             Section(1, Concat(Le32(15), new byte[24], Le32(type), Le32(2), new byte[36])),
-            Section(10, Concat(Le32(15), Le32(33), Le32(52), Le32(81), Le32(82), Le32(600), new byte[40])),
-            Section(13, Point(81, 10, 20, 30), Point(82, 10 + anchorShift, middleY, middleZ)),
+            Section(10, Concat(Le32(15), Le32(33), Le32(52), Le32(81), Le32(82), Le32(600),
+                Le32(horizontal ? 84 : 0), new byte[20], F64(horizontal ? 10 + (plane == 1 ? 20 : -20) + centerShift : 0),
+                new byte[8])),
+            horizontal
+                ? Section(13, Point(81, 20, 30, 10), Point(82, middleY, middleZ, 10 + anchorShift))
+                : Section(13, Point(81, 10, 20, 30), Point(82, 10 + anchorShift, middleY, middleZ)),
             Section(36, list),
             Section(44, attrs),
-            Section(50, TextRow(51, 0, 0, Ascii("28-3"))[1..46]),
+            Section(47, Concat(F64(1), F64(0), F64(0), F64(0), F64(0), F64(1), Le32(84))),
+            Section(50, TextRow(51, 0, 0, Ascii(horizontal ? "40*20" : "28-3"))[1..46]),
             Section(119, pose),
             Section(127, Concat(Le32(600), Le32(0), Le32(3), Le32(0), Le32(725), Le32(0))));
         using var stream = new MemoryStream(Gzip(data));

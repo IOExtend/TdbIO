@@ -259,6 +259,8 @@ internal static class ModelBuilder
             TableRow? position = FindUniqueRow(positioning, p.PositioningAttrId);
             ModelAngleSection? angle = ParametricSectionReader.ReadAngle(obj, pa, paramStr);
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
+            var (sweptRectangle, sweptPlacement) =
+                ParametricSectionReader.ReadPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position);
             var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position);
 
             var part = new ModelPart(
@@ -295,10 +297,11 @@ internal static class ModelBuilder
                     ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position),
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
-                RectangularSection = rectangle,
+                RectangularSection = rectangle ?? sweptRectangle,
                 RectangularSectionPlacement = rectangle is { } section
                     ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", position)
                     : null,
+                PolybeamRectangularPlacement = sweptPlacement,
                 ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),
                 CenteredPlateGeometry = explicitPlate,
                 NumericPlateGeometry = numericPlate,

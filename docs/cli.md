@@ -87,19 +87,22 @@ locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapsho
 Scene JSON and HTML build meshes for supported centered base plates with simple contours, including concave ones. Their boundaries are available in
 the native model JSON. Scene JSON and HTML also reconstruct supported straight I-sections
 and round sections, solid rectangular sections, and angles, parallel channels and rectangular hollow sections from the optional catalog.
-Centered hollow round polybeams use their reconstructed straight and circular path edges.
+Centered hollow round polybeams use their reconstructed straight and circular path edges. Supported rectangular polybeams
+follow a horizontal circular arc at their saved height and radial offsets.
 The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
 On reconstructed straight sections, Scene and HTML fit the nearer end of the stored axis to a resolved fitting
 plane. The new end can be skew or extend the section. Conflicting planes for one end leave that end at its
 base position. The fitted faces must leave positive axial separation across the section.
+On supported rectangular arcs, a vertical fitting plane through one reference endpoint sets the angles where the inner
+and outer curved faces meet that plane.
 Scene, HTML and IFC omit linked cutting tools as separate elements. Scene and HTML subtract supported straight-edged
 PL cuts from centered plates when the tool passes through both faces. Inclined tools use separate face sections
 when the boundary topology stays constant through the thickness. The remaining plate may have
 holes, altered outer edges or separate pieces in one mesh. A cut that consumes the entire body leaves the scene
 element with no mesh. IFC still exports its proxy boxes. Other cuts are available as links in the native model.
-Plane cuts on reconstructed plates, straight profiles and swept round polybeams keep the side opposite the stored normal.
+Plane cuts on reconstructed plates, straight profiles and swept polybeams keep the side opposite the stored normal.
 They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.
 

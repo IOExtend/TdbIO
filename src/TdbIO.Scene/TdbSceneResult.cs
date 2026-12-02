@@ -71,7 +71,7 @@ public sealed class TdbSceneResult
     /// <summary>Number of parts extruded from a supported angle section of the supplied profile catalog.</summary>
     public int CatalogAngleSectionCount { get; }
 
-    /// <summary>Number of parts extruded from their native solid rectangular sections.</summary>
+    /// <summary>Number of parts whose native solid rectangular sections were extruded or swept.</summary>
     public int RectangularSectionCount { get; }
 
     /// <summary>Number of parts extruded from a parallel channel of the supplied profile catalog.</summary>

@@ -193,6 +193,14 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.PolybeamRectangularPlacement is { } sweptPlacement)
+            {
+                writer.WriteStartObject("polybeamRectangularPlacement");
+                writer.WriteNumber("heightOffset", sweptPlacement.HeightOffset);
+                writer.WriteNumber("radialOffset", sweptPlacement.RadialOffset);
+                writer.WriteEndObject();
+            }
+
             if (p.ChannelSectionPlacement is { } channelPlacement)
             {
                 writer.WriteStartObject("channelSectionPlacement");

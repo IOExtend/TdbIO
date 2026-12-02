@@ -38,6 +38,7 @@ API between minor releases.
 - `ModelPart.CenteredPlateGeometry` and native JSON expose both face contours of supported base plates in model coordinates, including depth-positioned plates, symmetric line chamfers and circular corner arcs.
 - The native model reads supported parametric D and PD sections. Scene and HTML extrude centered circular profiles, including fixed circular hollow sections from a supplied catalog.
 - The native model exposes supported polybeam paths with tangent rounds or three-point arcs. Scene JSON and HTML sweep centered hollow round sections along those paths.
+- The native model reads the height and radial placement of supported rectangular sections on horizontal arcs. Scene JSON and HTML sweep those sections and apply vertical end fittings at reference endpoints.
 - Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.
 - The native model reads straight L section dimensions and supported placement offsets. A matching fixed profile in the supplied catalog adds root and toe radii for scene and HTML export.
 - Straight PL sections expose native dimensions and supported positioning. Scene and HTML export place the flat bar using its saved axes and end offsets.

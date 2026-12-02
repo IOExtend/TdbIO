@@ -75,16 +75,36 @@ internal static class ParametricSectionReader
         if (!flatBar && !numeric)
             return null;
 
-        ReadOnlySpan<char> values = parameters.AsSpan();
-        int separator = values.IndexOf('*');
-        if (separator < 0 && numeric && attributes.FormType == 0)
-            separator = values.IndexOf('X');
-        if (separator < 0 || !ReadPositiveNumber(values[..separator], out double first) ||
-            !ReadPositiveNumber(values[(separator + 1)..], out double second))
-            return null;
-
         // PL uses the larger dimension as height. Numeric sections store dimensions in axis order.
-        return flatBar ? new(Math.Max(first, second), Math.Min(first, second)) : new(first, second);
+        var section = ReadRectangleDimensions(parameters.AsSpan(), allowX: numeric && attributes.FormType == 0);
+        return flatBar && section is { } dimensions
+            ? new(Math.Max(dimensions.Height, dimensions.Width), Math.Min(dimensions.Height, dimensions.Width))
+            : section;
+    }
+
+    internal static (ModelRectangularSection? Section, ModelPolybeamRectangularPlacement? Placement)
+        ReadPolybeamRectangle(ObjectRow part, PartAttrRow attributes, string parameters, ModelPolybeamPath? path,
+            ModelPartFrame? frame, TableRow? positioning)
+    {
+        const double directionTolerance = 1e-8;
+        const double frameTolerance = 0.001;
+        if (part is not { Type: 2, Subtype: 2 } || attributes is not { ObjType: 2, Profile: "", FormType: 44 or 74 } ||
+            path is not { Vertices.Count: 2, Arc.Normal: var normal } ||
+            Math.Abs(normal.X) > directionTolerance || Math.Abs(normal.Y) > directionTolerance || normal.Z <= 0 ||
+            frame is not { Origin: var frameOrigin, Axes.SecondDirection: var vertical } ||
+            Math.Abs(vertical.X) > directionTolerance || Math.Abs(vertical.Y) > directionTolerance ||
+            Math.Abs(vertical.Z - 1) > directionTolerance ||
+            ReadSectionOffsets(positioning) is not { Plane: 1 or 2, Depth: 0 or 1 or 2,
+                Start: 0, End: 0, Height: 0, Width: 0 } offsets ||
+            ReadRectangleDimensions(parameters.AsSpan(), allowX: false) is not { } section)
+            return default;
+
+        double height = CenterOffset(offsets.Plane, section.Height, 0);
+        double radial = CenterOffset(offsets.Depth, section.Width, 0);
+        if (Math.Abs((frameOrigin.Z - path.Vertices[0].Z) - height) > frameTolerance ||
+            !(path.Arc.Radius + radial > section.Width / 2))
+            return default;
+        return (section, new(height, radial));
     }
 
     internal static ModelAngleSectionPlacement? ReadAnglePlacement(TableRow? positioning) =>
@@ -104,13 +124,22 @@ internal static class ParametricSectionReader
         return new(offsets.Start, offsets.End,
             CenterOffset(offsets.Plane, section.Height, offsets.Height),
             CenterOffset(offsets.Depth, section.Width, offsets.Width));
+    }
 
-        static double CenterOffset(int mode, double dimension, double offset) => mode switch
-        {
-            1 => dimension / 2 + offset,
-            2 => -(dimension / 2 + offset),
-            _ => offset,
-        };
+    private static double CenterOffset(int mode, double dimension, double offset) => mode switch
+    {
+        1 => dimension / 2 + offset,
+        2 => -(dimension / 2 + offset),
+        _ => offset,
+    };
+
+    private static ModelRectangularSection? ReadRectangleDimensions(ReadOnlySpan<char> values, bool allowX)
+    {
+        int separator = values.IndexOf('*');
+        if (separator < 0 && allowX)
+            separator = values.IndexOf('X');
+        return separator >= 0 && ReadPositiveNumber(values[..separator], out double height) &&
+            ReadPositiveNumber(values[(separator + 1)..], out double width) ? new(height, width) : null;
     }
 
     internal static ModelChannelSectionPlacement? ReadChannelPlacement(

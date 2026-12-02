@@ -329,6 +329,12 @@ public static class TdbSceneReader
                 continue;
             }
 
+            if (RectangularPolybeamMesh.Create(nextGeomId, part) is { } curvedRectangle)
+            {
+                if (AddSolidGeometry(curvedRectangle)) rectangularSectionCount++;
+                continue;
+            }
+
             if (RectangularSectionMesh.Create(nextGeomId, part, start, end) is { } rectangleMesh)
             {
                 if (AddSectionGeometry(rectangleMesh)) rectangularSectionCount++;

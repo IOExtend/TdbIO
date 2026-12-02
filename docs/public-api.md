@@ -435,12 +435,15 @@ for supported straight L profiles. `ModelPart.AngleSectionPlacement` gives the s
 at the start and end along X and the outside corner offset along local Y and Z. Native JSON uses
 the optional `angleSection` and `angleSectionPlacement` objects.
 
-`ModelPart.RectangularSection` exposes the dimensions of a straight rectangular section in millimetres.
-For PL sections the larger dimension is along local Y and the smaller one is along local Z. In
-supported numeric profiles the first dimension is along Y and the second along Z.
+`ModelPart.RectangularSection` exposes the dimensions of a straight or swept rectangular section in millimetres.
+For straight PL sections the larger dimension is along local Y and the smaller one is along local Z.
+In supported straight numeric profiles the first dimension is along local Y and the second along local Z.
 `ModelPart.RectangularSectionPlacement` gives the center offsets along Y and Z and the signed end
 offsets along X for supported positioning.
 Native JSON uses the optional `rectangularSection` and `rectangularSectionPlacement` objects.
+For supported horizontal three-point arcs, `ModelPart.PolybeamRectangularPlacement` and the native
+JSON object `polybeamRectangularPlacement` give the center offsets along model Z and radially outward
+from the reference arc. `rectangularSection` gives the vertical height and radial width.
 
 For supported straight UPE parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
 local Y as a fraction of the section height. The outside of the web lies at the reference line along

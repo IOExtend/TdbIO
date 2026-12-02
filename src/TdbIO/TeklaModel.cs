@@ -437,11 +437,14 @@ public sealed class ModelPart : ModelObject
     /// <summary>Offsets of the outside corner and end faces for a supported angle section placement.</summary>
     public ModelAngleSectionPlacement? AngleSectionPlacement { get; internal init; }
 
-    /// <summary>The dimensions of a supported solid rectangular section on a straight part.</summary>
+    /// <summary>The dimensions of a supported straight or swept solid rectangular section.</summary>
     public ModelRectangularSection? RectangularSection { get; internal init; }
 
     /// <summary>Offsets of the center and end faces for a supported rectangular section placement.</summary>
     public ModelRectangularSectionPlacement? RectangularSectionPlacement { get; internal init; }
+
+    /// <summary>The center offsets for a supported rectangular section on a horizontal polybeam arc.</summary>
+    public ModelPolybeamRectangularPlacement? PolybeamRectangularPlacement { get; internal init; }
 
     /// <summary>The supported placement of a straight UPE channel, or null when unresolved.</summary>
     public ModelChannelSectionPlacement? ChannelSectionPlacement { get; internal init; }

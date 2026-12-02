@@ -1176,6 +1176,43 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(capArea, AssertClosedAndMeasureCap(mesh, new(0, 1, 0)), 12);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SweepsAClosedRectangleAndFitsItsEndToAVerticalPlane(bool fit)
+    {
+        var normal = new Vector3d(-2, -1, 0).Normalized();
+        var path = new ModelPolybeamPath([new(2000, 0, 0), new(0, 2000, 0)],
+            new(0, default, new(0, 0, 1), 2000, Math.PI / 2));
+        var model = SinglePartModel("100*200", new(1, 2000, 0, 0), new(2, 1500, 1250, 0),
+            type: 2, rectangularSection: new(100, 200), polybeamPath: path, sweptPlacement: new(50, 100));
+        if (fit)
+            SetPlaneOperations(model, (9, new(0, 2000, 0), new(normal.X, normal.Y, normal.Z)));
+
+        var result = TdbSceneReader.Read(model);
+        Assert.Equal(1, result.RectangularSectionCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(0, mesh.Vertices.Min(p => p.Z), 12);
+        Assert.Equal(0.1, mesh.Vertices.Max(p => p.Z), 12);
+        Assert.Equal(2.2, mesh.Vertices.Max(p => double.Hypot(p.X, p.Y)), 12);
+        Assert.Equal(0.02, AssertClosedAndMeasureCap(mesh, new(0, -1, 0)), 12);
+        if (fit)
+        {
+            var onPlane = mesh.Vertices.Where(v => Math.Abs(Vector3d.Dot(v - new Vector3d(0, 2, 0), normal)) < 1e-12)
+                .Distinct().ToArray();
+            Assert.Equal(4, onPlane.Length);
+            Assert.Contains(onPlane, p => p.X < -0.05);
+            Assert.All(mesh.Vertices, v => Assert.True(Vector3d.Dot(v - new Vector3d(0, 2, 0), normal) <= 1e-12));
+            Assert.True(AssertClosedAndMeasureCap(mesh, normal) > 0.02);
+        }
+        else
+        {
+            Assert.Equal(0, mesh.Vertices.Min(v => v.X), 12);
+            Assert.Equal(0.02, AssertClosedAndMeasureCap(mesh, new(-1, 0, 0)), 12);
+        }
+    }
+
     private static ModelPlateGeometry TestPlate(ModelVector3D[] boundary) =>
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
@@ -1185,7 +1222,7 @@ public sealed class TdbSceneReaderTests
         ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null,
         ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null,
         ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null,
-        ModelPolybeamPath? polybeamPath = null)
+        ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -1214,6 +1251,7 @@ public sealed class TdbSceneReaderTests
             ISectionPlacement = placement,
             RoundSection = roundSection,
             PolybeamPath = polybeamPath,
+            PolybeamRectangularPlacement = sweptPlacement,
             AngleSection = angleSection,
             AngleSectionPlacement = anglePlacement,
             RectangularSection = rectangularSection,
