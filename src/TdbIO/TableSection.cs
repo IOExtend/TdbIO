@@ -98,6 +98,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="PartAttrRow"/> (size 372).</summary>
     public IReadOnlyList<PartAttrRow> AsPartAttrs() => DecodeRows(PartAttrRow.ExpectedRowSize, r => r.AsPartAttr());
 
+    /// <summary>Decodes all rows of this section as <see cref="CoordsysAxesRow"/> (size 52).</summary>
+    public IReadOnlyList<CoordsysAxesRow> AsCoordsysAxes() =>
+        DecodeRows(CoordsysAxesRow.ExpectedRowSize, row => row.AsCoordsysAxes());
+
     /// <summary>Decodes all rows of this section as <see cref="NumAttrAttrRow"/> (size 44).</summary>
     public IReadOnlyList<NumAttrAttrRow> AsNumAttrAttrs() => DecodeRows(NumAttrAttrRow.ExpectedRowSize, r => r.AsNumAttrAttr());
 

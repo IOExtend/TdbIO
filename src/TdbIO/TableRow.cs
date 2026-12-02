@@ -83,6 +83,9 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="PartAttrRow"/> (table 44, size 372).</summary>
     public PartAttrRow AsPartAttr() => PartAttrRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="CoordsysAxesRow"/> (table 47, size 52).</summary>
+    public CoordsysAxesRow AsCoordsysAxes() => CoordsysAxesRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="NumAttrAttrRow"/> (table 48, size 44).</summary>
     public NumAttrAttrRow AsNumAttrAttr() => NumAttrAttrRow.Decode(this);
 

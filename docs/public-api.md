@@ -151,6 +151,11 @@ expands repetitions, accumulates X and Y spacings and preserves Z elevations. It
 stored label when available. Positions are local to the definition. Actual model plane coordinates can differ
 from these values. Match the model grid's object ID to `GridDefinitionRow.Id`.
 
+`Db1Document.ReadGridPlaneGeometry()` resolves the actual saved geometry of the grid planes in table 139.
+It joins the plane ID to table 3 and the coordinate system's `AttrId` to table 47. The result includes the
+origin and both stored direction vectors of each plane. Resolve the GUID of a `DrawingGridLine` through
+`TeklaModel.FindObject(Guid)` and match the object's `Id` to `GridPlaneGeometry.Id`.
+
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
 on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding model for each `ModelObjectGuid`.

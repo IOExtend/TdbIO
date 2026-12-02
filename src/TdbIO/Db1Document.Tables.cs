@@ -53,12 +53,59 @@ public sealed partial class Db1Document
     public IReadOnlyList<GridDefinitionRow> ReadGridDefinitions() =>
         ReadActiveRows(GridDefinitionRow.TableKey, GridDefinitionRow.ExpectedRowSize, "grid definition", row => row.AsGridDefinition());
 
+    /// <summary>Reads the saved geometry of model grid planes with active rows in table 139.</summary>
+    /// <returns>The grid planes in label table order, with their coordinate systems from tables 3 and 47.</returns>
+    /// <exception cref="InvalidDataException">A table is malformed, a label or coordinate cannot be decoded,
+    /// or the coordinate system of a grid plane is missing or ambiguous.</exception>
+    public IReadOnlyList<GridPlaneGeometry> ReadGridPlaneGeometry()
+    {
+        if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+        var sections = ReadTables();
+        TableRow[] labels = ReadActiveTableRows(sections, GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize,
+            "grid plane label").ToArray();
+        if (labels.Length == 0) return [];
+
+        var origins = ReadActiveTableRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize, "coordinate system")
+            .ToLookup(row => Bytes.I32(row.Body.Span, 0));
+        var directions = ReadActiveTableRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize,
+            "coordinate system directions").ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
+
+        var planes = new List<GridPlaneGeometry>(labels.Length);
+        foreach (var labelRow in labels)
+        {
+            GridPlaneLabelRow label = labelRow.AsGridPlaneLabel();
+            TableRow origin = ReadSingleGridCoordinateRow(origins[label.Id], labelRow.Offset + 1, "origin");
+            CoordsysRow coordinateSystem = origin.AsCoordsys();
+            if (!double.IsFinite(coordinateSystem.X) || !double.IsFinite(coordinateSystem.Y) || !double.IsFinite(coordinateSystem.Z))
+                throw FormatError.At("grid plane origin must be finite", origin.Offset + 1 + 8);
+
+            CoordsysAxesRow axes = ReadSingleGridCoordinateRow(directions[coordinateSystem.AttrId],
+                origin.Offset + 1 + 4, "direction").AsCoordsysAxes();
+            planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes));
+        }
+        return planes;
+    }
+
+    private static TableRow ReadSingleGridCoordinateRow(IEnumerable<TableRow> rows, long offset, string name)
+    {
+        using var enumerator = rows.GetEnumerator();
+        if (!enumerator.MoveNext()) throw FormatError.At($"grid plane has no coordinate system {name} row", offset);
+        TableRow row = enumerator.Current;
+        if (enumerator.MoveNext()) throw FormatError.At($"grid plane has ambiguous coordinate system {name} rows", offset);
+        return row;
+    }
+
     private IReadOnlyList<T> ReadActiveRows<T>(int key, int expectedSize, string name, Func<TableRow, T> decode)
     {
         if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
 
-        var rows = new List<T>();
-        foreach (var section in ReadTables())
+        return ReadActiveTableRows(ReadTables(), key, expectedSize, name).Select(decode).ToList();
+    }
+
+    private static IEnumerable<TableRow> ReadActiveTableRows(IReadOnlyList<TableSection> sections, int key, int expectedSize,
+        string name)
+    {
+        foreach (var section in sections)
         {
             if (section.Key != key || section.Rows.Count == 0) continue;
             if (section.RowSize != expectedSize)
@@ -70,8 +117,7 @@ public sealed partial class Db1Document
 
             foreach (var row in section.Rows)
                 if (row.IsActive)
-                    rows.Add(decode(row));
+                    yield return row;
         }
-        return rows;
     }
 }

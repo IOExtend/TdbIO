@@ -1,0 +1,55 @@
+using TdbIO.Internal;
+
+namespace TdbIO;
+
+/// <summary>A three-dimensional vector in the model.</summary>
+/// <param name="X">The X component.</param>
+/// <param name="Y">The Y component.</param>
+/// <param name="Z">The Z component.</param>
+public readonly record struct ModelVector3D(double X, double Y, double Z);
+
+/// <summary>The two direction vectors of a model coordinate system.</summary>
+/// <param name="Id">The coordinate system attribute identifier referenced by <see cref="CoordsysRow.AttrId"/>.</param>
+/// <param name="FirstDirection">The first stored direction vector.</param>
+/// <param name="SecondDirection">The second stored direction vector.</param>
+public readonly record struct CoordsysAxesRow(int Id, ModelVector3D FirstDirection, ModelVector3D SecondDirection)
+{
+    /// <summary>The expected row body size in bytes.</summary>
+    public const int ExpectedRowSize = 52;
+
+    /// <summary>The table key in model database sections.</summary>
+    public const int TableKey = 47;
+
+    internal const int IdOffset = 48;
+
+    /// <summary>Decodes the directions of a coordinate system from a row body.</summary>
+    public static CoordsysAxesRow Decode(ReadOnlySpan<byte> body)
+    {
+        if (body.Length < ExpectedRowSize)
+            throw new ArgumentException("The row body is too short for coordinate system directions.", nameof(body));
+
+        return new CoordsysAxesRow(Bytes.I32(body, IdOffset),
+            new ModelVector3D(ReadComponent(body, 0), ReadComponent(body, 8), ReadComponent(body, 16)),
+            new ModelVector3D(ReadComponent(body, 24), ReadComponent(body, 32), ReadComponent(body, 40)));
+    }
+
+    /// <summary>Decodes the directions of a coordinate system from the given row.</summary>
+    public static CoordsysAxesRow Decode(TableRow row)
+    {
+        try
+        {
+            return Decode(row.Body.Span);
+        }
+        catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)
+        {
+            throw FormatError.At(FormatError.WithoutOffset(e.Message), row.Offset + 1 + inner, e.InnerException ?? e);
+        }
+    }
+
+    private static double ReadComponent(ReadOnlySpan<byte> body, int offset)
+    {
+        double value = Bytes.F64(body, offset);
+        if (!double.IsFinite(value)) throw FormatError.At("coordinate system direction must be finite", offset);
+        return value;
+    }
+}
