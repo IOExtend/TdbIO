@@ -15,6 +15,23 @@ internal static class CenteredPlateReader
             double.IsFinite(thickness) && thickness > 0;
     }
 
+    internal static bool HasSupportedPositioning(ReadOnlySpan<byte> body)
+    {
+        const int depthModeOffset = 44;
+        if (body[sizeof(int)..depthModeOffset].IndexOfAnyExcept((byte)0) >= 0)
+            return false;
+
+        int mode = Bytes.I32(body, depthModeOffset);
+        float depthOffset = Bytes.F32(body, depthModeOffset + sizeof(int));
+        // In these variants the saved contour is already on the positioned midplane.
+        return mode switch
+        {
+            0 or 1 => depthOffset == 0,
+            2 => float.IsFinite(depthOffset),
+            _ => false,
+        };
+    }
+
     internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame, IReadOnlyList<GeometryListPoint> contour)
     {
         int count = contour.Count;

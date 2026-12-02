@@ -624,7 +624,7 @@ internal static class ModelBuilder
         using var matches = rows.GetEnumerator();
         if (!matches.MoveNext()) return null;
         TableRow row = matches.Current;
-        if (matches.MoveNext() || row.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) >= 0)
+        if (matches.MoveNext() || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
             return null;
 
         return CenteredPlateReader.Read(thickness, basis, points);

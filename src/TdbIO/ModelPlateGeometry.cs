@@ -1,6 +1,6 @@
 namespace TdbIO;
 
-/// <summary>The two boundary contours of a centered, straight-edged base plate in model coordinates.</summary>
+/// <summary>The two face boundaries of a straight-edged base plate in model coordinates, relative to its stored midplane.</summary>
 public sealed class ModelPlateGeometry
 {
     internal ModelPlateGeometry(double thickness, ModelVector3D normal, ModelVector3D[] negativeFace, ModelVector3D[] positiveFace)

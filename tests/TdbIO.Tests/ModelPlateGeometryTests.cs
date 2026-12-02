@@ -7,10 +7,15 @@ namespace TdbIO.Tests;
 
 public sealed class ModelPlateGeometryTests
 {
-    [Fact]
-    public void ConvertsBothPlateFacesFromTheStoredLocalFrame()
+    [Theory]
+    [InlineData(0, 0f)]
+    [InlineData(1, 0f)]
+    [InlineData(2, 0f)]
+    [InlineData(2, 2.75f)]
+    [InlineData(2, -4f)]
+    public void ConvertsBothPlateFacesFromTheStoredMidplane(int depthMode, float depthOffset)
     {
-        var model = Open().ReadModel();
+        var model = Open(depthMode: depthMode, depthOffset: depthOffset).ReadModel();
         var plate = Assert.IsType<ModelPlateGeometry>(Assert.Single(model.Parts).CenteredPlateGeometry);
         Assert.Equal(12.5, plate.Thickness);
         Assert.Equal(new ModelVector3D(1, 0, 0), plate.Normal);
@@ -40,8 +45,21 @@ public sealed class ModelPlateGeometryTests
         Assert.False(json.RootElement.GetProperty("parts")[0].TryGetProperty("centeredPlateGeometry", out _));
     }
 
+    [Theory]
+    [InlineData(-1, 0f)]
+    [InlineData(3, 0f)]
+    [InlineData(0, 1f)]
+    [InlineData(1, 1f)]
+    [InlineData(2, float.NaN)]
+    [InlineData(2, float.PositiveInfinity)]
+    public void RejectsUnsupportedDepthSettings(int depthMode, float depthOffset)
+    {
+        var part = Assert.Single(Open(depthMode: depthMode, depthOffset: depthOffset).ReadModel().Parts);
+        Assert.Null(part.CenteredPlateGeometry);
+    }
+
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
-        int pointCode = 0, double pointZ = 0)
+        int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -83,7 +101,9 @@ public sealed class ModelPlateGeometryTests
         {
             var positioning = new byte[52];
             Le32(41).CopyTo(positioning, 0);
-            positioning[44] = moved ? (byte)1 : (byte)0;
+            positioning[28] = moved ? (byte)1 : (byte)0;
+            Le32(depthMode).CopyTo(positioning, 44);
+            BinaryPrimitives.WriteSingleLittleEndian(positioning.AsSpan(48), depthOffset);
             sections.Add(Section(119, positioning));
         }
 

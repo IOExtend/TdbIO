@@ -397,8 +397,10 @@ JSON field `cornerRadius` give the stored radius in millimetres for codes 20 and
 
 `ModelPart.CenteredPlateGeometry` reconstructs the two boundary contours of a straight-edged
 base plate in model millimetres. It requires a part of stored type 2 and subtype 1, a
-thickness-only `PL` profile, an active all-zero positioning payload in table 119, and an
-unmodified planar contour from node kind 1. The face contours are ordered like the stored
+thickness-only `PL` profile, a supported active positioning record in table 119, and an
+unmodified planar contour from node kind 1. The contour already lies on the positioned
+midplane for the supported depth settings. The reader supports stored depth codes 0 and 1
+with zero offset, and code 2 with a finite offset, when the other positioning fields are zero. The face contours are ordered like the stored
 boundary. The `centeredPlateGeometry` JSON object contains the thickness, unit normal and
 both face contours. These are base plate boundaries before other model operations.
 
