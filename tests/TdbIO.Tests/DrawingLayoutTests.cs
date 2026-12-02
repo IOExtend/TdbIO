@@ -161,6 +161,87 @@ public sealed class DrawingLayoutTests
         Assert.Equal(header.Length + 9L, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsTheOptionAndFrameSections()
+    {
+        byte[] prefix = Concat(DrawingLayoutPayload("9.52"), Le32(0), Le32(580));
+        var option = new byte[161];
+        option[0] = 4;
+        BinaryPrimitives.WriteUInt32LittleEndian(option.AsSpan(1), 328);
+        BinaryPrimitives.WriteUInt32LittleEndian(option.AsSpan(5), 94);
+        BinaryPrimitives.WriteUInt32LittleEndian(option.AsSpan(9), 12);
+        BinaryPrimitives.WriteUInt32LittleEndian(option.AsSpan(13), 3);
+        option.AsSpan(17, 128).Fill((byte)'q');
+        BinaryPrimitives.WriteInt32LittleEndian(option.AsSpan(145), -48);
+        BinaryPrimitives.WriteDoubleLittleEndian(option.AsSpan(153), 3.75);
+        var frame = new byte[81];
+        frame[0] = 4;
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(1), 329);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(5), 95);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(9), 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(13), 7);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(17), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(21), 0x80000008);
+        BinaryPrimitives.WriteDoubleLittleEndian(frame.AsSpan(25), 1.5);
+        BinaryPrimitives.WriteDoubleLittleEndian(frame.AsSpan(33), 2.5);
+        BinaryPrimitives.WriteDoubleLittleEndian(frame.AsSpan(41), 3.5);
+        BinaryPrimitives.WriteDoubleLittleEndian(frame.AsSpan(49), 4.5);
+
+        var layout = Open(Concat(prefix, Le32(1), Le32(160), option, Le32(1), Le32(80), frame));
+        Assert.Equal(new DrawingLayoutOption(prefix.Length + 8L, 94, 12, 3, new string('q', 128), -48, 3.75),
+            Assert.Single(layout.ReadOptions()));
+        Assert.Equal(new DrawingLayoutFrame(prefix.Length + 16L + option.Length, 95, 2, 7, 1,
+            0x80000008, 1.5, 2.5, 3.5, 4.5), Assert.Single(layout.ReadFrames()));
+    }
+
+    [Fact]
+    public void OlderLayoutHasNoOptionOrFrameSection()
+    {
+        var layout = Open(Concat(DrawingLayoutPayload("7.98"), Le32(0), Le32(572)));
+        Assert.Empty(layout.ReadOptions());
+        Assert.Empty(layout.ReadFrames());
+    }
+
+    [Fact]
+    public void RecognisesEmptyOptionAndFrameSections()
+    {
+        var layout = Open(Concat(DrawingLayoutPayload("9.52"), Le32(0), Le32(580),
+            Le32(0), Le32(160), Le32(0), Le32(80)));
+        Assert.Empty(layout.ReadOptions());
+        Assert.Empty(layout.ReadFrames());
+    }
+
+    [Fact]
+    public void MissingOptionsAndWrongFrameWidthReportTheirOffsets()
+    {
+        byte[] prefix = Concat(DrawingLayoutPayload("9.52"), Le32(0), Le32(580));
+        var optionError = Assert.Throws<InvalidDataException>(() => Open(prefix).ReadOptions().ToArray());
+        Assert.Equal((long)prefix.Length, optionError.Data["Offset"]);
+
+        byte[] payload = Concat(prefix, Le32(0), Le32(160), Le32(0), Le32(79));
+        var frameError = Assert.Throws<InvalidDataException>(() => Open(payload).ReadFrames().ToArray());
+        Assert.Equal(prefix.Length + 12L, frameError.Data["Offset"]);
+    }
+
+    [Theory]
+    [InlineData(true, 160)]
+    [InlineData(false, 80)]
+    public void InvalidOptionOrFrameTagReportsTheTagOffset(bool option, int width)
+    {
+        byte[] prefix = Concat(DrawingLayoutPayload("9.52"), Le32(0), Le32(580));
+        if (!option) prefix = Concat(prefix, Le32(0), Le32(160));
+        var row = new byte[width + 1];
+        row[0] = 4;
+        var layout = Open(Concat(prefix, Le32(1), Le32(width), row));
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+        {
+            if (option) layout.ReadOptions().ToArray();
+            else layout.ReadFrames().ToArray();
+        });
+        Assert.Equal(prefix.Length + 9L, error.Data["Offset"]);
+    }
+
     private static byte[] TableRow(int width, uint type, uint id, string name, uint set, uint reference)
     {
         var row = new byte[width + 1];

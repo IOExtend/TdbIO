@@ -73,6 +73,14 @@ In both versions, the scale and the horizontal and vertical anchor offsets are f
 281, 289 and 297. The table and reference anchor codes are u32 values at bytes 305 and 309. Table flags are
 stored as a u32 at byte 569.
 
+Version 9.52 has two further sections. Options have 160-byte bodies and row type 328. The record identifier,
+option identifier and value type code are u32 at bytes 5, 9 and 13 from the row flag. The value slots are
+128 bytes of text at byte 17, an i32 at byte 145 and an f64 at byte 153.
+
+Frame records have 80-byte bodies and row type 329. From the row flag, the identifier, number, frame type,
+enabled field and color code are u32 at bytes 5, 9, 13, 17 and 21. The distances from the left, top, right
+and bottom edges are f64 values at bytes 25, 33, 41 and 49.
+
 ### Gzip compression: Single-member vs Multi-member streams
 
 A key variation across releases lies in how gzip compression is written to disk:

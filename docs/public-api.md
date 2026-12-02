@@ -116,8 +116,13 @@ even when the corresponding set is absent from the layout.
 The same records expose the stored `Scale`, `XOffset` and `YOffset`, raw anchor point codes
 `TableCornerCode` and `ReferenceCornerCode`, and the stored `Flags`.
 
-The methods decode names with `TdbReadOptions.TextEncoding` when given or strict ASCII otherwise. Invalid rows
-give an `InvalidDataException` during enumeration.
+In version 9.52, `ReadOptions()` exposes the record and option identifiers, the raw value type code, and the
+stored text, integer and floating-point slots. `ReadFrames()` exposes the stored frame numbers, raw type,
+enabled and color codes, and distances from the left, top, right and bottom edges. Both methods return an empty
+sequence in version 7.98.
+
+The methods decode names and option text with `TdbReadOptions.TextEncoding` when given or strict ASCII otherwise.
+Invalid rows give an `InvalidDataException` during enumeration.
 
 ## Table sections and DBV@ files
 

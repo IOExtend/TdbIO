@@ -45,3 +45,29 @@ public readonly record struct DrawingLayoutTable(
     /// <summary>The stored table flags.</summary>
     public uint Flags { get; init; }
 }
+
+/// <summary>A stored option of a version 9.52 drawing layout.</summary>
+/// <param name="Offset">The offset of the row flag in the file.</param>
+/// <param name="Id">The stored record identifier.</param>
+/// <param name="OptionId">The stored option identifier.</param>
+/// <param name="ValueTypeCode">The stored code for the option's value type.</param>
+/// <param name="TextValue">The stored text slot, which may be empty.</param>
+/// <param name="IntegerValue">The stored signed integer slot.</param>
+/// <param name="RealValue">The stored floating-point slot.</param>
+public readonly record struct DrawingLayoutOption(
+    long Offset, uint Id, uint OptionId, uint ValueTypeCode, string TextValue, int IntegerValue, double RealValue);
+
+/// <summary>A stored frame record of a version 9.52 drawing layout.</summary>
+/// <param name="Offset">The offset of the row flag in the file.</param>
+/// <param name="Id">The stored record identifier.</param>
+/// <param name="Number">The stored frame number.</param>
+/// <param name="FrameTypeCode">The stored frame type code.</param>
+/// <param name="EnabledCode">The stored enabled field.</param>
+/// <param name="ColorCode">The stored color code.</param>
+/// <param name="Left">The stored left edge distance.</param>
+/// <param name="Top">The stored top edge distance.</param>
+/// <param name="Right">The stored right edge distance.</param>
+/// <param name="Bottom">The stored bottom edge distance.</param>
+public readonly record struct DrawingLayoutFrame(
+    long Offset, uint Id, uint Number, uint FrameTypeCode, uint EnabledCode, uint ColorCode,
+    double Left, double Top, double Right, double Bottom);

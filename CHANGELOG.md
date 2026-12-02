@@ -15,6 +15,7 @@ API between minor releases.
   `tdbio info` reports the header entry count and the location and length of the content.
 - `DrawingLayoutDocument` opens uncompressed drawing layouts (`.lay`) of versions 7.98 and 9.52.
   It reads layout sections, named sizes, table sets, table references and placement. `tdbio info` reports the layout header.
+  Version 9.52 also exposes stored layout options and frame records.
 
 ## [0.2.0] - 2026-11-29
 

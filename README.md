@@ -21,6 +21,7 @@ and reports (`.xsr`).
 - Turns the object model into an IOScene scene document in metres (`TdbIO.Scene`), which the command line tool also
   writes as a standalone HTML viewer.
 - Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.
+- Reads stored layout options and frame records in version 9.52.
 - Reads DSTV NC parts, the block tree of templates and the pages of reports.
 - Gives every value whose meaning is not known as stored, and reports values that differ from what is expected as
   warnings instead of failing.

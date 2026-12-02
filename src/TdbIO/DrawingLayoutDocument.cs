@@ -18,6 +18,8 @@ public sealed class DrawingLayoutDocument : TdbDocument
     private const int TableCornerOffset = 305;
     private const int ReferenceCornerOffset = 309;
     private const int TableFlagsOffset = 569;
+    private const uint OptionRowSize = 160;
+    private const uint FrameRowSize = 80;
 
     private readonly byte[] _payload;
     private readonly Encoding _textEncoding;
@@ -103,7 +105,7 @@ public sealed class DrawingLayoutDocument : TdbDocument
     /// <exception cref="InvalidDataException">The table set section or one of its records is malformed.</exception>
     public IEnumerable<DrawingLayoutTableSet> ReadTableSets()
     {
-        DrawingSection section = ReadNamedSection(1, TableSetRowSize, "table set");
+        DrawingSection section = ReadSection(1, TableSetRowSize, "table set");
 
         long start = section.Offset + DrawingSectionReader.HeaderLength;
         for (int offset = 0; offset < section.Rows.Length; offset += (int)TableSetRowSize + 1)
@@ -122,7 +124,7 @@ public sealed class DrawingLayoutDocument : TdbDocument
     public IEnumerable<DrawingLayoutTable> ReadTables()
     {
         uint rowSize = Version == "7.98" ? 572u : 580u;
-        DrawingSection section = ReadNamedSection(2, rowSize, "table");
+        DrawingSection section = ReadSection(2, rowSize, "table");
         long start = section.Offset + DrawingSectionReader.HeaderLength;
         int stride = (int)rowSize + 1;
         for (int offset = 0; offset < section.Rows.Length; offset += stride)
@@ -147,7 +149,52 @@ public sealed class DrawingLayoutDocument : TdbDocument
         }
     }
 
-    private DrawingSection ReadNamedSection(int ordinal, uint rowSize, string name)
+    /// <summary>Reads the stored layout options in file order.</summary>
+    /// <returns>Option records in version 9.52, or an empty sequence for version 7.98.</returns>
+    /// <exception cref="InvalidDataException">The option section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingLayoutOption> ReadOptions()
+    {
+        if (Version == "7.98") yield break;
+
+        DrawingSection section = ReadSection(3, OptionRowSize, "option");
+        long start = section.Offset + DrawingSectionReader.HeaderLength;
+        for (int offset = 0; offset < section.Rows.Length; offset += (int)OptionRowSize + 1)
+        {
+            long row = start + offset;
+            if (Bytes.U32(_payload, row + 1) != 328)
+                throw FormatError.At("unexpected drawing layout option type", row + 1);
+
+            yield return new DrawingLayoutOption(row, Bytes.U32(_payload, row + 5),
+                Bytes.U32(_payload, row + 9), Bytes.U32(_payload, row + 13),
+                Bytes.Text(_payload, row + 17, 128, _textEncoding), Bytes.I32(_payload, row + 145),
+                Bytes.F64(_payload, row + 153));
+        }
+    }
+
+    /// <summary>Reads the stored frame records in file order.</summary>
+    /// <returns>Frame records in version 9.52, or an empty sequence for version 7.98.</returns>
+    /// <exception cref="InvalidDataException">The frame section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingLayoutFrame> ReadFrames()
+    {
+        if (Version == "7.98") yield break;
+
+        DrawingSection section = ReadSection(4, FrameRowSize, "frame");
+        long start = section.Offset + DrawingSectionReader.HeaderLength;
+        for (int offset = 0; offset < section.Rows.Length; offset += (int)FrameRowSize + 1)
+        {
+            long row = start + offset;
+            if (Bytes.U32(_payload, row + 1) != 329)
+                throw FormatError.At("unexpected drawing layout frame type", row + 1);
+
+            yield return new DrawingLayoutFrame(row, Bytes.U32(_payload, row + 5),
+                Bytes.U32(_payload, row + 9), Bytes.U32(_payload, row + 13),
+                Bytes.U32(_payload, row + 17), Bytes.U32(_payload, row + 21),
+                Bytes.F64(_payload, row + 25), Bytes.F64(_payload, row + 33),
+                Bytes.F64(_payload, row + 41), Bytes.F64(_payload, row + 49));
+        }
+    }
+
+    private DrawingSection ReadSection(int ordinal, uint rowSize, string name)
     {
         DrawingSection section = ReadSections().Skip(ordinal).FirstOrDefault();
         if (section.RowSize == 0)
