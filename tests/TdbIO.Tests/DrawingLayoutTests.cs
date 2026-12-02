@@ -119,6 +119,30 @@ public sealed class DrawingLayoutTests
         Assert.Equal((long)payload.Length, error.Data["Offset"]);
     }
 
+    [Theory]
+    [InlineData("7.98", 572, 262u)]
+    [InlineData("9.52", 580, 263u)]
+    public void ReadsTheStoredPlacementAndFlags(string version, int width, uint type)
+    {
+        byte[] header = DrawingLayoutPayload(version);
+        byte[] row = TableRow(width, type, 391, "Summary", 355, 390);
+        BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(281), 0.75);
+        BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(289), -18.5);
+        BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(297), 4.25);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(305), 3);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(309), 17);
+        BinaryPrimitives.WriteUInt32LittleEndian(row.AsSpan(569), 0x80000008);
+        byte[] payload = Concat(header, Le32(1), Le32(width), row);
+
+        var table = Assert.Single(Open(payload).ReadTables());
+        Assert.Equal(0.75, table.Scale);
+        Assert.Equal(-18.5, table.XOffset);
+        Assert.Equal(4.25, table.YOffset);
+        Assert.Equal(3u, table.TableCornerCode);
+        Assert.Equal(17u, table.ReferenceCornerCode);
+        Assert.Equal(0x80000008u, table.Flags);
+    }
+
     [Fact]
     public void UnexpectedTableSectionWidthReportsTheWidthField()
     {

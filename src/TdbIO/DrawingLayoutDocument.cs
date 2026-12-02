@@ -12,6 +12,12 @@ public sealed class DrawingLayoutDocument : TdbDocument
     private const uint TableSetRowSize = 176;
     private const int TableOwnerIdOffset = 269;
     private const int ReferencedTableIdOffset = TableOwnerIdOffset + sizeof(uint);
+    private const int TableScaleOffset = 281;
+    private const int TableXOffset = 289;
+    private const int TableYOffset = 297;
+    private const int TableCornerOffset = 305;
+    private const int ReferenceCornerOffset = 309;
+    private const int TableFlagsOffset = 569;
 
     private readonly byte[] _payload;
     private readonly Encoding _textEncoding;
@@ -110,8 +116,8 @@ public sealed class DrawingLayoutDocument : TdbDocument
         }
     }
 
-    /// <summary>Reads the layout tables and their stored links in file order.</summary>
-    /// <returns>The named table records with their table-set and referenced-table identifiers.</returns>
+    /// <summary>Reads the layout tables in file order.</summary>
+    /// <returns>The named table records with their stored links, placement and flags.</returns>
     /// <exception cref="InvalidDataException">The table section or one of its records is malformed.</exception>
     public IEnumerable<DrawingLayoutTable> ReadTables()
     {
@@ -129,7 +135,15 @@ public sealed class DrawingLayoutDocument : TdbDocument
             uint reference = Bytes.U32(_payload, row + ReferencedTableIdOffset);
             yield return new DrawingLayoutTable(row, Bytes.U32(_payload, row + 5), type,
                 ReadName(row, TableOwnerIdOffset - NameOffset), Bytes.U32(_payload, row + TableOwnerIdOffset),
-                reference == 0 ? null : reference);
+                reference == 0 ? null : reference)
+            {
+                Scale = Bytes.F64(_payload, row + TableScaleOffset),
+                XOffset = Bytes.F64(_payload, row + TableXOffset),
+                YOffset = Bytes.F64(_payload, row + TableYOffset),
+                TableCornerCode = Bytes.U32(_payload, row + TableCornerOffset),
+                ReferenceCornerCode = Bytes.U32(_payload, row + ReferenceCornerOffset),
+                Flags = Bytes.U32(_payload, row + TableFlagsOffset),
+            };
         }
     }
 

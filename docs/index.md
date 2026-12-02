@@ -15,7 +15,7 @@ and reports (`.xsr`).
 - Walks the table sections of model databases and DBV@ files to the last byte. Rows are given as raw bytes, and the
   rows of the most used tables of a model database also as typed values.
 - Builds a read-only object model of a model database (parts, assemblies, bolts, welds) and writes it as JSON or IFC.
-- Reads named sizes, table sets and table references in version 7.98 and 9.52 drawing layouts.
+- Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.
 - Reads DSTV NC parts, the block tree of templates and the pages of reports.
 - Gives every value whose meaning is not known as stored, and reports unexpected values as warnings.
 

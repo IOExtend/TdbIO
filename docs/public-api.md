@@ -113,6 +113,8 @@ Match a size's `TableSetId` to a table set's `Id` to find its primary table set.
 `ReadTables()` returns `DrawingLayoutTable` records with `Offset`, `Id`, raw `TypeCode`, `Name`, `TableSetId`
 and nullable `ReferencedTableId`. A zero reference gives null. The reader preserves table-set identifiers
 even when the corresponding set is absent from the layout.
+The same records expose the stored `Scale`, `XOffset` and `YOffset`, raw anchor point codes
+`TableCornerCode` and `ReferenceCornerCode`, and the stored `Flags`.
 
 The methods decode names with `TdbReadOptions.TextEncoding` when given or strict ASCII otherwise. Invalid rows
 give an `InvalidDataException` during enumeration.

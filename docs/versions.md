@@ -69,6 +69,9 @@ at bytes 5 and 13 from the flag.
 The third section contains table records with row body sizes of 572 in 7.98 and 580 in 9.52. From the flag,
 the type code, identifier and name start at bytes 1, 5 and 13. The two u32 values starting at byte 269 store
 the table-set identifier and the reference to another table. A zero in the second field leaves the reference empty.
+In both versions, the scale and the horizontal and vertical anchor offsets are f64 values starting at bytes
+281, 289 and 297. The table and reference anchor codes are u32 values at bytes 305 and 309. Table flags are
+stored as a u32 at byte 569.
 
 ### Gzip compression: Single-member vs Multi-member streams
 

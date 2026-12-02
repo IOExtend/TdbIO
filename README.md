@@ -20,7 +20,7 @@ and reports (`.xsr`).
 - Writes the object model as JSON, or as IFC (IFC2x3 and IFC4) with each part approximated by a box.
 - Turns the object model into an IOScene scene document in metres (`TdbIO.Scene`), which the command line tool also
   writes as a standalone HTML viewer.
-- Reads named sizes, table sets and table references in version 7.98 and 9.52 drawing layouts.
+- Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.
 - Reads DSTV NC parts, the block tree of templates and the pages of reports.
 - Gives every value whose meaning is not known as stored, and reports values that differ from what is expected as
   warnings instead of failing.
@@ -202,7 +202,7 @@ file name.
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections and named properties |
-| Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets and table references |
+| Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
 
 Values that differ from the ones always seen are kept and reported in `Warnings`.
 

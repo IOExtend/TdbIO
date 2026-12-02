@@ -25,4 +25,23 @@ public readonly record struct DrawingLayoutTableSet(long Offset, uint Id, uint T
 /// <param name="TableSetId">The stored table-set identifier. The corresponding set may be absent from the file.</param>
 /// <param name="ReferencedTableId">The stored reference to another table, or null when the field is zero.</param>
 public readonly record struct DrawingLayoutTable(
-    long Offset, uint Id, uint TypeCode, string Name, uint TableSetId, uint? ReferencedTableId);
+    long Offset, uint Id, uint TypeCode, string Name, uint TableSetId, uint? ReferencedTableId)
+{
+    /// <summary>The stored scale factor of the table.</summary>
+    public double Scale { get; init; }
+
+    /// <summary>The stored horizontal offset between the anchor points.</summary>
+    public double XOffset { get; init; }
+
+    /// <summary>The stored vertical offset between the anchor points.</summary>
+    public double YOffset { get; init; }
+
+    /// <summary>The raw code for the table's anchor point.</summary>
+    public uint TableCornerCode { get; init; }
+
+    /// <summary>The raw code for the anchor point on the reference object.</summary>
+    public uint ReferenceCornerCode { get; init; }
+
+    /// <summary>The stored table flags.</summary>
+    public uint Flags { get; init; }
+}
