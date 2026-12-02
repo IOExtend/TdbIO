@@ -20,6 +20,7 @@ public sealed partial class DrawingDocument
     private const int MarkRowSize = 584;
     private const string ViewPropertyPresetKey = "gr_cl_view_prop";
     private static readonly int[] MarkTextOffsets = [409, 413, 417, 429, 433];
+    private static readonly int[] ViewLabelTextOffsets = [2793, 2797, 2801, 2805];
 
     /// <summary>Reads model object references from drawing records with type code 259.</summary>
     /// <returns>References in file order, with the stored view numbers and object GUIDs.</returns>
@@ -52,6 +53,22 @@ public sealed partial class DrawingDocument
             if (Bytes.U32(_payload, row + 1) != 260)
                 throw FormatError.At("unexpected drawing view type", row + 1);
             yield return new DrawingView(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9));
+        }
+    }
+
+    /// <summary>Reads the stored links from views to the text chains that describe their labels.</summary>
+    /// <returns>Nonzero text links in view and field order.</returns>
+    /// <exception cref="InvalidDataException">A section through the view section or a view record is malformed.</exception>
+    public IEnumerable<DrawingViewLabelLink> ReadViewLabelLinks()
+    {
+        foreach (DrawingView view in ReadViews())
+        {
+            foreach (int field in ViewLabelTextOffsets)
+            {
+                uint head = Bytes.U32(_payload, view.Offset + field);
+                if (head != 0)
+                    yield return new DrawingViewLabelLink(view, field, head);
+            }
         }
     }
 

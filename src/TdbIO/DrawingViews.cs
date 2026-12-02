@@ -13,6 +13,12 @@ public readonly record struct DrawingModelObjectReference(long Offset, uint Id, 
 /// <param name="Number">The stored number used by view-local records.</param>
 public readonly record struct DrawingView(long Offset, uint Id, uint Number);
 
+/// <summary>A stored link from a drawing view to its label XML in the drawing's text section.</summary>
+/// <param name="View">The view that stores the link.</param>
+/// <param name="FieldOffset">The byte offset of the link relative to the view row flag.</param>
+/// <param name="TextHeadId">The stored ID of the head of the text chain.</param>
+public readonly record struct DrawingViewLabelLink(DrawingView View, int FieldOffset, uint TextHeadId);
+
 /// <summary>A two-dimensional point stored in a drawing record.</summary>
 /// <param name="X">The stored X coordinate.</param>
 /// <param name="Y">The stored Y coordinate.</param>

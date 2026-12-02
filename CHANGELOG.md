@@ -14,13 +14,14 @@ API between minor releases.
   `ReadViews()` and `ReadMarkTextLinks()` expose view numbers and stored links to these text chains.
   `ReadViewGeometry()` exposes the two stored view coordinate systems, their planar bounds and the scale value.
   It also exposes the view's optional model object GUID and stored position pairs.
+  `ReadViewLabelLinks()` exposes the links from views to their label XML.
   `ReadModelObjectReferences()` reads stored links from drawing records to model objects.
   `ReadObjectIndex()` reads the drawing's stored object IDs, types, view numbers and related object IDs.
   `ReadPluginReferences()` exposes the stored links to plug-in names.
   `ReadModelObjectAssociations()` and `ReadPluginObjectLinks()` expose direct drawing-to-model links and plug-in associations.
   `ReadDimensions()`, `ReadDimensionSets()` and `ReadDimensionModelObjectLinks()` expose drawing dimensions, sets and model links.
   Dimensions expose the set reference point and paper line offset, and compute a line point in view coordinates.
-  `ReadSectionMarks()` reads straight section marks with their two stored points and text chain links.
+  `ReadSectionMarks()` reads straight section marks with their two stored points, text chain links and section view number.
   `ReadGrids()` and `ReadGridLines()` expose drawing grids, their grid lines and model GUIDs.
 - `Db1Document.ReadGridPlaneLabels()` reads the labels of model grid planes from table 139.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from

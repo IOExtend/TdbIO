@@ -94,6 +94,8 @@ whole unpacked file.
 The chains expose their source bytes and IDs in chain order. `IsSaveStamp` is false for drawing chains.
 
 `ReadViews()` returns the stored view record offset, identifier and view number.
+`ReadViewLabelLinks()` returns nonzero links from view fields 2793, 2797, 2801 and 2805 to label XML.
+Match `TextHeadId` to `TextChain.HeadId` from `ReadTextSection()`. Different views may share a text chain.
 `ReadViewGeometry()` returns each view with its two stored coordinate systems and `StoredScale`.
 Each system consists of an origin and two points on its axes, as doubles. An all-zero system is null.
 `FirstPlanarBounds` and `SecondPlanarBounds` give the stored X/Y ranges associated with those systems.
@@ -139,6 +141,8 @@ or `PaperLineOffset / StoredScale` for scales below one. The result uses the sto
 
 `ReadSectionMarks()` returns type-273 straight section marks with both stored XYZ points.
 Match `ViewNumber` to `DrawingView.Number` from `ReadViews()` for the view that contains the mark.
+Match `SectionViewNumber` to the same field for the view created by the cut. It is null when no
+reference is stored.
 `TextHeadId401`, `TextHeadId405`, `TextHeadId609` and `TextHeadId613` are the four stored links
 to mark XML in `ReadTextSection()`. A zero ID means the link is absent. `Field13` preserves the raw value.
 

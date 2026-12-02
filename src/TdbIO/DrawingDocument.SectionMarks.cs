@@ -9,7 +9,7 @@ public sealed partial class DrawingDocument
     private const uint SectionMarkType = 273;
 
     /// <summary>Reads the stored straight section marks in file order.</summary>
-    /// <returns>Section mark IDs, containing view numbers, stored points and text chain head IDs.</returns>
+    /// <returns>Section mark IDs, containing and section view numbers, stored points and text chain head IDs.</returns>
     /// <exception cref="InvalidDataException">A section through the section mark table or a section mark row is malformed.</exception>
     public IEnumerable<DrawingSectionMark> ReadSectionMarks()
     {
@@ -22,10 +22,14 @@ public sealed partial class DrawingDocument
                 throw FormatError.At("unexpected drawing section mark type", row + 1);
 
             const string coordinate = "drawing section mark coordinate";
+            uint sectionView = Bytes.U32(_payload, row + 249);
             yield return new DrawingSectionMark(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9),
                 Bytes.U32(_payload, row + 13), ReadFinitePoint(row + 17, coordinate), ReadFinitePoint(row + 41, coordinate),
                 Bytes.U32(_payload, row + 401), Bytes.U32(_payload, row + 405), Bytes.U32(_payload, row + 609),
-                Bytes.U32(_payload, row + 613));
+                Bytes.U32(_payload, row + 613))
+            {
+                SectionViewNumber = sectionView == 0 ? null : sectionView,
+            };
         }
     }
 }

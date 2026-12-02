@@ -13,4 +13,8 @@ namespace TdbIO;
 /// <param name="TextHeadId613">The text chain head ID at byte offset 613, or zero.</param>
 public readonly record struct DrawingSectionMark(long Offset, uint Id, uint ViewNumber, uint Field13,
     DrawingPoint3D FirstPoint, DrawingPoint3D SecondPoint, uint TextHeadId401, uint TextHeadId405,
-    uint TextHeadId609, uint TextHeadId613);
+    uint TextHeadId609, uint TextHeadId613)
+{
+    /// <summary>The stored number of the section view, or null when the mark has no stored reference.</summary>
+    public uint? SectionViewNumber { get; init; }
+}

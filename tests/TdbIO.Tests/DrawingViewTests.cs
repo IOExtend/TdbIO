@@ -31,6 +31,24 @@ public sealed class DrawingViewTests
         Assert.Empty(text[links[1].TextHeadId].Text.ToArray());
     }
 
+    [Fact]
+    public void ReadsNonzeroViewLabelLinksInFieldOrder()
+    {
+        byte[] payload = WithViewAndMark();
+        Le32(501).CopyTo(payload, ViewRowOffset + 2793);
+        Le32(502).CopyTo(payload, ViewRowOffset + 2801);
+        Le32(501).CopyTo(payload, ViewRowOffset + 2805);
+        var drawing = Open(payload);
+        var view = Assert.Single(drawing.ReadViews());
+
+        DrawingViewLabelLink[] links = drawing.ReadViewLabelLinks().ToArray();
+        Assert.Equal(
+            [new DrawingViewLabelLink(view, 2793, 501), new DrawingViewLabelLink(view, 2801, 502),
+             new DrawingViewLabelLink(view, 2805, 501)], links);
+        var text = drawing.ReadTextSection().Chains.ToDictionary(chain => chain.HeadId);
+        Assert.Equal(Ascii("<Mark/>"), text[links[0].TextHeadId].Text.ToArray());
+    }
+
     [Theory]
     [InlineData(12.5)]
     [InlineData(0.1)]
@@ -128,6 +146,7 @@ public sealed class DrawingViewTests
         var drawing = Open(Concat(Prefix(), Le32(0), Le32(4740),
             Le32(0), Le32(7), Le32(0), Le32(584)));
         Assert.Empty(drawing.ReadViews());
+        Assert.Empty(drawing.ReadViewLabelLinks());
         Assert.Empty(drawing.ReadMarkTextLinks());
     }
 

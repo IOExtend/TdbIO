@@ -6,7 +6,8 @@ namespace TdbIO.Tests;
 public sealed class DrawingSectionMarkTests
 {
     private const int MarkSize = 964;
-    private const int FirstRowOffset = 26 + 7 + 11 * 8;
+    private const int ViewSize = 4740;
+    private const int FirstRowOffset = 26 + 7 + 11 * 8 + 2 * (ViewSize + 1);
 
     [Fact]
     public void ReadsStoredPointsAndTextLinksInFileOrder()
@@ -14,15 +15,27 @@ public sealed class DrawingSectionMarkTests
         byte[] xml = Ascii("<Mark/>");
         byte[][] texts = [TextRow(12, 0, 2, xml)[..46], TextRow(64, 0, 2, xml)[..46],
             TextRow(88, 0, 2, xml)[..46], TextRow(102, 0, 2, xml)[..46]];
-        var drawing = Open(Section(MarkSize, Mark(24, 12, 64, 88, 102), Mark(23, 12, 0, 88, 0)), texts);
+        var drawing = Open(Section(MarkSize, Mark(24, 12, 64, 88, 102, sectionView: 11), Mark(23, 12, 0, 88, 0)), texts);
 
         DrawingPoint3D first = new(-14, 27.25, 3);
         DrawingPoint3D second = new(19, 22, -4);
+        DrawingSectionMark[] marks = drawing.ReadSectionMarks().ToArray();
         Assert.Equal(
-            [new DrawingSectionMark(FirstRowOffset, 24, 9, 7, first, second, 12, 64, 88, 102),
+            [new DrawingSectionMark(FirstRowOffset, 24, 9, 7, first, second, 12, 64, 88, 102) { SectionViewNumber = 11 },
              new DrawingSectionMark(FirstRowOffset + MarkSize + 1, 23, 9, 7, first, second, 12, 0, 88, 0)],
-            drawing.ReadSectionMarks());
+            marks);
+        var views = drawing.ReadViews().ToDictionary(view => view.Number);
+        Assert.Equal(100u, views[marks[0].ViewNumber].Id);
+        Assert.Equal(200u, views[marks[0].SectionViewNumber!.Value].Id);
         Assert.Equal([12u, 64u, 88u, 102u], drawing.ReadTextSection().Chains.Select(chain => chain.HeadId));
+    }
+
+    [Fact]
+    public void PreservesASectionViewReferenceWhoseTargetIsMissing()
+    {
+        var drawing = Open(Section(MarkSize, Mark(24, 0, 0, 0, 0, sectionView: 15)));
+        Assert.Equal(15u, Assert.Single(drawing.ReadSectionMarks()).SectionViewNumber);
+        Assert.DoesNotContain(drawing.ReadViews(), view => view.Number == 15);
     }
 
     [Fact]
@@ -62,17 +75,22 @@ public sealed class DrawingSectionMarkTests
     private static DrawingDocument Open(byte[] marks, params byte[][] text)
     {
         byte[][] sections = Enumerable.Repeat(Section(7), 18).ToArray();
+        sections[4] = Section(ViewSize, View(100, 9), View(200, 11));
         sections[10] = marks;
         sections[17] = Section(45, text);
         byte[] payload = Concat(DrawingPayload()[..26], [0, 0, 0, 0x80, 0, 0, 0], Concat(sections));
         return Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
     }
 
-    private static byte[] Mark(uint id, uint first, uint second, uint third, uint fourth)
+    private static byte[] View(uint id, uint number) =>
+        Concat([4], Le32(260), Le32(id), Le32(number), new byte[ViewSize - 12]);
+
+    private static byte[] Mark(uint id, uint first, uint second, uint third, uint fourth, uint sectionView = 0)
     {
         byte[] row = new byte[MarkSize + 1];
         Concat([4], Le32(273), Le32(id), Le32(9), Le32(7)).CopyTo(row, 0);
         Concat(Double(-14), Double(27.25), Double(3), Double(19), Double(22), Double(-4)).CopyTo(row, 17);
+        Le32(sectionView).CopyTo(row, 249);
         Concat(Le32(first), Le32(second)).CopyTo(row, 401);
         Concat(Le32(third), Le32(fourth)).CopyTo(row, 609);
         return row;
