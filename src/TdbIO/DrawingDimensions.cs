@@ -12,7 +12,37 @@ namespace TdbIO;
 /// <param name="DimensionMarkTextHeadId">The stored text chain ID of the dimension mark XML, or zero when absent.</param>
 public readonly record struct DrawingDimension(long Offset, uint Id, uint ViewNumber, uint DimensionSetId,
     DrawingPoint3D StartPoint, DrawingPoint3D EndPoint, DrawingPoint3D StoredDirection,
-    uint MarkTextHeadId, uint DimensionMarkTextHeadId);
+    uint MarkTextHeadId, uint DimensionMarkTextHeadId)
+{
+    /// <summary>The reference point of the set as stored in the dimension row.</summary>
+    public DrawingPoint3D StoredSetReferencePoint { get; init; }
+
+    /// <summary>The signed offset from the start point to the dimension line, in paper millimetres.</summary>
+    public double PaperLineOffset { get; init; }
+
+    /// <summary>Gets a point on the dimension line in the stored view coordinates.</summary>
+    /// <param name="view">The geometry of this dimension's view, from the same drawing.</param>
+    /// <returns>The start point displaced along the stored direction by the scaled line offset.</returns>
+    /// <exception cref="ArgumentException">The view number differs from the dimension's view number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The stored view scale is nonpositive or nonfinite.</exception>
+    /// <exception cref="InvalidOperationException">The resulting position is nonfinite.</exception>
+    public DrawingPoint3D GetLinePoint(DrawingViewGeometry view)
+    {
+        if (view.View.Number != ViewNumber)
+            throw new ArgumentException("View number does not match the dimension's view.", nameof(view));
+
+        double scale = view.StoredScale;
+        if (!double.IsFinite(scale) || scale <= 0)
+            throw new ArgumentOutOfRangeException(nameof(view), "The stored scale must be positive and finite.");
+
+        double offset = scale < 1 ? PaperLineOffset / scale : PaperLineOffset * scale;
+        var point = new DrawingPoint3D(StartPoint.X + offset * StoredDirection.X,
+            StartPoint.Y + offset * StoredDirection.Y, StartPoint.Z + offset * StoredDirection.Z);
+        if (!double.IsFinite(point.X) || !double.IsFinite(point.Y) || !double.IsFinite(point.Z))
+            throw new InvalidOperationException("The dimension line point must be finite.");
+        return point;
+    }
+}
 
 /// <summary>A type-257 dimension set in a drawing.</summary>
 /// <param name="Offset">The offset of the row flag in the unpacked file.</param>

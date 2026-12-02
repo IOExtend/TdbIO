@@ -28,7 +28,11 @@ public sealed partial class DrawingDocument
 
             yield return new DrawingDimension(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9),
                 Bytes.U32(_payload, row + 13), ReadDimensionPoint(row + 25), ReadDimensionPoint(row + 49),
-                ReadDimensionPoint(row + 169), Bytes.U32(_payload, row + 1081), Bytes.U32(_payload, row + 1085));
+                ReadDimensionPoint(row + 169), Bytes.U32(_payload, row + 1081), Bytes.U32(_payload, row + 1085))
+            {
+                StoredSetReferencePoint = ReadDimensionPoint(row + 121),
+                PaperLineOffset = ReadFiniteCoordinate(row + 193, "drawing dimension line offset"),
+            };
         }
     }
 

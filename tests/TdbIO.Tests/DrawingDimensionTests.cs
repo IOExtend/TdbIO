@@ -23,10 +23,15 @@ public sealed class DrawingDimensionTests
         var firstPoint = new DrawingPoint3D(-14.25, 20.5, 7);
         var secondPoint = new DrawingPoint3D(80, 22, -3);
         var direction = new DrawingPoint3D(0, 1, 0);
+        var referencePoint = new DrawingPoint3D(-3, 8, 5);
         long setRow = DimensionRowOffset + dimensions.Length;
         long linkRow = DimensionRowOffset + 26 * 8 + dimensions.Length + sets.Length + text.Length - 3 * 8;
-        Assert.Equal([new DrawingDimension(DimensionRowOffset, 57, 8, 93, firstPoint, secondPoint, direction, 12, 45),
-            new DrawingDimension(DimensionRowOffset + DimensionSize + 1, 56, 8, 93, firstPoint, secondPoint, direction, 0, 0)],
+        DrawingDimension[] expected =
+        [
+            new(DimensionRowOffset, 57, 8, 93, firstPoint, secondPoint, direction, 12, 45),
+            new(DimensionRowOffset + DimensionSize + 1, 56, 8, 93, firstPoint, secondPoint, direction, 0, 0),
+        ];
+        Assert.Equal(expected.Select(row => row with { StoredSetReferencePoint = referencePoint, PaperLineOffset = -3 }),
             drawing.ReadDimensions());
         Assert.Equal(new DrawingDimensionSet(setRow, 93, 8), Assert.Single(drawing.ReadDimensionSets()));
         Assert.Equal(new DrawingDimensionModelObjectLink(linkRow, 70, 93, 57, guid),
@@ -65,6 +70,41 @@ public sealed class DrawingDimensionTests
     }
 
     [Fact]
+    public void NonFinitePaperLineOffsetReportsTheFieldOffset()
+    {
+        byte[] row = DimensionRow(57, 93, 0, 0);
+        Double(double.PositiveInfinity).CopyTo(row, 193);
+        var drawing = Open((1, Section(DimensionSize, row)));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadDimensions().ToArray());
+        Assert.Equal(DimensionRowOffset + 193L, error.Data["Offset"]);
+    }
+
+    [Theory]
+    [InlineData(8, -3.5)]
+    [InlineData(0.125, -3.5)]
+    [InlineData(1, 17.5)]
+    public void CalculatesTheLinePointForBothStoredScaleConventions(double scale, double expectedY)
+    {
+        var drawing = Open((1, Section(DimensionSize, DimensionRow(57, 93, 0, 0))));
+        var dimension = Assert.Single(drawing.ReadDimensions());
+        var view = new DrawingViewGeometry(new DrawingView(0, 2, 8), null, null, scale);
+
+        Assert.Equal(new DrawingPoint3D(-14.25, expectedY, 7), dimension.GetLinePoint(view));
+    }
+
+    [Fact]
+    public void RejectsMismatchedViewsAndUnrepresentableLinePoints()
+    {
+        var drawing = Open((1, Section(DimensionSize, DimensionRow(57, 93, 0, 0))));
+        var dimension = Assert.Single(drawing.ReadDimensions());
+        var view = new DrawingViewGeometry(new DrawingView(0, 2, 8), null, null, 8);
+
+        Assert.Throws<ArgumentException>(() => dimension.GetLinePoint(view with { View = new DrawingView(0, 3, 9) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dimension.GetLinePoint(view with { StoredScale = 0 }));
+        Assert.Throws<InvalidOperationException>(() => dimension.GetLinePoint(view with { StoredScale = double.Epsilon }));
+    }
+
+    [Fact]
     public void InvalidDimensionModelLinkWidthReportsTheWidthField()
     {
         var drawing = Open((27, Section(LinkSize - 1)));
@@ -87,7 +127,9 @@ public sealed class DrawingDimensionTests
         var row = new byte[DimensionSize + 1];
         Concat([4], Le32(256), Le32(id), Le32(8), Le32(setId)).CopyTo(row, 0);
         Concat(Double(-14.25), Double(20.5), Double(7), Double(80), Double(22), Double(-3)).CopyTo(row, 25);
+        Concat(Double(-3), Double(8), Double(5)).CopyTo(row, 121);
         Double(1).CopyTo(row, 177);
+        Double(-3).CopyTo(row, 193);
         Concat(Le32(markHead), Le32(dimensionMarkHead)).CopyTo(row, 1081);
         return row;
     }

@@ -128,6 +128,10 @@ view number and dimension set ID. Match `DimensionSetId` to `DrawingDimensionSet
 `ReadDimensionSets()`. Any nonzero `MarkTextHeadId` or `DimensionMarkTextHeadId` identifies an XML
 text chain from `ReadTextSection()`. `ReadDimensionModelObjectLinks()` returns the stored associations
 with a dimension ID, a dimension set ID and a model object GUID.
+The dimension also exposes the stored set reference point and its signed `PaperLineOffset`.
+`GetLinePoint(view)` uses the matching `DrawingViewGeometry` from the same drawing. It displaces
+the start point along the stored direction by `PaperLineOffset * StoredScale` for scales at least one,
+or `PaperLineOffset / StoredScale` for scales below one. The result uses the stored view coordinates.
 
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
