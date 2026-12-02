@@ -11,24 +11,9 @@ internal static class DrawingSnapshotGraphicsReader
             Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * reader.MinimumObjectLength, payload.Length,
                 "drawing snapshot graphic objects");
         var objects = new List<DrawingSnapshotGraphicObject>();
-        var arcs = new List<DrawingArcSegment>();
         // The first populated view counts physical records. Subsequent views can repeat an ID.
         while (counted ? (uint)objects.Count < view.StoredObjectCount : reader.HasTag(4))
-        {
-            long offset = reader.Offset;
-            if (reader.ReadByte() != 4)
-                throw FormatError.At("unexpected drawing snapshot graphic object tag", offset);
-
-            int id = Bytes.I32(payload.Span, reader.Offset);
-            reader.Skip(sizeof(int));
-            byte type = reader.ReadByte();
-            reader.Skip(3);
-            arcs.Clear();
-            IReadOnlyList<DrawingLineSegment> lines = reader.ReadSegments(counted, arcs);
-            objects.Add(new DrawingSnapshotGraphicObject(offset, id, type, lines,
-                payload.Slice((int)offset, (int)(reader.Offset - offset)),
-                arcs.Count == 0 ? null : Array.AsReadOnly(arcs.ToArray())));
-        }
+            objects.Add(reader.ReadObject(payload, counted));
 
         next = reader.Offset;
         if (next < payload.Length && !reader.HasTag(6))
@@ -41,6 +26,9 @@ internal static class DrawingSnapshotGraphicsReader
         private readonly ReadOnlySpan<byte> _data;
         private readonly bool _modern;
         private readonly bool _fixedCount16;
+        private readonly List<DrawingArcSegment> _arcs = [];
+        private readonly List<DrawingCircle> _circles = [];
+        private readonly List<DrawingPoint2D> _points = [];
 
         public GraphicReader(ReadOnlySpan<byte> data, long offset, byte layout)
         {
@@ -59,9 +47,31 @@ internal static class DrawingSnapshotGraphicsReader
 
         public bool HasTag(byte tag) => Offset < _data.Length && _data[(int)Offset] == tag;
 
-        public IReadOnlyList<DrawingLineSegment> ReadSegments(bool counted, List<DrawingArcSegment> arcs)
+        public DrawingSnapshotGraphicObject ReadObject(ReadOnlyMemory<byte> payload, bool counted)
         {
+            long offset = Offset;
+            if (ReadByte() != 4)
+                throw FormatError.At("unexpected drawing snapshot graphic object tag", offset);
+            int id = Bytes.I32(_data, Offset);
+            Skip(sizeof(int));
+            byte type = ReadByte();
+            Skip(3);
+
+            _arcs.Clear();
+            _circles.Clear();
+            _points.Clear();
             var lines = new List<DrawingLineSegment>();
+            ReadCommands(counted, lines);
+            return new DrawingSnapshotGraphicObject(offset, id, type, lines.AsReadOnly(),
+                payload.Slice((int)offset, (int)(Offset - offset)),
+                CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points));
+        }
+
+        private static IReadOnlyList<T>? CopyIfAny<T>(List<T> values) =>
+            values.Count == 0 ? null : Array.AsReadOnly(values.ToArray());
+
+        private void ReadCommands(bool counted, List<DrawingLineSegment> lines)
+        {
             uint remaining = ReadRunHeader();
             if (counted)
             {
@@ -69,7 +79,7 @@ internal static class DrawingSnapshotGraphicsReader
                 while (remaining != 0 || nested.TryPop(out remaining))
                 {
                     remaining--;
-                    uint children = ReadCommand(lines, arcs);
+                    uint children = ReadCommand(lines);
                     if (children == 0) continue;
                     if (remaining != 0) nested.Push(remaining);
                     remaining = children;
@@ -79,12 +89,11 @@ internal static class DrawingSnapshotGraphicsReader
             {
                 // Later views can have empty counted runs and adjacent style groups in one object.
                 while (Offset < _data.Length && !HasTag(4) && !HasTag(6))
-                    ReadCommand(lines, arcs);
+                    ReadCommand(lines);
             }
-            return lines.AsReadOnly();
         }
 
-        private uint ReadCommand(List<DrawingLineSegment> lines, List<DrawingArcSegment> arcs)
+        private uint ReadCommand(List<DrawingLineSegment> lines)
         {
             long commandOffset = Offset;
             byte tag = ReadByte();
@@ -97,7 +106,7 @@ internal static class DrawingSnapshotGraphicsReader
                     lines.Add(ReadLine());
                     break;
                 case 3:
-                    arcs.Add(ReadArc());
+                    _arcs.Add(ReadArc());
                     break;
                 case 5:
                     SkipPositionAndMetrics();
@@ -110,21 +119,21 @@ internal static class DrawingSnapshotGraphicsReader
                     SkipText();
                     break;
                 case 8:
-                    Skip(2 * CoordinateWidth + sizeof(float));
+                    _circles.Add(ReadCircle());
                     break;
                 case 9:
-                    Skip(2 * CoordinateWidth);
+                    _points.Add(ReadPoint());
                     break;
                 case 10:
-                    ReadContour(lines, arcs);
+                    ReadContour(lines);
                     break;
                 case 11:
                     uint contours = ReadCount();
                     for (uint i = 0; i < contours; i++)
-                        ReadTaggedContour(lines, arcs);
+                        ReadTaggedContour(lines);
                     break;
                 case 12:
-                    ReadTaggedContour(lines, arcs);
+                    ReadTaggedContour(lines);
                     break;
                 case 13:
                     Skip(sizeof(uint));
@@ -146,15 +155,15 @@ internal static class DrawingSnapshotGraphicsReader
             return 0;
         }
 
-        private void ReadTaggedContour(List<DrawingLineSegment> lines, List<DrawingArcSegment> arcs)
+        private void ReadTaggedContour(List<DrawingLineSegment> lines)
         {
             long offset = Offset;
             if (ReadByte() != 10)
                 throw FormatError.At("unexpected drawing snapshot contour tag", offset);
-            ReadContour(lines, arcs);
+            ReadContour(lines);
         }
 
-        private void ReadContour(List<DrawingLineSegment> lines, List<DrawingArcSegment> arcs)
+        private void ReadContour(List<DrawingLineSegment> lines)
         {
             uint count = ReadCount();
             for (uint i = 0; i < count; i++)
@@ -166,7 +175,7 @@ internal static class DrawingSnapshotGraphicsReader
                         lines.Add(ReadLine());
                         break;
                     case 3:
-                        arcs.Add(ReadArc());
+                        _arcs.Add(ReadArc());
                         break;
                     default:
                         throw FormatError.At("unexpected drawing snapshot contour segment tag", offset);
@@ -231,6 +240,16 @@ internal static class DrawingSnapshotGraphicsReader
 
         private DrawingLineSegment ReadLine() => new(ReadPoint(), ReadPoint());
 
+        private DrawingCircle ReadCircle()
+        {
+            DrawingPoint2D center = ReadPoint();
+            float radius = Bytes.F32(_data, Offset);
+            if (!float.IsFinite(radius) || radius < 0)
+                throw FormatError.At("drawing snapshot circle radius must be finite and nonnegative", Offset);
+            Offset += sizeof(float);
+            return new DrawingCircle(center, radius);
+        }
+
         private DrawingArcSegment ReadArc()
         {
             DrawingPoint2D start = ReadPoint();
@@ -248,7 +267,7 @@ internal static class DrawingSnapshotGraphicsReader
         {
             double value = _modern ? Bytes.F64(_data, Offset) : Bytes.F32(_data, Offset);
             if (!double.IsFinite(value))
-                throw FormatError.At("drawing snapshot segment coordinate must be finite", Offset);
+                throw FormatError.At("drawing snapshot coordinate must be finite", Offset);
             Offset += CoordinateWidth;
             return value;
         }

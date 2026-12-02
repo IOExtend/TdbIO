@@ -52,6 +52,7 @@ API between minor releases.
   `ReadGraphicViews()` also walks subsequent views, retaining repeated graphic records and reading straight
   contour segments. Both readers support layouts 0x71, 0x74, 0x76 and 0x78 and preserve counted hatch families.
   `DrawingSnapshotGraphicObject.Arcs` provides circular segments with their stored sagitta ratio and signed sweep.
+  `Circles` and `Points` expose circles and standalone positions in view coordinates.
 
 ## [0.2.0] - 2026-11-29
 

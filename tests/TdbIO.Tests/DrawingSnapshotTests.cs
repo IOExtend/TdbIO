@@ -218,6 +218,7 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(drawable, views[2].Objects[1].Record.ToArray());
         Assert.Equal(Enumerable.Repeat(new DrawingLineSegment(new(1, 2), new(3, 4)), 2),
             views[2].Objects[1].Lines);
+        Assert.Equal(new DrawingPoint2D(42, 12), Assert.Single(views[2].Objects[1].Points));
     }
 
     [Fact]
@@ -351,6 +352,60 @@ public sealed class DrawingSnapshotTests
 
         var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
         Assert.Equal(265L + record.Length - sizeof(float), error.Data["Offset"]);
+    }
+
+    [Theory]
+    [InlineData(0x71, 95, 85, 2)]
+    [InlineData(0x74, 113, 93, 4)]
+    [InlineData(0x76, 113, 93, 4)]
+    [InlineData(0x78, 121, 101, 4)]
+    public void ReadsCircleAndPointCommandsWithTheLayoutCoordinateWidth(int layout, int headerLength,
+        int scaleOffset, int headerCountWidth)
+    {
+        bool wide = layout == 0x78;
+        byte[] runCount = layout == 0x71 ? [3, 0] : [3];
+        byte[] emptyStyle = new byte[wide ? 7 : 4];
+        byte[] center = wide ? Coordinates(1.25, -2.5) : SingleCoordinates(1.25f, -2.5f);
+        byte[] point = wide ? Coordinates(3.5, -4.25) : SingleCoordinates(3.5f, -4.25f);
+        byte[] commands = Concat([9], point, [8], center, SingleCoordinates(2.5f), [9], center);
+        byte[] record = GraphicObject(20, 10, Concat(runCount, emptyStyle, commands));
+        byte[] emptyRecord = GraphicObject(21, 10, Concat(new byte[runCount.Length], emptyStyle));
+        byte[] view = ViewHeader(headerLength, scaleOffset, headerCountWidth, 7, 12, 2);
+        var snapshot = Open(SnapshotWithViews(layout, view, record, emptyRecord));
+
+        var objects = snapshot.ReadLeadingViewObjects();
+        Assert.Equal(record, objects[0].Record.ToArray());
+        Assert.Equal(new DrawingCircle(new(1.25, -2.5), 2.5f), Assert.Single(objects[0].Circles));
+        Assert.Equal([new DrawingPoint2D(3.5, -4.25), new DrawingPoint2D(1.25, -2.5)], objects[0].Points);
+        Assert.Empty(objects[0].Lines);
+        Assert.Empty(objects[0].Arcs);
+        Assert.Empty(objects[1].Circles);
+        Assert.Empty(objects[1].Points);
+        Assert.Empty(default(DrawingSnapshotGraphicObject).Circles);
+        Assert.Empty(default(DrawingSnapshotGraphicObject).Points);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(float.PositiveInfinity)]
+    public void InvalidCircleRadiusReportsTheParameterOffset(float radius)
+    {
+        byte[] circle = Concat([8], Coordinates(1, 2), SingleCoordinates(radius));
+        byte[] record = GraphicObject(42, 10, Concat([1], new byte[7], circle));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + record.Length - sizeof(float), error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void TruncatedPointReportsTheMissingCoordinateOffset()
+    {
+        byte[] record = GraphicObject(42, 10, Concat([1], new byte[7], [9], Coordinates(1)));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + record.Length, error.Data["Offset"]);
     }
 
     [Fact]

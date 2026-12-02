@@ -231,7 +231,8 @@ objects. The supported layouts have marker 0x71, 0x74, 0x76 or 0x78 at byte 4. E
 its ID, paper origin, stored scale, stored object count and the offset after the header.
 
 `ReadLeadingViewObjects()` reads the first view with graphic objects. It follows counted
-primitive runs and returns straight segments and circular arcs in view-relative paper millimetres.
+primitive runs and returns straight segments, circular arcs, circles and standalone points in view-relative
+paper millimetres.
 Each `Record` also preserves the object's style and other graphic commands as bytes.
 
 `ReadGraphicViews()` enumerates the views in file order, including empty views. Both graphic readers support
@@ -240,8 +241,9 @@ Each `DrawingSnapshotGraphicView` returns its header and the physical graphic re
 `StoredObjectCount` can differ from the number of physical records. Objects can repeat an ID and empty
 records are preserved. Straight segments and arcs, including those inside contours, appear in `Lines`
 and `Arcs` in file order within each collection. A `DrawingArcSegment` exposes its endpoints, stored
-`SagittaRatio`, and computed `SweepRadians`. Positive sweeps are counterclockwise in XY. The raw records include
-counted hatch families and their dash arrays. If enumeration reaches a malformed record or an unsupported
+`SagittaRatio`, and computed `SweepRadians`. Positive sweeps are counterclockwise in XY. `Circles` provides
+each center and radius. `Points` provides the standalone XY positions. Each collection preserves file order.
+The raw records include counted hatch families and their dash arrays. If enumeration reaches a malformed record or an unsupported
 command, it reports the byte offset. Previously yielded views and the raw
 `Content` remain available.
 
