@@ -32,6 +32,7 @@ API between minor releases.
   Grid lines also expose their stored color and line type codes.
 - `Db1Document.ReadGridPlaneLabels()` reads the labels of model grid planes from table 139.
 - `ModelPart.LocalFrame` pairs the part origin in table 10 with the stored directions in table 47. Native model JSON includes the resolved frame.
+- `ModelPart.StoredGeometry` resolves part nodes in table 127 and their stored point lists in table 36. Native model JSON includes the resolved geometry records.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
   table 138, including planes without grid labels.
 - `Db1Document.ReadGridDefinitions()` reads rectangular grid definitions and expands their coordinate expressions.

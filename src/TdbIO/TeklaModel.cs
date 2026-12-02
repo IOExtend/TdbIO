@@ -416,6 +416,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The origin and stored axes of the part, or null when the directions could not be resolved.</summary>
     public ModelPartFrame? LocalFrame { get; internal init; }
 
+    /// <summary>The resolved geometry root and its stored point list, when available.</summary>
+    public ModelPartGeometry? StoredGeometry { get; internal init; }
+
     /// <summary>All bolts connected to this part.</summary>
     public IReadOnlyList<ModelBolt> Bolts { get; internal set; }
 

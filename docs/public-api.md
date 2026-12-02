@@ -342,6 +342,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `RelationRow` | 16 | 60 | `Id`, `Type`, `Id1`, `Id2`, `Guid` (string), `Flags`. |
 | `WeldingRow` | 20 | 24 | `Id`, `CommonAttrId`, `Seam1Id`, `Seam2Id`, `CompoundSeam1Id`, `CompoundSeam2Id`. |
 | `DrawingRow` | 27 | 256 | One drawing of the model database: `Id`, `ObjType` (34 in the samples), `Mark`, `CreatedAt` and `ModifiedAt` (Unix seconds), `FileName` (the `.dg` file next to the model database) and `TypeName`. |
+| `GeometryPointListRow` | 36 | 456 | `Id`, `BlockIndex`, `HasEndMarker` and up to ten points with coordinates and an integer code per point. |
 | `NumAttrRow` | 38 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
 | `StrAttrRow` | 39 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
 | `PartAttrRow` | 44 | 372 | `Id`, `ObjType`, `FormType`, `ObjClass`, `AssStartNo`, `Flags`, `NPoints`, `PartFlags`, `Prefix`, `Name`, `Profile`, `ParameterStringId`, `AssemblyPosition`, `AssemblyName`, `Material`, `Finish`, `AssemblyType`, `PourPhase`. |
@@ -352,6 +353,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `AssemblyNumberingRow` | 95 | 76 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `FamilyFPos`, `QualifierFPos`, `MultiFPos`, `Prefix`. |
 | `ObjectNumberingRow` | 105 | 12 | `Id`, `NumberId`, `NumberingGroup`. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
+| `PartGeometryNodeRow` | 127 | 24 | `Id`, `KindCode` and `Field16`. For codes 1 and 3, `PointListId` resolves the field as a table 36 reference. |
 | `ObjectModificationRow` | 132 | 20 | `ModificationId`, `Id`, `ModType`, `DependencyId`, `ModTime`. |
 | `BoltHoleRow` | 140 | 48 | `BoltId`, `No`, `PartId`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
 | `ObjectPhaseRow` | 141 | 8 | `ObjectId`, `PhaseNumber`. |
@@ -373,7 +375,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
 | `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
-| `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `CoordinateSystem`, `Bolts`, `Welds`. |
+| `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
 | `ModelPoint` | 3D coordinate point in millimeters: `Id`, `X`, `Y`, `Z`. |
@@ -385,6 +387,12 @@ Use `ModelPart.LocalFrame` for the part's stored coordinate frame. It resolves t
 in table 10 against active rows of table 47. Native JSON includes `localFrame` with the origin,
 axis-row ID and both vectors when it resolves. `CoordinateSystem` and `coordinateSystem` retain
 the legacy lookup in table 3.
+
+`ModelPart.StoredGeometry` exposes the active root node linked from table 10, with its point list
+when the node kind and link resolve. Blocks with the same list ID are assembled by their
+zero-based block index through the final end marker. Native JSON includes the root ID, kind code,
+and the linked point list ID or raw field at offset 16. Resolved points appear in sequence order
+with their XYZ values and codes.
 
 ## Scene adapter
 

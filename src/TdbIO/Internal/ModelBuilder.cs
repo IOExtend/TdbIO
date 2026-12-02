@@ -125,10 +125,9 @@ internal static class ModelBuilder
         var coords = new Dictionary<int, ModelCoordsys>(csysRows.Count);
         foreach (var (cs, offset) in csysRows) coords[cs.Id] = new ModelCoordsys(cs.Id, cs.X, cs.Y, cs.Z, cs.Length) { Offset = offset };
 
-        var partAxes = sections.Where(s => s.Key == CoordsysAxesRow.TableKey && s.RowSize == CoordsysAxesRow.ExpectedRowSize)
-            .SelectMany(s => s.Rows)
-            .Where(row => row.IsActive)
-            .ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
+        var partAxes = IndexActiveRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
+        var geometryRoots = IndexActiveRows(sections, PartGeometryNodeRow.TableKey, PartGeometryNodeRow.ExpectedRowSize);
+        var geometryPoints = IndexActiveRows(sections, GeometryPointListRow.TableKey, GeometryPointListRow.ExpectedRowSize);
 
         var partAttrs = new Dictionary<int, PartAttrRow>(paRows.Count);
         foreach (var pa in paRows) partAttrs[pa.Id] = pa;
@@ -280,6 +279,7 @@ internal static class ModelBuilder
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
                 LocalFrame = ReadPartFrame(p, pBodyOffset, partAxes),
+                StoredGeometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints),
             };
 
             parts.Add(part);
@@ -557,15 +557,8 @@ internal static class ModelBuilder
 
     private static ModelPartFrame? ReadPartFrame(PartRow part, long offset, ILookup<int, TableRow> axes)
     {
-        if (part.CoordsysAttrId <= 0)
+        if (FindLinkedRow(axes, part.CoordsysAttrId, offset + 24, "coordinate system direction") is not { } row)
             return null;
-
-        using var matches = axes[part.CoordsysAttrId].GetEnumerator();
-        if (!matches.MoveNext())
-            return null;
-        TableRow row = matches.Current;
-        if (matches.MoveNext())
-            throw FormatError.At("part has ambiguous coordinate system direction rows", offset + 24);
 
         var origin = new ModelVector3D(ReadOriginCoordinate(part.CoordsysX, offset + 32),
             ReadOriginCoordinate(part.CoordsysY, offset + 40), ReadOriginCoordinate(part.CoordsysZ, offset + 48));
@@ -577,6 +570,60 @@ internal static class ModelBuilder
         if (!double.IsFinite(value))
             throw FormatError.At("part coordinate system origin must be finite", offset);
         return value;
+    }
+
+    private static ModelPartGeometry? ReadPartGeometry(PartRow part, long offset, ILookup<int, TableRow> roots,
+        ILookup<int, TableRow> points)
+    {
+        if (FindLinkedRow(roots, part.GeometryTreeRootId, offset + 20, "geometry root") is not { } rootRow)
+            return null;
+
+        PartGeometryNodeRow root = rootRow.AsPartGeometryNode();
+        IReadOnlyList<GeometryListPoint>? list = root.PointListId is int id
+            ? ReadGeometryPointList(points[id], rootRow.Offset + 1 + 16)
+            : null;
+        return new ModelPartGeometry(root, list);
+    }
+
+    private static IReadOnlyList<GeometryListPoint>? ReadGeometryPointList(IEnumerable<TableRow> rows, long linkOffset)
+    {
+        TableRow[] blocks = rows.OrderBy(row => Bytes.I32(row.Body.Span, GeometryPointListRow.BlockIndexOffset)).ToArray();
+        if (blocks.Length == 0) return null;
+
+        var points = new List<GeometryListPoint>();
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            TableRow row = blocks[i];
+            GeometryPointListRow block = row.AsGeometryPointList();
+            if (block.BlockIndex != i)
+                throw FormatError.At("geometry point list block indices must be consecutive", row.Offset + 1 + GeometryPointListRow.BlockIndexOffset);
+
+            points.AddRange(block.Points);
+            if (!block.HasEndMarker) continue;
+            if (i != blocks.Length - 1)
+                throw FormatError.At("geometry point list ends before its last block",
+                    row.Offset + 1 + GeometryPointListRow.CodeOffset + block.Points.Count * sizeof(int));
+            return points.AsReadOnly();
+        }
+        throw FormatError.At("geometry point list has no end marker", linkOffset);
+    }
+
+    private static ILookup<int, TableRow> IndexActiveRows(IReadOnlyList<TableSection> sections, int key,
+        int rowSize, int idOffset = 0) =>
+        sections.Where(section => section.Key == key && section.RowSize == rowSize)
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive)
+            .ToLookup(row => Bytes.I32(row.Body.Span, idOffset));
+
+    private static TableRow? FindLinkedRow(ILookup<int, TableRow> index, int id, long offset, string name)
+    {
+        if (id <= 0) return null;
+        using var matches = index[id].GetEnumerator();
+        if (!matches.MoveNext()) return null;
+        TableRow row = matches.Current;
+        if (matches.MoveNext())
+            throw FormatError.At($"part has ambiguous {name} rows", offset);
+        return row;
     }
 
     private static List<T> GetActiveRows<T>(TableSection? section, int expectedSize, Func<TableRow, T> decode)

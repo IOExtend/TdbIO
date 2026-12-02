@@ -135,6 +135,9 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.StoredGeometry is { } geometry)
+                WritePartGeometry(writer, geometry);
+
             writer.WriteStartArray("boltIds");
             foreach (var b in p.Bolts) writer.WriteNumberValue(b.Id);
             writer.WriteEndArray();
@@ -258,6 +261,31 @@ internal static class ModelJsonWriter
         writer.WriteNumber("x", vector.X);
         writer.WriteNumber("y", vector.Y);
         writer.WriteNumber("z", vector.Z);
+        writer.WriteEndObject();
+    }
+
+    private static void WritePartGeometry(Utf8JsonWriter writer, ModelPartGeometry geometry)
+    {
+        writer.WriteStartObject("storedGeometry");
+        writer.WriteNumber("rootId", geometry.Root.Id);
+        writer.WriteNumber("kindCode", geometry.Root.KindCode);
+        if (geometry.Root.PointListId is int id)
+            writer.WriteNumber("pointListId", id);
+        else
+            writer.WriteNumber("field16", geometry.Root.Field16);
+
+        if (geometry.Points is { } points)
+        {
+            writer.WriteStartArray("points");
+            foreach (GeometryListPoint point in points)
+            {
+                writer.WriteStartObject();
+                WriteVector(writer, "position", point.Position);
+                writer.WriteNumber("code", point.Code);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
         writer.WriteEndObject();
     }
 

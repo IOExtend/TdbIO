@@ -73,6 +73,14 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="PartRow"/> (size 64).</summary>
     public IReadOnlyList<PartRow> AsParts() => DecodeRows(PartRow.ExpectedRowSize, r => r.AsPart());
 
+    /// <summary>Decodes all rows of this section as <see cref="PartGeometryNodeRow"/> (size 24).</summary>
+    public IReadOnlyList<PartGeometryNodeRow> AsPartGeometryNodes() =>
+        DecodeRows(PartGeometryNodeRow.ExpectedRowSize, row => row.AsPartGeometryNode());
+
+    /// <summary>Decodes all rows of this section as <see cref="GeometryPointListRow"/> (size 456).</summary>
+    public IReadOnlyList<GeometryPointListRow> AsGeometryPointLists() =>
+        DecodeRows(GeometryPointListRow.ExpectedRowSize, row => row.AsGeometryPointList());
+
     /// <summary>Decodes all rows of this section as <see cref="PointRow"/> (size 32).</summary>
     public IReadOnlyList<PointRow> AsPoints() => DecodeRows(PointRow.ExpectedRowSize, r => r.AsPoint());
 

@@ -59,6 +59,12 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="PartRow"/> (table 10, size 64).</summary>
     public PartRow AsPart() => PartRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="PartGeometryNodeRow"/> (table 127, size 24).</summary>
+    public PartGeometryNodeRow AsPartGeometryNode() => PartGeometryNodeRow.Decode(this);
+
+    /// <summary>Decodes the row body as a <see cref="GeometryPointListRow"/> (table 36, size 456).</summary>
+    public GeometryPointListRow AsGeometryPointList() => GeometryPointListRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="PointRow"/> (table 13, size 32).</summary>
     public PointRow AsPoint() => PointRow.Decode(this);
 
