@@ -436,6 +436,35 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh), 12);
     }
 
+    [Theory]
+    [InlineData(true, false, 1)]
+    [InlineData(false, false, 0)]
+    [InlineData(true, true, 0)]
+    public void UsesTheModelCatalogToResolveANumericSlab(bool useCatalog, bool hasCollision, int reconstructed)
+    {
+        var plate = new ModelPlateGeometry(20, new(1, 0, 0),
+            [new(-10, 0, 0), new(-10, 80, 0), new(-10, 80, 40), new(-10, 0, 40)],
+            [new(10, 0, 0), new(10, 80, 0), new(10, 80, 40), new(10, 0, 40)]);
+        var model = SinglePartModel("20", new(1, 0, 0, 0), new(2, 80, 0, 0), numericPlate: plate);
+        var options = new TdbSceneOptions();
+        if (useCatalog)
+        {
+            using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+                hasCollision ? [Synthetic.CatalogName(7, Synthetic.Ascii("20"))] : [])));
+            options.ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        }
+
+        var result = TdbSceneReader.Read(model, options);
+        Assert.Equal(reconstructed, result.CenteredPlateCount);
+        Assert.Equal(1 - reconstructed, result.ProxyBoxCount);
+        if (reconstructed != 0)
+        {
+            var mesh = Assert.Single(result.Document.Geometries);
+            Assert.Equal(0.01, mesh.Vertices.Max(v => v.X), 12);
+            Assert.Equal(-0.01, mesh.Vertices.Min(v => v.X), 12);
+        }
+    }
+
     private static double MeasureClosedMeshEndArea(SceneGeometry mesh, double endX = 4)
     {
         Assert.NotNull(mesh.Normals);
@@ -748,7 +777,7 @@ public sealed class TdbSceneReaderTests
         ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null,
         ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null,
         ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null,
-        ModelChannelSectionPlacement? channelPlacement = null)
+        ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -772,6 +801,7 @@ public sealed class TdbSceneReaderTests
             coordinateSystem: null)
         {
             CenteredPlateGeometry = plate,
+            NumericPlateGeometry = numericPlate,
             LocalFrame = frame,
             ISectionPlacement = placement,
             RoundSection = roundSection,

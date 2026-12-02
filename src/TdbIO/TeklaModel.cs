@@ -446,6 +446,16 @@ public sealed class ModelPart : ModelObject
     /// <summary>The base plate's two face contours when its boundary, thickness and stored midplane resolve.</summary>
     public ModelPlateGeometry? CenteredPlateGeometry { get; internal init; }
 
+    internal ModelPlateGeometry? NumericPlateGeometry { get; init; }
+
+    /// <summary>
+    /// Returns the reconstructed base plate. For supported slabs with an exact numeric profile,
+    /// the number is treated as thickness when it is absent from the supplied model catalog.
+    /// </summary>
+    public ModelPlateGeometry? GetCenteredPlateGeometry(ProfileCatalogDocument? profileCatalog) =>
+        CenteredPlateGeometry ??
+        (NumericPlateGeometry is { } slab && profileCatalog?.ContainsExactName(Profile) == false ? slab : null);
+
     /// <summary>All bolts connected to this part.</summary>
     public IReadOnlyList<ModelBolt> Bolts { get; internal set; }
 

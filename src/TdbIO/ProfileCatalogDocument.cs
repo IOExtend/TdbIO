@@ -15,6 +15,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
     private const int NameIndexRowSize = 45;
     private static ReadOnlySpan<int> SectionRowSizes => [RulesRowSize, DefinitionRowSize, 16, PropertyRowSize, 16, 52, 560, 296, NameIndexRowSize];
 
+    private readonly HashSet<string> profileNames;
     private readonly Dictionary<string, ProfileCatalogDimensions> dimensionsByName;
     private readonly Dictionary<string, ProfileCatalogISection> iSectionsByName;
     private readonly Dictionary<string, ModelRoundSection> circularHollowSectionsByName;
@@ -32,10 +33,14 @@ public sealed class ProfileCatalogDocument : TdbDocument
         Properties = Array.AsReadOnly(properties);
         Definitions = Array.AsReadOnly(definitions);
         Trailer = Payload[trailerOffset..];
+        profileNames = new HashSet<string>(profiles.Select(profile => profile.Name), StringComparer.Ordinal);
+        profileNames.UnionWith(definitions.Select(definition => definition.Name));
         dimensionsByName = IndexDimensions(profiles, properties);
         (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName, angleSectionsByName, channelSectionsByName) =
             ProfileCatalogSections.Index(profiles, definitions, properties);
     }
+
+    internal bool ContainsExactName(string name) => profileNames.Contains(name);
 
     /// <summary>The catalog version.</summary>
     public int Version => SupportedVersion;

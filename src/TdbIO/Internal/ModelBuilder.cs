@@ -258,6 +258,7 @@ internal static class ModelBuilder
             TableRow? position = ReadUniquePositioning(positioning, p.PositioningAttrId);
             ModelAngleSection? angle = ParametricSectionReader.ReadAngle(obj, pa, paramStr);
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
+            var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position);
 
             var part = new ModelPart(
                 p.Id,
@@ -296,7 +297,8 @@ internal static class ModelBuilder
                     ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", position)
                     : null,
                 ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),
-                CenteredPlateGeometry = ReadCenteredPlate(obj, profile, localFrame, geometry, position),
+                CenteredPlateGeometry = explicitPlate,
+                NumericPlateGeometry = numericPlate,
             };
 
             parts.Add(part);
@@ -625,17 +627,23 @@ internal static class ModelBuilder
         throw FormatError.At("geometry point list has no end marker", linkOffset);
     }
 
-    private static ModelPlateGeometry? ReadCenteredPlate(ObjectRow obj, string profile, ModelPartFrame? frame,
+    private static (ModelPlateGeometry? ExplicitPlate, ModelPlateGeometry? NumericPlate) ReadPlateGeometry(
+        ObjectRow obj, PartAttrRow attributes, string profile, string parameters, ModelPartFrame? frame,
         ModelPartGeometry? geometry, TableRow? positioning)
     {
-        if (frame is not { } basis || geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
-            !CenteredPlateReader.HasCenteredPlateProfile(obj.Type, obj.Subtype, profile, out double thickness))
-            return null;
+        if (obj is not { Type: 2, Subtype: 1 } || frame is not { } basis ||
+            geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
+            positioning is not { } row || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
+            return default;
 
-        if (positioning is not { } row || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
-            return null;
+        if (CenteredPlateReader.HasCenteredPlateProfile(obj.Type, obj.Subtype, profile, out double thickness))
+            return (CenteredPlateReader.Read(thickness, basis, points), null);
 
-        return CenteredPlateReader.Read(thickness, basis, points);
+        if (attributes is { ObjType: 2, FormType: 82, Profile: "" } &&
+            CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out thickness))
+            return (null, CenteredPlateReader.Read(thickness, basis, points));
+
+        return default;
     }
 
     private static ModelISectionPlacement? ReadISectionPlacement(ObjectRow part, TableRow? positioning)

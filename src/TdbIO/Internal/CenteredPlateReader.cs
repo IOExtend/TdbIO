@@ -11,9 +11,12 @@ internal static class CenteredPlateReader
     {
         thickness = 0;
         return type == 2 && subtype == 1 && profile.StartsWith("PL", StringComparison.OrdinalIgnoreCase) &&
-            double.TryParse(profile.AsSpan(2), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out thickness) &&
-            double.IsFinite(thickness) && thickness > 0;
+            TryReadThickness(profile.AsSpan(2), out thickness);
     }
+
+    internal static bool TryReadThickness(ReadOnlySpan<char> value, out double thickness) =>
+        double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out thickness) &&
+        double.IsFinite(thickness) && thickness > 0;
 
     internal static bool HasSupportedPositioning(ReadOnlySpan<byte> body)
     {

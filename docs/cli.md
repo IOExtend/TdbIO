@@ -37,7 +37,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
-| `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
+| `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 
 An option given twice is a usage error.
 
@@ -64,7 +64,8 @@ tdbio export model.db1 model.html --profile-catalog profdb.bin
 For straight parts with a supported position, the viewer can extrude symmetric I-sections
 from the catalog, including root radii and the center shift relative to the reference line.
 Centered parts can use circular or rectangular hollow sections from the catalog. The native D and PD
-profile parameters also define centered round parts. Straight angles use the catalog radii when the saved
+profile parameters also define centered round parts. Supported contour slabs use their numeric thickness when
+the supplied model catalog has no profile with that name. Straight angles use the catalog radii when the saved
 placement and nominal dimensions agree with the profile. For parts using rectangular proxies,
 the catalog supplies height and width when both resolve by exact profile name. The usual
 profile-name estimate applies when no unambiguous pair is available.

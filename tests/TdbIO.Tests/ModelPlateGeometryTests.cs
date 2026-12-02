@@ -167,9 +167,41 @@ public sealed class ModelPlateGeometryTests
         Assert.Null(part.CenteredPlateGeometry);
     }
 
+    [Theory]
+    [InlineData(1, 82, 0, true)]
+    [InlineData(2, 82, 0, true)]
+    [InlineData(2, 82, 1, false)]
+    [InlineData(2, 82, 2, false)]
+    [InlineData(2, 2, 0, false)]
+    public void ResolvesNumericSlabThicknessWithAnUnambiguousCatalog(int mode, int form, int collision, bool resolved)
+    {
+        var part = Assert.Single(Open(depthMode: mode, prefix: "", objType: 2, form: form).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
+            collision == 1 ? [CatalogName(7, Ascii("12.5"))] : [],
+            [],
+            collision == 2 ? [CatalogDefinition("12.5")] : [])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.Null(part.CenteredPlateGeometry);
+        Assert.Null(part.GetCenteredPlateGeometry(null));
+        var plate = part.GetCenteredPlateGeometry(catalog);
+        if (resolved)
+        {
+            Assert.NotNull(plate);
+            Assert.Equal(12.5, plate.Thickness);
+            Assert.All(plate.PositiveFace, point => Assert.Equal(16.25, point.X));
+            Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+        }
+        else
+        {
+            Assert.Null(plate);
+        }
+    }
+
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
         int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
-        GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null)
+        GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null,
+        string prefix = "PL", int objType = 0, int form = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -179,7 +211,9 @@ public sealed class ModelPlateGeometryTests
             Double(10), Double(20), Double(30), Double(80));
         var attributes = new byte[372];
         Le32(31).CopyTo(attributes, 0);
-        Ascii("PL").CopyTo(attributes, 116);
+        Le32(objType).CopyTo(attributes, 4);
+        Le32(form).CopyTo(attributes, 8);
+        Ascii(prefix).CopyTo(attributes, 116);
         Le32(71).CopyTo(attributes, 180);
         var axes = Concat(Double(0), Double(1), Double(0), Double(0), Double(0), Double(1), Le32(61));
         var parameters = new byte[45];
