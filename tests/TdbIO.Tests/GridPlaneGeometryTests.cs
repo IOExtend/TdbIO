@@ -56,6 +56,52 @@ public sealed class GridPlaneGeometryTests
         Assert.Empty(document.ReadGridPlaneGeometry());
     }
 
+    [Fact]
+    public void IntersectsAVerticalPlaneInATranslatedView()
+    {
+        var view = new DrawingViewCoordinateSystem(new(1, 2, 3), new(2, 2, 3), new(1, 3, 3));
+        var plane = Plane(5, 0, 0, new(0, 1, 0), new(0, 0, 1));
+
+        Assert.Equal(new DrawingLineSegment(new(4, -3), new(4, 2)),
+            plane.IntersectView(view, new DrawingPlanarBounds(0, 6, -3, 2)));
+        Assert.Null(plane.IntersectView(view, new DrawingPlanarBounds(0, 3, -3, 2)));
+    }
+
+    [Fact]
+    public void ClipsAnObliqueIntersectionAndPreservesCornerTangency()
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var bounds = new DrawingPlanarBounds(0, 3, 0, 2);
+        var diagonal = Plane(0, 4, 0, new(1, -1, 0), new(0, 0, 1));
+        var tangent = Plane(0, 0, 0, new(1, -1, 0), new(0, 0, 1));
+
+        Assert.Equal(new DrawingLineSegment(new(2, 2), new(3, 1)), diagonal.IntersectView(view, bounds));
+        Assert.Equal(new DrawingLineSegment(default, default), tangent.IntersectView(view, bounds));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void ParallelPlanesHaveNoUniqueIntersection(double z)
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var plane = Plane(0, 0, z, new(1, 0, 0), new(0, 1, 0));
+
+        Assert.Null(plane.IntersectView(view, new DrawingPlanarBounds(-1, 1, -1, 1)));
+    }
+
+    [Fact]
+    public void ReversedClippingBoundsAreRejected()
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var plane = Plane(0, 0, 0, new(1, 0, 0), new(0, 0, 1));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => plane.IntersectView(view, new DrawingPlanarBounds(3, 2, 0, 1)));
+    }
+
+    private static GridPlaneGeometry Plane(double x, double y, double z, ModelVector3D first, ModelVector3D second) =>
+        new(81, "X1", new CoordsysRow(81, 250, x, y, z, 20), new CoordsysAxesRow(250, first, second));
+
     private static Db1Document Open(byte[] origins, byte[] axes) =>
         Db1Document.Create(Db1TablesPayload(Db1Section(null, 4, [1]), origins, axes,
             Db1Section(139, 100, [1], Row(Concat(Le32(81), Ascii("X1"), new byte[94])))));

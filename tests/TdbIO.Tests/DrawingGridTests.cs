@@ -54,6 +54,31 @@ public sealed class DrawingGridTests
         Assert.Equal(RowOffset(LineOrdinal) + 1L, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsInterleavedGridLineCoordinates()
+    {
+        byte[] line = Line(815, Guid.Empty, 0, 0);
+        double[] coordinates = [3, -12, 410, 31, 14, 18];
+        for (int i = 0; i < coordinates.Length; i++)
+            Le64(BitConverter.DoubleToUInt64Bits(coordinates[i])).CopyTo(line, 209 + i * sizeof(double));
+
+        var drawing = Open(Section(GridSize), Section(LineSize, line));
+        DrawingGridLine row = Assert.Single(drawing.ReadGridLines());
+        Assert.Equal(new DrawingPoint3D(3, -12, 14), row.Field209);
+        Assert.Equal(new DrawingPoint3D(410, 31, 18), row.Field225);
+    }
+
+    [Fact]
+    public void NonFiniteGridLineCoordinateReportsItsOffset()
+    {
+        byte[] line = Line(815, Guid.Empty, 0, 0);
+        Le64(BitConverter.DoubleToUInt64Bits(double.NaN)).CopyTo(line, 249);
+        var drawing = Open(Section(GridSize), Section(LineSize, line));
+
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadGridLines().ToArray());
+        Assert.Equal(RowOffset(LineOrdinal) + 249L, error.Data["Offset"]);
+    }
+
     private static DrawingDocument Open(byte[] grid, byte[] lines)
     {
         byte[][] sections = Enumerable.Repeat(Section(7), LineOrdinal + 1).ToArray();

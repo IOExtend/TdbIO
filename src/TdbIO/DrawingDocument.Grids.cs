@@ -42,7 +42,18 @@ public sealed partial class DrawingDocument
                 throw FormatError.At("unexpected drawing grid line type", row + 1);
             yield return new DrawingGridLine(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9),
                 Bytes.U32(_payload, row + 13), Bytes.Guid(_payload, row + 177),
-                Bytes.U32(_payload, row + 93), Bytes.U32(_payload, row + 113));
+                Bytes.U32(_payload, row + 93), Bytes.U32(_payload, row + 113))
+            {
+                Field209 = ReadGridLinePoint(row + 209, row + 241),
+                Field225 = ReadGridLinePoint(row + 225, row + 249),
+            };
         }
+    }
+
+    private DrawingPoint3D ReadGridLinePoint(long xyOffset, long zOffset)
+    {
+        const string name = "drawing grid line coordinate";
+        return new DrawingPoint3D(ReadFiniteCoordinate(xyOffset, name),
+            ReadFiniteCoordinate(xyOffset + sizeof(double), name), ReadFiniteCoordinate(zOffset, name));
     }
 }

@@ -17,4 +17,16 @@ public readonly record struct DrawingGrid(long Offset, uint Id, uint ViewNumber,
 /// <param name="FirstTextHeadId">The stored text head ID from offset 93. The chain can be empty.</param>
 /// <param name="SecondTextHeadId">The stored text head ID from offset 113, or zero when absent.</param>
 public readonly record struct DrawingGridLine(long Offset, uint Id, uint ViewNumber, uint GridId,
-    Guid ModelObjectGuid, uint FirstTextHeadId, uint SecondTextHeadId);
+    Guid ModelObjectGuid, uint FirstTextHeadId, uint SecondTextHeadId)
+{
+    /// <summary>The raw XYZ values stored at offsets 209, 217 and 241 from the row flag.</summary>
+    public DrawingPoint3D Field209 { get; init; }
+
+    /// <summary>The raw XYZ values stored at offsets 225, 233 and 249 from the row flag.</summary>
+    public DrawingPoint3D Field225 { get; init; }
+}
+
+/// <summary>A line segment in drawing view coordinates.</summary>
+/// <param name="Start">The first endpoint.</param>
+/// <param name="End">The second endpoint.</param>
+public readonly record struct DrawingLineSegment(DrawingPoint2D Start, DrawingPoint2D End);

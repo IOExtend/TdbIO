@@ -141,6 +141,7 @@ or `PaperLineOffset / StoredScale` for scales below one. The result uses the sto
 `DrawingGridLine.GridId` to `DrawingGrid.Id` in the same drawing. Resolve each
 `ModelObjectGuid` using `TeklaModel.FindObject(Guid)` on the corresponding model.
 Nonzero text head IDs refer to chains in `ReadTextSection()`. The chains may be empty.
+`DrawingGridLine.Field209` and `Field225` preserve the two stored XYZ values by offset.
 For the model grid plane's label, match the resolved model object's `Id` to the `Id` from
 `Db1Document.ReadGridPlaneLabels()`. That method returns the active rows of table 139.
 `TableSection.AsGridPlaneLabels()` decodes all rows of that table.
@@ -155,6 +156,8 @@ from these values. Match the model grid's object ID to `GridDefinitionRow.Id`.
 It joins the plane ID to table 3 and the coordinate system's `AttrId` to table 47. The result includes the
 origin and both stored direction vectors of each plane. Resolve the GUID of a `DrawingGridLine` through
 `TeklaModel.FindObject(Guid)` and match the object's `Id` to `GridPlaneGeometry.Id`.
+`GridPlaneGeometry.IntersectView(frame, bounds)` returns the geometric intersection clipped to the supplied
+view bounds. Pass a coordinate system and matching bounds from `ReadViewGeometry()`.
 
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
