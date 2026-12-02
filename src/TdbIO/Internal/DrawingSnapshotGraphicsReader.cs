@@ -33,6 +33,8 @@ internal static class DrawingSnapshotGraphicsReader
         private readonly List<DrawingCircle> _circles = [];
         private readonly List<DrawingPoint2D> _points = [];
         private readonly List<DrawingSnapshotText> _texts = [];
+        private readonly List<DrawingSnapshotSymbol> _symbols = [];
+        private readonly List<DrawingSnapshotImage> _images = [];
 
         public GraphicReader(ReadOnlySpan<byte> data, long offset, byte layout, Encoding? textEncoding)
         {
@@ -66,11 +68,14 @@ internal static class DrawingSnapshotGraphicsReader
             _circles.Clear();
             _points.Clear();
             _texts.Clear();
+            _symbols.Clear();
+            _images.Clear();
             var lines = new List<DrawingLineSegment>();
             ReadCommands(counted, lines);
             return new DrawingSnapshotGraphicObject(offset, id, type, lines.AsReadOnly(),
                 payload.Slice((int)offset, (int)(Offset - offset)),
-                CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points), CopyIfAny(_texts));
+                CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points), CopyIfAny(_texts),
+                CopyIfAny(_symbols), CopyIfAny(_images));
         }
 
         private static IReadOnlyList<T>? CopyIfAny<T>(List<T> values) =>
@@ -118,9 +123,7 @@ internal static class DrawingSnapshotGraphicsReader
                     _texts.Add(ReadText());
                     break;
                 case 7:
-                    SkipPositionAndMetrics();
-                    Skip(5);
-                    SkipText();
+                    _symbols.Add(ReadSymbol());
                     break;
                 case 8:
                     _circles.Add(ReadCircle());
@@ -146,12 +149,8 @@ internal static class DrawingSnapshotGraphicsReader
                         lines.Add(ReadLine());
                     break;
                 case 14 when !_modern:
-                    Skip(4 * CoordinateWidth);
-                    SkipText();
-                    break;
                 case 16:
-                    SkipPositionAndMetrics();
-                    SkipText();
+                    _images.Add(ReadImage(hasMetric: tag == 16));
                     break;
                 default:
                     throw new NotSupportedException($"Drawing snapshot graphic command 0x{tag:X2} at offset 0x{commandOffset:X} is not supported.");
@@ -247,17 +246,38 @@ internal static class DrawingSnapshotGraphicsReader
         private DrawingSnapshotText ReadText()
         {
             DrawingPoint2D position = ReadPoint();
-            float rotation = ReadTextMetric("rotation");
-            float height = ReadTextMetric("height");
-            float metric = ReadTextMetric("metric");
+            float rotation = ReadFiniteSingle("text rotation");
+            float height = ReadFiniteSingle("text height");
+            float metric = ReadFiniteSingle("text metric");
             return new DrawingSnapshotText(position, rotation, height, metric, ReadTextValue(), ReadTextValue());
         }
 
-        private float ReadTextMetric(string name)
+        private DrawingSnapshotSymbol ReadSymbol()
+        {
+            DrawingPoint2D position = ReadPoint();
+            float rotation = ReadFiniteSingle("symbol rotation");
+            float metric1 = ReadFiniteSingle("symbol metric");
+            float metric2 = ReadFiniteSingle("symbol metric");
+            uint field = Bytes.U32(_data, Offset);
+            Offset += sizeof(uint);
+            byte index = ReadByte();
+            return new DrawingSnapshotSymbol(position, rotation, metric1, metric2, field, index, ReadTextValue());
+        }
+
+        private DrawingSnapshotImage ReadImage(bool hasMetric)
+        {
+            DrawingPoint2D position = ReadPoint();
+            float height = ReadFiniteSingle("image height");
+            float width = ReadFiniteSingle("image width");
+            float? metric = hasMetric ? ReadFiniteSingle("image metric") : null;
+            return new DrawingSnapshotImage(position, new DrawingSize(width, height), metric, ReadTextValue());
+        }
+
+        private float ReadFiniteSingle(string name)
         {
             float value = Bytes.F32(_data, Offset);
             if (!float.IsFinite(value))
-                throw FormatError.At($"drawing snapshot text {name} must be finite", Offset);
+                throw FormatError.At($"drawing snapshot {name} must be finite", Offset);
             Offset += sizeof(float);
             return value;
         }
@@ -307,10 +327,6 @@ internal static class DrawingSnapshotGraphicsReader
             Bytes.Need(Offset, 1, _data.Length, "drawing snapshot graphic data");
             return _data[(int)Offset++];
         }
-
-        private void SkipPositionAndMetrics() => Skip(2 * CoordinateWidth + 3 * sizeof(float));
-
-        private void SkipText() => Skip(ReadByte());
 
         public void Skip(int count)
         {

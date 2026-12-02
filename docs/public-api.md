@@ -223,9 +223,9 @@ It checks the two copies of these dimensions in the drawing file. Invalid or con
 
 `DrawingSnapshotDocument` exposes the saved `Size` in millimetres, `Title`, and `FirstViewId`.
 `Field3` preserves the raw value at byte offset 3. `Content` contains the graphic data
-after the 144-byte header. `Payload` includes the header. `TdbReadOptions.TextEncoding` can override
-decoding of the title and graphic text. The `tdbio info` command reports the snapshot title, dimensions,
-first view ID and content range.
+after the 144-byte header. `Payload` includes the header. `TdbReadOptions.TextEncoding` can override decoding
+of the title, graphic text and resource names. The `tdbio info` command reports the snapshot title,
+dimensions, first view ID and content range.
 
 `ReadLeadingViewHeaders()` reads consecutive view headers through the first one that declares graphic
 objects. The supported layouts have marker 0x71, 0x74, 0x76 or 0x78 at byte 4. Each header exposes
@@ -246,8 +246,11 @@ and `Arcs` in file order within each collection. A `DrawingArcSegment` exposes i
 each center and radius. `Points` provides the standalone XY positions. Each collection preserves file order.
 Each element of `Texts` gives the stored position, rotation in radians, text height in paper millimetres,
 text and font name. `StoredMetric` preserves the additional numeric field that follows height.
-The raw records include counted hatch families and their dash arrays. If enumeration reaches a malformed record or an unsupported
-command, it reports the byte offset. Previously yielded views and the raw
+`Symbols` exposes each symbol's position, rotation, resource name, index, and raw numeric fields.
+`Images` exposes each image's resource name, position, and size in paper millimetres. Its
+`StoredMetric` is present when the image command carries the additional numeric field.
+The raw records include counted hatch families and their dash arrays. If enumeration reaches a malformed
+record or an unsupported command, it reports the byte offset. Previously yielded views and the raw
 `Content` remain available.
 
 ## Drawing layouts

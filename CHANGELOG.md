@@ -54,6 +54,7 @@ API between minor releases.
   `DrawingSnapshotGraphicObject.Arcs` provides circular segments with their stored sagitta ratio and signed sweep.
   `Circles` and `Points` expose circles and standalone positions in view coordinates.
   `Texts` exposes text and font names with their stored positions, rotations and heights.
+  `Symbols` and `Images` expose symbol and image references and their stored placement.
 
 ## [0.2.0] - 2026-11-29
 

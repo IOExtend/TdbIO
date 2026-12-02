@@ -13,16 +13,21 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
     private readonly IReadOnlyList<DrawingCircle>? _circles;
     private readonly IReadOnlyList<DrawingPoint2D>? _points;
     private readonly IReadOnlyList<DrawingSnapshotText>? _texts;
+    private readonly IReadOnlyList<DrawingSnapshotSymbol>? _symbols;
+    private readonly IReadOnlyList<DrawingSnapshotImage>? _images;
 
     internal DrawingSnapshotGraphicObject(long offset, int id, byte typeCode, IReadOnlyList<DrawingLineSegment> lines,
         ReadOnlyMemory<byte> record, IReadOnlyList<DrawingArcSegment>? arcs, IReadOnlyList<DrawingCircle>? circles,
-        IReadOnlyList<DrawingPoint2D>? points, IReadOnlyList<DrawingSnapshotText>? texts)
+        IReadOnlyList<DrawingPoint2D>? points, IReadOnlyList<DrawingSnapshotText>? texts,
+        IReadOnlyList<DrawingSnapshotSymbol>? symbols, IReadOnlyList<DrawingSnapshotImage>? images)
         : this(offset, id, typeCode, lines, record)
     {
         _arcs = arcs;
         _circles = circles;
         _points = points;
         _texts = texts;
+        _symbols = symbols;
+        _images = images;
     }
 
     /// <summary>The circular arc segments in view-relative paper millimetres, in file order.</summary>
@@ -36,4 +41,10 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
 
     /// <summary>The stored text commands in file order.</summary>
     public IReadOnlyList<DrawingSnapshotText> Texts => _texts ?? [];
+
+    /// <summary>The stored symbol references in file order.</summary>
+    public IReadOnlyList<DrawingSnapshotSymbol> Symbols => _symbols ?? [];
+
+    /// <summary>The stored image references in file order.</summary>
+    public IReadOnlyList<DrawingSnapshotImage> Images => _images ?? [];
 }

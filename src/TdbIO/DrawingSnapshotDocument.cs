@@ -65,7 +65,7 @@ public sealed class DrawingSnapshotDocument : TdbDocument
     }
 
     /// <summary>Reads the graphic objects of the first view that declares objects, in file order.</summary>
-    /// <returns>The raw object records and their decoded geometry and text. An all-empty snapshot yields an empty list.</returns>
+    /// <returns>The raw object records and their decoded commands. An all-empty snapshot yields an empty list.</returns>
     /// <exception cref="NotSupportedException">The snapshot layout or a graphic command is not supported.</exception>
     /// <exception cref="InvalidDataException">A record, graphic primitive, or object boundary is malformed or cut.</exception>
     public IReadOnlyList<DrawingSnapshotGraphicObject> ReadLeadingViewObjects()

@@ -470,6 +470,52 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(265L + record.Length - 1, error.Data["Offset"]);
     }
 
+    [Theory]
+    [InlineData(0x71, 95, 85, 2, 14)]
+    [InlineData(0x74, 113, 93, 4, 14)]
+    [InlineData(0x76, 113, 93, 4, 16)]
+    [InlineData(0x78, 121, 101, 4, 16)]
+    public void ReadsSymbolAndImageReferences(int layout, int headerLength, int scaleOffset,
+        int headerCountWidth, int imageTag)
+    {
+        bool wide = layout == 0x78;
+        byte[] count = layout == 0x71 ? [2, 0] : [2];
+        byte[] style = new byte[wide ? 7 : 4];
+        byte[] position = wide ? Coordinates(1.25, -2.5) : SingleCoordinates(1.25f, -2.5f);
+        byte[] symbol = Concat([7], position, SingleCoordinates(-0.125f, 1.25f, 2.5f),
+            Le32(0x03040506), [224, 9], Ascii("shape.sym"));
+        byte[] image = Concat([(byte)imageTag], position, SingleCoordinates(4.5f, 7.25f),
+            imageTag == 16 ? SingleCoordinates(0.25f) : [], [9], Ascii("image.png"));
+        byte[] decorated = GraphicObject(42, 10, Concat(count, style, symbol, image));
+        byte[] empty = GraphicObject(43, 10, Concat(new byte[count.Length], style));
+        byte[] view = ViewHeader(headerLength, scaleOffset, headerCountWidth, 7, 12, 2);
+        var snapshot = Open(SnapshotWithViews(layout, view, decorated, empty));
+
+        var objects = Assert.Single(snapshot.ReadGraphicViews()).Objects;
+        var expectedSymbol = new DrawingSnapshotSymbol(new(1.25, -2.5), -0.125f, 1.25f, 2.5f,
+            0x03040506, 224, "shape.sym");
+        var expectedImage = new DrawingSnapshotImage(new(1.25, -2.5), new(7.25, 4.5),
+            imageTag == 16 ? 0.25f : null, "image.png");
+        Assert.Equal(decorated, objects[0].Record.ToArray());
+        Assert.Equal(expectedSymbol, Assert.Single(objects[0].Symbols));
+        Assert.Equal(expectedImage, Assert.Single(objects[0].Images));
+        Assert.Empty(objects[1].Symbols);
+        Assert.Empty(objects[1].Images);
+        Assert.Empty(default(DrawingSnapshotGraphicObject).Symbols);
+        Assert.Empty(default(DrawingSnapshotGraphicObject).Images);
+    }
+
+    [Fact]
+    public void TruncatedImageResourceNameReportsTheStringOffset()
+    {
+        byte[] command = Concat([16], Coordinates(1, 2), SingleCoordinates(3, 4, 0), [2, (byte)'x']);
+        byte[] record = GraphicObject(42, 10, Concat([1], new byte[7], command));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + record.Length - 1, error.Data["Offset"]);
+    }
+
     [Fact]
     public void Layout71ReadsPrimitiveCountsAsTwoBytes()
     {
