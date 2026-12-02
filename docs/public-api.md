@@ -232,8 +232,14 @@ its ID, paper origin, stored scale, stored object count and the offset after the
 
 `ReadLeadingViewObjects()` reads the first view with graphic objects in layout 0x78. It follows counted
 primitive runs and returns the straight segments of each object in view-relative paper millimetres.
-Each `Record` also preserves the object's style and other graphic commands as bytes. Further views
-remain available in the original `Content`.
+Each `Record` also preserves the object's style and other graphic commands as bytes.
+
+`ReadGraphicViews()` enumerates the views of layout 0x78 in file order, including empty views. Each
+`DrawingSnapshotGraphicView` returns its header and the physical graphic records of that view. A view's
+`StoredObjectCount` can differ from the number of physical records. Objects can repeat an ID and empty
+records are preserved. Straight contour segments appear in `Lines` in file order. If enumeration reaches
+an unsupported style or command, it reports the byte offset. Previously yielded views and the raw
+`Content` remain available.
 
 ## Drawing layouts
 

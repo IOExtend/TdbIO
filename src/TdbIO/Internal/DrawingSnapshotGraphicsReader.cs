@@ -1,17 +1,19 @@
 namespace TdbIO.Internal;
 
-/// <summary>Reads the counted object and primitive records at the start of a snapshot's graphic data.</summary>
+/// <summary>Reads graphic records of a layout 0x78 snapshot.</summary>
 internal static class DrawingSnapshotGraphicsReader
 {
     public static IReadOnlyList<DrawingSnapshotGraphicObject> ReadObjects(ReadOnlyMemory<byte> payload,
-        DrawingSnapshotViewHeader view)
+        DrawingSnapshotViewHeader view, bool counted, out long next)
     {
         const int minimumObjectLength = 17;
-        Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * minimumObjectLength, payload.Length,
-            "drawing snapshot graphic objects");
+        if (counted)
+            Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * minimumObjectLength, payload.Length,
+                "drawing snapshot graphic objects");
         var reader = new GraphicReader(payload.Span, view.ContentOffset);
         var objects = new List<DrawingSnapshotGraphicObject>();
-        for (uint i = 0; i < view.StoredObjectCount; i++)
+        // The first populated view counts physical records. Subsequent views can repeat an ID.
+        while (counted ? (uint)objects.Count < view.StoredObjectCount : reader.HasTag(4))
         {
             long offset = reader.Offset;
             if (reader.ReadByte() != 4)
@@ -21,12 +23,13 @@ internal static class DrawingSnapshotGraphicsReader
             reader.Skip(sizeof(int));
             byte type = reader.ReadByte();
             reader.Skip(3);
-            IReadOnlyList<DrawingLineSegment> lines = reader.ReadLines();
+            IReadOnlyList<DrawingLineSegment> lines = reader.ReadLines(counted);
             objects.Add(new DrawingSnapshotGraphicObject(offset, id, type, lines,
                 payload.Slice((int)offset, (int)(reader.Offset - offset))));
         }
 
-        if (reader.Offset < payload.Length && payload.Span[(int)reader.Offset] != 6)
+        next = reader.Offset;
+        if (next < payload.Length && !reader.HasTag(6))
             throw FormatError.At("unexpected record after drawing snapshot graphic objects", reader.Offset);
         return objects.AsReadOnly();
     }
@@ -43,66 +46,157 @@ internal static class DrawingSnapshotGraphicsReader
 
         public long Offset { get; private set; }
 
-        public IReadOnlyList<DrawingLineSegment> ReadLines()
+        public bool HasTag(byte tag) => Offset < _data.Length && _data[(int)Offset] == tag;
+
+        public IReadOnlyList<DrawingLineSegment> ReadLines(bool counted)
         {
             var lines = new List<DrawingLineSegment>();
-            int remaining = ReadRunHeader();
-            var nested = new Stack<int>();
-            while (remaining != 0 || nested.TryPop(out remaining))
+            uint remaining = ReadRunHeader();
+            if (counted)
             {
-                remaining--;
-                long commandOffset = Offset;
-                byte tag = ReadByte();
-                switch (tag)
+                var nested = new Stack<uint>();
+                while (remaining != 0 || nested.TryPop(out remaining))
                 {
-                    case 1:
-                        Skip(sizeof(uint));
-                        if (remaining != 0) nested.Push(remaining);
-                        remaining = ReadRunHeader();
-                        break;
+                    remaining--;
+                    uint children = ReadCommand(lines);
+                    if (children == 0) continue;
+                    if (remaining != 0) nested.Push(remaining);
+                    remaining = children;
+                }
+            }
+            else
+            {
+                // Later views can have empty counted runs and adjacent style groups in one object.
+                while (Offset < _data.Length && !HasTag(4) && !HasTag(6))
+                    ReadCommand(lines);
+            }
+            return lines.AsReadOnly();
+        }
+
+        private uint ReadCommand(List<DrawingLineSegment> lines)
+        {
+            long commandOffset = Offset;
+            byte tag = ReadByte();
+            switch (tag)
+            {
+                case 1:
+                    Skip(sizeof(uint));
+                    return ReadRunHeader();
+                case 2:
+                    lines.Add(ReadLine());
+                    break;
+                case 3:
+                    Skip(4 * sizeof(double) + sizeof(float));
+                    break;
+                case 5:
+                    SkipPositionAndMetrics();
+                    SkipText();
+                    SkipText();
+                    break;
+                case 7:
+                    SkipPositionAndMetrics();
+                    Skip(5);
+                    SkipText();
+                    break;
+                case 8:
+                    Skip(2 * sizeof(double) + sizeof(float));
+                    break;
+                case 9:
+                    Skip(2 * sizeof(double));
+                    break;
+                case 10:
+                    ReadContour(lines);
+                    break;
+                case 11:
+                    uint contours = ReadCount();
+                    for (uint i = 0; i < contours; i++)
+                        ReadTaggedContour(lines);
+                    break;
+                case 12:
+                    ReadTaggedContour(lines);
+                    break;
+                case 13:
+                    Skip(sizeof(uint));
+                    uint count = ReadRunHeader();
+                    for (uint i = 0; i < count; i++)
+                        lines.Add(ReadLine());
+                    break;
+                case 16:
+                    SkipPositionAndMetrics();
+                    SkipText();
+                    break;
+                default:
+                    throw new NotSupportedException($"Drawing snapshot graphic command 0x{tag:X2} at offset 0x{commandOffset:X} is not supported.");
+            }
+            return 0;
+        }
+
+        private void ReadTaggedContour(List<DrawingLineSegment> lines)
+        {
+            long offset = Offset;
+            if (ReadByte() != 10)
+                throw FormatError.At("unexpected drawing snapshot contour tag", offset);
+            ReadContour(lines);
+        }
+
+        private void ReadContour(List<DrawingLineSegment> lines)
+        {
+            uint count = ReadCount();
+            for (uint i = 0; i < count; i++)
+            {
+                long offset = Offset;
+                switch (ReadByte())
+                {
                     case 2:
                         lines.Add(ReadLine());
                         break;
                     case 3:
                         Skip(4 * sizeof(double) + sizeof(float));
                         break;
-                    case 5:
-                        SkipPositionAndMetrics();
-                        SkipText();
-                        SkipText();
-                        break;
-                    case 13:
-                        Skip(sizeof(uint));
-                        int count = ReadRunHeader();
-                        for (int i = 0; i < count; i++)
-                            lines.Add(ReadLine());
-                        break;
-                    case 16:
-                        SkipPositionAndMetrics();
-                        SkipText();
-                        break;
                     default:
-                        throw new NotSupportedException($"Drawing snapshot graphic command 0x{tag:X2} at offset 0x{commandOffset:X} is not supported.");
+                        throw FormatError.At("unexpected drawing snapshot contour segment tag", offset);
                 }
             }
-            return lines.AsReadOnly();
         }
 
-        private int ReadRunHeader()
+        private uint ReadCount()
         {
-            int count = ReadByte();
+            byte count = ReadByte();
+            if (count != byte.MaxValue) return count;
+            uint extended = Bytes.U32(_data, Offset);
+            Offset += sizeof(uint);
+            return extended;
+        }
+
+        private uint ReadRunHeader()
+        {
+            uint count = ReadCount();
             const int emptyStyleLength = 7;
             Bytes.Need(Offset, emptyStyleLength, _data.Length, "drawing snapshot graphic style");
-            if (_data.Slice((int)Offset, emptyStyleLength).IndexOfAnyExcept((byte)0) < 0)
+            var prefix = _data.Slice((int)Offset, emptyStyleLength);
+            if (prefix.IndexOfAnyExcept((byte)0) < 0)
             {
                 Offset += emptyStyleLength;
+                return count;
+            }
+            ReadOnlySpan<byte> compactStyle = [0, 0, 0, 0, 1, 0, 0];
+            if (prefix.SequenceEqual(compactStyle))
+            {
+                Skip(11);
                 return count;
             }
 
             const int styleLength = 10;
             Bytes.Need(Offset, styleLength, _data.Length, "drawing snapshot graphic style");
             int start = (int)Offset;
-            Skip(styleLength + (_data[start + 7] != 0 || _data[start + 9] != 0 ? sizeof(uint) : 0));
+            int patternLength = _data[start + 9] switch
+            {
+                0 => 0,
+                1 => 138,
+                byte pattern => throw new NotSupportedException(
+                    $"Drawing snapshot graphic style 0x{pattern:X2} at offset 0x{start + 9:X} is not supported."),
+            };
+            Skip(styleLength + (_data[start + 7] != 0 ? sizeof(uint) : 0) + patternLength);
             return count;
         }
 

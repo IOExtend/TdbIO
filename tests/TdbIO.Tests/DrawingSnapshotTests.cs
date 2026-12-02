@@ -189,6 +189,79 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(265L + item.Length, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsLaterViewsWithRepeatedIdsAndAdjacentStyleGroups()
+    {
+        byte[] empty = ViewHeader(121, 101, 4, 0, 1, 0);
+        byte[] sheet = ViewHeader(121, 101, 4, -37, 1, 1);
+        byte[] model = ViewHeader(121, 101, 4, 8, 20, 1);
+        byte[] item = GraphicObject(31, 10, new byte[8]);
+        byte[] emptyGroup = GraphicObject(22, 3, Concat([2], new byte[7]));
+        byte[] compactStyle = [0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0];
+        byte[] pattern = Concat([1, 0, 0, 0, 1, 1, 0, 0, 0, 1], new byte[138]);
+        byte[] contour = Concat([10, 1, 2], Coordinates(1, 2, 3, 4));
+        byte[] cursor = Concat([9], Coordinates(42, 12));
+        byte[] symbol = Concat([7], new byte[33], [1, (byte)'x']);
+        byte[] coloredGroup = Concat([1], Le32(0), [1], pattern, [11, 2], contour, contour);
+        byte[] drawable = GraphicObject(22, 9, Concat([1], compactStyle, coloredGroup, cursor, symbol));
+        var snapshot = Open(SnapshotWithViews(0x78, empty, sheet, item, model, emptyGroup, drawable, empty));
+
+        var views = snapshot.ReadGraphicViews().ToArray();
+        Assert.Equal([0, -37, 8, 0], views.Select(view => view.Header.Id));
+        Assert.Empty(views[0].Objects);
+        Assert.Empty(views[3].Objects);
+        Assert.Equal(item, Assert.Single(views[1].Objects).Record.ToArray());
+        Assert.Equal(1u, views[2].Header.StoredObjectCount);
+        Assert.Equal([22, 22], views[2].Objects.Select(record => record.Id));
+        Assert.Equal(emptyGroup, views[2].Objects[0].Record.ToArray());
+        Assert.Empty(views[2].Objects[0].Lines);
+        Assert.Equal(drawable, views[2].Objects[1].Record.ToArray());
+        Assert.Equal(Enumerable.Repeat(new DrawingLineSegment(new(1, 2), new(3, 4)), 2),
+            views[2].Objects[1].Lines);
+    }
+
+    [Fact]
+    public void ReadsExtendedPrimitiveBatchCount()
+    {
+        byte[] line = Coordinates(1, 2, 3, 4);
+        byte[] batch = Concat([13], Le32(0), [0xff], Le32(260), new byte[7],
+            Concat(Enumerable.Repeat(line, 260).ToArray()));
+        byte[] item = GraphicObject(31, 10, Concat([1], new byte[7], batch));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), item));
+
+        var record = Assert.Single(snapshot.ReadLeadingViewObjects());
+        Assert.Equal(item, record.Record.ToArray());
+        Assert.Equal(Enumerable.Repeat(new DrawingLineSegment(new(1, 2), new(3, 4)), 260), record.Lines);
+    }
+
+    [Fact]
+    public void InvalidContourTagInALaterViewReportsItsOffset()
+    {
+        byte[] view = ViewHeader(121, 101, 4, 8, 20, 1);
+        byte[] sheet = GraphicObject(31, 10, new byte[8]);
+        byte[] item = GraphicObject(42, 10, Concat([1], new byte[7], [12, 5]));
+        var snapshot = Open(SnapshotWithViews(0x78, view, sheet, view, item));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadGraphicViews().ToArray());
+        Assert.Equal(144L + 2 * view.Length + sheet.Length + item.Length - 1, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void UnknownStyleInALaterViewLeavesThePrecedingViewAvailable()
+    {
+        byte[] view = ViewHeader(121, 101, 4, 8, 20, 1);
+        byte[] sheet = GraphicObject(31, 10, new byte[8]);
+        byte[] style = [1, 0, 0, 0, 1, 1, 0, 0, 0, 13];
+        byte[] item = GraphicObject(42, 10, Concat([1], style));
+        var snapshot = Open(SnapshotWithViews(0x78, view, sheet, view, item));
+
+        using var views = snapshot.ReadGraphicViews().GetEnumerator();
+        Assert.True(views.MoveNext());
+        Assert.Equal(sheet, Assert.Single(views.Current.Objects).Record.ToArray());
+        var error = Assert.Throws<NotSupportedException>(() => views.MoveNext());
+        Assert.Contains("graphic style 0x0D", error.Message);
+    }
+
     private static byte[] GraphicObject(int id, byte kind, byte[] run) =>
         Concat([4], Le32(unchecked((uint)id)), [kind, 1, 0, 0], run);
 
