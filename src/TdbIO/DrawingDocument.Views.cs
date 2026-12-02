@@ -8,6 +8,7 @@ public sealed partial class DrawingDocument
     private const int ViewRowSize = 4740;
     private const int MarkSectionOrdinal = 6;
     private const int MarkRowSize = 584;
+    private const string ViewPropertyPresetKey = "gr_cl_view_prop";
     private static readonly int[] MarkTextOffsets = [409, 413, 417, 429, 433];
 
     /// <summary>Reads the drawing views in file order.</summary>
@@ -23,6 +24,38 @@ public sealed partial class DrawingDocument
             if (Bytes.U32(_payload, row + 1) != 260)
                 throw FormatError.At("unexpected drawing view type", row + 1);
             yield return new DrawingView(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9));
+        }
+    }
+
+    /// <summary>Reads the stored property preset names assigned to drawing views.</summary>
+    /// <returns>Assignments in text property link order. Only links with a nonzero view number are eligible.</returns>
+    /// <exception cref="InvalidDataException">The view or text property data is malformed, IDs are ambiguous,
+    /// or a link to a text property or preset view is missing its target.</exception>
+    public IEnumerable<DrawingViewPropertyPreset> ReadViewPropertyPresets()
+    {
+        var properties = new Dictionary<uint, DrawingTextProperty>();
+        foreach (DrawingTextProperty property in ReadTextProperties())
+        {
+            if (!properties.TryAdd(property.Id, property))
+                throw FormatError.At("repeated drawing text property identifier", property.Offset + 1);
+        }
+
+        var views = new Dictionary<uint, DrawingView>();
+        foreach (DrawingView view in ReadViews())
+        {
+            if (!views.TryAdd(view.Number, view))
+                throw FormatError.At("repeated drawing view number", view.Offset + 9);
+        }
+
+        foreach (DrawingPropertyLink link in ReadTextPropertyLinks())
+        {
+            if (!properties.TryGetValue(link.PropertyId, out DrawingTextProperty property))
+                throw FormatError.At("drawing text property link has no target", link.Offset + 5);
+            if (property.Name != ViewPropertyPresetKey || link.ScopeId == 0) continue;
+            if (!views.TryGetValue(link.ScopeId, out DrawingView view))
+                throw FormatError.At("drawing view property preset has no view", link.Offset + 9);
+
+            yield return new DrawingViewPropertyPreset(view, link, property.Value);
         }
     }
 

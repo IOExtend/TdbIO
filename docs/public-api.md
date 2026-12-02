@@ -104,6 +104,11 @@ The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offs
 provided or strict ASCII by default. Offsets of both records point to their row flag. Each method checks the
 sections through the requested property section.
 
+`ReadNumericPropertyLinks()` and `ReadTextPropertyLinks()` return the stored link IDs, property IDs and scope
+values in file order. Match `PropertyId` to the corresponding numeric or text property in the same drawing.
+`ReadViewPropertyPresets()` resolves nonzero scopes of `gr_cl_view_prop` links to views. Each assignment exposes
+the view, the stored link and the preset name as recorded, including whitespace.
+
 `ReadSize()` returns a `DrawingSize` with `Width` and `Height` in millimetres in the stored orientation.
 It checks the two copies of these dimensions in the drawing file. Invalid or conflicting values cause an
 `InvalidDataException` with the unpacked byte offset.

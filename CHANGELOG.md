@@ -13,6 +13,7 @@ API between minor releases.
   `ReadTextSection()` joins drawing text chains, including embedded XML.
   `ReadViews()` and `ReadMarkTextLinks()` expose view numbers and stored links to these text chains.
   `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.
+  Their link readers expose the stored scopes, and `ReadViewPropertyPresets()` resolves the names assigned to views.
   `ReadSize()` reads the saved drawing width and height in millimetres and verifies the duplicate values.
   `tdbio info` reports the header entry count and the location and length of the content.
 - `DrawingLayoutDocument` opens uncompressed drawing layouts (`.lay`) of versions 7.98 and 9.52.
