@@ -16,6 +16,7 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
     private readonly IReadOnlyList<DrawingSnapshotSymbol>? _symbols;
     private readonly IReadOnlyList<DrawingSnapshotImage>? _images;
     private readonly IReadOnlyList<DrawingSnapshotContourGroup>? _contourGroups;
+    private readonly IReadOnlyList<DrawingSnapshotCommand>? _commands;
 
     internal DrawingSnapshotGraphicObject(long offset, int id, byte typeCode, IReadOnlyList<DrawingLineSegment> lines,
         ReadOnlyMemory<byte> record, IReadOnlyList<DrawingArcSegment>? arcs, IReadOnlyList<DrawingCircle>? circles,
@@ -53,4 +54,14 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
 
     /// <summary>The stored contour groups and their attached hatch patterns in file order.</summary>
     public IReadOnlyList<DrawingSnapshotContourGroup> ContourGroups => _contourGroups ?? [];
+
+    /// <summary>The untagged run header before the object's commands.</summary>
+    public DrawingSnapshotRunHeader InitialRun { get; internal init; }
+
+    /// <summary>The graphic commands in physical file order, including intervening style headers.</summary>
+    public IReadOnlyList<DrawingSnapshotCommand> Commands
+    {
+        get => _commands ?? [];
+        internal init => _commands = value;
+    }
 }

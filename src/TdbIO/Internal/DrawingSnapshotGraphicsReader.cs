@@ -37,6 +37,7 @@ internal static class DrawingSnapshotGraphicsReader
         private readonly List<DrawingSnapshotSymbol> _symbols = [];
         private readonly List<DrawingSnapshotImage> _images = [];
         private readonly List<DrawingSnapshotContourGroup> _contourGroups = [];
+        private readonly List<DrawingSnapshotCommand> _commands = [];
         private DrawingSnapshotHatch? _pendingHatch;
         private long _hatchCommandOffset;
 
@@ -76,21 +77,28 @@ internal static class DrawingSnapshotGraphicsReader
             _symbols.Clear();
             _images.Clear();
             _contourGroups.Clear();
+            _commands.Clear();
             _pendingHatch = null;
+            long runOffset = Offset;
+            uint count = ReadRunHeader();
+            var initialRun = new DrawingSnapshotRunHeader(runOffset, (int)(Offset - runOffset), count);
             var lines = new List<DrawingLineSegment>();
-            ReadCommands(counted, lines);
+            ReadCommands(counted, count, lines);
             return new DrawingSnapshotGraphicObject(offset, id, type, lines.AsReadOnly(),
                 _payload.Slice((int)offset, (int)(Offset - offset)),
                 CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points), CopyIfAny(_texts),
-                CopyIfAny(_symbols), CopyIfAny(_images), CopyIfAny(_contourGroups));
+                CopyIfAny(_symbols), CopyIfAny(_images), CopyIfAny(_contourGroups))
+            {
+                InitialRun = initialRun,
+                Commands = CopyIfAny(_commands) ?? [],
+            };
         }
 
         private static IReadOnlyList<T>? CopyIfAny<T>(List<T> values) =>
             values.Count == 0 ? null : Array.AsReadOnly(values.ToArray());
 
-        private void ReadCommands(bool counted, List<DrawingLineSegment> lines)
+        private void ReadCommands(bool counted, uint remaining, List<DrawingLineSegment> lines)
         {
-            uint remaining = ReadRunHeader();
             if (counted)
             {
                 var nested = new Stack<uint>();
@@ -115,48 +123,68 @@ internal static class DrawingSnapshotGraphicsReader
         {
             long commandOffset = Offset;
             byte tag = ReadByte();
+            int first = 0;
+            int items = 1;
+            uint children = 0;
+            uint? storedCount = null;
             switch (tag)
             {
                 case 1:
                     Skip(sizeof(uint));
-                    return ReadRunHeader();
+                    children = ReadRunHeader();
+                    storedCount = children;
+                    items = 0;
+                    break;
                 case 2:
+                    first = lines.Count;
                     lines.Add(ReadLine());
                     break;
                 case 3:
+                    first = _arcs.Count;
                     _arcs.Add(ReadArc());
                     break;
                 case 5:
+                    first = _texts.Count;
                     _texts.Add(ReadText());
                     break;
                 case 7:
+                    first = _symbols.Count;
                     _symbols.Add(ReadSymbol());
                     break;
                 case 8:
+                    first = _circles.Count;
                     _circles.Add(ReadCircle());
                     break;
                 case 9:
+                    first = _points.Count;
                     _points.Add(ReadPoint());
                     break;
                 case 10:
                 case 11:
                 case 12:
+                    first = _contourGroups.Count;
                     ReadContourGroup(tag, commandOffset, lines);
                     break;
                 case 13:
                     Skip(sizeof(uint));
                     uint count = ReadRunHeader(canOwnContour: false);
+                    storedCount = count;
+                    first = lines.Count;
                     for (uint i = 0; i < count; i++)
                         lines.Add(ReadLine());
+                    items = lines.Count - first;
                     break;
                 case 14 when !_modern:
                 case 16:
+                    first = _images.Count;
                     _images.Add(ReadImage(hasMetric: tag == 16));
                     break;
                 default:
                     throw new NotSupportedException($"Drawing snapshot graphic command 0x{tag:X2} at offset 0x{commandOffset:X} is not supported.");
             }
-            return 0;
+            _commands.Add(new DrawingSnapshotCommand(commandOffset, (int)(Offset - commandOffset), tag,
+                first, items, storedCount));
+            return children;
         }
 
         private void ReadContourGroup(byte tag, long offset, List<DrawingLineSegment> lines)

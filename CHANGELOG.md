@@ -56,6 +56,7 @@ API between minor releases.
   `Texts` exposes text and font names with their stored positions, rotations and heights.
   `Symbols` and `Images` expose symbol and image references and their stored placement.
   `ContourGroups` exposes ordered contour segments and attached hatch line families.
+  `Commands` preserves mixed graphic command order, byte ranges and references to the decoded entries.
 
 ## [0.2.0] - 2026-11-29
 

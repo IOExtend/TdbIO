@@ -215,6 +215,8 @@ public sealed class DrawingSnapshotTests
         Assert.Equal([22, 22], views[2].Objects.Select(record => record.Id));
         Assert.Equal(emptyGroup, views[2].Objects[0].Record.ToArray());
         Assert.Empty(views[2].Objects[0].Lines);
+        Assert.Equal(2u, views[2].Objects[0].InitialRun.StoredCommandCount);
+        Assert.Empty(views[2].Objects[0].Commands);
         Assert.Equal(drawable, views[2].Objects[1].Record.ToArray());
         Assert.Equal(Enumerable.Repeat(new DrawingLineSegment(new(1, 2), new(3, 4)), 2),
             views[2].Objects[1].Lines);
@@ -566,6 +568,47 @@ public sealed class DrawingSnapshotTests
 
         var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
         Assert.Equal(265L + record.Length - 1, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void PreservesGraphicCommandOrderAndIndexesAcrossStyleAndContourGroups()
+    {
+        byte[] line = Concat([2], Coordinates(0, 0, 1, 0));
+        byte[] style = Concat([1], Le32(0), [1], new byte[7]);
+        byte[] text = Concat([5], Coordinates(2, 3), SingleCoordinates(0, 2.5f, 2.5f), [1, (byte)'x', 0]);
+        byte[] arc = Concat([3], Coordinates(1, 0, 0, 0), SingleCoordinates(0.5f));
+        byte[] contour = Concat([10, 2], line, arc);
+        byte[] batch = Concat([13], Le32(0), [2], new byte[7], Coordinates(4, 5, 6, 7, 8, 9, 10, 11));
+        byte[] point = Concat([9], Coordinates(-1, -2));
+        byte[] record = GraphicObject(42, 10, Concat([6], new byte[7], line, style, text, contour, batch, point, arc));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var graphic = Assert.Single(snapshot.ReadLeadingViewObjects());
+        Assert.Equal(new DrawingSnapshotRunHeader(274, 8, 6), graphic.InitialRun);
+        var expected = new (byte[] Record, DrawingSnapshotCommandKind Kind, int First, int Count, uint? RunCount)[]
+        {
+            (line, DrawingSnapshotCommandKind.Lines, 0, 1, null),
+            (style, DrawingSnapshotCommandKind.Style, 0, 0, 1),
+            (text, DrawingSnapshotCommandKind.Text, 0, 1, null),
+            (contour, DrawingSnapshotCommandKind.ContourGroup, 0, 1, null),
+            (batch, DrawingSnapshotCommandKind.Lines, 2, 2, 2),
+            (point, DrawingSnapshotCommandKind.Point, 0, 1, null),
+            (arc, DrawingSnapshotCommandKind.Arc, 1, 1, null),
+        };
+        Assert.Equal(expected.Length, graphic.Commands.Count);
+        long offset = graphic.InitialRun.Offset + graphic.InitialRun.Length;
+        foreach (var (command, index) in graphic.Commands.Select((value, index) => (value, index)))
+        {
+            var (body, kind, first, count, runCount) = expected[index];
+            Assert.Equal(new DrawingSnapshotCommand(offset, body.Length, body[0], first, count, runCount), command);
+            Assert.Equal(kind, command.Kind);
+            Assert.Equal(body, snapshot.Payload.Slice((int)command.Offset, command.Length).ToArray());
+            offset += command.Length;
+        }
+        Assert.Equal(graphic.Offset + graphic.Record.Length, offset);
+        Assert.Equal(new DrawingLineSegment(new(4, 5), new(6, 7)), graphic.Lines[graphic.Commands[4].FirstIndex]);
+        Assert.Equal(new DrawingArcSegment(new(1, 0), new(0, 0), 0.5f), graphic.Arcs[graphic.Commands[6].FirstIndex]);
+        Assert.Empty(default(DrawingSnapshotGraphicObject).Commands);
     }
 
     [Fact]
