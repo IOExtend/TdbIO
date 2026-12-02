@@ -9,16 +9,23 @@ public sealed class ProfileCatalogDocument : TdbDocument
 {
     private const int SupportedVersion = 10;
     private const int RulesRowSize = 1068;
+    private const int PropertySectionIndex = 3;
+    private const int PropertyRowSize = 24;
     private const int NameIndexRowSize = 45;
-    private static ReadOnlySpan<int> SectionRowSizes => [RulesRowSize, 152, 16, 24, 16, 52, 560, 296, NameIndexRowSize];
+    private static ReadOnlySpan<int> SectionRowSizes => [RulesRowSize, 152, 16, PropertyRowSize, 16, 52, 560, 296, NameIndexRowSize];
 
-    private ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles, int trailerOffset)
+    private readonly Dictionary<string, ProfileCatalogDimensions> dimensionsByName;
+
+    private ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles,
+        ProfileCatalogProperty[] properties, int trailerOffset)
         : base(TdbFileKind.ProfileCatalog, [])
     {
         Payload = data;
         Sections = Array.AsReadOnly(sections);
         Profiles = Array.AsReadOnly(profiles);
+        Properties = Array.AsReadOnly(properties);
         Trailer = Payload[trailerOffset..];
+        dimensionsByName = IndexDimensions(profiles, properties);
     }
 
     /// <summary>The catalog version.</summary>
@@ -29,6 +36,14 @@ public sealed class ProfileCatalogDocument : TdbDocument
 
     /// <summary>All entries from the stored profile name index in file order. Names can repeat.</summary>
     public IReadOnlyList<ProfileCatalogEntry> Profiles { get; }
+
+    /// <summary>The stored numeric profile properties in file order, including unclassified property codes.</summary>
+    public IReadOnlyList<ProfileCatalogProperty> Properties { get; }
+
+    /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
+    /// Returns false for a missing or repeated name, duplicate dimensions, or a missing or nonpositive dimension.</summary>
+    public bool TryGetDimensions(string profileName, out ProfileCatalogDimensions dimensions) =>
+        dimensionsByName.TryGetValue(profileName, out dimensions);
 
     /// <summary>The complete unpacked catalog.</summary>
     public ReadOnlyMemory<byte> Payload { get; }
@@ -77,10 +92,51 @@ public sealed class ProfileCatalogDocument : TdbDocument
             profiles[i] = new(offset, Bytes.I32(data, body), related == 0 ? null : related,
                 Bytes.U32(data, body + 8), Bytes.I32(data, body + 12), Bytes.Text(data, body + 16, 29, textEncoding));
         }
-        return new(data, sections, profiles, at);
+        ProfileCatalogSection propertySection = sections[PropertySectionIndex];
+        var properties = new ProfileCatalogProperty[propertySection.RowCount];
+        for (int i = 0; i < properties.Length; i++)
+        {
+            int offset = propertySection.Offset + 8 + i * (PropertyRowSize + 1);
+            int body = offset + 1;
+            double value = Bytes.F64(data, body + 16);
+            if (!double.IsFinite(value))
+                throw FormatError.At("profile catalog property must be finite", body + 16);
+            properties[i] = new(offset, Bytes.I32(data, body), Bytes.I32(data, body + 4),
+                Bytes.I32(data, body + 8), Bytes.I32(data, body + 12), value);
+        }
+        return new(data, sections, profiles, properties, at);
     }
 
-    /// <summary>Returns the catalog headers and name index as native JSON.</summary>
+    private static Dictionary<string, ProfileCatalogDimensions> IndexDimensions(
+        IEnumerable<ProfileCatalogEntry> profiles, IEnumerable<ProfileCatalogProperty> properties)
+    {
+        var byId = properties.Where(property => property.Field4 == 1 && property.Field12 == 0 && property.Code is 2 or 3)
+            .ToLookup(property => property.ProfileId);
+        var result = new Dictionary<string, ProfileCatalogDimensions>(StringComparer.Ordinal);
+        foreach (var entries in profiles.GroupBy(profile => profile.Name, StringComparer.Ordinal))
+        {
+            if (entries.Key.Length == 0 || entries.Count() != 1) continue;
+
+            var values = byId[entries.First().Id];
+            if (Dimension(values, 2) is double height && Dimension(values, 3) is double width)
+                result.Add(entries.Key, new(height, width));
+        }
+        return result;
+
+        static double? Dimension(IEnumerable<ProfileCatalogProperty> values, int code)
+        {
+            double? result = null;
+            foreach (ProfileCatalogProperty property in values)
+            {
+                if (property.Code != code) continue;
+                if (result.HasValue || property.Value <= 0) return null;
+                result = property.Value;
+            }
+            return result;
+        }
+    }
+
+    /// <summary>Returns the catalog headers, name index and numeric properties as native JSON.</summary>
     public string ToJson(bool indented = false)
     {
         using var stream = new MemoryStream();
@@ -88,7 +144,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
-    /// <summary>Writes the catalog headers and name index as native JSON, leaving the stream open.</summary>
+    /// <summary>Writes the catalog headers, name index and numeric properties as native JSON, leaving the stream open.</summary>
     public void WriteJson(Stream stream, bool indented = false)
     {
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = indented });
@@ -119,6 +175,19 @@ public sealed class ProfileCatalogDocument : TdbDocument
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
+        writer.WriteStartArray("properties");
+        foreach (ProfileCatalogProperty property in Properties)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("offset", property.Offset);
+            writer.WriteNumber("profileId", property.ProfileId);
+            writer.WriteNumber("field4", property.Field4);
+            writer.WriteNumber("code", property.Code);
+            writer.WriteNumber("field12", property.Field12);
+            writer.WriteNumber("value", property.Value);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
         writer.WriteBase64String("trailer", Trailer.Span);
         writer.WriteEndObject();
     }
@@ -139,3 +208,17 @@ public readonly record struct ProfileCatalogSection(int Offset, int RowCount, in
 /// <param name="Field12">The unclassified 32-bit word at body offset 12.</param>
 /// <param name="Name">The stored profile name.</param>
 public readonly record struct ProfileCatalogEntry(int Offset, int Id, int? RelatedProfileId, uint Field8, int Field12, string Name);
+
+/// <summary>A numeric property row from the catalog.</summary>
+/// <param name="Offset">The offset of the entry's row marker in the unpacked catalog.</param>
+/// <param name="ProfileId">The ID of the profile to which the property applies.</param>
+/// <param name="Field4">The stored word at body offset 4.</param>
+/// <param name="Code">The property code. In rows with Field4 equal to 1 and Field12 equal to 0, 2 is height and 3 is width.</param>
+/// <param name="Field12">The stored word at body offset 12.</param>
+/// <param name="Value">The stored value, in units that depend on the property code.</param>
+public readonly record struct ProfileCatalogProperty(int Offset, int ProfileId, int Field4, int Code, int Field12, double Value);
+
+/// <summary>The positive height and width of an indexed profile, in millimetres.</summary>
+/// <param name="Height">The stored height.</param>
+/// <param name="Width">The stored width.</param>
+public readonly record struct ProfileCatalogDimensions(double Height, double Width);

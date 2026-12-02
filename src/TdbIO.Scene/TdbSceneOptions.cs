@@ -27,4 +27,7 @@ public sealed class TdbSceneOptions
     /// Whether to generate 3D mesh geometry for parts with start and end points. Default is true.
     /// </summary>
     public bool GenerateGeometry { get; set; } = true;
+
+    /// <summary>Optional catalog used to size rectangular proxies by exact profile name.</summary>
+    public ProfileCatalogDocument? ProfileCatalog { get; set; }
 }

@@ -270,7 +270,8 @@ public static class TdbSceneReader
                 continue;
             }
 
-            var (geomVertices, geomNormals, geomIndices, degenerateAxis, dimensionsFromName) = BuildBoxMesh(start, end, part.Profile, 0.001);
+            var (geomVertices, geomNormals, geomIndices, degenerateAxis, hasDimensions) =
+                BuildBoxMesh(start, end, part.Profile, 0.001, options.ProfileCatalog);
             if (degenerateAxis)
             {
                 geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
@@ -288,7 +289,7 @@ public static class TdbSceneReader
                 Indices = geomIndices,
             });
 
-            if (!dimensionsFromName)
+            if (!hasDimensions)
             {
                 geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
                     string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
@@ -434,11 +435,9 @@ public static class TdbSceneReader
     };
 
     /// <summary>Builds the proxy box of one straight part.</summary>
-    /// <returns>The mesh; whether the two points coincide, so no mesh can be built; and whether the profile name gave
-    /// dimensions (false when the defaults were used). Dimensions read from a name are an estimate, not a check of the
-    /// profile.</returns>
-    private static (List<Vector3d> Vertices, List<Vector3d> Normals, List<int> Indices, bool DegenerateAxis, bool DimensionsFromName) BuildBoxMesh(
-        ModelPoint p0, ModelPoint p1, string profile, double scale)
+    /// <returns>The mesh, whether the two points coincide, and whether the dimensions came from the catalog or name.</returns>
+    private static (List<Vector3d> Vertices, List<Vector3d> Normals, List<int> Indices, bool DegenerateAxis, bool HasDimensions) BuildBoxMesh(
+        ModelPoint p0, ModelPoint p1, string profile, double scale, ProfileCatalogDocument? catalog)
     {
         double dx = (p1.X - p0.X) * scale;
         double dy = (p1.Y - p0.Y) * scale;
@@ -479,7 +478,10 @@ public static class TdbSceneReader
         double vY = dirZ * perpX - dirX * perpZ;
         double vZ = dirX * perpY - dirY * perpX;
 
-        var (halfWidthMm, halfHeightMm, fromName) = ProxyProfileDimensions.Estimate(profile);
+        var (halfWidthMm, halfHeightMm, hasDimensions) = catalog is not null &&
+            catalog.TryGetDimensions(profile, out ProfileCatalogDimensions dimensions)
+            ? (dimensions.Width / 2, dimensions.Height / 2, true)
+            : ProxyProfileDimensions.Estimate(profile);
         double hw = halfWidthMm * scale;
         double hh = halfHeightMm * scale;
 
@@ -537,6 +539,6 @@ public static class TdbSceneReader
         AddFace(c2, c3, c7, c6, nTop);     // Top
         AddFace(c3, c0, c4, c7, nLeft);    // Left
 
-        return (vertices, normals, indices, false, fromName);
+        return (vertices, normals, indices, false, hasDimensions);
     }
 }

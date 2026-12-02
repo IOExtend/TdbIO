@@ -77,18 +77,56 @@ public sealed class ProfileCatalogTests
         }
     }
 
-    private static byte[] Payload() =>
-        Concat(Le32(10), Le32(0), Le32(1068), Le32(0), Le32(152),
-            Le32(0), Le32(16), Le32(0), Le32(24), Le32(0), Le32(16),
-            Le32(0), Le32(52), Le32(0), Le32(560), Le32(0), Le32(296),
-            Le32(3), Le32(45),
-            Profile(90, 0, "Section-\u00e9"), Profile(91, 90, "250"), Profile(92, 0, "250"),
-            [7, 6, 5, 4, 3, 2, 1, 0]);
-
-    private static byte[] Profile(int id, int related, string name)
+    [Fact]
+    public void ReadsDimensionsFromTheirIdsAndKeepsOtherPropertyValues()
     {
-        var text = new byte[29];
-        Encoding.Latin1.GetBytes(name).CopyTo(text, 0);
-        return Concat([4], Le32(id), Le32(related), Le32(unchecked((int)0xFEDC1234)), Le32(13), text);
+        var catalog = ReadCatalog(CatalogProperty(91, 2, 300), CatalogProperty(91, 3, 175),
+            CatalogProperty(90, 17, -25.125, field4: 7, field12: 9),
+            CatalogProperty(90, 3, 93), CatalogProperty(90, 2, 202));
+        Assert.True(catalog.TryGetDimensions("Section-\u00e9", out var dimensions));
+        Assert.Equal(new ProfileCatalogDimensions(202, 93), dimensions);
+        Assert.False(catalog.TryGetDimensions("section-\u00e9", out _));
+        Assert.False(catalog.TryGetDimensions("250", out _));
+
+        Assert.Equal([2, 3, 17, 3, 2], catalog.Properties.Select(property => property.Code));
+        Assert.Equal(-25.125, catalog.Properties[2].Value);
+        Assert.Equal(9, catalog.Properties[2].Field12);
+        using var json = JsonDocument.Parse(catalog.ToJson());
+        var property = json.RootElement.GetProperty("properties")[2];
+        Assert.Equal(90, property.GetProperty("profileId").GetInt32());
+        Assert.Equal(-25.125, property.GetProperty("value").GetDouble());
     }
+
+    [Theory]
+    [InlineData(1, 0, 0, false, false)]
+    [InlineData(1, 0, 132, true, false)]
+    [InlineData(1, 0, 132, false, true)]
+    [InlineData(2, 0, 132, false, false)]
+    [InlineData(1, 9, 132, false, false)]
+    public void SkipsIncompleteOrAmbiguousDimensions(int field4, int field12, double width, bool duplicate, bool expected)
+    {
+        var properties = new List<byte[]> { CatalogProperty(90, 2, 202), CatalogProperty(90, 3, width, field4, field12) };
+        if (duplicate)
+            properties.Add(CatalogProperty(90, 3, width));
+
+        Assert.Equal(expected, ReadCatalog(properties.ToArray()).TryGetDimensions("Section-\u00e9", out _));
+    }
+
+    [Fact]
+    public void RejectsNonfinitePropertyValuesAtTheirOffset()
+    {
+        var error = Assert.Throws<InvalidDataException>(() => ReadCatalog(CatalogProperty(90, 2, double.NaN)));
+        Assert.Contains("profile catalog property must be finite at offset", error.Message, StringComparison.Ordinal);
+    }
+
+    private static ProfileCatalogDocument ReadCatalog(params byte[][] properties)
+    {
+        using var stream = new MemoryStream(Gzip(Payload(properties)));
+        return Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream, options: new() { TextEncoding = Encoding.Latin1 }));
+    }
+
+    private static byte[] Payload(params byte[][] properties) =>
+        ProfileCatalogPayload(
+            [CatalogName(90, Encoding.Latin1.GetBytes("Section-\u00e9"), field8: 0xFEDC1234, field12: 13),
+             CatalogName(91, Ascii("250"), related: 90), CatalogName(92, Ascii("250"))], properties);
 }

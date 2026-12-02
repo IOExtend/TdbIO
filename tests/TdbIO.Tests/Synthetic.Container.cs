@@ -29,6 +29,22 @@ internal static partial class Synthetic
     public static byte[] Db1Payload((uint Sequence, Guid Id, int Value)[] entries, params byte[][] rest) =>
         Concat(XsteelHead(), IdMapBody(entries), Concat(rest));
 
+    public static byte[] ProfileCatalogPayload(byte[][] profiles, params byte[][] properties) =>
+        Concat(Le32(10), Le32(0), Le32(1068), Le32(0), Le32(152),
+            Le32(0), Le32(16), Le32(properties.Length), Le32(24), Concat(properties),
+            Le32(0), Le32(16), Le32(0), Le32(52), Le32(0), Le32(560), Le32(0), Le32(296),
+            Le32(profiles.Length), Le32(45), Concat(profiles), [7, 6, 5, 4, 3, 2, 1, 0]);
+
+    public static byte[] CatalogName(int id, byte[] name, int related = 0, uint field8 = 0, int field12 = 0)
+    {
+        var text = new byte[29];
+        name.CopyTo(text, 0);
+        return Concat([4], Le32(id), Le32(related), Le32(field8), Le32(field12), text);
+    }
+
+    public static byte[] CatalogProperty(int id, int code, double value, int field4 = 1, int field12 = 0) =>
+        Concat([4], Le32(id), Le32(field4), Le32(code), Le32(field12), Le64(BitConverter.DoubleToUInt64Bits(value)));
+
     /// <summary>One 54-byte text row; <paramref name="text"/> fills the 29-byte text field from the start.</summary>
     public static byte[] TextRow(uint id, uint link, uint tag, byte[] text, uint field13 = 0, byte marker = 0x04)
     {

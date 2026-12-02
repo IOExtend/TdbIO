@@ -13,7 +13,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio tables <file> [--json]
        tdbio text <file> [--json]
        tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
-              [--encoding ascii|utf-8|cp1251|cp1252]
+              [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
        tdbio --help | -h | --version
 ```
 
@@ -37,6 +37,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
+| `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses dimensions stored in the supplied catalog for rectangular proxies with an exact, case-sensitive profile name. |
 
 An option given twice is a usage error.
 
@@ -51,8 +52,17 @@ tdbio info profdb.bin --json
 tdbio export profdb.bin profiles.json --indent
 ```
 
-The version 10 catalog JSON includes the section headers, stored profile name index in file
-order and the eight raw trailer bytes as Base64. Duplicate names remain in the index.
+The version 10 catalog JSON includes the section headers, stored profile name index, numeric
+properties and the eight raw trailer bytes as Base64. Duplicate names remain in the index.
+
+Pass a catalog explicitly to use its dimensions in a scene or viewer export.
+
+```sh
+tdbio export model.db1 model.html --profile-catalog profdb.bin
+```
+
+The catalog supplies height and width for proxies when both dimensions resolve by exact
+profile name. The usual profile-name estimate applies when no unambiguous pair is available.
 
 ## Drawing snapshot export
 

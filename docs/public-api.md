@@ -423,7 +423,7 @@ base plate before other model operations.
 | Type | Use |
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
-| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry` (all true by default). |
+| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for rectangular proxy dimensions. |
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
@@ -438,9 +438,11 @@ model operations.
 `TdbFile.Open` recognizes gzip-compressed version 10 profile catalogs (`profdb.bin`).
 `ProfileCatalogDocument.Profiles` reads the name index in file order with each entry's
 ID, any stored link to another profile ID and the unclassified words at offsets 8 and 12.
-Names can repeat. `Sections` exposes the raw rows including their marker bytes, and
-`Trailer` holds the final eight bytes. `ToJson()` and `WriteJson()` export the headers,
-index and trailer.
+Names can repeat. `Properties` returns the numeric properties and their stored codes in file
+order. `TryGetDimensions(name, out dimensions)` returns the height and width in millimetres
+from codes 2 and 3 for a unique exact name and a single positive value per dimension.
+`Sections` exposes the raw rows including their marker bytes, and `Trailer` holds the final
+eight bytes. `ToJson()` and `WriteJson()` export the headers, index, properties and trailer.
 
 ## Files next to the model
 

@@ -21,7 +21,7 @@ internal static class Cli
                tdbio tables <file> [--json]
                tdbio text <file> [--json]
                tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
-                      [--encoding ascii|utf-8|cp1251|cp1252]
+                      [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                tdbio --help | -h | --version
 
         Commands:
@@ -42,6 +42,7 @@ internal static class Cli
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
+          --profile-catalog <file>  Use catalog dimensions for rectangular proxies in scene JSON or HTML.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
                         drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
 
@@ -62,7 +63,8 @@ internal static class Cli
         bool SceneJson,
         bool Ifc,
         bool Html,
-        Encoding? Encoding);
+        Encoding? Encoding,
+        string? ProfileCatalogPath);
 
     // A usage error found while parsing or after the kind is known.
     private sealed class UsageException(string message) : Exception(message);
@@ -140,6 +142,7 @@ internal static class Cli
         string? path = null;
         string? outputPath = null;
         string? encodingName = null;
+        string? profileCatalogPath = null;
         bool json = false;
         bool indent = false;
         bool sceneJson = false;
@@ -173,6 +176,13 @@ internal static class Cli
             {
                 if (html) throw new UsageException("Option '--html' is repeated.");
                 html = true;
+            }
+            else if (arg == "--profile-catalog" && name == "export")
+            {
+                if (profileCatalogPath != null) throw new UsageException("Option '--profile-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+                    throw new UsageException("Option '--profile-catalog' needs a file path.");
+                profileCatalogPath = args[++i];
             }
             else if (arg == "--encoding" && name is ("info" or "export"))
             {
@@ -219,7 +229,13 @@ internal static class Cli
             }
         }
 
-        return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html, encodingName == null ? null : EncodingOf(encodingName));
+        if (profileCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--profile-catalog' applies to scene JSON and HTML exports.");
+        if (profileCatalogPath != null && outputPath != null && AreSameFile(profileCatalogPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the profile catalog.");
+
+        return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html,
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -301,6 +317,7 @@ internal static class Cli
                 Add("version", profiles.Version);
                 Add("sections", profiles.Sections.Count);
                 Add("profiles", profiles.Profiles.Count);
+                Add("properties", profiles.Properties.Count);
                 break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
@@ -447,24 +464,19 @@ internal static class Cli
             {
                 throw new UsageException("HTML viewer export requires an output file path (e.g. 'tdbio export model.db1 viewer.html').");
             }
-            var sceneResult = TdbSceneReader.Read(model, new TdbSceneOptions
-            {
-                ModelKey = Path.GetFileNameWithoutExtension(cmd.Path)
-            });
+            var sceneResult = TdbSceneReader.Read(model, SceneOptions(cmd));
             var errors = sceneResult.Document.Validate().Where(d => d.Severity == SceneSeverity.Error).ToList();
             if (errors.Count > 0)
             {
                 throw new InvalidDataException(errors[0].Message);
             }
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
-            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => HtmlViewerExporter.Save(sceneResult.Document, tmp));
+            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => HtmlViewerExporter.Save(sceneResult.Document, tmp),
+                cmd.ProfileCatalogPath);
         }
         else if (cmd.SceneJson)
         {
-            var sceneResult = TdbSceneReader.Read(model, new TdbSceneOptions
-            {
-                ModelKey = Path.GetFileNameWithoutExtension(cmd.Path)
-            });
+            var sceneResult = TdbSceneReader.Read(model, SceneOptions(cmd));
             var errors = sceneResult.Document.Validate().Where(d => d.Severity == SceneSeverity.Error).ToList();
             if (errors.Count > 0)
             {
@@ -486,7 +498,7 @@ internal static class Cli
                     {
                         SceneJson.Save(sceneResult.Document, tmp);
                     }
-                });
+                }, cmd.ProfileCatalogPath);
             }
             else if (cmd.Indent)
             {
@@ -515,6 +527,15 @@ internal static class Cli
             }
         }
         return geometryWarnings;
+    }
+
+    private static TdbSceneOptions SceneOptions(Command cmd)
+    {
+        var options = new TdbSceneOptions { ModelKey = Path.GetFileNameWithoutExtension(cmd.Path) };
+        if (cmd.ProfileCatalogPath is { } path)
+            options.ProfileCatalog = TdbFile.Open(path) as ProfileCatalogDocument
+                ?? throw new WrongKindException("Option '--profile-catalog' needs a supported profile catalog.");
+        return options;
     }
 
     private static IReadOnlyList<string> ExportNativeJson(TextWriter w, Command cmd,
@@ -590,12 +611,10 @@ internal static class Cli
 
     private static string Noun(int count, string singular, string plural) => count == 1 ? singular : plural;
 
-    private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction)
+    private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
+        string? catalogPath = null)
     {
-        if (AreSameFile(inputPath, outputPath))
-        {
-            throw new UsageException("The output file path must not be the same as the input file.");
-        }
+        CheckInputPaths();
 
         string fullPath = Path.GetFullPath(outputPath);
         string? dir = Path.GetDirectoryName(fullPath);
@@ -622,15 +641,20 @@ internal static class Cli
                 if ((mode & ownerRights) != ownerRights) File.SetUnixFileMode(tempFolder, mode | ownerRights);
             }
             writeAction(tempPath);
-            if (AreSameFile(inputPath, outputPath))
-            {
-                throw new UsageException("The output file path must not be the same as the input file.");
-            }
+            CheckInputPaths();
             File.Move(tempPath, fullPath, overwrite: true);
         }
         finally
         {
             try { Directory.Delete(tempFolder, recursive: true); } catch { /* ignore temp cleanup error */ }
+        }
+
+        void CheckInputPaths()
+        {
+            if (AreSameFile(inputPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the input file.");
+            if (catalogPath != null && AreSameFile(catalogPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the profile catalog.");
         }
     }
 

@@ -3,6 +3,7 @@ using System.Text.Json;
 using IOScene;
 using IOViewer.Exporters;
 using TdbIO.CommandLine;
+using TdbIO.Tests;
 using Xunit;
 
 namespace TdbIO.Scene.Tests;
@@ -220,6 +221,24 @@ public sealed class TdbSceneReaderTests
     }
 
     [Fact]
+    public void ExplicitCatalogSuppliesDimensionsForAProxyBox()
+    {
+        const string profile = "CUSTOM";
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(profile))],
+            Synthetic.CatalogProperty(7, 2, 267), Synthetic.CatalogProperty(7, 3, 134))));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var model = SinglePartModel(profile, new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0));
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+
+        var vertices = Assert.Single(result.Document.Geometries).Vertices;
+        Assert.Equal(0.067, vertices.Max(vertex => vertex.Y), 12);
+        Assert.Equal(0.1335, vertices.Max(vertex => vertex.Z), 12);
+        Assert.Equal(1, result.ProxyBoxCount);
+        Assert.Empty(result.GeometryDiagnostics);
+    }
+
+    [Fact]
     public void Read_UnrecognizedProfileReportsFallbackDimensions()
     {
         var model = SinglePartModel("ODD", new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0));
@@ -354,6 +373,18 @@ public sealed class TdbSceneReaderTests
         Assert.StartsWith("25 parts use the default dimensions", lines[1]);
         Assert.Equal(20, lines.Skip(2).Take(20).Count(l => l.StartsWith("  Part ", StringComparison.Ordinal)));
         Assert.StartsWith("  and 5 more parts", lines[22]);
+    }
+
+    [Fact]
+    public void CliRejectsUsingTheCatalogAsTheSceneOutput()
+    {
+        var output = new StringWriter();
+        var errors = new StringWriter();
+        int code = Cli.Run(["export", "model.db1", "catalog.bin", "--scene-json",
+            "--profile-catalog", "catalog.bin"], output, errors);
+        Assert.Equal(Cli.ExitUsage, code);
+        Assert.Contains("same as the profile catalog", errors.ToString(), StringComparison.Ordinal);
+        Assert.Empty(output.ToString());
     }
 
     [Fact]
