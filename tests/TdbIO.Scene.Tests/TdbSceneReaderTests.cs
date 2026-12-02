@@ -278,6 +278,53 @@ public sealed class TdbSceneReaderTests
         }
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(60, false)]
+    [InlineData(60, true)]
+    public void BuildsAClosedCircularSectionWithTheCorrectEndArea(double inner, bool useCatalog)
+    {
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("SECTION", new(1, 0, 0, 0), new(2, 4000, 0, 0), type: 2, frame: frame,
+            placement: new(0, 0), roundSection: useCatalog ? null : new(80, inner));
+        var options = new TdbSceneOptions();
+        if (useCatalog)
+        {
+            using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+                [Synthetic.CatalogName(7, Synthetic.Ascii("SECTION"))],
+                [Synthetic.CatalogProperty(7, 588, 80), Synthetic.CatalogProperty(7, 486, 10), Synthetic.CatalogProperty(7, 7, 2200)],
+                [Synthetic.CatalogDefinition("SECTION", 7, 7001)])));
+            options.ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        }
+        var result = TdbSceneReader.Read(model, options);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(1, result.RoundSectionCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+
+        var edges = new Dictionary<(Vector3d, Vector3d), int>();
+        double area = 0;
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            Vector3d a = mesh.Vertices[mesh.Indices[i]];
+            Vector3d b = mesh.Vertices[mesh.Indices[i + 1]];
+            Vector3d c = mesh.Vertices[mesh.Indices[i + 2]];
+            if (a.X == 4 && b.X == 4 && c.X == 4)
+                area += Vector3d.Cross(b - a, c - a).X / 2;
+            AddEdge(a, b);
+            AddEdge(b, c);
+            AddEdge(c, a);
+        }
+
+        Assert.Equal(36 * Math.Sin(Math.Tau / 72) * (0.04 * 0.04 - Math.Pow(inner * 0.0005, 2)), area, 12);
+        Assert.All(edges.Values, count => Assert.Equal(2, count));
+
+        void AddEdge(Vector3d a, Vector3d b)
+        {
+            var key = edges.ContainsKey((b, a)) ? (b, a) : (a, b);
+            edges[key] = edges.GetValueOrDefault(key) + 1;
+        }
+    }
+
     [Fact]
     public void Read_UnrecognizedProfileReportsFallbackDimensions()
     {
@@ -556,7 +603,8 @@ public sealed class TdbSceneReaderTests
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
     private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",
-        ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null, ModelISectionPlacement? placement = null)
+        ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null,
+        ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -582,6 +630,7 @@ public sealed class TdbSceneReaderTests
             CenteredPlateGeometry = plate,
             LocalFrame = frame,
             ISectionPlacement = placement,
+            RoundSection = roundSection,
         };
 
         var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));

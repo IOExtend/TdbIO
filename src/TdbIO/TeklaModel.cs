@@ -422,6 +422,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The center shift for supported positioning of a straight symmetric I-section, or null if unresolved.</summary>
     public ModelISectionPlacement? ISectionPlacement { get; internal init; }
 
+    /// <summary>The circular geometry of a supported parametric D or PD section on a straight part.</summary>
+    public ModelRoundSection? RoundSection { get; internal init; }
+
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
 

@@ -146,6 +146,14 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.RoundSection is { } roundSection)
+            {
+                writer.WriteStartObject("roundSection");
+                writer.WriteNumber("outerDiameter", roundSection.OuterDiameter);
+                writer.WriteNumber("innerDiameter", roundSection.InnerDiameter);
+                writer.WriteEndObject();
+            }
+
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
 

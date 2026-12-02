@@ -1,0 +1,40 @@
+using IOScene;
+
+namespace TdbIO.Scene;
+
+internal readonly record struct SectionExtrusionFrame(
+    Vector3d Start, Vector3d End, Vector3d Axis, Vector3d WidthAxis, Vector3d HeightAxis)
+{
+    internal const double MetresPerMillimetre = 0.001;
+
+    internal static SectionExtrusionFrame? Create(ModelPart part, ModelPoint start, ModelPoint end, double height, double width)
+    {
+        if (part is not { Type: 2, Subtype: 0, ISectionPlacement: { } placement, LocalFrame: { } frame })
+            return null;
+
+        const double metres = MetresPerMillimetre;
+        var origin = new Vector3d(start.X * metres, start.Y * metres, start.Z * metres);
+        var finish = new Vector3d(end.X * metres, end.Y * metres, end.Z * metres);
+        var direction = finish - origin;
+        if (!(direction.Length >= 1e-6)) return null;
+
+        Vector3d axis = direction.Normalized();
+        var storedAxis = Convert(frame.Axes.FirstDirection).Normalized();
+        var savedY = Convert(frame.Axes.SecondDirection).Normalized();
+        const double directionTolerance = 1e-8;
+        if (!(Vector3d.Dot(axis, storedAxis) >= 1 - directionTolerance) ||
+            !(Math.Abs(Vector3d.Dot(axis, savedY)) <= directionTolerance))
+            return null;
+
+        Vector3d widthAxis = Vector3d.Cross(axis, savedY).Normalized();
+        Vector3d heightAxis = Vector3d.Cross(axis, widthAxis);
+        Vector3d shift = widthAxis * (placement.WidthFactor * width * metres)
+            - heightAxis * (placement.HeightFactor * height * metres);
+        return new(origin + shift, finish + shift, axis, widthAxis, heightAxis);
+    }
+
+    internal Vector3d At(Vector3d origin, Vector2d point) =>
+        origin + WidthAxis * (point.X * MetresPerMillimetre) + HeightAxis * (point.Y * MetresPerMillimetre);
+
+    private static Vector3d Convert(ModelVector3D value) => new(value.X, value.Y, value.Z);
+}

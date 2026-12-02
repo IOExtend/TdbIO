@@ -132,6 +132,20 @@ public sealed class ProfileCatalogTests
         Assert.Equal("SECTION", json.RootElement.GetProperty("definitions")[0].GetProperty("name").GetString());
     }
 
+    [Theory]
+    [InlineData(7, 7001, 2200.0, true)]
+    [InlineData(7, 7001, 1800.0, false)]
+    [InlineData(8, 8002, 2200.0, false)]
+    public void ResolvesCircularHollowSectionsFromTheDefinitionAndArea(int family, int form, double area, bool resolved)
+    {
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("TUBE"))],
+            [CatalogProperty(5, 588, 80), CatalogProperty(5, 486, 10), CatalogProperty(5, 7, area)],
+            [CatalogDefinition("TUBE", family, form)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        Assert.Equal(resolved, catalog.TryGetCircularHollowSection("TUBE", out var section));
+        if (resolved) Assert.Equal(new ModelRoundSection(80, 60), section);
+    }
+
     [Fact]
     public void RejectsNonfinitePropertyValuesAtTheirOffset()
     {

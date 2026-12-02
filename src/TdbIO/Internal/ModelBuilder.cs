@@ -286,6 +286,7 @@ internal static class ModelBuilder
                 StoredGeometry = geometry,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
                 ISectionPlacement = ReadISectionPlacement(obj, position),
+                RoundSection = ParametricRoundSectionReader.Read(obj, pa, paramStr),
                 CenteredPlateGeometry = ReadCenteredPlate(obj, profile, localFrame, geometry, position),
             };
 

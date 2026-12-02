@@ -17,6 +17,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
 
     private readonly Dictionary<string, ProfileCatalogDimensions> dimensionsByName;
     private readonly Dictionary<string, ProfileCatalogISection> iSectionsByName;
+    private readonly Dictionary<string, ModelRoundSection> circularHollowSectionsByName;
 
     private ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles,
         ProfileCatalogProperty[] properties, ProfileCatalogDefinition[] definitions, int trailerOffset)
@@ -29,7 +30,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         Definitions = Array.AsReadOnly(definitions);
         Trailer = Payload[trailerOffset..];
         dimensionsByName = IndexDimensions(profiles, properties);
-        iSectionsByName = ProfileCatalogISections.Index(profiles, definitions, properties);
+        (iSectionsByName, circularHollowSectionsByName) = ProfileCatalogSections.Index(profiles, definitions, properties);
     }
 
     /// <summary>The catalog version.</summary>
@@ -50,6 +51,10 @@ public sealed class ProfileCatalogDocument : TdbDocument
     /// <summary>Looks up a verified doubly symmetric I-section with parallel flanges by exact, case-sensitive name.</summary>
     public bool TryGetParallelISection(string profileName, out ProfileCatalogISection section) =>
         iSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up a circular hollow section by exact, case-sensitive name.</summary>
+    public bool TryGetCircularHollowSection(string profileName, out ModelRoundSection section) =>
+        circularHollowSectionsByName.TryGetValue(profileName, out section);
 
     /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
     /// Returns false for a missing or repeated name, duplicate dimensions, or a missing or nonpositive dimension.</summary>
