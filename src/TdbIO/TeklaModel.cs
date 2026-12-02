@@ -467,7 +467,7 @@ public sealed class ModelPart : ModelObject
     internal ModelPlateGeometry? NumericPlateGeometry { get; init; }
 
     /// <summary>
-    /// Returns the reconstructed base plate or plate-shaped cut operand. For supported slabs with an exact numeric profile,
+    /// Returns the reconstructed base plate or plate-shaped cut operand. For supported plates with an exact numeric profile,
     /// the number is treated as thickness when it is absent from the supplied model catalog.
     /// </summary>
     public ModelPlateGeometry? GetCenteredPlateGeometry(ProfileCatalogDocument? profileCatalog) =>

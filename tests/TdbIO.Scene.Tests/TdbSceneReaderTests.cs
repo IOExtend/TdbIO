@@ -1213,6 +1213,96 @@ public sealed class TdbSceneReaderTests
         }
     }
 
+    [Theory]
+    [InlineData(200, 600, 0, 40, 70, 0.0376, 0.1)]
+    [InlineData(-100, 1100, 300, 40, 70, 0.028, 0.1)]
+    [InlineData(-100, 1100, 300, 70, 110, 0.028, 0.07)]
+    [InlineData(-100, 1100, 300, 100, 120, 0.04, 0.1)]
+    [InlineData(-100, 1100, 300, -10, 120, 0, 0)]
+    public void AppliesHorizontalPlateCutsToAClosedRectangularPrism(
+        double toolLeft, double toolRight, double toolFront, double toolBottom, double toolTop,
+        double volume, double top)
+    {
+        var model = RectangularPrismWithCut(toolLeft, toolRight, toolFront, toolBottom, toolTop, numeric: false);
+        var result = TdbSceneReader.Read(model);
+        if (volume == 0)
+        {
+            Assert.Empty(result.Document.Geometries);
+            return;
+        }
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(top, mesh.Vertices.Max(p => p.Z), 12);
+        Assert.Equal(volume, ClosedVolume(mesh), 12);
+    }
+
+    [Theory]
+    [InlineData(false, false, 0.04)]
+    [InlineData(true, true, 0.04)]
+    [InlineData(true, false, 0.0376)]
+    public void ResolvesNumericPrismCutOnlyWithAnUnambiguousCatalog(bool useCatalog, bool collision, double volume)
+    {
+        var model = RectangularPrismWithCut(200, 600, 0, 40, 70, numeric: true);
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            collision ? [Synthetic.CatalogName(7, Synthetic.Ascii("30"))] : [])));
+        var options = new TdbSceneOptions
+        {
+            ProfileCatalog = useCatalog ? Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) : null,
+        };
+        var mesh = Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries);
+        Assert.Equal(volume, ClosedVolume(mesh), 12);
+    }
+
+    [Fact]
+    public void SubtractsTheUnionOfHorizontalToolsInOneLayer()
+    {
+        var model = RectangularPrismWithCut(200, 600, 0, 40, 70, numeric: false);
+        var other = RectangularPrismWithCut(400, 800, 100, 40, 70, numeric: false);
+        var part = model.Parts[0];
+        part.GeometryOperations = [.. part.GeometryOperations, .. other.Parts[0].GeometryOperations];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0.0352, ClosedVolume(mesh), 12);
+    }
+
+    [Fact]
+    public void ClosesAnEntirelyInternalHorizontalCut()
+    {
+        var model = RectangularPrismWithCut(200, 600, 80, 40, 70, numeric: false, back: -80);
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0.03808, ClosedVolume(mesh), 12);
+    }
+
+    private static TeklaModel RectangularPrismWithCut(double left, double right, double front, double bottom, double top,
+        bool numeric, double back = -300)
+    {
+        var frame = new ModelPartFrame(default, new(9, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("100*400", new(1, 0, 0, 0), new(2, 1000, 0, 0),
+            type: 2, frame: frame, rectangularSection: new(100, 400), rectangularPlacement: new(0, 0, 50, 0));
+        ModelVector3D[] lower = [new(left, back, bottom), new(right, back, bottom),
+            new(right, front, bottom), new(left, front, bottom)];
+        if (numeric)
+            lower = [lower[0], lower[0] with { X = left + 0.000001 }, .. lower[1..]];
+        var cutter = new ModelPlateGeometry(top - bottom, new(0, 0, 1), lower,
+            lower.Select(p => p with { Z = top }).ToArray());
+        var operand = SinglePartModel("30", null, null, type: 11,
+            plate: numeric ? null : cutter, numericPlate: numeric ? cutter : null).Parts[0];
+        model.Parts[0].GeometryOperations = [new(new(1, 11, 0, 0, "", 0), operand)];
+        return model;
+    }
+
+    private static double ClosedVolume(SceneGeometry mesh)
+    {
+        Assert.True(AssertClosedAndMeasureCap(mesh, Vector3d.UnitZ) > 0);
+        double volume = 0;
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            Vector3d a = mesh.Vertices[mesh.Indices[i]], b = mesh.Vertices[mesh.Indices[i + 1]],
+                c = mesh.Vertices[mesh.Indices[i + 2]];
+            volume += Vector3d.Dot(a, Vector3d.Cross(b, c)) / 6;
+        }
+        return volume;
+    }
+
     private static ModelPlateGeometry TestPlate(ModelVector3D[] boundary) =>
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 

@@ -17,7 +17,7 @@ internal static class CenteredPlateMesh
         return mesh is not null;
     }
 
-    private static Vector3d[] SampleBoundary(IReadOnlyList<ModelVector3D> face, IReadOnlyList<ModelPlateArc> arcs,
+    internal static Vector3d[] SampleBoundary(IReadOnlyList<ModelVector3D> face, IReadOnlyList<ModelPlateArc> arcs,
         Vector3d normal, double depth)
     {
         const double metres = 0.001;

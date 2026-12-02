@@ -168,14 +168,18 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
-    [InlineData(1, 82, 0, true)]
-    [InlineData(2, 82, 0, true)]
-    [InlineData(2, 82, 1, false)]
-    [InlineData(2, 82, 2, false)]
-    [InlineData(2, 2, 0, false)]
-    public void ResolvesNumericSlabThicknessWithAnUnambiguousCatalog(int mode, int form, int collision, bool resolved)
+    [InlineData(2, 1, 82, 0, true)]
+    [InlineData(2, 2, 82, 0, true)]
+    [InlineData(2, 2, 82, 1, false)]
+    [InlineData(2, 2, 82, 2, false)]
+    [InlineData(2, 2, 2, 0, false)]
+    [InlineData(11, 1, 82, 0, true)]
+    [InlineData(11, 1, 82, 1, false)]
+    [InlineData(11, 1, 82, 2, false)]
+    public void ResolvesNumericSlabThicknessWithAnUnambiguousCatalog(
+        int type, int mode, int form, int collision, bool resolved)
     {
-        var part = Assert.Single(Open(depthMode: mode, prefix: "", objType: 2, form: form).ReadModel().Parts);
+        var part = Assert.Single(Open(depthMode: mode, prefix: "", objType: type, form: form, identityType: type).ReadModel().Parts);
         using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
             collision == 1 ? [CatalogName(7, Ascii("12.5"))] : [],
             [],

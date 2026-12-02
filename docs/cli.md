@@ -100,8 +100,11 @@ and outer curved faces meet that plane.
 Scene, HTML and IFC omit linked cutting tools as separate elements. Scene and HTML subtract supported straight-edged
 PL cuts from centered plates when the tool passes through both faces. Inclined tools use separate face sections
 when the boundary topology stays constant through the thickness. The remaining plate may have
-holes, altered outer edges or separate pieces in one mesh. A cut that consumes the entire body leaves the scene
-element with no mesh. IFC still exports its proxy boxes. Other cuts are available as links in the native model.
+holes, altered outer edges or separate pieces in one mesh. Horizontal plate tools can also remove a full or
+partial layer of a supported straight or curved rectangular prism. Multiple horizontal tools in one operation
+need a common height interval inside the prism. A numeric plate tool uses the supplied catalog to resolve its
+thickness. A cut that consumes the entire body leaves the scene element with no mesh. IFC still exports its
+proxy boxes. Other cuts are available as links in the native model.
 Plane cuts on reconstructed plates, straight profiles and swept polybeams keep the side opposite the stored normal.
 They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.

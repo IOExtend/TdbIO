@@ -331,13 +331,14 @@ public static class TdbSceneReader
 
             if (RectangularPolybeamMesh.Create(nextGeomId, part) is { } curvedRectangle)
             {
-                if (AddSolidGeometry(curvedRectangle)) rectangularSectionCount++;
+                if (AddRectangularGeometry(curvedRectangle)) rectangularSectionCount++;
                 continue;
             }
 
             if (RectangularSectionMesh.Create(nextGeomId, part, start, end) is { } rectangleMesh)
             {
-                if (AddSectionGeometry(rectangleMesh)) rectangularSectionCount++;
+                SectionEndFittings.Apply(rectangleMesh, part, start, end);
+                if (AddRectangularGeometry(rectangleMesh)) rectangularSectionCount++;
                 continue;
             }
 
@@ -369,6 +370,13 @@ public static class TdbSceneReader
             bool AddSectionGeometry(SceneGeometry geometry)
             {
                 SectionEndFittings.Apply(geometry, part, start, end);
+                return AddSolidGeometry(geometry);
+            }
+
+            bool AddRectangularGeometry(SceneGeometry geometry)
+            {
+                if (ParallelPrismCuts.TryApply(geometry, part.GeometryOperations, options.ProfileCatalog, out var cut))
+                    return cut is not null && AddSolidGeometry(cut);
                 return AddSolidGeometry(geometry);
             }
 

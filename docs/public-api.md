@@ -416,9 +416,9 @@ against `normal` for the two face centers. `radius` is in millimetres and the si
 `sweepRadians` follows the right-hand rule around `normal`. The contours describe the
 base plate before other model operations.
 
-`ModelPart.GetCenteredPlateGeometry(catalog)` also resolves supported numeric slab profiles using the
-supplied model catalog. If that catalog has no exact entry or fixed definition with the same name,
-the number gives the slab thickness in millimetres. Scene and HTML export use the same lookup.
+`ModelPart.GetCenteredPlateGeometry(catalog)` also resolves supported numeric slab and plate tool profiles using
+the supplied model catalog. If that catalog has no exact entry or fixed definition with the same name,
+the number gives the thickness in millimetres. Scene and HTML export use the same lookup.
 
 A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside

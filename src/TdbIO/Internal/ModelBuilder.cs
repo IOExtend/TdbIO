@@ -732,6 +732,10 @@ internal static class ModelBuilder
             positioning is not { } row || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
             return default;
 
+        if (attributes is { FormType: 82, Profile: "" } && attributes.ObjType == obj.Type &&
+            CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double numericThickness))
+            return (null, CenteredPlateReader.Read(numericThickness, basis, points));
+
         if (obj.Type == 11 && (attributes is not { ObjType: 11, FormType: 2 } ||
             !string.Equals(attributes.Profile, "PL", StringComparison.OrdinalIgnoreCase) ||
             row.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) >= 0))
@@ -739,10 +743,6 @@ internal static class ModelBuilder
 
         if (CenteredPlateReader.TryReadPlateProfile(profile, out double thickness))
             return (CenteredPlateReader.Read(thickness, basis, points), null);
-
-        if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 82, Profile: "" } &&
-            CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out thickness))
-            return (null, CenteredPlateReader.Read(thickness, basis, points));
 
         return default;
     }
