@@ -163,6 +163,7 @@ to get its coordinates in the containing view. The view's `ToPaperPoint()` appli
 `DrawingGridLine.GridId` to `DrawingGrid.Id` in the same drawing. Resolve each
 `ModelObjectGuid` using `TeklaModel.FindObject(Guid)` on the corresponding model.
 Nonzero text head IDs refer to chains in `ReadTextSection()`. The chains may be empty.
+`DrawingGridLine.LineTypeCode` and `ColorCode` give the stored appearance codes.
 `DrawingGridLine.Field209` and `Field225` preserve the two stored XYZ values by offset.
 For the model grid plane's label, match the resolved model object's `Id` to the `Id` from
 `Db1Document.ReadGridPlaneLabels()`. That method returns the active rows of table 139.
@@ -251,12 +252,14 @@ text and font name. `StoredMetric` preserves the additional numeric field that f
 `StoredMetric` is present when the image command carries the additional numeric field.
 Each element of `ContourGroups` preserves the stored command tag, contour boundaries, and the order of
 straight and circular segments. A tagged hatch contour exposes its `Hatch` with line families and dash lengths
-in pattern coordinates. The pattern header is available as raw bytes.
+in pattern coordinates, both stored color codes, and the raw pattern header.
 For the mixed sequence of graphics, `InitialRun` gives the untagged count and style range. `Commands`
 gives each following tag and byte range in file order. Use `Kind` to choose the typed collection and
 `FirstIndex` and `ItemCount` to find its entries. An intervening style command has no typed entries,
 and its `StoredRunCount` preserves the count from its header. A line batch is one command that refers
 to a range of `Lines`. A contour command refers to one `ContourGroups` entry with its ordered segments.
+The initial run, style commands, and line batches provide a `Style` with the stored color and line type
+codes, any additional color code, and the exact style byte range.
 If enumeration reaches a malformed record or an unsupported command, it reports the byte offset.
 Previously yielded views and the raw
 `Content` remain available.

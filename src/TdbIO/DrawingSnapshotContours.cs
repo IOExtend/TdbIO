@@ -24,7 +24,14 @@ public readonly record struct DrawingSnapshotContourSegment(DrawingPoint2D Start
 /// <param name="RawHeader">The stored bytes of the pattern header before the first family.</param>
 /// <param name="Families">The stored line families in pattern coordinates.</param>
 public readonly record struct DrawingSnapshotHatch(long Offset, ReadOnlyMemory<byte> RawHeader,
-    IReadOnlyList<DrawingSnapshotHatchFamily> Families);
+    IReadOnlyList<DrawingSnapshotHatchFamily> Families)
+{
+    /// <summary>The first stored color code in the hatch header.</summary>
+    public uint ColorCode { get; internal init; }
+
+    /// <summary>The second stored color code in the hatch header.</summary>
+    public uint SecondaryColorCode { get; internal init; }
+}
 
 /// <summary>A family of parallel lines in a snapshot hatch pattern.</summary>
 /// <param name="AngleDegrees">The stored line angle in degrees.</param>

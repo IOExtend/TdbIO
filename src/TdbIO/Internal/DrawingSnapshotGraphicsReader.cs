@@ -79,11 +79,9 @@ internal static class DrawingSnapshotGraphicsReader
             _contourGroups.Clear();
             _commands.Clear();
             _pendingHatch = null;
-            long runOffset = Offset;
-            uint count = ReadRunHeader();
-            var initialRun = new DrawingSnapshotRunHeader(runOffset, (int)(Offset - runOffset), count);
+            DrawingSnapshotRunHeader initialRun = ReadRunHeader();
             var lines = new List<DrawingLineSegment>();
-            ReadCommands(counted, count, lines);
+            ReadCommands(counted, initialRun.StoredCommandCount, lines);
             return new DrawingSnapshotGraphicObject(offset, id, type, lines.AsReadOnly(),
                 _payload.Slice((int)offset, (int)(Offset - offset)),
                 CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points), CopyIfAny(_texts),
@@ -127,12 +125,15 @@ internal static class DrawingSnapshotGraphicsReader
             int items = 1;
             uint children = 0;
             uint? storedCount = null;
+            DrawingSnapshotRunStyle? style = null;
             switch (tag)
             {
                 case 1:
                     Skip(sizeof(uint));
-                    children = ReadRunHeader();
+                    DrawingSnapshotRunHeader child = ReadRunHeader();
+                    children = child.StoredCommandCount;
                     storedCount = children;
+                    style = child.Style;
                     items = 0;
                     break;
                 case 2:
@@ -167,8 +168,10 @@ internal static class DrawingSnapshotGraphicsReader
                     break;
                 case 13:
                     Skip(sizeof(uint));
-                    uint count = ReadRunHeader(canOwnContour: false);
+                    DrawingSnapshotRunHeader batch = ReadRunHeader(canOwnContour: false);
+                    uint count = batch.StoredCommandCount;
                     storedCount = count;
+                    style = batch.Style;
                     first = lines.Count;
                     for (uint i = 0; i < count; i++)
                         lines.Add(ReadLine());
@@ -183,7 +186,7 @@ internal static class DrawingSnapshotGraphicsReader
                     throw new NotSupportedException($"Drawing snapshot graphic command 0x{tag:X2} at offset 0x{commandOffset:X} is not supported.");
             }
             _commands.Add(new DrawingSnapshotCommand(commandOffset, (int)(Offset - commandOffset), tag,
-                first, items, storedCount));
+                first, items, storedCount) { Style = style });
             return children;
         }
 
@@ -246,41 +249,55 @@ internal static class DrawingSnapshotGraphicsReader
             return extended;
         }
 
-        private uint ReadRunHeader(bool canOwnContour = true)
+        private DrawingSnapshotRunHeader ReadRunHeader(bool canOwnContour = true)
         {
+            long runOffset = Offset;
             uint count = ReadCount();
+            long styleOffset = Offset;
             int emptyStyleLength = EmptyStyleLength;
             Bytes.Need(Offset, emptyStyleLength, _data.Length, "drawing snapshot graphic style");
             var prefix = _data.Slice((int)Offset, emptyStyleLength);
+            uint color = ReadColor(styleOffset);
+            byte lineType = prefix[ColorWidth + 1];
+            uint? additionalColor = null;
+            ReadOnlySpan<byte> compactFlags = [1, 0, 0];
             if (prefix.IndexOfAnyExcept((byte)0) < 0)
             {
                 Offset += emptyStyleLength;
-                return count;
             }
-            ReadOnlySpan<byte> compactStyle = _modern ? [0, 0, 0, 0, 1, 0, 0] : [0, 1, 0, 0];
-            if (prefix.SequenceEqual(compactStyle))
+            else if (color == 0 && prefix[ColorWidth..].SequenceEqual(compactFlags))
             {
                 Skip(emptyStyleLength + ColorWidth);
-                return count;
+                additionalColor = ReadColor(styleOffset + emptyStyleLength);
             }
-
-            int styleLength = emptyStyleLength + 3;
-            Bytes.Need(Offset, styleLength, _data.Length, "drawing snapshot graphic style");
-            int start = (int)Offset;
-            int hatchFamilyCount = _data[start + styleLength - 1];
-            int additionalColorLength = _data[start + emptyStyleLength] != 0 ? ColorWidth : 0;
-            Skip(styleLength + additionalColorLength);
-            if (hatchFamilyCount != 0)
+            else
             {
-                var hatch = ReadHatch(hatchFamilyCount);
-                if (canOwnContour && count != 0)
+                int styleLength = emptyStyleLength + 3;
+                Bytes.Need(Offset, styleLength, _data.Length, "drawing snapshot graphic style");
+                int start = (int)Offset;
+                int hatchFamilyCount = _data[start + styleLength - 1];
+                bool hasAdditionalColor = _data[start + emptyStyleLength] != 0;
+                Skip(styleLength + (hasAdditionalColor ? ColorWidth : 0));
+                if (hasAdditionalColor)
+                    additionalColor = ReadColor(styleOffset + styleLength);
+                if (hatchFamilyCount != 0)
                 {
-                    _pendingHatch = hatch;
-                    _hatchCommandOffset = Offset;
+                    var hatch = ReadHatch(hatchFamilyCount);
+                    if (canOwnContour && count != 0)
+                    {
+                        _pendingHatch = hatch;
+                        _hatchCommandOffset = Offset;
+                    }
                 }
             }
-            return count;
+            return new DrawingSnapshotRunHeader(runOffset, (int)(Offset - runOffset), count)
+            {
+                Style = new DrawingSnapshotRunStyle(styleOffset, (int)(Offset - styleOffset), color, lineType,
+                    additionalColor),
+            };
         }
+
+        private uint ReadColor(long offset) => _modern ? Bytes.U32(_data, offset) : _data[(int)offset];
 
         private DrawingSnapshotHatch ReadHatch(int familyCount)
         {
@@ -301,7 +318,11 @@ internal static class DrawingSnapshotGraphicsReader
                     dashes[j] = ReadHatchNumber();
                 families[i] = new DrawingSnapshotHatchFamily(angle, spacing, origin, Array.AsReadOnly(dashes));
             }
-            return new DrawingSnapshotHatch(offset, _payload.Slice((int)offset, headerLength), Array.AsReadOnly(families));
+            return new DrawingSnapshotHatch(offset, _payload.Slice((int)offset, headerLength), Array.AsReadOnly(families))
+            {
+                ColorCode = ReadColor(offset),
+                SecondaryColorCode = ReadColor(offset + ColorWidth),
+            };
         }
 
         private double ReadHatchNumber()

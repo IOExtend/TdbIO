@@ -303,6 +303,7 @@ public sealed class DrawingSnapshotTests
         byte[] style = wide ? [1, 0, 0, 0, 1, 1, 0, 0, 0, 2] : [1, 1, 1, 0, 0, 0, 2];
         byte[] hatchHeader = new byte[wide ? 97 : 91];
         hatchHeader[0] = 42;
+        hatchHeader[wide ? 4 : 1] = 31;
         byte[] first = Concat(Coordinates(30, 10, -4, 0, 1), [3], Coordinates(1, 0, -2));
         byte[] second = Concat(Coordinates(90, 5, -2, 8, 9), [0]);
         byte[] hatched = Concat([1], Le32(0), Count(1), style, hatchHeader, first, second, [12], contour);
@@ -325,6 +326,8 @@ public sealed class DrawingSnapshotTests
         var hatch = Assert.IsType<DrawingSnapshotHatch>(groups[0].Hatch);
         Assert.Equal(groups[0].Offset - first.Length - second.Length - hatchHeader.Length, hatch.Offset);
         Assert.Equal(hatchHeader, hatch.RawHeader.ToArray());
+        Assert.Equal(42u, hatch.ColorCode);
+        Assert.Equal(31u, hatch.SecondaryColorCode);
         Assert.Equal(2, hatch.Families.Count);
         Assert.Equal(30, hatch.Families[0].AngleDegrees);
         Assert.Equal(new DrawingPoint2D(10, -4), hatch.Families[0].Offset);
@@ -584,7 +587,8 @@ public sealed class DrawingSnapshotTests
         var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
 
         var graphic = Assert.Single(snapshot.ReadLeadingViewObjects());
-        Assert.Equal(new DrawingSnapshotRunHeader(274, 8, 6), graphic.InitialRun);
+        Assert.Equal(new DrawingSnapshotRunHeader(274, 8, 6) { Style = new(275, 7, 0, 0, null) },
+            graphic.InitialRun);
         var expected = new (byte[] Record, DrawingSnapshotCommandKind Kind, int First, int Count, uint? RunCount)[]
         {
             (line, DrawingSnapshotCommandKind.Lines, 0, 1, null),
@@ -600,7 +604,9 @@ public sealed class DrawingSnapshotTests
         foreach (var (command, index) in graphic.Commands.Select((value, index) => (value, index)))
         {
             var (body, kind, first, count, runCount) = expected[index];
-            Assert.Equal(new DrawingSnapshotCommand(offset, body.Length, body[0], first, count, runCount), command);
+            DrawingSnapshotRunStyle? runStyle = runCount.HasValue ? new(offset + 6, 7, 0, 0, null) : null;
+            Assert.Equal(new DrawingSnapshotCommand(offset, body.Length, body[0], first, count, runCount)
+                { Style = runStyle }, command);
             Assert.Equal(kind, command.Kind);
             Assert.Equal(body, snapshot.Payload.Slice((int)command.Offset, command.Length).ToArray());
             offset += command.Length;
@@ -609,6 +615,36 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(new DrawingLineSegment(new(4, 5), new(6, 7)), graphic.Lines[graphic.Commands[4].FirstIndex]);
         Assert.Equal(new DrawingArcSegment(new(1, 0), new(0, 0), 0.5f), graphic.Arcs[graphic.Commands[6].FirstIndex]);
         Assert.Empty(default(DrawingSnapshotGraphicObject).Commands);
+    }
+
+    [Theory]
+    [InlineData(0x71, 95, 85, 2)]
+    [InlineData(0x74, 113, 93, 4)]
+    [InlineData(0x76, 113, 93, 4)]
+    [InlineData(0x78, 121, 101, 4)]
+    public void ReadsColorAndLineTypeFromFullAndCompactStyles(int layout, int headerLength,
+        int scaleOffset, int headerCountWidth)
+    {
+        bool wide = layout == 0x78;
+        uint firstColor = wide ? 0xff123456u : 153u;
+        byte[] EncodeColor(uint color) => wide ? Le32(color) : [(byte)color];
+        byte[] EncodeCount(byte count) => layout == 0x71 ? [count, 0] : [count];
+        byte[] pos = wide ? Coordinates(1, 2) : SingleCoordinates(1, 2);
+        byte[] full = Concat(EncodeColor(firstColor), [1, 4, 0, 1, 0, 0], EncodeColor(130));
+        byte[] compact = Concat(EncodeColor(0), [1, 0, 0], EncodeColor(153));
+        byte[] styledPoint = Concat([1], Le32(0), EncodeCount(1), compact, [9], pos);
+        byte[] item = GraphicObject(42, 10, Concat(EncodeCount(1), full, styledPoint));
+        var snapshot = Open(SnapshotWithViews(layout, ViewHeader(headerLength, scaleOffset, headerCountWidth, 8, 1, 1),
+            item));
+
+        var graphic = Assert.Single(snapshot.ReadLeadingViewObjects());
+        int countWidth = EncodeCount(1).Length;
+        Assert.Equal(new DrawingSnapshotRunStyle(graphic.Offset + 9 + countWidth, full.Length, firstColor, 4, 130),
+            graphic.InitialRun.Style);
+        var style = graphic.Commands[0];
+        Assert.Equal(new DrawingSnapshotRunStyle(style.Offset + 5 + countWidth, compact.Length, 0, 0, 153),
+            Assert.IsType<DrawingSnapshotRunStyle>(style.Style));
+        Assert.Null(graphic.Commands[1].Style);
     }
 
     [Fact]

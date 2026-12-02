@@ -35,6 +35,9 @@ public enum DrawingSnapshotCommandKind : byte
 public readonly record struct DrawingSnapshotCommand(long Offset, int Length, byte Tag, int FirstIndex, int ItemCount,
     uint? StoredRunCount)
 {
+    /// <summary>The style stored on this run header or line batch, when present.</summary>
+    public DrawingSnapshotRunStyle? Style { get; internal init; }
+
     /// <summary>The collection addressed by <see cref="FirstIndex"/> and <see cref="ItemCount"/>.</summary>
     public DrawingSnapshotCommandKind Kind => Tag switch
     {
@@ -55,4 +58,17 @@ public readonly record struct DrawingSnapshotCommand(long Offset, int Length, by
 /// <param name="Offset">The byte offset of the stored run count.</param>
 /// <param name="Length">The encoded length of the count and style in bytes.</param>
 /// <param name="StoredCommandCount">The stored count before the object's first command.</param>
-public readonly record struct DrawingSnapshotRunHeader(long Offset, int Length, uint StoredCommandCount);
+public readonly record struct DrawingSnapshotRunHeader(long Offset, int Length, uint StoredCommandCount)
+{
+    /// <summary>The stored style of the initial run.</summary>
+    public DrawingSnapshotRunStyle Style { get; internal init; }
+}
+
+/// <summary>The stored style of a snapshot run.</summary>
+/// <param name="Offset">The byte offset of the style after the run count.</param>
+/// <param name="Length">The encoded length of the style, including an attached hatch pattern.</param>
+/// <param name="ColorCode">The first stored color code.</param>
+/// <param name="LineTypeCode">The stored line type code.</param>
+/// <param name="AdditionalColorCode">The extra stored color code, when present.</param>
+public readonly record struct DrawingSnapshotRunStyle(long Offset, int Length, uint ColorCode, byte LineTypeCode,
+    uint? AdditionalColorCode);

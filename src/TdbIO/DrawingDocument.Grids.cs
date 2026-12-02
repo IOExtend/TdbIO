@@ -44,6 +44,8 @@ public sealed partial class DrawingDocument
                 Bytes.U32(_payload, row + 13), Bytes.Guid(_payload, row + 177),
                 Bytes.U32(_payload, row + 93), Bytes.U32(_payload, row + 113))
             {
+                LineTypeCode = Bytes.U32(_payload, row + 65),
+                ColorCode = Bytes.U32(_payload, row + 69),
                 Field209 = ReadGridLinePoint(row + 209, row + 241),
                 Field225 = ReadGridLinePoint(row + 225, row + 249),
             };

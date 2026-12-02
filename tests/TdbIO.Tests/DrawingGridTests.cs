@@ -79,6 +79,19 @@ public sealed class DrawingGridTests
         Assert.Equal(RowOffset(LineOrdinal) + 249L, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsGridLineAppearanceCodes()
+    {
+        byte[] line = Line(815, Guid.Empty, 0, 0);
+        Le32(4).CopyTo(line, 65);
+        Le32(0xff123456u).CopyTo(line, 69);
+
+        var drawing = Open(Section(GridSize), Section(LineSize, line));
+        DrawingGridLine gridLine = Assert.Single(drawing.ReadGridLines());
+        Assert.Equal(4u, gridLine.LineTypeCode);
+        Assert.Equal(0xff123456u, gridLine.ColorCode);
+    }
+
     private static DrawingDocument Open(byte[] grid, byte[] lines)
     {
         byte[][] sections = Enumerable.Repeat(Section(7), LineOrdinal + 1).ToArray();

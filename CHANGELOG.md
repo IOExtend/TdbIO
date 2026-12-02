@@ -29,6 +29,7 @@ API between minor releases.
   `ReadGeometryPointRecords()` reads XYZ points from the stored geometry records.
   `ReadGeometryChain()` follows an object's stored geometry links.
   `ReadGrids()` and `ReadGridLines()` expose drawing grids, their grid lines and model GUIDs.
+  Grid lines also expose their stored color and line type codes.
 - `Db1Document.ReadGridPlaneLabels()` reads the labels of model grid planes from table 139.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
   table 138, including planes without grid labels.
@@ -57,6 +58,7 @@ API between minor releases.
   `Symbols` and `Images` expose symbol and image references and their stored placement.
   `ContourGroups` exposes ordered contour segments and attached hatch line families.
   `Commands` preserves mixed graphic command order, byte ranges and references to the decoded entries.
+  Run styles expose stored color and line type codes. Hatch headers expose both stored color codes.
 
 ## [0.2.0] - 2026-11-29
 

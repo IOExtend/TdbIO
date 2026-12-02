@@ -19,6 +19,12 @@ public readonly record struct DrawingGrid(long Offset, uint Id, uint ViewNumber,
 public readonly record struct DrawingGridLine(long Offset, uint Id, uint ViewNumber, uint GridId,
     Guid ModelObjectGuid, uint FirstTextHeadId, uint SecondTextHeadId)
 {
+    /// <summary>The stored line type code.</summary>
+    public uint LineTypeCode { get; init; }
+
+    /// <summary>The stored color code.</summary>
+    public uint ColorCode { get; init; }
+
     /// <summary>The raw XYZ values stored at offsets 209, 217 and 241 from the row flag.</summary>
     public DrawingPoint3D Field209 { get; init; }
 
