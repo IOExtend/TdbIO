@@ -293,7 +293,7 @@ internal static class ModelBuilder
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
                 RectangularSection = rectangle,
                 RectangularSectionPlacement = rectangle is { } section
-                    ? ParametricSectionReader.ReadRectanglePlacement(section, position)
+                    ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", position)
                     : null,
                 ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),
                 CenteredPlateGeometry = ReadCenteredPlate(obj, profile, localFrame, geometry, position),

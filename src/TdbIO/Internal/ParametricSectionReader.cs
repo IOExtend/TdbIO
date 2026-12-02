@@ -48,17 +48,24 @@ internal static class ParametricSectionReader
 
     internal static ModelRectangularSection? ReadRectangle(ObjectRow part, PartAttrRow attributes, string parameters)
     {
-        if (part is not { Type: 2, Subtype: 0 } ||
-            attributes is not { ObjType: 2, Profile: "PL", FormType: 0 or 10 })
+        if (part is not { Type: 2, Subtype: 0 } || attributes.ObjType != 2)
+            return null;
+
+        bool flatBar = attributes is { Profile: "PL", FormType: 0 or 10 };
+        bool numeric = attributes is { Profile: "", FormType: 0 or 10 or 30 or 40 or 50 or 70 };
+        if (!flatBar && !numeric)
             return null;
 
         ReadOnlySpan<char> values = parameters.AsSpan();
         int separator = values.IndexOf('*');
+        if (separator < 0 && numeric && attributes.FormType == 0)
+            separator = values.IndexOf('X');
         if (separator < 0 || !ReadPositiveNumber(values[..separator], out double first) ||
             !ReadPositiveNumber(values[(separator + 1)..], out double second))
             return null;
 
-        return new(Math.Max(first, second), Math.Min(first, second));
+        // PL uses the larger dimension as height. Numeric sections store dimensions in axis order.
+        return flatBar ? new(Math.Max(first, second), Math.Min(first, second)) : new(first, second);
     }
 
     internal static ModelAngleSectionPlacement? ReadAnglePlacement(TableRow? positioning) =>
@@ -67,16 +74,24 @@ internal static class ParametricSectionReader
             : null;
 
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
-        ModelRectangularSection section, TableRow? positioning)
+        ModelRectangularSection section, bool flatBar, TableRow? positioning)
     {
-        if (ReadSectionOffsets(positioning) is not { Plane: 0 or 2, Depth: 1 or 2 } offsets ||
-            (offsets is { Plane: 0, Depth: 1 } && offsets.Width != 0))
+        if (ReadSectionOffsets(positioning) is not { Plane: 0 or 1 or 2, Depth: 0 or 1 or 2 } offsets)
             return null;
 
-        double heightOffset = offsets.Plane == 0 ? offsets.Height : -(section.Height / 2 + offsets.Height);
-        double depthOffset = section.Width / 2 + offsets.Width;
-        double widthOffset = offsets.Depth == 1 ? depthOffset : -depthOffset;
-        return new(offsets.Start, offsets.End, heightOffset, widthOffset);
+        if (flatBar ? offsets.Depth == 0 : offsets.Start != 0 || offsets.End != 0)
+            return null;
+
+        return new(offsets.Start, offsets.End,
+            CenterOffset(offsets.Plane, section.Height, offsets.Height),
+            CenterOffset(offsets.Depth, section.Width, offsets.Width));
+
+        static double CenterOffset(int mode, double dimension, double offset) => mode switch
+        {
+            1 => dimension / 2 + offset,
+            2 => -(dimension / 2 + offset),
+            _ => offset,
+        };
     }
 
     internal static ModelChannelSectionPlacement? ReadChannelPlacement(

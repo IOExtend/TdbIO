@@ -425,9 +425,11 @@ for supported straight L profiles. `ModelPart.AngleSectionPlacement` gives the s
 at the start and end along X and the outside corner offset along local Y and Z. Native JSON uses
 the optional `angleSection` and `angleSectionPlacement` objects.
 
-`ModelPart.RectangularSection` exposes the dimensions of a straight PL section. Its larger dimension
-is along local Y and its smaller dimension is along local Z. `ModelPart.RectangularSectionPlacement`
-gives the center offsets along Y and Z and the signed end offsets along X for supported positioning.
+`ModelPart.RectangularSection` exposes the dimensions of a straight rectangular section in millimetres.
+For PL sections the larger dimension is along local Y and the smaller one is along local Z. In
+supported numeric profiles the first dimension is along Y and the second along Z.
+`ModelPart.RectangularSectionPlacement` gives the center offsets along Y and Z and the signed end
+offsets along X for supported positioning.
 Native JSON uses the optional `rectangularSection` and `rectangularSectionPlacement` objects.
 
 For supported straight UPE parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
@@ -454,7 +456,7 @@ values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an ac
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
-placement. The scene also builds straight flat bars from their native dimensions and supported placement.
+placement. The scene also builds straight rectangular parts from their native dimensions and supported placement.
 Other parts with usable axes get rectangular proxies.
 `ElementsWithGeometry` counts every mesh. Reconstructed meshes represent base solids before
 cuts and other model operations.

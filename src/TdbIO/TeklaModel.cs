@@ -431,7 +431,7 @@ public sealed class ModelPart : ModelObject
     /// <summary>Offsets of the outside corner and end faces for a supported angle section placement.</summary>
     public ModelAngleSectionPlacement? AngleSectionPlacement { get; internal init; }
 
-    /// <summary>The dimensions of a supported solid rectangular PL section on a straight part.</summary>
+    /// <summary>The dimensions of a supported solid rectangular section on a straight part.</summary>
     public ModelRectangularSection? RectangularSection { get; internal init; }
 
     /// <summary>Offsets of the center and end faces for a supported rectangular section placement.</summary>

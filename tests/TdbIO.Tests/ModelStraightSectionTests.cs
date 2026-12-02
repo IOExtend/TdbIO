@@ -11,8 +11,9 @@ public sealed class ModelStraightSectionTests
     [InlineData("120*8", 0, 0, 1, 0, -7, 0, -7, 4, true)]
     [InlineData("8*120", 10, 2, 1, 0, -12, 3, -48, 7, true)]
     [InlineData("8*120", 10, 2, 2, 0, -12, 3, -48, -7, true)]
-    [InlineData("8*120", 10, 0, 1, 0, 10, 3, 0, 0, false)]
-    [InlineData("8*120", 10, 1, 1, 0, 0, 0, 0, 0, false)]
+    [InlineData("8*120", 10, 0, 1, 0, 10, 3, 10, 7, true)]
+    [InlineData("8*120", 10, 1, 1, 0, -60, 0, 0, 4, true)]
+    [InlineData("8*120", 10, 0, 0, 0, 0, 0, 0, 0, false)]
     [InlineData("8*120", 10, 2, 1, 1, 0, 0, 0, 0, false)]
     public void ReadsRectangleAndDecodesOnlySupportedPlacement(string parameters, int form, int plane, int depth,
         int rotation, float heightShift, float depthShift, double shiftY, double shiftZ, bool resolved)
@@ -41,6 +42,33 @@ public sealed class ModelStraightSectionTests
         var part = Assert.Single(Open(prefix, parameters, form, 0, 1, 0, 0, 0).ReadModel().Parts);
         Assert.Null(part.RectangularSection);
         Assert.Null(part.RectangularSectionPlacement);
+    }
+
+    [Theory]
+    [InlineData("80.5X120", 0, 0, 0, 0, 80.5, 120, -10, 20, true, true)]
+    [InlineData("80*120", 10, 0, 1, 0, 80, 120, -10, 80, true, true)]
+    [InlineData("80*120", 30, 0, 0, 0, 80, 120, -10, 20, true, true)]
+    [InlineData("80*120", 40, 2, 2, 0, 80, 120, -30, -80, true, true)]
+    [InlineData("80*120", 50, 2, 0, 0, 80, 120, -30, 20, true, true)]
+    [InlineData("80*120", 70, 1, 0, 0, 80, 120, 30, 20, true, true)]
+    [InlineData("80*120", 50, 1, 0, -3, 80, 120, 0, 0, true, false)]
+    [InlineData("80*120", 70, 1, 3, 0, 80, 120, 0, 0, true, false)]
+    [InlineData("80X120", 50, 1, 0, 0, 0, 0, 0, 0, false, false)]
+    [InlineData("80*120", 82, 0, 0, 0, 0, 0, 0, 0, false, false)]
+    [InlineData("80X120*8", 0, 1, 0, 0, 0, 0, 0, 0, false, false)]
+    public void NumericRectangleKeepsTheStoredAxisOrder(string parameters, int form, int plane, int depth,
+        float start, double height, double width, double y, double z, bool hasSize, bool positioned)
+    {
+        var model = Open("", parameters, form, plane, depth, 0, -10, 20, start, endOffset: 0).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.Equal(hasSize ? new ModelRectangularSection(height, width) : null, part.RectangularSection);
+        Assert.Equal(positioned ? new ModelRectangularSectionPlacement(0, 0, y, z) : null,
+            part.RectangularSectionPlacement);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var item = json.RootElement.GetProperty("parts")[0];
+        Assert.Equal(hasSize, item.TryGetProperty("rectangularSection", out _));
+        Assert.Equal(positioned, item.TryGetProperty("rectangularSectionPlacement", out _));
     }
 
     [Theory]
