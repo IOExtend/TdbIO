@@ -69,10 +69,5 @@ public sealed partial class DrawingDocument
         }
     }
 
-    private DrawingPoint3D ReadDimensionPoint(long offset)
-    {
-        const string field = "drawing dimension coordinate";
-        return new DrawingPoint3D(ReadFiniteCoordinate(offset, field),
-            ReadFiniteCoordinate(offset + sizeof(double), field), ReadFiniteCoordinate(offset + 2 * sizeof(double), field));
-    }
+    private DrawingPoint3D ReadDimensionPoint(long offset) => ReadFinitePoint(offset, "drawing dimension coordinate");
 }

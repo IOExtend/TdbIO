@@ -79,6 +79,10 @@ public sealed partial class DrawingDocument : TdbDocument
         return section;
     }
 
+    private DrawingPoint3D ReadFinitePoint(long offset, string name) =>
+        new(ReadFiniteCoordinate(offset, name), ReadFiniteCoordinate(offset + sizeof(double), name),
+            ReadFiniteCoordinate(offset + 2 * sizeof(double), name));
+
     private double ReadFiniteCoordinate(long offset, string name)
     {
         double coordinate = Bytes.F64(_payload, offset);
