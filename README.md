@@ -3,8 +3,9 @@
 </p>
 
 TdbIO is a .NET library and command line tool that reads Tekla Structures files directly from disk, without Tekla
-Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawings (`.dg`), drawing layouts
-(`.lay`), DBV@ files, id range and GUID map files, `history.db`, DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`)
+Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawings (`.dg`),
+drawing snapshots (`.dg.dpm`), drawing layouts (`.lay`), DBV@ files, id range and GUID map files,
+`history.db`, DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`)
 and reports (`.xsr`).
 
 ## What it does
@@ -204,6 +205,7 @@ file name.
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
+| Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, title, first view ID and raw graphic data |
 
 Values that differ from the ones always seen are kept and reported in `Warnings`.
 

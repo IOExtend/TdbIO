@@ -28,6 +28,19 @@ internal static partial class Synthetic
     public static byte[] DrawingPayload() =>
         Concat(Ascii("Xsteel  9.52"), Le32(1), Le32(513), [4], Le32(1712), [0], [0x27, 0x8A, 0x55]);
 
+    public static byte[] DrawingSnapshotPayload()
+    {
+        const int headerLength = 144;
+        byte[] header = new byte[headerLength];
+        Ascii("DPM").CopyTo(header, 0);
+        Le32(0x9281).CopyTo(header, 3);
+        Le64(BitConverter.DoubleToUInt64Bits(620.5)).CopyTo(header, 8);
+        Le64(BitConverter.DoubleToUInt64Bits(475.25)).CopyTo(header, 16);
+        Ascii("Test sheet").CopyTo(header, 24);
+        header[48] = 0xff;
+        return Concat(header, [6], Le32(73), [1, 2, 3, 4]);
+    }
+
     public static byte[] DrawingLayoutPayload(string version)
     {
         bool legacy = version == "7.98";

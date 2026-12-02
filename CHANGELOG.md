@@ -45,6 +45,8 @@ API between minor releases.
 - `DrawingLayoutDocument` opens uncompressed drawing layouts (`.lay`) of versions 7.98 and 9.52.
   It reads layout sections, named sizes, table sets, table references and placement. `tdbio info` reports the layout header.
   Version 9.52 also exposes stored layout options and frame records.
+- `DrawingSnapshotDocument` reads the size, title and first view ID of an uncompressed `.dg.dpm` drawing snapshot.
+  The graphic data is available as raw bytes. `tdbio info` reports the snapshot header.
 
 ## [0.2.0] - 2026-11-29
 

@@ -42,4 +42,7 @@ public enum TdbFileKind
 
     /// <summary>An uncompressed drawing layout file (<c>.lay</c>) of version 7.98 or 9.52.</summary>
     DrawingLayout,
+
+    /// <summary>An uncompressed drawing snapshot (<c>.dg.dpm</c>) with a <c>DPM</c> header.</summary>
+    DrawingSnapshot,
 }

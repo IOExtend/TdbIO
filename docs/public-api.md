@@ -17,7 +17,7 @@ from several threads.
 | Type | Use |
 | --- | --- |
 | `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` tell the kind of a file from its first bytes (at most 64 KiB) without reading it whole; they never throw for the content and give `Unknown` for data that is short, cut or not recognised. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed; `fileName` is used only to recognise reports. |
-| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`. |
+| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
 
@@ -29,6 +29,7 @@ The kind of each document:
 | `Db2` | `Db2Document` | gzip data that unpacks to `Xsteel` with type byte 0x80 |
 | `Drawing` | `DrawingDocument` | gzip data that unpacks to `Xsteel` with type byte 0x20 (`.dg` version 9.52) |
 | `DrawingLayout` | `DrawingLayoutDocument` | raw `Xsteel` type 0x20 with the layout identifier list and first section header (`.lay` versions 7.98 and 9.52) |
+| `DrawingSnapshot` | `DrawingSnapshotDocument` | raw `DPM` header (`.dg.dpm`) |
 | `IdRanges` | `IdRangeDocument` | gzip data that unpacks to `IdRangeMapper` |
 | `GuidMapper` | `GuidMapperDocument` | gzip data that unpacks to `!Guid mapping for ` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
@@ -217,6 +218,13 @@ the view, the stored link and the preset name as recorded, including whitespace.
 `ReadSize()` returns a `DrawingSize` with `Width` and `Height` in millimetres in the stored orientation.
 It checks the two copies of these dimensions in the drawing file. Invalid or conflicting values cause an
 `InvalidDataException` with the unpacked byte offset.
+
+## Drawing snapshots
+
+`DrawingSnapshotDocument` exposes the saved `Size` in millimetres, `Title`, and `FirstViewId`.
+`Field3` preserves the raw value at byte offset 3. `Content` contains the graphic data
+after the 144-byte header. `Payload` includes the header. `TdbReadOptions.TextEncoding` can override
+title decoding. The `tdbio info` command reports the snapshot title, dimensions, first view ID and content range.
 
 ## Drawing layouts
 

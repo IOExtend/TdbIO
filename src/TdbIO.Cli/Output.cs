@@ -120,6 +120,7 @@ internal static class Output
             case long l: json.WriteNumberValue(l); break;
             case uint u: json.WriteNumberValue(u); break;
             case ushort u: json.WriteNumberValue(u); break;
+            case double d: json.WriteNumberValue(d); break;
             case decimal m: json.WriteNumberValue(m); break;
             case DateTime d: json.WriteStringValue(d.ToString(DateFormat, CultureInfo.InvariantCulture)); break;
             case Guid g: json.WriteStringValue(g.ToString("D")); break;

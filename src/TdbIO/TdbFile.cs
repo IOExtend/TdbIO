@@ -108,6 +108,8 @@ public static class TdbFile
             TdbFileKind.History => HistoryDocument.Create(head, n + InputReader.CountRest(stream, cap, n)),
             TdbFileKind.DrawingLayout => DrawingLayoutDocument.Create(
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
+            TdbFileKind.DrawingSnapshot => DrawingSnapshotDocument.Create(
+                InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
             TdbFileKind.Nc1 => Nc1Document.Create(ReadText(stream, head, cap)),
             TdbFileKind.Template => TemplateDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.Report => ReportDocument.Create(ReadText(stream, head, cap), options.TextEncoding),

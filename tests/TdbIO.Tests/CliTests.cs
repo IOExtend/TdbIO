@@ -426,6 +426,24 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void SnapshotInfoReportsItsStoredHeader()
+    {
+        byte[] bytes = DrawingSnapshotPayload();
+        string path = File("sheet.dg.dpm", bytes);
+        var (exit, json, stderr) = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var output = JsonDocument.Parse(json);
+        Assert.Equal("DrawingSnapshot", output.RootElement.GetProperty("kind").GetString());
+        Assert.Equal("Test sheet", output.RootElement.GetProperty("title").GetString());
+        Assert.Equal(620.5, output.RootElement.GetProperty("width").GetDouble());
+        Assert.Equal(475.25, output.RootElement.GetProperty("height").GetDouble());
+        Assert.Equal(73, output.RootElement.GetProperty("firstViewId").GetInt32());
+        Assert.Equal(144, output.RootElement.GetProperty("contentOffset").GetInt32());
+        Assert.Equal(bytes.Length - 144, output.RootElement.GetProperty("contentLength").GetInt32());
+    }
+
+    [Fact]
     public void TablesOnDrawingIsAnInputError() => AssertInputError("tables", File("x.dg", Gzip(DrawingPayload())));
 
     [Fact]

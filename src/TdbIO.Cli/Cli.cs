@@ -287,6 +287,14 @@ internal static class Cli
                 Add("contentOffset", layout.ContentOffset);
                 Add("contentLength", layout.Content.Length);
                 break;
+            case DrawingSnapshotDocument snapshot:
+                Add("title", snapshot.Title);
+                Add("width", snapshot.Size.Width);
+                Add("height", snapshot.Size.Height);
+                Add("firstViewId", snapshot.FirstViewId);
+                Add("contentOffset", snapshot.ContentOffset);
+                Add("contentLength", snapshot.Content.Length);
+                break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
                 break;
