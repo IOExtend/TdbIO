@@ -286,7 +286,7 @@ public static class TdbSceneReader
             if (options.ProfileCatalog is { } catalog && catalog.TryGetParallelISection(part.Profile, out var section) &&
                 CatalogISectionMesh.Create(nextGeomId, part, start, end, section) is { } sectionMesh)
             {
-                AddGeometry(sectionMesh);
+                AddSectionGeometry(sectionMesh);
                 catalogISectionCount++;
                 continue;
             }
@@ -298,7 +298,7 @@ public static class TdbSceneReader
             if (round is { } roundSection &&
                 RoundSectionMesh.Create(nextGeomId, part, start, end, roundSection) is { } roundMesh)
             {
-                AddGeometry(roundMesh);
+                AddSectionGeometry(roundMesh);
                 roundSectionCount++;
                 continue;
             }
@@ -307,7 +307,7 @@ public static class TdbSceneReader
                 rectangularCatalog.TryGetRectangularHollowSection(part.Profile, out var rectangular) &&
                 CatalogRectangularHollowSectionMesh.Create(nextGeomId, part, start, end, rectangular) is { } rectangularMesh)
             {
-                AddGeometry(rectangularMesh);
+                AddSectionGeometry(rectangularMesh);
                 rectangularHollowSectionCount++;
                 continue;
             }
@@ -316,7 +316,7 @@ public static class TdbSceneReader
                 angleCatalog.TryGetAngleSection(part.Profile, out var angle) &&
                 CatalogAngleSectionMesh.Create(nextGeomId, part, start, end, angle) is { } angleMesh)
             {
-                AddGeometry(angleMesh);
+                AddSectionGeometry(angleMesh);
                 catalogAngleSectionCount++;
                 continue;
             }
@@ -325,14 +325,14 @@ public static class TdbSceneReader
                 channelCatalog.TryGetParallelChannel(part.Profile, out var channel) &&
                 CatalogChannelSectionMesh.Create(nextGeomId, part, start, end, channel) is { } channelMesh)
             {
-                AddGeometry(channelMesh);
+                AddSectionGeometry(channelMesh);
                 catalogChannelSectionCount++;
                 continue;
             }
 
             if (RectangularSectionMesh.Create(nextGeomId, part, start, end) is { } rectangleMesh)
             {
-                AddGeometry(rectangleMesh);
+                AddSectionGeometry(rectangleMesh);
                 rectangularSectionCount++;
                 continue;
             }
@@ -360,6 +360,12 @@ public static class TdbSceneReader
             {
                 geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
                     string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
+            }
+
+            void AddSectionGeometry(SceneGeometry geometry)
+            {
+                SectionEndFittings.Apply(geometry, part, start, end);
+                AddGeometry(geometry);
             }
 
             void AddGeometry(SceneGeometry geometry)

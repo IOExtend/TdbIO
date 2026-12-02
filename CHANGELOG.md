@@ -45,6 +45,7 @@ API between minor releases.
 - Scene and HTML reconstruct supported contour slabs with numeric thickness when the supplied model catalog has no profile with that name.
 - The native model links solid geometry operands to their target parts. Scene, HTML and IFC omit the linked cutting tools as separate solids.
 - The native API and JSON resolve fitting and plane-cut relationships, with the stored origin, plane directions and unit normal.
+- Scene and HTML apply resolved end fittings to reconstructed straight sections, including skew ends and extensions.
 - Scene and HTML apply supported straight-edged PL through cuts to centered plates, including internal openings, edge notches, cuts that split the plate and inclined cuts with matching boundary topology.
 - Scene JSON and HTML use reconstructed meshes for centered plates with simple convex or concave contours and report the remaining proxy boxes.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from

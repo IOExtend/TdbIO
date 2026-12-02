@@ -476,6 +476,11 @@ values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an ac
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
 placement. The scene also builds straight rectangular parts from their native dimensions and supported placement.
+For these reconstructed straight profiles the adapter applies `ModelPlaneOperation.IsFitting` operations by
+projecting an end ring along the reference axis onto the fitting plane. The nearer end of the stored reference
+axis selects the ring. Coincident fittings are combined, conflicting fittings leave the end ring at its base
+position, and the fitted end faces must stay separated across the section. The fitting updates cap normals
+while retaining the cross-section and longitudinal wall normals.
 Other parts with usable axes get rectangular proxies. The adapter subtracts supported straight-edged PL tools
 that span both faces of a straight-edged centered plate. Parallel cuts use a plate-local grid with a spacing of
 0.00001 mm. Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding

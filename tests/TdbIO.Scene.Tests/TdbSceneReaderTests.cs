@@ -491,6 +491,77 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(0.120 * 0.008, MeasureClosedMeshEndArea(mesh, endX: 4.012), 12);
     }
 
+    [Fact]
+    public void FitsAnObliqueExtendedStartAndShortenedEndOfASolidSection()
+    {
+        var model = SectionWithFittings(shifted: true,
+            (9, new(-50, 0, 0), new(0.8, -0.6, 0)),
+            (9, new(920, 0, 0), new(-1, 0, 0)));
+
+        var result = TdbSceneReader.Read(model);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(1, result.RectangularSectionCount);
+        Assert.Equal(-0.0875, mesh.Vertices.Min(p => p.X), 12);
+        Assert.Equal(0.920, mesh.Vertices.Max(p => p.X), 12);
+        Assert.Equal(0.01, AssertClosedAndMeasureCap(mesh, new(-0.8, 0.6, 0)), 12);
+        Assert.Equal(0.008, AssertClosedAndMeasureCap(mesh, new(1, 0, 0)), 12);
+        Assert.All(mesh.Vertices, point =>
+        {
+            if (point.X < 0)
+                Assert.Equal(-0.05 + 0.75 * point.Y, point.X, 12);
+            else
+                Assert.Equal(0.920, point.X, 12);
+        });
+    }
+
+    [Fact]
+    public void AppliesCoincidentFittingsEvenWhenTheOppositeEndHasConflictingPlanes()
+    {
+        var model = SectionWithFittings(shifted: false,
+            (9, new(20, 0, 0), new(1, 0, 0)),
+            (9, new(30, 0, 0), new(1, 0, 0)),
+            (9, new(940, 10, 0), new(-1, 0, 0)),
+            (9, new(940, -12, 34), new(1, 0, 0)),
+            (12, new(900, 0, 0), new(1, 0, 0)));
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0, mesh.Vertices.Min(p => p.X), 12);
+        Assert.Equal(0.94, mesh.Vertices.Max(p => p.X), 12);
+        Assert.Equal(0.008, AssertClosedAndMeasureCap(mesh, new(1, 0, 0)), 12);
+    }
+
+    [Fact]
+    public void PreservesTheProfileIfItsFittedEndsWouldCrossWithinTheSection()
+    {
+        var model = SectionWithFittings(shifted: false,
+            (9, new(490, 0, 0), new(0.6, -0.8, 0)),
+            (9, new(510, 0, 0), new(1, 0, 0)));
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0, mesh.Vertices.Min(p => p.X), 12);
+        Assert.Equal(1, mesh.Vertices.Max(p => p.X), 12);
+        Assert.Equal(0.008, AssertClosedAndMeasureCap(mesh, new(1, 0, 0)), 12);
+    }
+
+    private static TeklaModel SectionWithFittings(bool shifted,
+        params (int Kind, ModelVector3D Origin, ModelVector3D Normal)[] fittings)
+    {
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("PL100*80", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2, frame: frame,
+            rectangularSection: new(100, 80),
+            rectangularPlacement: shifted ? new(10, -20, 0, 0) : new(0, 0, 0, 0));
+        var target = Assert.Single(model.Parts);
+        target.PlaneOperations = fittings.Select((fitting, i) =>
+        {
+            int operandId = 200 + i;
+            var plane = new ModelObject(operandId, Guid.Empty, fitting.Kind, 0, 0, null, null);
+            var relation = new RelationRow(300 + i, fitting.Kind, target.Id, operandId, "", 0);
+            var coordinates = new CoordsysRow(operandId, 400 + i, fitting.Origin.X, fitting.Origin.Y, fitting.Origin.Z, 100);
+            return new ModelPlaneOperation(relation, target, plane, coordinates, default, fitting.Normal);
+        }).ToArray();
+        return model;
+    }
+
     [Theory]
     [InlineData(0.0, true)]
     [InlineData(0.5, true)]

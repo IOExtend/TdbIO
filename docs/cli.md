@@ -89,6 +89,9 @@ the native model JSON. Scene JSON and HTML also reconstruct supported straight I
 and round sections, solid rectangular sections, and angles, parallel channels and rectangular hollow sections from the optional catalog. The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
+On reconstructed straight sections, Scene and HTML fit the nearer end of the stored axis to a resolved fitting
+plane. The new end can be skew or extend the section. Conflicting planes for one end leave that end at its
+base position. The fitted faces must leave positive axial separation across the section.
 Scene, HTML and IFC omit linked cutting tools as separate elements. Scene and HTML subtract supported straight-edged
 PL cuts from centered plates when the tool passes through both faces. Inclined tools use separate face sections
 when the boundary topology stays constant through the thickness. The remaining plate may have
