@@ -10,6 +10,7 @@ public sealed partial class DrawingDocument : TdbDocument
     private const int EntriesOffset = CountOffset + sizeof(uint);
     private const int EntryLength = sizeof(uint) + sizeof(byte);
     private const int SectionHeaderLength = DrawingSectionReader.HeaderLength;
+    private const int TextSectionOrdinal = 17;
 
     private static ReadOnlySpan<byte> SectionPreamble => [0, 0, 0, 0x80, 0, 0, 0];
 
@@ -58,6 +59,24 @@ public sealed partial class DrawingDocument : TdbDocument
     {
         foreach (DrawingSection section in DrawingSectionReader.Read(_payload, SectionsOffset()))
             yield return section;
+    }
+
+    /// <summary>Reads the drawing's stored text chains, including the bytes of embedded XML.</summary>
+    /// <returns>Chains in the file order of their head rows.</returns>
+    /// <exception cref="InvalidDataException">A section through the text section or one of its chains is malformed.</exception>
+    public TextSection ReadTextSection()
+    {
+        DrawingSection section = ReadSection(TextSectionOrdinal, TextSectionReader.DrawingRowLength - 1, "text");
+        return TextSectionReader.ReadDrawingSection(_payload, section);
+    }
+
+    private DrawingSection ReadSection(int ordinal, uint rowSize, string name)
+    {
+        DrawingSection section = ReadSections().Skip(ordinal).FirstOrDefault();
+        if (section.RowSize == 0) throw FormatError.At($"drawing {name} section is missing", _payload.Length);
+        if (section.RowSize != rowSize)
+            throw FormatError.At($"unexpected drawing {name} section row size", section.Offset + sizeof(uint));
+        return section;
     }
 
     private int SectionsOffset()

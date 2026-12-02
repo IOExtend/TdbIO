@@ -9,14 +9,14 @@ public sealed class TextChain
 
     private readonly byte[] _text;
 
-    internal TextChain(uint headId, uint headTag, uint headField13, IReadOnlyList<uint> rowIds, byte[] text)
+    internal TextChain(uint headId, uint headTag, uint headField13, IReadOnlyList<uint> rowIds, byte[] text, bool detectSaveStamp)
     {
         HeadId = headId;
         HeadTag = headTag;
         HeadField13 = headField13;
         RowIds = rowIds;
         _text = text;
-        IsSaveStamp = text.AsSpan().StartsWith(SavePrefix);
+        IsSaveStamp = detectSaveStamp && text.AsSpan().StartsWith(SavePrefix);
         if (IsSaveStamp) SavedAt = HiddenText.ParseSavedAt(RevealSaveText());
     }
 
@@ -33,12 +33,12 @@ public sealed class TextChain
     /// <summary>The row ids in chain order, head first.</summary>
     public IReadOnlyList<uint> RowIds { get; }
 
-    /// <summary>The text bytes as stored, not decoded: the encoding of bytes 0x80 and above is not known, so decoding is left
-    /// to the caller. For a save stamp these are the stored (hidden) bytes.</summary>
+    /// <summary>The stored text bytes in chain order. The caller chooses the encoding.
+    /// For a save stamp these are the stored (hidden) bytes.</summary>
     public ReadOnlyMemory<byte> Text => _text;
 
-    /// <summary>True when the text starts with the ASCII bytes <c>Save:</c>: the rest of such a text is stored hidden and
-    /// is read with <see cref="RevealSaveText"/>.</summary>
+    /// <summary>True when a model database text starts with the ASCII bytes <c>Save:</c>.
+    /// The rest of such a text is stored hidden and is read with <see cref="RevealSaveText"/>.</summary>
     public bool IsSaveStamp { get; }
 
     /// <summary>The date and time in fields 1 and 2 of the revealed save stamp, or null when this is not a save stamp or

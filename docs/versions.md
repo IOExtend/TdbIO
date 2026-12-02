@@ -44,6 +44,12 @@ little-endian 32-bit row count and 32-bit body size. Each row has flag `0x04` fo
 Sections with a count of zero end immediately after their header. The rows of one section run directly
 into the next header or the end of the file.
 
+The text chain section is at ordinal 17, counting from zero. Each 45-byte row body starts with four u32
+fields for the row ID, next ID, head tag and another stored value. The remaining 29 bytes hold a text
+fragment. Tag `0xFFFFFFFF` marks a continuation. A row with a link contributes 27 bytes. A zero link
+ends the chain, and the final fragment ends at the first zero byte. Follow the stored IDs to recover
+strings in chain order, including XML markup.
+
 The numeric property section is at ordinal 19, counting from zero. Its row body is a u32 identifier, a u32 type
 code (0 or 1), an f64 value and a 21-byte name field. The text property section is at ordinal 21. Its row body
 is a u32 identifier, u32 type code 2, a 21-byte name field and an 81-byte text field. The names and values

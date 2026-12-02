@@ -202,7 +202,7 @@ file name.
 | `.nc1` (DSTV NC) | `Nc1` | Header fields, blocks, `AK` and `BO` lines | Lines of other blocks, the meaning of number suffixes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
-| Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections and named properties |
+| Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains and named properties |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
 
 Values that differ from the ones always seen are kept and reported in `Warnings`.

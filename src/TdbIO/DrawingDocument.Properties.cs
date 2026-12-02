@@ -20,7 +20,7 @@ public sealed partial class DrawingDocument
     /// <exception cref="InvalidDataException">A section through the numeric property section or one of its properties is malformed.</exception>
     public IEnumerable<DrawingNumericProperty> ReadNumericProperties()
     {
-        DrawingSection section = ReadPropertySection(NumericPropertySectionOrdinal, NumericRowLength - 1);
+        DrawingSection section = ReadSection(NumericPropertySectionOrdinal, NumericRowLength - 1, "property");
         long start = section.Offset + SectionHeaderLength;
         for (int offset = 0; offset < section.Rows.Length; offset += NumericRowLength)
         {
@@ -38,7 +38,7 @@ public sealed partial class DrawingDocument
     /// <exception cref="InvalidDataException">A section through the text property section or one of its properties is malformed.</exception>
     public IEnumerable<DrawingTextProperty> ReadTextProperties()
     {
-        DrawingSection section = ReadPropertySection(TextPropertySectionOrdinal, TextRowLength - 1);
+        DrawingSection section = ReadSection(TextPropertySectionOrdinal, TextRowLength - 1, "property");
         Encoding valueEncoding = _textEncoding ?? TextDecoding.StrictAscii;
         long start = section.Offset + SectionHeaderLength;
         for (int offset = 0; offset < section.Rows.Length; offset += TextRowLength)
@@ -50,15 +50,6 @@ public sealed partial class DrawingDocument
             yield return new DrawingTextProperty(row, Bytes.U32(_payload, row + 1), ReadPropertyName(row + TextNameOffset),
                 Bytes.Text(_payload, row + TextValueOffset, TextPropertyValueLength, valueEncoding));
         }
-    }
-
-    private DrawingSection ReadPropertySection(int ordinal, uint rowSize)
-    {
-        DrawingSection section = ReadSections().Skip(ordinal).FirstOrDefault();
-        if (section.RowSize == 0) throw FormatError.At("drawing property section is missing", _payload.Length);
-        if (section.RowSize != rowSize)
-            throw FormatError.At("unexpected drawing property section row size", section.Offset + sizeof(uint));
-        return section;
     }
 
     private string ReadPropertyName(long offset)

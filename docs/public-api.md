@@ -89,6 +89,10 @@ whole unpacked file.
 `Rows`. The raw rows refer to the unpacked file buffer. Each starts with its flag byte followed by
 `RowSize` body bytes. Malformed content gives an `InvalidDataException` during enumeration.
 
+`ReadTextSection()` reads the drawing's 46-byte text rows and follows their links by ID to assemble
+`TextChain` values, including embedded XML. `TextSection.Offset` refers to the section header.
+The chains expose their source bytes and IDs in chain order. `IsSaveStamp` is false for drawing chains.
+
 `ReadNumericProperties()` returns records with `Offset`, `Id`, `TypeCode`, `Name` and a double-precision `Value`.
 The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offset`, `Id`, `Name` and a text
 `Value`. Names are decoded as strict ASCII. Text values use the encoding in `TdbReadOptions.TextEncoding` when

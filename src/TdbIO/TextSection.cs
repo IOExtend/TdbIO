@@ -1,6 +1,6 @@
 namespace TdbIO;
 
-/// <summary>A section of 54-byte text rows in a model database (<c>.db1</c>), with its rows joined into chains.</summary>
+/// <summary>A section of text rows in a model database (<c>.db1</c>) or drawing (<c>.dg</c>), with its rows joined into chains.</summary>
 public sealed class TextSection
 {
     internal TextSection(long offset, int rowCount, IReadOnlyList<TextChain> chains, IReadOnlyList<uint> orphanRowIds)
@@ -11,7 +11,7 @@ public sealed class TextSection
         OrphanRowIds = orphanRowIds;
     }
 
-    /// <summary>The offset of the 36-byte section signature in <see cref="Db1Document.Payload"/>.</summary>
+    /// <summary>The offset of the section signature in a model database or the section header in a drawing.</summary>
     public long Offset { get; }
 
     /// <summary>The number of rows in the section.</summary>
