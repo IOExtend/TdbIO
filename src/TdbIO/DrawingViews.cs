@@ -13,7 +13,7 @@ public readonly record struct DrawingModelObjectReference(long Offset, uint Id, 
 /// <param name="Number">The stored number used by view-local records.</param>
 public readonly record struct DrawingView(long Offset, uint Id, uint Number);
 
-/// <summary>A three-dimensional point in a drawing view record.</summary>
+/// <summary>A three-dimensional point stored in a drawing record.</summary>
 /// <param name="X">The stored X coordinate.</param>
 /// <param name="Y">The stored Y coordinate.</param>
 /// <param name="Z">The stored Z coordinate.</param>

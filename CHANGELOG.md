@@ -17,6 +17,7 @@ API between minor releases.
   `ReadObjectIndex()` reads the drawing's stored object IDs, types, view numbers and related object IDs.
   `ReadPluginReferences()` exposes the stored links to plug-in names.
   `ReadModelObjectAssociations()` and `ReadPluginObjectLinks()` expose direct drawing-to-model links and plug-in associations.
+  `ReadDimensions()`, `ReadDimensionSets()` and `ReadDimensionModelObjectLinks()` expose drawing dimensions, sets and model links.
   `ReadMarkPositionLinks()` and `ReadMarkPositions()` expose mark position links and coordinate pairs.
   `ReadModelObjectLabelLinks()` exposes the stored model object GUIDs and links to drawing label text chains.
   `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.

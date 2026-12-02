@@ -123,6 +123,12 @@ with codes 264, 100010 and 100011. Match `DrawingObjectId` to the index within t
 Code 264 associates a mark with a model object. If the model object is absent from the current model,
 the stored GUID is still returned.
 
+`ReadDimensions()` returns type-256 dimensions with their two endpoints, stored direction,
+view number and dimension set ID. Match `DimensionSetId` to `DrawingDimensionSet.Id` from
+`ReadDimensionSets()`. Any nonzero `MarkTextHeadId` or `DimensionMarkTextHeadId` identifies an XML
+text chain from `ReadTextSection()`. `ReadDimensionModelObjectLinks()` returns the stored associations
+with a dimension ID, a dimension set ID and a model object GUID.
+
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
 on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding model for each `ModelObjectGuid`.
