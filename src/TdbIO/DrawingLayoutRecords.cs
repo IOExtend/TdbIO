@@ -1,0 +1,18 @@
+namespace TdbIO;
+
+/// <summary>A named size record of a drawing layout.</summary>
+/// <param name="Offset">The offset of the row flag in the file.</param>
+/// <param name="Id">The stored size identifier.</param>
+/// <param name="TypeCode">The raw size type code.</param>
+/// <param name="Name">The stored name of the size.</param>
+/// <param name="StoredSize">The dimensions in millimetres, or null when both stored values are zero.</param>
+/// <param name="TableSetId">The stored identifier of the primary table set.</param>
+public readonly record struct DrawingLayoutSize(
+    long Offset, uint Id, uint TypeCode, string Name, DrawingSize? StoredSize, uint TableSetId);
+
+/// <summary>A named table set of a drawing layout.</summary>
+/// <param name="Offset">The offset of the row flag in the file.</param>
+/// <param name="Id">The identifier that size records can refer to.</param>
+/// <param name="TypeCode">The raw table set type code.</param>
+/// <param name="Name">The stored name of the table set.</param>
+public readonly record struct DrawingLayoutTableSet(long Offset, uint Id, uint TypeCode, string Name);

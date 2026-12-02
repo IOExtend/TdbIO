@@ -9,7 +9,7 @@ public sealed partial class DrawingDocument : TdbDocument
     private const int CountOffset = XsteelHeader.VersionEnd;
     private const int EntriesOffset = CountOffset + sizeof(uint);
     private const int EntryLength = sizeof(uint) + sizeof(byte);
-    private const int SectionHeaderLength = 2 * sizeof(uint);
+    private const int SectionHeaderLength = DrawingSectionReader.HeaderLength;
 
     private static ReadOnlySpan<byte> SectionPreamble => [0, 0, 0, 0x80, 0, 0, 0];
 
@@ -56,35 +56,18 @@ public sealed partial class DrawingDocument : TdbDocument
     /// <exception cref="InvalidDataException">The drawing content has a malformed section or preamble.</exception>
     public IEnumerable<DrawingSection> ReadSections()
     {
+        foreach (DrawingSection section in DrawingSectionReader.Read(_payload, SectionsOffset()))
+            yield return section;
+    }
+
+    private int SectionsOffset()
+    {
         int position = ContentOffset;
         int preambleLength = SectionPreamble.Length;
         Bytes.Need(position, preambleLength, _payload.Length, "drawing section preamble");
         if (!_payload.AsSpan(position, preambleLength).SequenceEqual(SectionPreamble))
             throw FormatError.At("unexpected drawing section preamble", position);
-        position += preambleLength;
-
-        do
-        {
-            Bytes.Need(position, SectionHeaderLength, _payload.Length, "drawing section header");
-            uint count = Bytes.U32(_payload, position);
-            uint rowSize = Bytes.U32(_payload, position + sizeof(uint));
-            if (rowSize == 0) throw FormatError.At("drawing section row size is zero", position + sizeof(uint));
-
-            int rowsOffset = position + SectionHeaderLength;
-            ulong stride = 1UL + rowSize;
-            ulong rowsLength = count * stride;
-            if (rowsLength > (ulong)(_payload.Length - rowsOffset))
-                throw FormatError.At("drawing section rows run past the end", position);
-
-            int end = rowsOffset + (int)rowsLength;
-            for (long marker = rowsOffset; marker < end; marker += (long)stride)
-            {
-                if (_payload[(int)marker] != 0x04)
-                    throw FormatError.At("unexpected drawing section row flag", marker);
-            }
-            yield return new DrawingSection(position, count, rowSize, _payload.AsMemory(rowsOffset, (int)rowsLength));
-            position = end;
-        } while (position < _payload.Length);
+        return position + preambleLength;
     }
 
     internal static DrawingDocument Create(byte[] payload, Encoding? textEncoding)

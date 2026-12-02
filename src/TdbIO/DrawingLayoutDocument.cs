@@ -1,0 +1,128 @@
+using System.Text;
+using TdbIO.Internal;
+
+namespace TdbIO;
+
+/// <summary>An uncompressed Tekla drawing layout (<c>.lay</c>) of version 7.98 or 9.52.</summary>
+public sealed class DrawingLayoutDocument : TdbDocument
+{
+    private const int NameOffset = 13;
+    private const int NameLength = 64;
+    private const int TableSetIdOffset = 81;
+    private const uint TableSetRowSize = 176;
+
+    private readonly byte[] _payload;
+    private readonly Encoding _textEncoding;
+    private readonly uint _sizeRowWidth;
+
+    private DrawingLayoutDocument(byte[] payload, string version, int contentOffset, uint sizeRowWidth, Encoding? textEncoding)
+        : base(TdbFileKind.DrawingLayout, [])
+    {
+        _payload = payload;
+        _textEncoding = textEncoding ?? TextDecoding.StrictAscii;
+        _sizeRowWidth = sizeRowWidth;
+        Version = version;
+        ContentOffset = contentOffset;
+    }
+
+    /// <summary>The version text of the header.</summary>
+    public string Version { get; }
+
+    /// <summary>The number of header identifiers, including the last unflagged identifier.</summary>
+    public int HeaderEntryCount =>
+        (ContentOffset - DrawingLayoutHeader.EntriesOffset - sizeof(uint)) / DrawingLayoutHeader.EntryLength + 1;
+
+    /// <summary>The offset of the first section in the file.</summary>
+    public int ContentOffset { get; }
+
+    /// <summary>The bytes after the header list.</summary>
+    public ReadOnlyMemory<byte> Content => _payload.AsMemory(ContentOffset);
+
+    /// <summary>The whole file, header included.</summary>
+    public ReadOnlyMemory<byte> Payload => _payload;
+
+    /// <summary>Gets the raw identifier of a header list entry in file order.</summary>
+    /// <param name="index">The zero-based index of the entry.</param>
+    /// <returns>The stored identifier.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The index is outside the list.</exception>
+    public uint GetHeaderEntryId(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, HeaderEntryCount);
+        return Bytes.U32(_payload, DrawingLayoutHeader.EntriesOffset + DrawingLayoutHeader.EntryLength * index);
+    }
+
+    /// <summary>Reads the raw layout sections in file order.</summary>
+    /// <returns>Sections read and validated as the returned sequence is enumerated.</returns>
+    /// <exception cref="InvalidDataException">A section header, row count or row flag is invalid.</exception>
+    public IEnumerable<DrawingSection> ReadSections() => DrawingSectionReader.Read(_payload, ContentOffset);
+
+    /// <summary>Reads the named size records in file order.</summary>
+    /// <returns>The sizes and their stored primary table set identifiers.</returns>
+    /// <exception cref="InvalidDataException">The size section or a size record is malformed.</exception>
+    public IEnumerable<DrawingLayoutSize> ReadSizes()
+    {
+        DrawingSection section = ReadSections().First();
+        int dimensionOffset = Version == "7.98" ? 113 : 97;
+        long start = section.Offset + DrawingSectionReader.HeaderLength;
+        int stride = (int)_sizeRowWidth + 1;
+        for (int offset = 0; offset < section.Rows.Length; offset += stride)
+        {
+            long row = start + offset;
+            uint type = Bytes.U32(_payload, row + 1);
+            if (type is not (260 or 261))
+                throw FormatError.At("unexpected drawing layout size type", row + 1);
+
+            long widthOffset = row + dimensionOffset;
+            double width = Bytes.F64(_payload, widthOffset);
+            double height = Bytes.F64(_payload, widthOffset + sizeof(double));
+            DrawingSize? size = null;
+            if (width != 0 || height != 0)
+            {
+                if (!double.IsFinite(width) || width <= 0)
+                    throw FormatError.At("layout width must be positive and finite", widthOffset);
+                if (!double.IsFinite(height) || height <= 0)
+                    throw FormatError.At("layout height must be positive and finite", widthOffset + sizeof(double));
+                size = new DrawingSize(width, height);
+            }
+            yield return new DrawingLayoutSize(row, Bytes.U32(_payload, row + 5), type, ReadName(row), size,
+                Bytes.U32(_payload, row + TableSetIdOffset));
+        }
+    }
+
+    /// <summary>Reads the named table sets in file order.</summary>
+    /// <returns>The table set identifiers, type codes and names.</returns>
+    /// <exception cref="InvalidDataException">The table set section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingLayoutTableSet> ReadTableSets()
+    {
+        DrawingSection section = ReadSections().Skip(1).FirstOrDefault();
+        if (section.RowSize == 0) throw FormatError.At("drawing layout table set section is missing", _payload.Length);
+        if (section.RowSize != TableSetRowSize)
+            throw FormatError.At("unexpected drawing layout table set row size", section.Offset + sizeof(uint));
+
+        long start = section.Offset + DrawingSectionReader.HeaderLength;
+        for (int offset = 0; offset < section.Rows.Length; offset += (int)TableSetRowSize + 1)
+        {
+            long row = start + offset;
+            uint type = Bytes.U32(_payload, row + 1);
+            if (type is not (0 or 262))
+                throw FormatError.At("unexpected drawing layout table set type", row + 1);
+            yield return new DrawingLayoutTableSet(row, Bytes.U32(_payload, row + 5), type, ReadName(row));
+        }
+    }
+
+    private string ReadName(long row)
+    {
+        string name = Bytes.Text(_payload, row + NameOffset, NameLength, _textEncoding);
+        if (name.Length == 0) throw FormatError.At("drawing layout name is empty", row + NameOffset);
+        return name;
+    }
+
+    internal static DrawingLayoutDocument Create(byte[] payload, Encoding? textEncoding)
+    {
+        if (!DrawingLayoutHeader.TryRead(payload, out int sectionsOffset, out uint sizeRowWidth))
+            throw FormatError.At("invalid drawing layout header", 0);
+        string version = XsteelHeader.ReadVersion(payload, "drawing layout");
+        return new DrawingLayoutDocument(payload, version, sectionsOffset, sizeRowWidth, textEncoding);
+    }
+}

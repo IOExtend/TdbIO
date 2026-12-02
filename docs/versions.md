@@ -53,6 +53,19 @@ The width and height are consecutive little-endian f64 values in millimetres. Th
 in section 7 and body offset 112 in section 9, with section ordinals counted from zero. Each section has
 one row. The size row begins with tag 266 and the duplicate row begins with tag 269.
 
+### Drawing layout files
+
+Layout files (`.lay`) use a raw `Xsteel` header with type byte `0x20` in versions 7.98 and 9.52. The
+little-endian count at byte 12 is followed by that many identifier entries with flag `0x04` and
+one additional u32 identifier. The first section header directly follows the last identifier.
+The section framing is the same as for drawings.
+
+The first section holds the named sizes. Its row body size is 144 in 7.98 and 168 in 9.52. In both
+versions, the name starts 13 bytes after the flag and the primary table set identifier is 81 bytes
+after the flag. The two size f64 values start at byte 113 in 7.98 and byte 97 in 9.52, counted
+from the flag. The second section has 176-byte row bodies. Its table set identifiers and names start
+at bytes 5 and 13 from the flag.
+
 ### Gzip compression: Single-member vs Multi-member streams
 
 A key variation across releases lies in how gzip compression is written to disk:

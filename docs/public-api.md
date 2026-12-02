@@ -17,7 +17,7 @@ from several threads.
 | Type | Use |
 | --- | --- |
 | `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` tell the kind of a file from its first bytes (at most 64 KiB) without reading it whole; they never throw for the content and give `Unknown` for data that is short, cut or not recognised. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed; `fileName` is used only to recognise reports. |
-| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`. |
+| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
 
@@ -28,6 +28,7 @@ The kind of each document:
 | `Db1` | `Db1Document` | gzip data that unpacks to `Xsteel` with type byte 0x85 |
 | `Db2` | `Db2Document` | gzip data that unpacks to `Xsteel` with type byte 0x80 |
 | `Drawing` | `DrawingDocument` | gzip data that unpacks to `Xsteel` with type byte 0x20 (`.dg` version 9.52) |
+| `DrawingLayout` | `DrawingLayoutDocument` | raw `Xsteel` type 0x20 with the layout identifier list and first section header (`.lay` versions 7.98 and 9.52) |
 | `IdRanges` | `IdRangeDocument` | gzip data that unpacks to `IdRangeMapper` |
 | `GuidMapper` | `GuidMapperDocument` | gzip data that unpacks to `!Guid mapping for ` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
@@ -97,6 +98,19 @@ sections through the requested property section.
 `ReadSize()` returns a `DrawingSize` with `Width` and `Height` in millimetres in the stored orientation.
 It checks the two copies of these dimensions in the drawing file. Invalid or conflicting values cause an
 `InvalidDataException` with the unpacked byte offset.
+
+## Drawing layouts
+
+`DrawingLayoutDocument` exposes `Version`, `HeaderEntryCount`, `GetHeaderEntryId(index)`, `ContentOffset`,
+`Content` and `Payload`. The last identifier carries no flag. The offset and byte ranges refer to the
+uncompressed file. `ReadSections()` enumerates the raw `DrawingSection` values in file order.
+
+`ReadSizes()` returns `DrawingLayoutSize` records with the row `Offset`, `Id`, raw `TypeCode`, `Name`,
+nullable `StoredSize` in millimetres and the stored `TableSetId`. A zero pair gives a null `StoredSize`.
+`ReadTableSets()` returns `DrawingLayoutTableSet` records with `Offset`, `Id`, raw `TypeCode` and `Name`.
+Match a size's `TableSetId` to a table set's `Id` to find its primary table set. The methods decode names with
+`TdbReadOptions.TextEncoding` when given or strict ASCII otherwise. Invalid rows give an `InvalidDataException`
+during enumeration.
 
 ## Table sections and DBV@ files
 

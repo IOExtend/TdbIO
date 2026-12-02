@@ -106,6 +106,8 @@ public static class TdbFile
         {
             // Only the header of history.db is read, so the database itself is never loaded.
             TdbFileKind.History => HistoryDocument.Create(head, n + InputReader.CountRest(stream, cap, n)),
+            TdbFileKind.DrawingLayout => DrawingLayoutDocument.Create(
+                InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
             TdbFileKind.Nc1 => Nc1Document.Create(ReadText(stream, head, cap)),
             TdbFileKind.Template => TemplateDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.Report => ReportDocument.Create(ReadText(stream, head, cap), options.TextEncoding),

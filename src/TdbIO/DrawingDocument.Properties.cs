@@ -15,9 +15,6 @@ public sealed partial class DrawingDocument
     private const int NumericRowLength = NumericNameOffset + PropertyNameLength;
     private const int TextRowLength = TextValueOffset + TextPropertyValueLength;
 
-    private static readonly Encoding PropertyAscii = Encoding.GetEncoding(
-        "us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-
     /// <summary>Reads the numeric properties in file order.</summary>
     /// <returns>The properties from the numeric property section, validated during enumeration.</returns>
     /// <exception cref="InvalidDataException">A section through the numeric property section or one of its properties is malformed.</exception>
@@ -42,7 +39,7 @@ public sealed partial class DrawingDocument
     public IEnumerable<DrawingTextProperty> ReadTextProperties()
     {
         DrawingSection section = ReadPropertySection(TextPropertySectionOrdinal, TextRowLength - 1);
-        Encoding valueEncoding = _textEncoding ?? PropertyAscii;
+        Encoding valueEncoding = _textEncoding ?? TextDecoding.StrictAscii;
         long start = section.Offset + SectionHeaderLength;
         for (int offset = 0; offset < section.Rows.Length; offset += TextRowLength)
         {
@@ -66,7 +63,7 @@ public sealed partial class DrawingDocument
 
     private string ReadPropertyName(long offset)
     {
-        string name = Bytes.Text(_payload, offset, PropertyNameLength, PropertyAscii);
+        string name = Bytes.Text(_payload, offset, PropertyNameLength, TextDecoding.StrictAscii);
         if (name.Length == 0) throw FormatError.At("drawing property name is empty", offset);
         return name;
     }

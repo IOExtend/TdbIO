@@ -412,6 +412,20 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void LayoutInfoReportsItsVersionAndHeader()
+    {
+        string path = File("sheet-layout.lay", DrawingLayoutPayload("9.52"));
+        var (exit, json, stderr) = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var output = JsonDocument.Parse(json);
+        Assert.Equal("DrawingLayout", output.RootElement.GetProperty("kind").GetString());
+        Assert.Equal("9.52", output.RootElement.GetProperty("version").GetString());
+        Assert.Equal(3, output.RootElement.GetProperty("headerEntries").GetInt32());
+        Assert.Equal(30, output.RootElement.GetProperty("contentOffset").GetInt32());
+    }
+
+    [Fact]
     public void TablesOnDrawingIsAnInputError() => AssertInputError("tables", File("x.dg", Gzip(DrawingPayload())));
 
     [Fact]

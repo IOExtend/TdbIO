@@ -281,6 +281,12 @@ internal static class Cli
                 Add("contentOffset", drawing.ContentOffset);
                 Add("contentLength", drawing.Content.Length);
                 break;
+            case DrawingLayoutDocument layout:
+                Add("version", layout.Version);
+                Add("headerEntries", layout.HeaderEntryCount);
+                Add("contentOffset", layout.ContentOffset);
+                Add("contentLength", layout.Content.Length);
+                break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
                 break;

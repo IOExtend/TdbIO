@@ -9,6 +9,9 @@ namespace TdbIO.Internal;
 /// changed to fit a guess.</summary>
 internal static class TextDecoding
 {
+    public static Encoding StrictAscii { get; } = Encoding.GetEncoding(
+        "us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+
     public static string Decode(ReadOnlySpan<byte> bytes, Encoding? forced, out string encodingName)
     {
         if (forced != null)

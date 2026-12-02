@@ -39,4 +39,7 @@ public enum TdbFileKind
     /// <summary>A report (<c>.xsr</c>). Reports have no signature: a file is a report only when its content is not
     /// recognised and its name ends with <c>.xsr</c>.</summary>
     Report,
+
+    /// <summary>An uncompressed drawing layout file (<c>.lay</c>) of version 7.98 or 9.52.</summary>
+    DrawingLayout,
 }

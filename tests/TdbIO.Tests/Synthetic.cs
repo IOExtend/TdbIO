@@ -28,6 +28,29 @@ internal static partial class Synthetic
     public static byte[] DrawingPayload() =>
         Concat(Ascii("Xsteel  9.52"), Le32(1), Le32(513), [4], Le32(1712), [0], [0x27, 0x8A, 0x55]);
 
+    public static byte[] DrawingLayoutPayload(string version)
+    {
+        bool legacy = version == "7.98";
+        int width = legacy ? 144 : 168;
+        int sizeOffset = legacy ? 113 : 97;
+
+        byte[] size = Concat([4], Le32(261), Le32(974), Le32(0), new byte[width - 12]);
+        Ascii("Workshop").CopyTo(size, 13);
+        BinaryPrimitives.WriteUInt32LittleEndian(size.AsSpan(81), 355);
+        BinaryPrimitives.WriteDoubleLittleEndian(size.AsSpan(sizeOffset), 575.25);
+        BinaryPrimitives.WriteDoubleLittleEndian(size.AsSpan(sizeOffset + 8), 315.5);
+
+        byte[] emptySize = Concat([4], Le32(260), Le32(971), Le32(0), new byte[width - 12]);
+        Ascii("Default").CopyTo(emptySize, 13);
+        BinaryPrimitives.WriteUInt32LittleEndian(emptySize.AsSpan(81), 355);
+
+        byte[] tableSet = Concat([4], Le32(legacy ? 262 : 0), Le32(355), Le32(0), new byte[176 - 12]);
+        Ascii("Details").CopyTo(tableSet, 13);
+
+        return Concat(Ascii("Xsteel  " + version), Le32(2), Le32(810), [4], Le32(812), [4], Le32(813),
+            Le32(2), Le32(width), size, emptySize, Le32(1), Le32(176), tableSet);
+    }
+
     /// <summary>The raw deflate stream of <paramref name="payload"/>.</summary>
     public static byte[] Deflate(byte[] payload)
     {

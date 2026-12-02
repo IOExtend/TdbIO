@@ -81,6 +81,7 @@ JSON.
 | `Db1` | `version`, `modelGuid`, `idMapEntries`, `idMapField65` (hex in text), `idMapField73`, `drawings` (the rows of the drawing table that are not deleted or superseded), `textSections`, `textChains`, `saveStamps`, `lastSavedAt` (the latest save stamp date) |
 | `Db2` | `version`, `modelGuid`, `records`, `rows` (the sum of the row counts) |
 | `Drawing` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in unpacked bytes |
+| `DrawingLayout` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in file bytes |
 | `GuidMapper` | `pairs` |
 | `IdRanges` | `next`, `ranges` |
 | `History` | `pageSize`, `pageCount`, `length` |
