@@ -51,6 +51,7 @@ API between minor releases.
   `ReadLeadingViewObjects()` reads graphic object boundaries and straight segments of the first populated view.
   `ReadGraphicViews()` also walks subsequent views, retaining repeated graphic records and reading straight
   contour segments. Both readers support layouts 0x71, 0x74, 0x76 and 0x78 and preserve counted hatch families.
+  `DrawingSnapshotGraphicObject.Arcs` provides circular segments with their stored sagitta ratio and signed sweep.
 
 ## [0.2.0] - 2026-11-29
 

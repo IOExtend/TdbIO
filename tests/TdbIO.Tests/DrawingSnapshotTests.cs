@@ -290,14 +290,15 @@ public sealed class DrawingSnapshotTests
         int scaleOffset, int headerCountWidth)
     {
         byte[] view = ViewHeader(headerLength, scaleOffset, headerCountWidth, 7, 12, 1);
-        byte[] runCount = layout == 0x71 ? [3, 0] : [3];
+        byte[] runCount = layout == 0x71 ? [4, 0] : [4];
         byte[] batchCount = layout == 0x71 ? [1, 0] : [1];
         byte[] style = [9, 1, 1, 0, 1, 0, 0, 8];
         byte[] line = SingleCoordinates(1.25f, -2.5f, 3, 4);
         byte[] batchLine = SingleCoordinates(-7, -8.5f, 9, 10);
         byte[] resource = Concat([14], SingleCoordinates(3, 2, 1, 0), [3, 2, 4, 6]);
         byte[] batch = Concat([13], Le32(0), batchCount, new byte[4], batchLine);
-        byte[] item = GraphicObject(42, 10, Concat(runCount, style, [2], line, resource, batch));
+        byte[] arc = Concat([3], line, SingleCoordinates(0.5f));
+        byte[] item = GraphicObject(42, 10, Concat(runCount, style, [2], line, resource, batch, arc));
         byte[] laterRecord = GraphicObject(43, 7, Concat(batchCount, [0, 1, 0, 0, 4], [2], line));
         var snapshot = Open(SnapshotWithViews(layout, view, item, view, laterRecord, laterRecord));
 
@@ -305,6 +306,7 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(item, leading.Record.ToArray());
         Assert.Equal([new DrawingLineSegment(new(1.25, -2.5), new(3, 4)), new DrawingLineSegment(new(-7, -8.5), new(9, 10))],
             leading.Lines);
+        Assert.Equal(new DrawingArcSegment(new(1.25, -2.5), new(3, 4), 0.5f), Assert.Single(leading.Arcs));
         var views = snapshot.ReadGraphicViews().ToArray();
         Assert.Equal(2, views.Length);
         Assert.Equal(144L + headerLength + item.Length, views[1].Header.Offset);
@@ -313,7 +315,42 @@ public sealed class DrawingSnapshotTests
         {
             Assert.Equal(laterRecord, record.Record.ToArray());
             Assert.Equal(new DrawingLineSegment(new(1.25, -2.5), new(3, 4)), Assert.Single(record.Lines));
+            Assert.Empty(record.Arcs);
         });
+    }
+
+    [Fact]
+    public void ReadsArcsFromBothDirectCommandsAndContours()
+    {
+        float quarterArcRatio = (float)(-Math.Tan(Math.PI / 8) / 2);
+        byte[] arc = Concat([3], Coordinates(1, 2, 3, 4), SingleCoordinates(quarterArcRatio));
+        byte[] contour = Concat([12, 10, 1, 3], Coordinates(3, 4, 5, 6), SingleCoordinates(0.5f));
+        byte[] record = GraphicObject(42, 10, Concat([2], new byte[7], arc, contour));
+        byte[] emptyRecord = GraphicObject(43, 10, new byte[8]);
+        byte[] view = ViewHeader(121, 101, 4, 8, 20, 2);
+        var snapshot = Open(SnapshotWithViews(0x78, view, record, emptyRecord));
+
+        var records = Assert.Single(snapshot.ReadGraphicViews()).Objects;
+        Assert.Equal(record, records[0].Record.ToArray());
+        Assert.Empty(records[0].Lines);
+        var arcs = records[0].Arcs;
+        Assert.Equal([new DrawingArcSegment(new(1, 2), new(3, 4), quarterArcRatio),
+            new DrawingArcSegment(new(3, 4), new(5, 6), 0.5f)], arcs);
+        Assert.Equal(-Math.PI / 2, arcs[0].SweepRadians, 7);
+        Assert.Equal(Math.PI, arcs[1].SweepRadians);
+        Assert.Empty(records[1].Arcs);
+        Assert.Empty(default(DrawingSnapshotGraphicObject).Arcs);
+    }
+
+    [Fact]
+    public void NonFiniteArcRatioReportsTheParameterOffset()
+    {
+        byte[] arc = Concat([3], Coordinates(1, 2, 3, 4), SingleCoordinates(float.NaN));
+        byte[] record = GraphicObject(42, 10, Concat([1], new byte[7], arc));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + record.Length - sizeof(float), error.Data["Offset"]);
     }
 
     [Fact]

@@ -7,4 +7,17 @@ namespace TdbIO;
 /// <param name="Lines">The straight line segments in view-relative paper millimetres, in file order.</param>
 /// <param name="Record">The full object record, including style and other graphic commands.</param>
 public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, byte TypeCode,
-    IReadOnlyList<DrawingLineSegment> Lines, ReadOnlyMemory<byte> Record);
+    IReadOnlyList<DrawingLineSegment> Lines, ReadOnlyMemory<byte> Record)
+{
+    private readonly IReadOnlyList<DrawingArcSegment>? _arcs;
+
+    internal DrawingSnapshotGraphicObject(long offset, int id, byte typeCode, IReadOnlyList<DrawingLineSegment> lines,
+        ReadOnlyMemory<byte> record, IReadOnlyList<DrawingArcSegment>? arcs)
+        : this(offset, id, typeCode, lines, record)
+    {
+        _arcs = arcs;
+    }
+
+    /// <summary>The circular arc segments in view-relative paper millimetres, in file order.</summary>
+    public IReadOnlyList<DrawingArcSegment> Arcs => _arcs ?? [];
+}

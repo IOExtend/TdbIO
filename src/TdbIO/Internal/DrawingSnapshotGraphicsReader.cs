@@ -11,6 +11,7 @@ internal static class DrawingSnapshotGraphicsReader
             Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * reader.MinimumObjectLength, payload.Length,
                 "drawing snapshot graphic objects");
         var objects = new List<DrawingSnapshotGraphicObject>();
+        var arcs = new List<DrawingArcSegment>();
         // The first populated view counts physical records. Subsequent views can repeat an ID.
         while (counted ? (uint)objects.Count < view.StoredObjectCount : reader.HasTag(4))
         {
@@ -22,9 +23,11 @@ internal static class DrawingSnapshotGraphicsReader
             reader.Skip(sizeof(int));
             byte type = reader.ReadByte();
             reader.Skip(3);
-            IReadOnlyList<DrawingLineSegment> lines = reader.ReadLines(counted);
+            arcs.Clear();
+            IReadOnlyList<DrawingLineSegment> lines = reader.ReadSegments(counted, arcs);
             objects.Add(new DrawingSnapshotGraphicObject(offset, id, type, lines,
-                payload.Slice((int)offset, (int)(reader.Offset - offset))));
+                payload.Slice((int)offset, (int)(reader.Offset - offset)),
+                arcs.Count == 0 ? null : Array.AsReadOnly(arcs.ToArray())));
         }
 
         next = reader.Offset;
@@ -56,7 +59,7 @@ internal static class DrawingSnapshotGraphicsReader
 
         public bool HasTag(byte tag) => Offset < _data.Length && _data[(int)Offset] == tag;
 
-        public IReadOnlyList<DrawingLineSegment> ReadLines(bool counted)
+        public IReadOnlyList<DrawingLineSegment> ReadSegments(bool counted, List<DrawingArcSegment> arcs)
         {
             var lines = new List<DrawingLineSegment>();
             uint remaining = ReadRunHeader();
@@ -66,7 +69,7 @@ internal static class DrawingSnapshotGraphicsReader
                 while (remaining != 0 || nested.TryPop(out remaining))
                 {
                     remaining--;
-                    uint children = ReadCommand(lines);
+                    uint children = ReadCommand(lines, arcs);
                     if (children == 0) continue;
                     if (remaining != 0) nested.Push(remaining);
                     remaining = children;
@@ -76,12 +79,12 @@ internal static class DrawingSnapshotGraphicsReader
             {
                 // Later views can have empty counted runs and adjacent style groups in one object.
                 while (Offset < _data.Length && !HasTag(4) && !HasTag(6))
-                    ReadCommand(lines);
+                    ReadCommand(lines, arcs);
             }
             return lines.AsReadOnly();
         }
 
-        private uint ReadCommand(List<DrawingLineSegment> lines)
+        private uint ReadCommand(List<DrawingLineSegment> lines, List<DrawingArcSegment> arcs)
         {
             long commandOffset = Offset;
             byte tag = ReadByte();
@@ -94,7 +97,7 @@ internal static class DrawingSnapshotGraphicsReader
                     lines.Add(ReadLine());
                     break;
                 case 3:
-                    SkipCurvedSegment();
+                    arcs.Add(ReadArc());
                     break;
                 case 5:
                     SkipPositionAndMetrics();
@@ -113,15 +116,15 @@ internal static class DrawingSnapshotGraphicsReader
                     Skip(2 * CoordinateWidth);
                     break;
                 case 10:
-                    ReadContour(lines);
+                    ReadContour(lines, arcs);
                     break;
                 case 11:
                     uint contours = ReadCount();
                     for (uint i = 0; i < contours; i++)
-                        ReadTaggedContour(lines);
+                        ReadTaggedContour(lines, arcs);
                     break;
                 case 12:
-                    ReadTaggedContour(lines);
+                    ReadTaggedContour(lines, arcs);
                     break;
                 case 13:
                     Skip(sizeof(uint));
@@ -143,15 +146,15 @@ internal static class DrawingSnapshotGraphicsReader
             return 0;
         }
 
-        private void ReadTaggedContour(List<DrawingLineSegment> lines)
+        private void ReadTaggedContour(List<DrawingLineSegment> lines, List<DrawingArcSegment> arcs)
         {
             long offset = Offset;
             if (ReadByte() != 10)
                 throw FormatError.At("unexpected drawing snapshot contour tag", offset);
-            ReadContour(lines);
+            ReadContour(lines, arcs);
         }
 
-        private void ReadContour(List<DrawingLineSegment> lines)
+        private void ReadContour(List<DrawingLineSegment> lines, List<DrawingArcSegment> arcs)
         {
             uint count = ReadCount();
             for (uint i = 0; i < count; i++)
@@ -163,7 +166,7 @@ internal static class DrawingSnapshotGraphicsReader
                         lines.Add(ReadLine());
                         break;
                     case 3:
-                        SkipCurvedSegment();
+                        arcs.Add(ReadArc());
                         break;
                     default:
                         throw FormatError.At("unexpected drawing snapshot contour segment tag", offset);
@@ -226,18 +229,26 @@ internal static class DrawingSnapshotGraphicsReader
             }
         }
 
-        private DrawingLineSegment ReadLine()
+        private DrawingLineSegment ReadLine() => new(ReadPoint(), ReadPoint());
+
+        private DrawingArcSegment ReadArc()
         {
-            var start = new DrawingPoint2D(ReadCoordinate(), ReadCoordinate());
-            var end = new DrawingPoint2D(ReadCoordinate(), ReadCoordinate());
-            return new DrawingLineSegment(start, end);
+            DrawingPoint2D start = ReadPoint();
+            DrawingPoint2D end = ReadPoint();
+            float ratio = Bytes.F32(_data, Offset);
+            if (!float.IsFinite(ratio))
+                throw FormatError.At("drawing snapshot arc sagitta ratio must be finite", Offset);
+            Offset += sizeof(float);
+            return new DrawingArcSegment(start, end, ratio);
         }
+
+        private DrawingPoint2D ReadPoint() => new(ReadCoordinate(), ReadCoordinate());
 
         private double ReadCoordinate()
         {
             double value = _modern ? Bytes.F64(_data, Offset) : Bytes.F32(_data, Offset);
             if (!double.IsFinite(value))
-                throw FormatError.At("drawing snapshot line coordinate must be finite", Offset);
+                throw FormatError.At("drawing snapshot segment coordinate must be finite", Offset);
             Offset += CoordinateWidth;
             return value;
         }
@@ -247,8 +258,6 @@ internal static class DrawingSnapshotGraphicsReader
             Bytes.Need(Offset, 1, _data.Length, "drawing snapshot graphic data");
             return _data[(int)Offset++];
         }
-
-        private void SkipCurvedSegment() => Skip(4 * CoordinateWidth + sizeof(float));
 
         private void SkipPositionAndMetrics() => Skip(2 * CoordinateWidth + 3 * sizeof(float));
 
