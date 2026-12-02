@@ -118,6 +118,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="ObjectModificationRow"/> (size 20).</summary>
     public IReadOnlyList<ObjectModificationRow> AsObjectModifications() => DecodeRows(ObjectModificationRow.ExpectedRowSize, r => r.AsObjectModification());
 
+    /// <summary>Decodes all rows of this section as <see cref="GridPlaneLabelRow"/> (size 100).</summary>
+    public IReadOnlyList<GridPlaneLabelRow> AsGridPlaneLabels() =>
+        DecodeRows(GridPlaneLabelRow.ExpectedRowSize, row => row.AsGridPlaneLabel());
+
     /// <summary>Decodes all rows of this section as <see cref="BoltHoleRow"/> (size 48).</summary>
     public IReadOnlyList<BoltHoleRow> AsBoltHoles() => DecodeRows(BoltHoleRow.ExpectedRowSize, r => r.AsBoltHole());
 

@@ -141,6 +141,9 @@ or `PaperLineOffset / StoredScale` for scales below one. The result uses the sto
 `DrawingGridLine.GridId` to `DrawingGrid.Id` in the same drawing. Resolve each
 `ModelObjectGuid` using `TeklaModel.FindObject(Guid)` on the corresponding model.
 Nonzero text head IDs refer to chains in `ReadTextSection()`. The chains may be empty.
+For the model grid plane's label, match the resolved model object's `Id` to the `Id` from
+`Db1Document.ReadGridPlaneLabels()`. That method returns the active rows of table 139.
+`TableSection.AsGridPlaneLabels()` decodes all rows of that table.
 
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`

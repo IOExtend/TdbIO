@@ -38,4 +38,30 @@ public sealed partial class Db1Document
         }
         return section?.Rows.Where(r => !r.IsDeleted).Select(r => r.AsDrawing()).ToArray() ?? [];
     }
+
+    /// <summary>Reads active grid plane labels from table 139, in file order.</summary>
+    /// <returns>The active labels, or an empty list when the file has no label rows.</returns>
+    /// <exception cref="InvalidDataException">The tables are malformed, the label table has rows of an unexpected size,
+    /// or a label cannot be decoded.</exception>
+    public IReadOnlyList<GridPlaneLabelRow> ReadGridPlaneLabels()
+    {
+        if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+
+        var labels = new List<GridPlaneLabelRow>();
+        foreach (var section in ReadTables())
+        {
+            if (section.Key != GridPlaneLabelRow.TableKey || section.Rows.Count == 0) continue;
+            if (section.RowSize != GridPlaneLabelRow.ExpectedRowSize)
+            {
+                string problem = string.Create(CultureInfo.InvariantCulture,
+                    $"the grid plane label table has rows of {section.RowSize} bytes, not {GridPlaneLabelRow.ExpectedRowSize}");
+                throw FormatError.At(problem, section.Offset);
+            }
+
+            foreach (var row in section.Rows)
+                if (row.IsActive)
+                    labels.Add(row.AsGridPlaneLabel());
+        }
+        return labels;
+    }
 }
