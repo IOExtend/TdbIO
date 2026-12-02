@@ -4,7 +4,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html); versions before 1.0 may change the
 API between minor releases.
 
-## [Unreleased]
+## [0.2.0] - 2026-11-29
 
 ### Added
 
@@ -63,6 +63,7 @@ API between minor releases.
 
 ### Fixed
 
+- IFC exports record the version of the TdbIO library in `IfcApplication.Version`.
 - The text values of table rows are no longer required to be UTF-8. They are single-byte in the code page of the system
   that saved the model, so `ReadModel()` and `tdbio export` failed with `invalid UTF-8 string` on every model saved on a
   non-English system. Each value is now read as ASCII or UTF-8 when its bytes are, else in code page 1251 or 1252,

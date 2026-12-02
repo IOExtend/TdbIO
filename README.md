@@ -43,8 +43,8 @@ The library targets .NET 8 and .NET 10. It uses managed code without package dep
 is tested on Windows, Linux and macOS. So that an export never overwrites its input, the command line tool asks the
 operating system whether two paths name the same file (symbolic links, junctions, hard links).
 
-`TdbIO.Scene`, the adapter from the object model to an IOScene scene document, is in this repository
-(`src/TdbIO.Scene`). It is not on nuget.org yet.
+[`TdbIO.Scene`](https://www.nuget.org/packages/TdbIO.Scene) converts the object model to an IOScene scene document.
+The first release of the adapter is version 0.2.0.
 
 ## Command line
 
@@ -203,7 +203,7 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 
 ## Limitations
 
-- Version 0.1.0 is a preview. The API can change before 1.0.
+- Version 0.2.0 is a preview. The API can change before 1.0.
 - Reading only. There is no support for writing or changing files.
 - Rows are decoded into typed values only for the most used tables of a model database. `.db2` rows and the rows of the
   other tables are given as raw bytes with their offsets. The meaning of section keys, of descriptor words and of the

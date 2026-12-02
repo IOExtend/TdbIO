@@ -16,9 +16,8 @@ Structures: model databases (`.db1`, `.db2` and their `.bak` copies), DBV@ files
 - Reads DSTV NC parts, the block tree of templates and the pages of reports.
 - Gives every value whose meaning is not known as stored, and reports unexpected values as warnings.
 
-The library targets .NET 8 and .NET 10, has no package dependencies and never writes to the console. Version 0.1.0 is a
-preview: the object model, its exports and the `TdbIO.Scene` adapter are on the main branch and await their first
-release. Part geometry is approximated by boxes; see the limitations of the [README](https://github.com/IOExtend/TdbIO#limitations).
+The library targets .NET 8 and .NET 10, has no package dependencies and never writes to the console. Version 0.2.0
+adds the object model, its exports and the `TdbIO.Scene` adapter. Part geometry is approximated by boxes; see the limitations of the [README](https://github.com/IOExtend/TdbIO#limitations).
 
 ## Where to go next
 

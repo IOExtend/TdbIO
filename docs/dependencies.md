@@ -55,12 +55,12 @@ advisory is reported as an NU1901-NU1904 warning at restore. Check manually:
     dotnet list TdbIO.slnx package --vulnerable --include-transitive
     dotnet list TdbIO.slnx package --outdated
 
-At version 0.1.0 the audit reports no vulnerable packages in any project. Re-run it when changing dependencies.
+At version 0.2.0 the audit reports no vulnerable packages in any project. Re-run it when changing dependencies.
 
 ## Build settings
 
 `Directory.Build.props` sets `LangVersion` 14.0, `Nullable` enable, `ImplicitUsings` enable, `Deterministic` true,
-`EmbedUntrackedSources` true, `PublishRepositoryUrl` true, `VersionPrefix` 0.1.0, symbol packages (`snupkg`), a
+`EmbedUntrackedSources` true, `PublishRepositoryUrl` true, `VersionPrefix` 0.2.0, symbol packages (`snupkg`), a
 `PathMap` that keeps the build folder out of binaries, and `ContinuousIntegrationBuild` true when `CI`,
 `GITHUB_ACTIONS` or `TF_BUILD` is set. `src/Directory.Build.props` turns warnings into errors for the library and the
 tool; the library generates XML documentation for every public member. `tests/Directory.Build.props` turns warnings into
