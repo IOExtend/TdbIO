@@ -27,6 +27,12 @@ internal static class Bytes
         return BinaryPrimitives.ReadInt32LittleEndian(d[(int)at..]);
     }
 
+    public static ushort U16(ReadOnlySpan<byte> d, long at)
+    {
+        Need(at, 2, d.Length, "u16");
+        return BinaryPrimitives.ReadUInt16LittleEndian(d[(int)at..]);
+    }
+
     public static ushort U16BE(ReadOnlySpan<byte> d, long at)
     {
         Need(at, 2, d.Length, "u16");

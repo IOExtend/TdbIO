@@ -226,6 +226,10 @@ It checks the two copies of these dimensions in the drawing file. Invalid or con
 after the 144-byte header. `Payload` includes the header. `TdbReadOptions.TextEncoding` can override
 title decoding. The `tdbio info` command reports the snapshot title, dimensions, first view ID and content range.
 
+`ReadLeadingViewHeaders()` reads consecutive view headers through the first one that declares graphic
+objects. The supported layouts have marker 0x71, 0x74, 0x76 or 0x78 at byte 4. Each header exposes
+its ID, paper origin, stored scale, stored object count and the offset after the header.
+
 ## Drawing layouts
 
 `DrawingLayoutDocument` exposes `Version`, `HeaderEntryCount`, `GetHeaderEntryId(index)`, `ContentOffset`,

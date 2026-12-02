@@ -47,6 +47,7 @@ API between minor releases.
   Version 9.52 also exposes stored layout options and frame records.
 - `DrawingSnapshotDocument` reads the size, title and first view ID of an uncompressed `.dg.dpm` drawing snapshot.
   The graphic data is available as raw bytes. `tdbio info` reports the snapshot header.
+  `ReadLeadingViewHeaders()` reads view metadata through the first view with graphic objects.
 
 ## [0.2.0] - 2026-11-29
 

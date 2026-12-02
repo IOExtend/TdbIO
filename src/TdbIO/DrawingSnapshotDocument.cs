@@ -10,6 +10,7 @@ public sealed class DrawingSnapshotDocument : TdbDocument
     private const int SizeOffset = 8;
     private const int TitleOffset = 24;
     private const byte ViewTag = 6;
+    private const byte ObjectTag = 4;
 
     private DrawingSnapshotDocument(byte[] payload, uint field3, DrawingSize size, string title, int firstViewId)
         : base(TdbFileKind.DrawingSnapshot, [])
@@ -42,6 +43,53 @@ public sealed class DrawingSnapshotDocument : TdbDocument
     /// <summary>The stored graphic data following the header.</summary>
     public ReadOnlyMemory<byte> Content => Payload[ContentOffset..];
 
+    /// <summary>Reads the leading view headers in file order, through the first view that declares objects.</summary>
+    /// <returns>Each leading empty view header and the header of the first view with graphic objects, when present.</returns>
+    /// <exception cref="NotSupportedException">The snapshot's view header layout is not supported.</exception>
+    /// <exception cref="InvalidDataException">A view header or the first graphic object marker is malformed or cut.</exception>
+    public IEnumerable<DrawingSnapshotViewHeader> ReadLeadingViewHeaders()
+    {
+        byte layout = Payload.Span[4];
+        var (length, scaleOffset, countWidth) = layout switch
+        {
+            0x71 => (95, 85, sizeof(ushort)),
+            0x74 or 0x76 => (113, 93, sizeof(uint)),
+            0x78 => (121, 101, sizeof(uint)),
+            _ => throw new NotSupportedException($"Drawing snapshot view header layout 0x{layout:X2} is not supported."),
+        };
+
+        long offset = ContentOffset;
+        while (offset < Payload.Length)
+        {
+            Bytes.Need(offset, length, Payload.Length, "drawing snapshot view header");
+            if (Payload.Span[(int)offset] != ViewTag)
+                throw FormatError.At("unexpected drawing snapshot view tag", offset);
+
+            int id = Bytes.I32(Payload.Span, offset + 1);
+            var origin = new DrawingPoint2D(
+                ReadFiniteViewValue(offset + 5, "paper origin coordinate"),
+                ReadFiniteViewValue(offset + 13, "paper origin coordinate"));
+            double scale = ReadFiniteViewValue(offset + scaleOffset, "scale");
+            if (scale <= 0)
+                throw FormatError.At("drawing snapshot view scale must be positive", offset + scaleOffset);
+
+            long next = offset + length;
+            uint objects = countWidth == sizeof(ushort)
+                ? Bytes.U16(Payload.Span, next - countWidth)
+                : Bytes.U32(Payload.Span, next - countWidth);
+            if (objects != 0)
+            {
+                Bytes.Need(next, 1, Payload.Length, "first drawing snapshot graphic object tag");
+                if (Payload.Span[(int)next] != ObjectTag)
+                    throw FormatError.At("unexpected first drawing snapshot graphic object tag", next);
+            }
+
+            yield return new DrawingSnapshotViewHeader(offset, id, origin, scale, objects, next);
+            if (objects != 0) yield break;
+            offset = next;
+        }
+    }
+
     internal static bool HasHeader(ReadOnlySpan<byte> head) =>
         head.Length >= HeaderLength && head.StartsWith("DPM"u8) && head[7] == 0;
 
@@ -64,5 +112,13 @@ public sealed class DrawingSnapshotDocument : TdbDocument
         if (!double.IsFinite(dimension) || dimension <= 0)
             throw FormatError.At("drawing snapshot dimensions must be positive and finite", offset);
         return dimension;
+    }
+
+    private double ReadFiniteViewValue(long offset, string field)
+    {
+        double value = Bytes.F64(Payload.Span, offset);
+        if (!double.IsFinite(value))
+            throw FormatError.At($"drawing snapshot view {field} must be finite", offset);
+        return value;
     }
 }
