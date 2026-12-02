@@ -395,8 +395,8 @@ and the linked point list ID or raw field at offset 16. Resolved points appear i
 with their XYZ values, codes and four raw parameters. `GeometryListPoint.CornerRadius` and the
 JSON field `cornerRadius` give the stored radius in millimetres for codes 20 and 30.
 
-`ModelPart.CenteredPlateGeometry` reconstructs the two boundary contours of a straight-edged
-base plate in model millimetres. It requires a part of stored type 2 and subtype 1, a
+`ModelPart.CenteredPlateGeometry` reconstructs the two boundary contours of a base plate in
+model millimetres. It requires a part of stored type 2 and subtype 1, a
 thickness-only `PL` profile, a supported active positioning record in table 119, and an
 planar contour from node kind 1. The contour already lies on the positioned midplane for the
 supported depth settings. The reader supports stored depth codes 0 and 1 with zero offset, and
@@ -406,7 +406,15 @@ line chamfer requires equal positive distances along the adjacent edges and zero
 Chamfers must leave room on their adjacent edges. The reconstructed midplane projects local
 Z residuals of magnitude at most 0.00000001 mm to zero. The raw coordinates remain available in
 `StoredGeometry`. The `centeredPlateGeometry` JSON object contains the thickness, unit normal and
-both face contours. These are base plate boundaries before other model operations.
+both face contours. `ModelPlateGeometry.Arcs` describes circular edges shared by both contours
+and appears as `arcs` in JSON when present. A code 20 corner is a tangent rounding. Code 30
+uses the saved corner as its circle center. These codes require a positive radius in the first
+parameter, zero for the other three, and an orthonormal stored plane frame. An arc's
+`startVertexIndex` links to a vertex of each face boundary and its end is the following vertex.
+`center` is in the midplane in model millimetres. Offset it by half the thickness along or
+against `normal` for the two face centers. `radius` is in millimetres and the sign of
+`sweepRadians` follows the right-hand rule around `normal`. The contours describe the
+base plate before other model operations.
 
 ## Scene adapter
 
@@ -419,7 +427,8 @@ both face contours. These are base plate boundaries before other model operation
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
-The adapter builds closed meshes from simple centered base plate contours, including concave boundaries. Other parts
+The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
+Circular edges are sampled in steps of up to five degrees. Other parts
 with usable axes get rectangular proxies. `ElementsWithGeometry` includes both kinds of mesh.
 The scene is intended for viewing. Reconstructed meshes represent the base plates before other
 model operations.

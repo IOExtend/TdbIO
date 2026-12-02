@@ -47,6 +47,44 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(20, 95, 35, Math.PI / 2)]
+    [InlineData(30, 100, 30, -Math.PI / 2)]
+    public void ReadsCircularCornersInModelCoordinates(int code, double centerY, double centerZ, double sweep)
+    {
+        var model = Open(pointCode: code, corner: new(5, 0, 0, 0)).ReadModel();
+        var plate = Assert.IsType<ModelPlateGeometry>(Assert.Single(model.Parts).CenteredPlateGeometry);
+        var arc = Assert.Single(plate.Arcs);
+        Assert.Equal(5, arc.Radius);
+        Assert.Equal(1, arc.StartVertexIndex);
+        Assert.Equal(sweep, arc.SweepRadians, 12);
+        Assert.Equal(10, arc.Center.X, 12);
+        Assert.Equal(centerY, arc.Center.Y, 12);
+        Assert.Equal(centerZ, arc.Center.Z, 12);
+        Assert.Equal(95, plate.NegativeFace[1].Y, 12);
+        Assert.Equal(30, plate.NegativeFace[1].Z, 12);
+        Assert.Equal(100, plate.NegativeFace[2].Y, 12);
+        Assert.Equal(35, plate.NegativeFace[2].Z, 12);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var value = json.RootElement.GetProperty("parts")[0].GetProperty("centeredPlateGeometry")
+            .GetProperty("arcs")[0];
+        Assert.Equal(1, value.GetProperty("startVertexIndex").GetInt32());
+        Assert.Equal(sweep, value.GetProperty("sweepRadians").GetDouble(), 12);
+        Assert.Equal(centerY, value.GetProperty("center").GetProperty("y").GetDouble(), 12);
+    }
+
+    [Theory]
+    [InlineData(20, 31f, 0f, 0f)]
+    [InlineData(20, 5f, 0f, 2f)]
+    [InlineData(30, 5f, 5f, 0f)]
+    public void KeepsUnsupportedCircularParametersInStoredGeometry(int code, float radius, float other, float height)
+    {
+        var part = Assert.Single(Open(pointCode: code, corner: new(radius, other, height, 0)).ReadModel().Parts);
+        Assert.Null(part.CenteredPlateGeometry);
+        Assert.Equal(radius, part.StoredGeometry?.Points?[1].CornerRadius);
+    }
+
+    [Theory]
     [InlineData(5f, 4f, 0f)]
     [InlineData(-5f, -5f, 0f)]
     [InlineData(5f, 5f, 2f)]

@@ -449,6 +449,28 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(0.0034, negativeFaceArea, 12);
     }
 
+    [Theory]
+    [InlineData(75, 5, Math.PI / 2)]
+    [InlineData(80, 0, -Math.PI / 2)]
+    public void TessellatesCircularCornersOnBothFaces(double centerX, double centerY, double sweep)
+    {
+        ModelVector3D[] boundary = [new(0, 0, 0), new(75, 0, 0), new(80, 5, 0), new(80, 40, 0), new(0, 40, 0)];
+        var plate = new ModelPlateGeometry(5, new(0, 0, 1), boundary,
+            boundary.Select(point => point with { Z = 5 }).ToArray(), [new(1, new(centerX, centerY, 2.5), 5, sweep)]);
+
+        var result = TdbSceneReader.Read(SinglePartModel("PL5", null, null, plate: plate));
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(1, result.CenteredPlateCount);
+        const int verticesPerFace = 22;
+        Assert.Equal(4 * verticesPerFace - 4, mesh.Indices.Count / 3);
+        foreach (var face in new[] { mesh.Vertices.Take(verticesPerFace), mesh.Vertices.Skip(verticesPerFace).Take(verticesPerFace) })
+        {
+            int onCircle = face.Count(p => Math.Abs(double.Hypot(p.X - centerX * 0.001, p.Y - centerY * 0.001)
+                - 0.005) <= 1e-12);
+            Assert.Equal(19, onCircle);
+        }
+    }
+
     [Fact]
     public void ASelfIntersectingPlateUsesTheExistingProxy()
     {

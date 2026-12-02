@@ -419,7 +419,7 @@ public sealed class ModelPart : ModelObject
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
 
-    /// <summary>The base plate's two face contours when its straight boundary, thickness and stored midplane resolve.</summary>
+    /// <summary>The base plate's two face contours when its boundary, thickness and stored midplane resolve.</summary>
     public ModelPlateGeometry? CenteredPlateGeometry { get; internal init; }
 
     /// <summary>All bolts connected to this part.</summary>

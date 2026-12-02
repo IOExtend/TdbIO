@@ -281,6 +281,20 @@ internal static class ModelJsonWriter
         foreach (ModelVector3D point in plate.PositiveFace)
             WriteVector(writer, null, point);
         writer.WriteEndArray();
+        if (plate.Arcs.Count > 0)
+        {
+            writer.WriteStartArray("arcs");
+            foreach (ModelPlateArc arc in plate.Arcs)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("startVertexIndex", arc.StartVertexIndex);
+                WriteVector(writer, "center", arc.Center);
+                writer.WriteNumber("radius", arc.Radius);
+                writer.WriteNumber("sweepRadians", arc.SweepRadians);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
         writer.WriteEndObject();
     }
 

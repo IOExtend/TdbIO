@@ -34,7 +34,7 @@ internal static class CenteredPlateReader
 
     internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame, IReadOnlyList<GeometryListPoint> contour)
     {
-        if (ReadPlanarBoundary(contour) is not { } boundary)
+        if (ReadPlanarBoundary(contour, out var arcs) is not { } boundary)
             return null;
         int count = boundary.Count;
 
@@ -43,6 +43,9 @@ internal static class CenteredPlateReader
         var cross = new ModelVector3D(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
         double length = double.Hypot(double.Hypot(cross.X, cross.Y), cross.Z);
         if (!double.IsFinite(length) || length == 0)
+            return null;
+
+        if (arcs is not null && !IsOrthonormal(a, b))
             return null;
 
         var normal = new ModelVector3D(cross.X / length, cross.Y / length, cross.Z / length);
@@ -61,24 +64,39 @@ internal static class CenteredPlateReader
             if (point == next) return null;
 
             twiceArea += (point.X - first.X) * (next.Y - first.Y) - (point.Y - first.Y) * (next.X - first.X);
-            var center = new ModelVector3D(
-                frame.Origin.X + point.X * a.X + point.Y * b.X,
-                frame.Origin.Y + point.X * a.Y + point.Y * b.Y,
-                frame.Origin.Z + point.X * a.Z + point.Y * b.Z);
+            ModelVector3D center = ToModelPoint(point);
             negativeFace[i] = Offset(center, normal, -half);
             positiveFace[i] = Offset(center, normal, half);
             if (!IsFinite(negativeFace[i]) || !IsFinite(positiveFace[i]) || negativeFace[i] == positiveFace[i])
                 return null;
         }
 
+        if (arcs is not null)
+        {
+            for (int i = 0; i < arcs.Count; i++)
+            {
+                ModelVector3D center = ToModelPoint(arcs[i].Center);
+                if (!IsFinite(center)) return null;
+                ModelPlateArc arc = arcs[i];
+                twiceArea += arc.Radius * arc.Radius * (arc.SweepRadians - Math.Sin(arc.SweepRadians));
+                arcs[i] = arc with { Center = center };
+            }
+        }
         return double.IsFinite(twiceArea) && twiceArea != 0
-            ? new ModelPlateGeometry(thickness, normal, negativeFace, positiveFace)
+            ? new ModelPlateGeometry(thickness, normal, negativeFace, positiveFace, arcs?.ToArray())
             : null;
+
+        ModelVector3D ToModelPoint(ModelVector3D point) => new(
+            frame.Origin.X + point.X * a.X + point.Y * b.X,
+            frame.Origin.Y + point.X * a.Y + point.Y * b.Y,
+            frame.Origin.Z + point.X * a.Z + point.Y * b.Z);
     }
 
-    private static List<ModelVector3D>? ReadPlanarBoundary(IReadOnlyList<GeometryListPoint> points)
+    private static List<ModelVector3D>? ReadPlanarBoundary(IReadOnlyList<GeometryListPoint> points,
+        out List<ModelPlateArc>? arcs)
     {
         const double planeToleranceMm = 1e-8;
+        arcs = null;
         int count = points.Count;
         var first = points[0];
         var last = points[^1];
@@ -91,17 +109,23 @@ internal static class CenteredPlateReader
         if (count < 3 || points.Any(point => Math.Abs(point.Position.Z) > planeToleranceMm))
             return null;
 
-        var trims = new double[count];
+        var trims = new CornerTrim[count];
         for (int i = 0; i < count; i++)
         {
             var point = points[i];
             var parameters = point.Parameters;
             if (point.Code == 0 && parameters == default) continue;
-            if (point.Code != 10 || parameters.Field256 != parameters.Field296 ||
-                parameters.Field376 != 0 || parameters.Field416 != 0 ||
-                parameters.Field256 <= 0)
+            if (parameters.Field376 != 0 || parameters.Field416 != 0 || parameters.Field256 <= 0)
                 return null;
-            trims[i] = parameters.Field256;
+            if (point.Code == 10 && parameters.Field256 == parameters.Field296)
+            {
+                trims[i] = new(parameters.Field256, default, 0);
+                continue;
+            }
+            if (point.Code is not (20 or 30) || parameters.Field296 != 0 ||
+                !TryReadArc(point, points[i == 0 ? count - 1 : i - 1].Position,
+                    points[(i + 1) % count].Position, out trims[i]))
+                return null;
         }
 
         var boundary = new List<ModelVector3D>(count);
@@ -111,19 +135,66 @@ internal static class CenteredPlateReader
             ModelVector3D point = points[i].Position;
             ModelVector3D next = points[nextIndex].Position;
             double length = EdgeLength(point, next);
-            if (!double.IsFinite(length) || length <= trims[i] + trims[nextIndex])
+            CornerTrim trim = trims[i];
+            if (!double.IsFinite(length) || length <= trim.Distance + trims[nextIndex].Distance)
                 return null;
-            if (trims[i] == 0)
+            if (trim.Distance == 0)
             {
                 boundary.Add(point with { Z = 0 });
                 continue;
             }
             ModelVector3D previous = points[i == 0 ? count - 1 : i - 1].Position;
-            boundary.Add(TrimPoint(point, previous, trims[i] / EdgeLength(point, previous)));
-            boundary.Add(TrimPoint(point, next, trims[i] / length));
+            if (trim.Sweep != 0)
+                (arcs ??= []).Add(new(boundary.Count, trim.Center, points[i].Parameters.Field256, trim.Sweep));
+            boundary.Add(TrimPoint(point, previous, trim.Distance / EdgeLength(point, previous)));
+            boundary.Add(TrimPoint(point, next, trim.Distance / length));
         }
         return boundary;
     }
+
+    private static bool TryReadArc(GeometryListPoint corner, ModelVector3D previous, ModelVector3D next,
+        out CornerTrim trim)
+    {
+        trim = default;
+        var point = corner.Position;
+        double before = EdgeLength(point, previous), after = EdgeLength(point, next);
+        if (!(before > 0 && after > 0) || !double.IsFinite(before) || !double.IsFinite(after))
+            return false;
+
+        double ax = (previous.X - point.X) / before, ay = (previous.Y - point.Y) / before;
+        double bx = (next.X - point.X) / after, by = (next.Y - point.Y) / after;
+        double cross = ax * by - ay * bx;
+        double dot = ax * bx + ay * by;
+        if (cross == 0) return false;
+
+        double radius = corner.Parameters.Field256;
+        if (corner.Code == 30)
+        {
+            trim = new(radius, point with { Z = 0 }, Math.Atan2(cross, dot));
+            return true;
+        }
+
+        // A tangent round uses the interior angle bisector. Half-angle norms avoid cancellation near 0 or pi.
+        double sum = double.Hypot(ax + bx, ay + by), difference = double.Hypot(ax - bx, ay - by);
+        double distance = radius * sum / difference;
+        double centerScale = 2 * radius / (sum * difference);
+        var center = new ModelVector3D(point.X + (ax + bx) * centerScale, point.Y + (ay + by) * centerScale, 0);
+        if (!IsFinite(center) || !double.IsFinite(distance) || distance <= 0)
+            return false;
+        trim = new(distance, center, Math.Atan2(-cross, -dot));
+        return true;
+    }
+
+    private static bool IsOrthonormal(ModelVector3D a, ModelVector3D b)
+    {
+        const double tolerance = 1e-8;
+        return Math.Abs(Dot(a, a) - 1) <= tolerance && Math.Abs(Dot(b, b) - 1) <= tolerance &&
+            Math.Abs(Dot(a, b)) <= tolerance;
+    }
+
+    private static double Dot(ModelVector3D a, ModelVector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    private readonly record struct CornerTrim(double Distance, ModelVector3D Center, double Sweep);
 
     private static double EdgeLength(ModelVector3D a, ModelVector3D b) =>
         double.Hypot(b.X - a.X, b.Y - a.Y);
