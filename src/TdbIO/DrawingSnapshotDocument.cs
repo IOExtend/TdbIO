@@ -11,9 +11,11 @@ public sealed class DrawingSnapshotDocument : TdbDocument
     private const int TitleOffset = 24;
     private const byte ViewTag = 6;
     private const byte ObjectTag = 4;
+    private readonly Encoding? _textEncoding;
     private byte Layout => Payload.Span[4];
 
-    private DrawingSnapshotDocument(byte[] payload, uint field3, DrawingSize size, string title, int firstViewId)
+    private DrawingSnapshotDocument(byte[] payload, uint field3, DrawingSize size, string title, int firstViewId,
+        Encoding? textEncoding)
         : base(TdbFileKind.DrawingSnapshot, [])
     {
         Payload = payload;
@@ -21,6 +23,7 @@ public sealed class DrawingSnapshotDocument : TdbDocument
         Size = size;
         Title = title;
         FirstViewId = firstViewId;
+        _textEncoding = textEncoding;
     }
 
     /// <summary>The raw 32-bit value at offset 3 from the start of the file.</summary>
@@ -62,7 +65,7 @@ public sealed class DrawingSnapshotDocument : TdbDocument
     }
 
     /// <summary>Reads the graphic objects of the first view that declares objects, in file order.</summary>
-    /// <returns>The raw object records and their decoded geometry. An all-empty snapshot yields an empty list.</returns>
+    /// <returns>The raw object records and their decoded geometry and text. An all-empty snapshot yields an empty list.</returns>
     /// <exception cref="NotSupportedException">The snapshot layout or a graphic command is not supported.</exception>
     /// <exception cref="InvalidDataException">A record, graphic primitive, or object boundary is malformed or cut.</exception>
     public IReadOnlyList<DrawingSnapshotGraphicObject> ReadLeadingViewObjects()
@@ -70,7 +73,7 @@ public sealed class DrawingSnapshotDocument : TdbDocument
         DrawingSnapshotViewHeader view = ReadLeadingViewHeaders().Last();
         return view.StoredObjectCount == 0
             ? []
-            : DrawingSnapshotGraphicsReader.ReadObjects(Payload, view, Layout, counted: true, out _);
+            : DrawingSnapshotGraphicsReader.ReadObjects(Payload, view, Layout, _textEncoding, counted: true, out _);
     }
 
     /// <summary>Reads graphic views in file order, including empty views, in layouts 0x71, 0x74, 0x76 and 0x78.</summary>
@@ -90,7 +93,7 @@ public sealed class DrawingSnapshotDocument : TdbDocument
             IReadOnlyList<DrawingSnapshotGraphicObject> objects = [];
             if (view.StoredObjectCount != 0)
             {
-                objects = DrawingSnapshotGraphicsReader.ReadObjects(Payload, view, layout, firstPopulated, out offset);
+                objects = DrawingSnapshotGraphicsReader.ReadObjects(Payload, view, layout, _textEncoding, firstPopulated, out offset);
                 firstPopulated = false;
             }
             yield return new DrawingSnapshotGraphicView(view, objects);
@@ -146,7 +149,7 @@ public sealed class DrawingSnapshotDocument : TdbDocument
         double height = ReadPositiveSize(payload, SizeOffset + sizeof(double));
         string title = Bytes.Text(payload, TitleOffset, HeaderLength - TitleOffset, textEncoding);
         return new DrawingSnapshotDocument(payload, Bytes.U32(payload, 3), new DrawingSize(width, height), title,
-            Bytes.I32(payload, HeaderLength + 1));
+            Bytes.I32(payload, HeaderLength + 1), textEncoding);
     }
 
     private static double ReadPositiveSize(ReadOnlySpan<byte> payload, int offset)

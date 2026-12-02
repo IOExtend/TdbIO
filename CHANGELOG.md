@@ -53,6 +53,7 @@ API between minor releases.
   contour segments. Both readers support layouts 0x71, 0x74, 0x76 and 0x78 and preserve counted hatch families.
   `DrawingSnapshotGraphicObject.Arcs` provides circular segments with their stored sagitta ratio and signed sweep.
   `Circles` and `Points` expose circles and standalone positions in view coordinates.
+  `Texts` exposes text and font names with their stored positions, rotations and heights.
 
 ## [0.2.0] - 2026-11-29
 

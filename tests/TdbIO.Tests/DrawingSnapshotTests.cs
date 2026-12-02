@@ -408,6 +408,68 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(265L + record.Length, error.Data["Offset"]);
     }
 
+    [Theory]
+    [InlineData(0x71, 95, 85, 2)]
+    [InlineData(0x74, 113, 93, 4)]
+    [InlineData(0x76, 113, 93, 4)]
+    [InlineData(0x78, 121, 101, 4)]
+    public void ReadsTextWithTheLayoutPrecisionAndPreservesLengthDelimitedContents(int layout, int headerLength,
+        int scaleOffset, int headerCountWidth)
+    {
+        const string contents = " Ж\0A ";
+        byte[] text = Encoding.UTF8.GetBytes(contents);
+        byte[] font = Ascii("Example Bold");
+        bool wide = layout == 0x78;
+        byte[] count = layout == 0x71 ? [1, 0] : [1];
+        byte[] style = new byte[wide ? 7 : 4];
+        byte[] position = wide ? Coordinates(1.25, -2.5) : SingleCoordinates(1.25f, -2.5f);
+        byte[] command = Concat([5], position, SingleCoordinates(-0.125f, 2.5f, 1.75f),
+            [(byte)text.Length], text, [(byte)font.Length], font);
+        byte[] decorated = GraphicObject(42, 10, Concat(count, style, command));
+        byte[] empty = GraphicObject(43, 10, Concat(new byte[count.Length], style));
+        byte[] view = ViewHeader(headerLength, scaleOffset, headerCountWidth, 7, 12, 2);
+        var snapshot = Open(SnapshotWithViews(layout, view, decorated, empty));
+
+        var objects = Assert.Single(snapshot.ReadGraphicViews()).Objects;
+        var expected = new DrawingSnapshotText(new(1.25, -2.5), -0.125f, 2.5f, 1.75f, contents, "Example Bold");
+        Assert.Equal(decorated, objects[0].Record.ToArray());
+        Assert.Equal(expected, Assert.Single(objects[0].Texts));
+        Assert.Empty(objects[1].Texts);
+        Assert.Empty(default(DrawingSnapshotGraphicObject).Texts);
+    }
+
+    [Fact]
+    public void CommandTextHonorsExplicitEncodingAndReportsRejectedByteOffset()
+    {
+        byte[] command = Concat([5], Coordinates(1, 2), SingleCoordinates(0, 2.5f, 2.5f),
+            [2, (byte)'x', 0xe9, 0]);
+        byte[] record = GraphicObject(42, 10, Concat([1], new byte[7], command));
+        byte[] bytes = SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record);
+        var latin = Assert.IsType<DrawingSnapshotDocument>(TdbFile.Open(new MemoryStream(bytes),
+            options: new TdbReadOptions { TextEncoding = Encoding.Latin1 }));
+        var text = Assert.Single(Assert.Single(latin.ReadLeadingViewObjects()).Texts);
+        Assert.Equal("xé", text.Contents);
+        Assert.Empty(text.FontName);
+
+        Encoding strictAscii = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback,
+            DecoderFallback.ExceptionFallback);
+        var ascii = Assert.IsType<DrawingSnapshotDocument>(TdbFile.Open(new MemoryStream(bytes),
+            options: new TdbReadOptions { TextEncoding = strictAscii }));
+        var error = Assert.Throws<InvalidDataException>(() => ascii.ReadLeadingViewObjects());
+        Assert.Equal(265L + record.Length - 2, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void TruncatedFontNameReportsTheStringOffset()
+    {
+        byte[] command = Concat([5], Coordinates(1, 2), SingleCoordinates(0, 2.5f, 2.5f), [0, 2, (byte)'x']);
+        byte[] record = GraphicObject(42, 10, Concat([1], new byte[7], command));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + record.Length - 1, error.Data["Offset"]);
+    }
+
     [Fact]
     public void Layout71ReadsPrimitiveCountsAsTwoBytes()
     {

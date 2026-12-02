@@ -75,12 +75,24 @@ internal static class Bytes
         var field = d.Slice((int)at, length);
         int nul = field.IndexOf((byte)0);
         if (nul >= 0) field = field[..nul];
+        return DecodeText(field, at, encoding, codePage);
+    }
+
+    /// <summary>Decodes exactly <paramref name="length"/> text bytes, including any embedded zero.</summary>
+    public static string LengthDelimitedText(ReadOnlySpan<byte> data, long at, int length, Encoding? encoding)
+    {
+        Need(at, length, data.Length, "string");
+        return DecodeText(data.Slice((int)at, length), at, encoding, null);
+    }
+
+    private static string DecodeText(ReadOnlySpan<byte> field, long at, Encoding? encoding, int? codePage)
+    {
         if (field.IsEmpty) return string.Empty;
         try
         {
             return TextDecoding.DecodeUnmarked(field, encoding, out _, codePage);
         }
-        // The offsets of TextDecoding count from the value; the offsets of a row count from the body.
+        // TextDecoding offsets count from the value, so add its position within the data.
         catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)
         {
             throw FormatError.At(FormatError.WithoutOffset(e.Message), at + inner, e.InnerException ?? e);

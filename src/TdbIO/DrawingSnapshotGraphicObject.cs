@@ -12,15 +12,17 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
     private readonly IReadOnlyList<DrawingArcSegment>? _arcs;
     private readonly IReadOnlyList<DrawingCircle>? _circles;
     private readonly IReadOnlyList<DrawingPoint2D>? _points;
+    private readonly IReadOnlyList<DrawingSnapshotText>? _texts;
 
     internal DrawingSnapshotGraphicObject(long offset, int id, byte typeCode, IReadOnlyList<DrawingLineSegment> lines,
         ReadOnlyMemory<byte> record, IReadOnlyList<DrawingArcSegment>? arcs, IReadOnlyList<DrawingCircle>? circles,
-        IReadOnlyList<DrawingPoint2D>? points)
+        IReadOnlyList<DrawingPoint2D>? points, IReadOnlyList<DrawingSnapshotText>? texts)
         : this(offset, id, typeCode, lines, record)
     {
         _arcs = arcs;
         _circles = circles;
         _points = points;
+        _texts = texts;
     }
 
     /// <summary>The circular arc segments in view-relative paper millimetres, in file order.</summary>
@@ -31,4 +33,7 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
 
     /// <summary>The standalone point commands in view-relative paper millimetres, in file order.</summary>
     public IReadOnlyList<DrawingPoint2D> Points => _points ?? [];
+
+    /// <summary>The stored text commands in file order.</summary>
+    public IReadOnlyList<DrawingSnapshotText> Texts => _texts ?? [];
 }

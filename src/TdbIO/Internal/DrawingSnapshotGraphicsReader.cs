@@ -1,12 +1,14 @@
+using System.Text;
+
 namespace TdbIO.Internal;
 
 /// <summary>Reads graphic records in a drawing snapshot.</summary>
 internal static class DrawingSnapshotGraphicsReader
 {
     public static IReadOnlyList<DrawingSnapshotGraphicObject> ReadObjects(ReadOnlyMemory<byte> payload,
-        DrawingSnapshotViewHeader view, byte layout, bool counted, out long next)
+        DrawingSnapshotViewHeader view, byte layout, Encoding? textEncoding, bool counted, out long next)
     {
-        var reader = new GraphicReader(payload.Span, view.ContentOffset, layout);
+        var reader = new GraphicReader(payload.Span, view.ContentOffset, layout, textEncoding);
         if (counted)
             Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * reader.MinimumObjectLength, payload.Length,
                 "drawing snapshot graphic objects");
@@ -26,15 +28,18 @@ internal static class DrawingSnapshotGraphicsReader
         private readonly ReadOnlySpan<byte> _data;
         private readonly bool _modern;
         private readonly bool _fixedCount16;
+        private readonly Encoding? _textEncoding;
         private readonly List<DrawingArcSegment> _arcs = [];
         private readonly List<DrawingCircle> _circles = [];
         private readonly List<DrawingPoint2D> _points = [];
+        private readonly List<DrawingSnapshotText> _texts = [];
 
-        public GraphicReader(ReadOnlySpan<byte> data, long offset, byte layout)
+        public GraphicReader(ReadOnlySpan<byte> data, long offset, byte layout, Encoding? textEncoding)
         {
             _data = data;
             _modern = layout == 0x78;
             _fixedCount16 = layout == 0x71;
+            _textEncoding = textEncoding;
             Offset = offset;
         }
 
@@ -60,11 +65,12 @@ internal static class DrawingSnapshotGraphicsReader
             _arcs.Clear();
             _circles.Clear();
             _points.Clear();
+            _texts.Clear();
             var lines = new List<DrawingLineSegment>();
             ReadCommands(counted, lines);
             return new DrawingSnapshotGraphicObject(offset, id, type, lines.AsReadOnly(),
                 payload.Slice((int)offset, (int)(Offset - offset)),
-                CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points));
+                CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points), CopyIfAny(_texts));
         }
 
         private static IReadOnlyList<T>? CopyIfAny<T>(List<T> values) =>
@@ -109,9 +115,7 @@ internal static class DrawingSnapshotGraphicsReader
                     _arcs.Add(ReadArc());
                     break;
                 case 5:
-                    SkipPositionAndMetrics();
-                    SkipText();
-                    SkipText();
+                    _texts.Add(ReadText());
                     break;
                 case 7:
                     SkipPositionAndMetrics();
@@ -239,6 +243,32 @@ internal static class DrawingSnapshotGraphicsReader
         }
 
         private DrawingLineSegment ReadLine() => new(ReadPoint(), ReadPoint());
+
+        private DrawingSnapshotText ReadText()
+        {
+            DrawingPoint2D position = ReadPoint();
+            float rotation = ReadTextMetric("rotation");
+            float height = ReadTextMetric("height");
+            float metric = ReadTextMetric("metric");
+            return new DrawingSnapshotText(position, rotation, height, metric, ReadTextValue(), ReadTextValue());
+        }
+
+        private float ReadTextMetric(string name)
+        {
+            float value = Bytes.F32(_data, Offset);
+            if (!float.IsFinite(value))
+                throw FormatError.At($"drawing snapshot text {name} must be finite", Offset);
+            Offset += sizeof(float);
+            return value;
+        }
+
+        private string ReadTextValue()
+        {
+            int length = ReadByte();
+            string text = Bytes.LengthDelimitedText(_data, Offset, length, _textEncoding);
+            Offset += length;
+            return text;
+        }
 
         private DrawingCircle ReadCircle()
         {
