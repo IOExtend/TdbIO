@@ -5,10 +5,6 @@ namespace TdbIO;
 
 public sealed partial class Db1Document
 {
-    private const int GridPlaneExtentTableKey = 138;
-    private const int GridPlaneExtentRowSize = 276;
-    private const int GridPlaneSecondLengthOffset = 264;
-
     /// <summary>Reads the table sections of the model database, from the first section to the end of
     /// <see cref="Payload"/>, which they must fill exactly. The rows are a view over the payload, so large tables cost no
     /// memory per row. Builds a new list on each call.</summary>
@@ -50,6 +46,13 @@ public sealed partial class Db1Document
     public IReadOnlyList<GridPlaneLabelRow> ReadGridPlaneLabels() =>
         ReadActiveRows(GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize, "grid plane label", row => row.AsGridPlaneLabel());
 
+    /// <summary>Reads active model plane records from table 138, in file order.</summary>
+    /// <returns>The active plane records, including planes with no grid label, or an empty list.</returns>
+    /// <exception cref="InvalidDataException">The tables are malformed, the plane table has rows of an unexpected size,
+    /// or a plane name or length cannot be decoded.</exception>
+    public IReadOnlyList<ModelPlaneRow> ReadModelPlanes() =>
+        ReadActiveRows(ModelPlaneRow.TableKey, ModelPlaneRow.ExpectedRowSize, "model plane", row => row.AsModelPlane());
+
     /// <summary>Reads active rectangular grid definitions from table 14, in file order.</summary>
     /// <returns>The active grid definitions, or an empty list when the file has no grid rows.</returns>
     /// <exception cref="InvalidDataException">The tables are malformed, the grid table has rows of an unexpected size,
@@ -73,7 +76,7 @@ public sealed partial class Db1Document
             .ToLookup(row => Bytes.I32(row.Body.Span, 0));
         var directions = ReadActiveTableRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize,
             "coordinate system directions").ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
-        var extents = ReadActiveTableRows(sections, GridPlaneExtentTableKey, GridPlaneExtentRowSize,
+        var extents = ReadActiveTableRows(sections, ModelPlaneRow.TableKey, ModelPlaneRow.ExpectedRowSize,
             "grid plane extent").ToLookup(row => Bytes.I32(row.Body.Span, 0));
 
         var planes = new List<GridPlaneGeometry>(labels.Length);
@@ -91,11 +94,7 @@ public sealed partial class Db1Document
             if (extents.Contains(label.Id))
             {
                 var extent = ReadSingleGridCoordinateRow(extents[label.Id], labelRow.Offset + 1, "extent");
-                double value = Bytes.F64(extent.Body.Span, GridPlaneSecondLengthOffset);
-                if (!double.IsFinite(value) || value < 0)
-                    throw FormatError.At("grid plane second length must be finite and nonnegative",
-                        extent.Offset + 1 + GridPlaneSecondLengthOffset);
-                secondLength = value;
+                secondLength = ModelPlaneRow.ReadSecondLength(extent);
             }
             planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes) { SecondLength = secondLength });
         }

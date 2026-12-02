@@ -162,6 +162,12 @@ view bounds. Pass a coordinate system and matching bounds from `ReadViewGeometry
 table 138. `CoordinateSystem.Length` gives the first span. With both spans available,
 `IntersectFiniteView(frame, bounds)` also clips the result to the saved grid plane rectangle.
 
+`Db1Document.ReadModelPlanes()` reads the active plane records in table 138, including planes
+without a row in table 139. Each `ModelPlaneRow` has the object ID, the stored name and the second
+span. The stored name may be empty. Grid labels come from table 139. Join the plane's ID to table 3
+for the origin and first span, then follow `AttrId` to table 47 for the two directions.
+`TableSection.AsModelPlanes()` decodes every row of the section.
+
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
 on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding model for each `ModelObjectGuid`.

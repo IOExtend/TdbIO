@@ -126,6 +126,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="ObjectModificationRow"/> (size 20).</summary>
     public IReadOnlyList<ObjectModificationRow> AsObjectModifications() => DecodeRows(ObjectModificationRow.ExpectedRowSize, r => r.AsObjectModification());
 
+    /// <summary>Decodes all rows of this section as <see cref="ModelPlaneRow"/> (size 276).</summary>
+    public IReadOnlyList<ModelPlaneRow> AsModelPlanes() =>
+        DecodeRows(ModelPlaneRow.ExpectedRowSize, row => row.AsModelPlane());
+
     /// <summary>Decodes all rows of this section as <see cref="GridPlaneLabelRow"/> (size 100).</summary>
     public IReadOnlyList<GridPlaneLabelRow> AsGridPlaneLabels() =>
         DecodeRows(GridPlaneLabelRow.ExpectedRowSize, row => row.AsGridPlaneLabel());

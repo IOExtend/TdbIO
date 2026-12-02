@@ -22,6 +22,8 @@ API between minor releases.
   Dimensions expose the set reference point and paper line offset, and compute a line point in view coordinates.
   `ReadGrids()` and `ReadGridLines()` expose drawing grids, their grid lines and model GUIDs.
 - `Db1Document.ReadGridPlaneLabels()` reads the labels of model grid planes from table 139.
+- `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
+  table 138, including planes without grid labels.
 - `Db1Document.ReadGridDefinitions()` reads rectangular grid definitions and expands their coordinate expressions.
 - `Db1Document.ReadGridPlaneGeometry()` resolves the saved origin and direction vectors of model grid planes.
   `GridPlaneGeometry.IntersectView()` computes a clipped segment in a supplied drawing view frame.
