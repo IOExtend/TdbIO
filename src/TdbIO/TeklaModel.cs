@@ -74,6 +74,9 @@ public sealed partial class TeklaModel
     /// <summary>All model objects, including parts, assemblies, bolts, welds and connections.</summary>
     public IReadOnlyList<ModelObject> Objects { get; }
 
+    /// <summary>Resolved fittings and plane cuts in relationship row order.</summary>
+    public IReadOnlyList<ModelPlaneOperation> PlaneOperations { get; internal init; } = [];
+
     /// <summary>Finds any model object by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelObject? FindObject(int id) => _objectsById.GetValueOrDefault(id);
 
@@ -222,7 +225,7 @@ public class ModelObject
         ? Internal.IfcGuid.ToIfcGuid(Guid)
         : Internal.IfcGuid.FromElementId(Id, GetType().Name);
 
-    /// <summary>The object type code (e.g. 1 for part, 2 for assembly, 3 for connection, 9 for bolt, 13 for weld).</summary>
+    /// <summary>The stored database object type code (e.g. 2 for part, 9 for fitting or 12 for plane cut).</summary>
     public int Type { get; }
 
     /// <summary>The object subtype code.</summary>
@@ -242,6 +245,9 @@ public class ModelObject
 
     /// <summary>User-defined and system numeric attributes associated with this object.</summary>
     public IReadOnlyDictionary<string, double> NumericAttributes { get; }
+
+    /// <summary>The resolved fittings and plane cuts that target this object in relationship row order.</summary>
+    public IReadOnlyList<ModelPlaneOperation> PlaneOperations { get; internal set; } = [];
 
     /// <summary>Gets a string attribute value by name, or <c>null</c> if not set.</summary>
     public string? GetStringAttribute(string name) =>

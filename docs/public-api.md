@@ -447,6 +447,14 @@ and tags linked part-cut operands with `isCuttingOperand`. For supported centere
 `CenteredPlateGeometry` also gives the two face contours. The target's native geometry describes the
 base body. Scene, HTML and IFC omit cutting operands from their exported elements.
 
+`TeklaModel.PlaneOperations` gives the fittings (type 9) and plane cuts (type 12) in stored relationship order.
+`ModelObject.PlaneOperations` gives the operations targeting that object, including parts, cutting operands and
+other objects represented in the model. Each `ModelPlaneOperation` links the target and the operation object
+and exposes its active table 16 relationship, table 3 coordinate system and table 47 directions. Its `Normal`
+is the normalized cross product of the two directions in stored order. Native JSON writes an optional
+top-level `planeOperations` array with these links and their geometry. The stored table 3 length appears as
+`coordinateLength` independently of the target's length.
+
 ## Scene adapter
 
 `TdbIO.Scene` (a separate package) turns a `TeklaModel` into an IOScene scene document in metres:

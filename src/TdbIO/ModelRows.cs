@@ -8,7 +8,7 @@ namespace TdbIO;
 /// <param name="ParentId">The parent object identifier (<c>kuuluu</c>).</param>
 /// <param name="AssemblyId">The assembly identifier the object belongs to.</param>
 /// <param name="Guid">The 128-bit RFC 4122 GUID of the object.</param>
-/// <param name="Type">The object type code (e.g. 1 for part, 2 for assembly).</param>
+/// <param name="Type">The stored database object type code (e.g. 2 for part, 9 for fitting or 12 for plane cut).</param>
 /// <param name="Subtype">The object subtype code.</param>
 /// <param name="ExternalType">The external type GUID.</param>
 /// <param name="Mask1">The first mask word.</param>

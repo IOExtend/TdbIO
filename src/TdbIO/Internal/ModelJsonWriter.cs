@@ -40,6 +40,8 @@ internal static class ModelJsonWriter
         writer.WriteNumber("objects", model.Objects.Count);
         writer.WriteEndObject();
 
+        WritePlaneOperations(writer, model.PlaneOperations);
+
         // Assemblies
         writer.WriteStartArray("assemblies");
         foreach (var a in model.Assemblies)
@@ -318,6 +320,28 @@ internal static class ModelJsonWriter
         writer.WriteEndArray();
 
         writer.WriteEndObject();
+    }
+
+    private static void WritePlaneOperations(Utf8JsonWriter writer, IReadOnlyList<ModelPlaneOperation> operations)
+    {
+        if (operations.Count == 0) return;
+        writer.WriteStartArray("planeOperations");
+        foreach (var operation in operations)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("relationId", operation.Relation.Id);
+            writer.WriteNumber("typeCode", operation.Relation.Type);
+            writer.WriteNumber("targetId", operation.Target.Id);
+            writer.WriteNumber("operandId", operation.Operand.Id);
+            writer.WriteNumber("axesId", operation.Axes.Id);
+            writer.WriteNumber("coordinateLength", operation.CoordinateSystem.Length);
+            WriteVector(writer, "origin", operation.Origin);
+            WriteVector(writer, "firstDirection", operation.Axes.FirstDirection);
+            WriteVector(writer, "secondDirection", operation.Axes.SecondDirection);
+            WriteVector(writer, "normal", operation.Normal);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static void WriteFiniteNumber(Utf8JsonWriter writer, string propertyName, double value, long offset = 0)

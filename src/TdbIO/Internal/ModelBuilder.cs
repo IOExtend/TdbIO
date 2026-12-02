@@ -255,7 +255,7 @@ internal static class ModelBuilder
             int? assId = obj.AssemblyId > 0 ? obj.AssemblyId : null;
             ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, partAxes);
             ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
-            TableRow? position = ReadUniquePositioning(positioning, p.PositioningAttrId);
+            TableRow? position = FindUniqueRow(positioning, p.PositioningAttrId);
             ModelAngleSection? angle = ParametricSectionReader.ReadAngle(obj, pa, paramStr);
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
             var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position);
@@ -572,7 +572,63 @@ internal static class ModelBuilder
         allObjects.AddRange(welds);
         allObjects.AddRange(genericObjectsById.Values);
 
-        return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects);
+        return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects)
+        {
+            PlaneOperations = LinkPlaneOperations(sections, partAxes, FindObject)
+        };
+    }
+
+    private static IReadOnlyList<ModelPlaneOperation> LinkPlaneOperations(IReadOnlyList<TableSection> sections,
+        ILookup<int, TableRow> directions, Func<int, ModelObject?> findObject)
+    {
+        var rows = sections.Where(section => section.Key == RelationRow.TableKey
+                && section.RowSize == RelationRow.ExpectedRowSize)
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is 9 or 12)
+            .ToArray();
+        if (rows.Length == 0) return [];
+
+        var origins = IndexActiveRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
+        var operations = new List<ModelPlaneOperation>();
+        var byTarget = new Dictionary<ModelObject, List<ModelPlaneOperation>>();
+        foreach (var row in rows)
+        {
+            RelationRow relation = row.AsRelation();
+            if (findObject(relation.Id1) is not { } target || findObject(relation.Id2) is not { } operand ||
+                operand.Type != relation.Type || FindUniqueRow(origins, operand.Id) is not { } origin)
+                continue;
+
+            CoordsysRow coordinates = origin.AsCoordsys();
+            if (FindUniqueRow(directions, coordinates.AttrId) is not { } basis)
+                continue;
+
+            long bodyOffset = origin.Offset + 1;
+            ValidatePlaneCoordinate(coordinates.X, bodyOffset + 8);
+            ValidatePlaneCoordinate(coordinates.Y, bodyOffset + 16);
+            ValidatePlaneCoordinate(coordinates.Z, bodyOffset + 24);
+            ValidatePlaneCoordinate(coordinates.Length, bodyOffset + 32);
+            CoordsysAxesRow axes = basis.AsCoordsysAxes();
+            ModelVector3D a = axes.FirstDirection, b = axes.SecondDirection;
+            var cross = new ModelVector3D(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+            double length = double.Hypot(double.Hypot(cross.X, cross.Y), cross.Z);
+            if (!double.IsFinite(length) || length == 0)
+                throw FormatError.At("plane operation directions must define a plane", basis.Offset + 1);
+
+            var normal = new ModelVector3D(cross.X / length, cross.Y / length, cross.Z / length);
+            var operation = new ModelPlaneOperation(relation, target, operand, coordinates, axes, normal);
+            operations.Add(operation);
+            if (!byTarget.TryGetValue(target, out var list))
+                byTarget.Add(target, list = []);
+            list.Add(operation);
+        }
+        foreach (var (target, list) in byTarget) target.PlaneOperations = list.AsReadOnly();
+        return operations.AsReadOnly();
+
+        static void ValidatePlaneCoordinate(double value, long offset)
+        {
+            if (!double.IsFinite(value))
+                throw FormatError.At("plane operation coordinate system values must be finite", offset);
+        }
     }
 
     private static void LinkGeometryOperations(IReadOnlyList<TableSection> sections, Dictionary<int, ModelPart> parts)
@@ -710,7 +766,7 @@ internal static class ModelBuilder
         };
     }
 
-    private static TableRow? ReadUniquePositioning(ILookup<int, TableRow> rows, int id)
+    private static TableRow? FindUniqueRow(ILookup<int, TableRow> rows, int id)
     {
         if (id <= 0) return null;
         using var matches = rows[id].GetEnumerator();
