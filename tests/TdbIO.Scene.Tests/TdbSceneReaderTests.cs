@@ -301,6 +301,50 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(1, result.RoundSectionCount);
         Assert.Equal(0, result.ProxyBoxCount);
 
+        double area = MeasureClosedMeshEndArea(mesh);
+        Assert.Equal(36 * Math.Sin(Math.Tau / 72) * (0.04 * 0.04 - Math.Pow(inner * 0.0005, 2)), area, 12);
+    }
+
+    [Theory]
+    [InlineData(16, 2779.19, 372531, 4957719, 2604799, true)]
+    [InlineData(4, 2930.27, 393133, 5472735, 2827073, true)]
+    [InlineData(0, 2944, 400000, 5520725, 2848085, true)]
+    [InlineData(16, 2779.19, 372531, 4957719, 2604799, false)]
+    public void ExtrudesCatalogRectangularHollowSectionsWithSharpOrRoundedCorners(
+        double radius, double area, double coverArea, double momentX, double momentY, bool centered)
+    {
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("SECTION", new(1, 0, 0, 0), new(2, 4000, 0, 0), type: 2, frame: frame,
+            placement: new(centered ? 0 : 0.5, 0));
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii("SECTION"))],
+            [Synthetic.CatalogProperty(7, 2, 120), Synthetic.CatalogProperty(7, 3, 80),
+             Synthetic.CatalogProperty(7, 486, 8), Synthetic.CatalogProperty(7, 651, radius),
+             Synthetic.CatalogProperty(7, 7, area), Synthetic.CatalogProperty(7, 8, coverArea),
+             Synthetic.CatalogProperty(7, 10, momentX), Synthetic.CatalogProperty(7, 11, momentY)],
+            [Synthetic.CatalogDefinition("SECTION", 8, 8002)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        var mesh = Assert.Single(result.Document.Geometries);
+
+        Assert.Equal(centered ? 1 : 0, result.RectangularHollowSectionCount);
+        Assert.Equal(centered ? 0 : 1, result.ProxyBoxCount);
+        if (!centered)
+        {
+            Assert.Equal(36, mesh.Indices.Count);
+            return;
+        }
+
+        Assert.Equal(0.060, mesh.Vertices.Max(vertex => vertex.Y), 12);
+        Assert.Equal(0.040, mesh.Vertices.Max(vertex => vertex.Z), 12);
+        double inner = Math.Max(0, radius - 8);
+        double expectedArea = (2944 - (4 - 36 * Math.Sin(Math.PI / 36)) * (radius * radius - inner * inner)) * 1e-6;
+        Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh), 12);
+    }
+
+    private static double MeasureClosedMeshEndArea(SceneGeometry mesh)
+    {
+        Assert.NotNull(mesh.Normals);
         var edges = new Dictionary<(Vector3d, Vector3d), int>();
         double area = 0;
         for (int i = 0; i < mesh.Indices.Count; i += 3)
@@ -308,15 +352,18 @@ public sealed class TdbSceneReaderTests
             Vector3d a = mesh.Vertices[mesh.Indices[i]];
             Vector3d b = mesh.Vertices[mesh.Indices[i + 1]];
             Vector3d c = mesh.Vertices[mesh.Indices[i + 2]];
+            Vector3d normal = Vector3d.Cross(b - a, c - a);
+            for (int j = i; j < i + 3; j++)
+                Assert.True(Vector3d.Dot(normal, mesh.Normals[mesh.Indices[j]]) > 0);
             if (a.X == 4 && b.X == 4 && c.X == 4)
-                area += Vector3d.Cross(b - a, c - a).X / 2;
+                area += normal.X / 2;
             AddEdge(a, b);
             AddEdge(b, c);
             AddEdge(c, a);
         }
 
-        Assert.Equal(36 * Math.Sin(Math.Tau / 72) * (0.04 * 0.04 - Math.Pow(inner * 0.0005, 2)), area, 12);
         Assert.All(edges.Values, count => Assert.Equal(2, count));
+        return area;
 
         void AddEdge(Vector3d a, Vector3d b)
         {

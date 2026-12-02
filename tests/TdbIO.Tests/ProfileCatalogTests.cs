@@ -146,6 +146,41 @@ public sealed class ProfileCatalogTests
         if (resolved) Assert.Equal(new ModelRoundSection(80, 60), section);
     }
 
+    [Theory]
+    [InlineData(0, 1, false, true)]
+    [InlineData(7, 0.95, false, false)]
+    [InlineData(8, 1.05, false, false)]
+    [InlineData(10, 0.95, false, false)]
+    [InlineData(11, 1.05, false, false)]
+    [InlineData(651, 3, false, false)]
+    [InlineData(486, 6, false, false)]
+    [InlineData(0, 1, true, false)]
+    public void ResolvesRectangularHollowSectionsUsingIndependentCatalogProperties(
+        int changedCode, double factor, bool duplicate, bool resolved)
+    {
+        var properties = new (int Code, double Value)[]
+        {
+            (2, 120), (3, 80), (486, 8), (651, 16),
+            (7, 2779.19), (8, 372531), (10, 4957719), (11, 2604799),
+        };
+        var rows = properties.Select(property =>
+            CatalogProperty(5, property.Code, property.Value * (property.Code == changedCode ? factor : 1))).ToList();
+        if (duplicate)
+            rows.Add(CatalogProperty(5, 651, 16));
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("SECTION"))],
+            rows.ToArray(), [CatalogDefinition("SECTION", 8, 8002)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.False(catalog.TryGetRectangularHollowSection("section", out _));
+        Assert.Equal(resolved, catalog.TryGetRectangularHollowSection("SECTION", out var section));
+        Assert.True(catalog.TryGetDimensions("SECTION", out _));
+        if (resolved)
+        {
+            Assert.Equal(new ProfileCatalogRectangularHollowSection(120, 80, 8, 16), section);
+            Assert.Equal(8, section.InnerCornerRadius);
+        }
+    }
+
     [Fact]
     public void RejectsNonfinitePropertyValuesAtTheirOffset()
     {

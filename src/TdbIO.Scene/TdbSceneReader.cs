@@ -104,6 +104,7 @@ public static class TdbSceneReader
         int centeredPlateCount = 0;
         int catalogISectionCount = 0;
         int roundSectionCount = 0;
+        int rectangularHollowSectionCount = 0;
         int partCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
@@ -292,6 +293,15 @@ public static class TdbSceneReader
                 continue;
             }
 
+            if (options.ProfileCatalog is { } rectangularCatalog &&
+                rectangularCatalog.TryGetRectangularHollowSection(part.Profile, out var rectangular) &&
+                CatalogRectangularHollowSectionMesh.Create(nextGeomId, part, start, end, rectangular) is { } rectangularMesh)
+            {
+                AddGeometry(rectangularMesh);
+                rectangularHollowSectionCount++;
+                continue;
+            }
+
             var (geomVertices, geomNormals, geomIndices, degenerateAxis, hasDimensions) =
                 BuildBoxMesh(start, end, part.Profile, 0.001, options.ProfileCatalog);
             if (degenerateAxis)
@@ -435,7 +445,7 @@ public static class TdbSceneReader
 
         var diagnostics = scene.Validate();
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
-            partCount, centeredPlateCount, catalogISectionCount, roundSectionCount);
+            partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch

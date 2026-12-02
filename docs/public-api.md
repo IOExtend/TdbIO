@@ -428,7 +428,7 @@ diameters are in millimetres. The inner diameter is zero for a solid round secti
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
 | `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
@@ -438,7 +438,8 @@ and usable local axes. The placement gives the shift of the section center along
 fraction of its height and along local Z as a fraction of its width. Native JSON includes these
 values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
-from native D and PD profiles and supported circular hollow profiles from the optional catalog.
+from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
+sections for centered parts.
 Other parts with usable axes get rectangular proxies.
 `ElementsWithGeometry` counts every mesh. Reconstructed meshes represent base solids before
 cuts and other model operations.
@@ -456,7 +457,9 @@ unique doubly symmetric I-section with parallel flanges and returns its dimensio
 radius. It requires matching fixed profile and index names, the I-section shape code, a zero
 or absent flange slope, and dimensions consistent with the catalog cross-sectional area.
 `TryGetCircularHollowSection` resolves a circular hollow definition with a unique name,
-diameter and wall thickness that agree with its catalog area.
+diameter and wall thickness that agree with its catalog area. `TryGetRectangularHollowSection`
+resolves a fixed rectangular hollow profile when the outside dimensions, wall thickness and
+corner radius agree within 1% with the recorded area, exposed area per metre and both moments of inertia.
 `Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
 bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
 

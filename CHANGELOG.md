@@ -37,6 +37,7 @@ API between minor releases.
   Each point exposes its stored parameters and the corner radius for rounding and arc codes.
 - `ModelPart.CenteredPlateGeometry` and native JSON expose both face contours of supported base plates in model coordinates, including depth-positioned plates, symmetric line chamfers and circular corner arcs.
 - The native model reads supported parametric D and PD sections. Scene and HTML extrude centered circular profiles, including fixed circular hollow sections from a supplied catalog.
+- Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.
 - Scene JSON and HTML use reconstructed meshes for centered plates with simple convex or concave contours and report the remaining proxy boxes.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
   table 138, including planes without grid labels.

@@ -29,48 +29,11 @@ internal static class RoundSectionMesh
 
         var innerStart = Ring(frame.Start, inner);
         var innerEnd = Ring(frame.End, inner);
-        var vertices = new List<Vector3d>(8 * Segments);
-        var normals = new List<Vector3d>(8 * Segments);
-        var indices = new List<int>(24 * Segments);
         var inwardNormals = radial.Select(normal => -normal).ToArray();
-        var positiveNormals = Enumerable.Repeat(frame.Axis, Segments).ToArray();
-        var negativeNormals = Enumerable.Repeat(-frame.Axis, Segments).ToArray();
-        AddBand(outerStart, outerEnd, radial);
-        AddBand(innerEnd, innerStart, inwardNormals);
-        AddBand(outerEnd, innerEnd, positiveNormals);
-        AddBand(innerStart, outerStart, negativeNormals);
-
-        return new SceneGeometry
-        {
-            Id = id,
-            Topology = SceneTopology.Triangles,
-            Vertices = vertices,
-            Normals = normals,
-            Indices = indices,
-        };
+        return HollowExtrusionMesh.Create(id, frame.Axis, outerStart, outerEnd, innerStart, innerEnd,
+            radial, inwardNormals);
 
         Vector3d[] Ring(Vector3d center, double radius) =>
             radial.Select(direction => center + direction * radius).ToArray();
-
-        void AddBand(Vector3d[] first, Vector3d[] second, Vector3d[] ringNormals)
-        {
-            int a = vertices.Count;
-            int b = a + Segments;
-            vertices.AddRange(first);
-            vertices.AddRange(second);
-            normals.AddRange(ringNormals);
-            normals.AddRange(ringNormals);
-
-            for (int i = 0; i < Segments; i++)
-            {
-                int j = (i + 1) % Segments;
-                indices.Add(a + i);
-                indices.Add(a + j);
-                indices.Add(b + j);
-                indices.Add(a + i);
-                indices.Add(b + j);
-                indices.Add(b + i);
-            }
-        }
     }
 }
