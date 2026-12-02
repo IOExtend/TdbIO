@@ -62,7 +62,7 @@ public sealed partial class TeklaModel
     /// <summary>All assemblies in the model.</summary>
     public IReadOnlyList<ModelAssembly> Assemblies { get; }
 
-    /// <summary>All parts (beams, columns, plates, slabs, etc.) in the model.</summary>
+    /// <summary>All stored part records, including geometry operands.</summary>
     public IReadOnlyList<ModelPart> Parts { get; }
 
     /// <summary>All bolt groups in the model.</summary>
@@ -442,6 +442,12 @@ public sealed class ModelPart : ModelObject
 
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
+
+    /// <summary>The resolved solid operations that target this part in relation row order.</summary>
+    public IReadOnlyList<ModelPartGeometryOperation> GeometryOperations { get; internal set; } = [];
+
+    /// <summary>Whether this part record is the operand of a resolved part cut.</summary>
+    public bool IsCuttingOperand { get; internal set; }
 
     /// <summary>The base plate's two face contours when its boundary, thickness and stored midplane resolve.</summary>
     public ModelPlateGeometry? CenteredPlateGeometry { get; internal init; }

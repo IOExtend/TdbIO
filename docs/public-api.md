@@ -440,6 +440,12 @@ For supported straight UPE parts, `ModelPart.ChannelSectionPlacement` gives the 
 local Y as a fraction of the section height. The outside of the web lies at the reference line along
 Z and the flanges open in the positive Z direction. Native JSON uses `channelSectionPlacement`.
 
+`ModelPart.GeometryOperations` links a target part to its stored operands through active table 16
+rows. Each operation exposes its `Relation` and `Operand` from the model's part records.
+Native JSON includes `geometryOperations` with the relation ID, stored type code and operand ID,
+and tags linked part-cut operands with `isCuttingOperand`. Scene, HTML and IFC omit those tools
+from their exported elements. The target geometry describes the base body before cuts.
+
 ## Scene adapter
 
 `TdbIO.Scene` (a separate package) turns a `TeklaModel` into an IOScene scene document in metres:

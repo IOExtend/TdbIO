@@ -146,6 +146,9 @@ internal static class IfcExporter
 
         foreach (var part in model.Parts)
         {
+            if (part.IsCuttingOperand)
+                continue;
+
             int? shapeRepId = null;
             if (options.ExportGeometry && part.StartPoint.HasValue && part.EndPoint.HasValue)
             {

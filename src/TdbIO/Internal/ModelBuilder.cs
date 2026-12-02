@@ -304,6 +304,7 @@ internal static class ModelBuilder
             parts.Add(part);
             partsById[p.Id] = part;
         }
+        LinkGeometryOperations(sections, partsById);
 
         // 6. Build Bolts and Bolt Holes
         var holesByBolt = new Dictionary<int, List<ModelBoltHole>>();
@@ -572,6 +573,39 @@ internal static class ModelBuilder
         allObjects.AddRange(genericObjectsById.Values);
 
         return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects);
+    }
+
+    private static void LinkGeometryOperations(IReadOnlyList<TableSection> sections, Dictionary<int, ModelPart> parts)
+    {
+        var operationsByTarget = new Dictionary<int, List<ModelPartGeometryOperation>>();
+        foreach (TableSection section in sections)
+        {
+            if (section.Key != RelationRow.TableKey || section.RowSize != RelationRow.ExpectedRowSize)
+                continue;
+
+            foreach (TableRow row in section.Rows)
+            {
+                if (!row.IsActive || Bytes.I32(row.Body.Span, 4) is not (11 or 38 or 39))
+                    continue;
+
+                RelationRow relation = row.AsRelation();
+                if (!parts.TryGetValue(relation.Id1, out var target) || target.Type != 2 ||
+                    !parts.TryGetValue(relation.Id2, out var operand) || operand.Type != relation.Type ||
+                    (operand.Type, operand.Subtype) is not ((11, 0 or 1 or 2) or (38, 0) or (39, 1)))
+                    continue;
+
+                if (!operationsByTarget.TryGetValue(target.Id, out var operations))
+                    operationsByTarget.Add(target.Id, operations = []);
+
+                var operation = new ModelPartGeometryOperation(relation, operand);
+                operations.Add(operation);
+                if (operation.IsCut)
+                    operand.IsCuttingOperand = true;
+            }
+        }
+
+        foreach (var (target, operations) in operationsByTarget)
+            parts[target].GeometryOperations = operations.AsReadOnly();
     }
 
     private static ModelPartFrame? ReadPartFrame(PartRow part, long offset, ILookup<int, TableRow> axes)

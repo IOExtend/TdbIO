@@ -89,6 +89,7 @@ the native model JSON. Scene JSON and HTML also reconstruct supported straight I
 and round sections, solid rectangular sections, and angles, parallel channels and rectangular hollow sections from the optional catalog. The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
+Scene, HTML and IFC omit linked cutting tools. The exported target is its base body before the cut.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.
 
 All three exports report the number of proxy boxes when any are used. The scene JSON export (`--scene-json`) and the HTML

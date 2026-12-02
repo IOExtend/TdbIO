@@ -449,7 +449,8 @@ internal static class Cli
         if (cmd.Ifc)
         {
             int boxes = model.Parts.Count(HasIfcBody);
-            if (boxes > 0) geometryWarnings.Add(ProxyBoxWarning(boxes, model.Parts.Count));
+            if (boxes > 0)
+                geometryWarnings.Add(ProxyBoxWarning(boxes, model.Parts.Count(part => !part.IsCuttingOperand)));
             if (cmd.OutputPath != null)
             {
                 WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => model.WriteIfc(tmp));
@@ -562,7 +563,7 @@ internal static class Cli
     // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.
     private static bool HasIfcBody(ModelPart part)
     {
-        if (part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
+        if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
         double dx = end.X - start.X, dy = end.Y - start.Y, dz = end.Z - start.Z;
         return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= 0.001;
     }

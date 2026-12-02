@@ -11,6 +11,93 @@ namespace TdbIO.Scene.Tests;
 public sealed class TdbSceneReaderTests
 {
     [Fact]
+    public void ResolvesSolidOperationsAndOmitsLinkedCutOperandsFromGeometryExports()
+    {
+        var sections = new[]
+        {
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(101, 2), 1, 2), (4, Identity(102, 11), 1, 2),
+                (4, Identity(103, 38), 1, 2), (4, Identity(104, 11), 1, 2)),
+            Synthetic.Db1Section(10, 64, [1],
+                (4, Part(101), 1, 2), (4, Part(102), 1, 2), (4, Part(103), 1, 2), (4, Part(104), 1, 2)),
+            Synthetic.Db1Section(13, 32, [1], (4, Point(1, 0), 1, 2), (4, Point(2, 4000), 1, 2)),
+            Synthetic.Db1Section(16, 60, [1],
+                (4, Relation(110, 38, 101, 103), 1, 2),
+                (4, Relation(111, 11, 101, 102), 1, 2),
+                (12, Relation(112, 11, 101, 104), 1, 2),
+                (4, Relation(113, 11, 105, 104), 1, 2),
+                (4, Relation(114, 39, 101, 104), 1, 2)),
+        };
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(sections)));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var host = Assert.IsType<ModelPart>(model.FindPart(101));
+        var operand = Assert.IsType<ModelPart>(model.FindPart(102));
+
+        Assert.Equal([110, 111], host.GeometryOperations.Select(op => op.Relation.Id));
+        Assert.False(host.GeometryOperations[0].IsCut);
+        Assert.True(host.GeometryOperations[1].IsCut);
+        Assert.Same(operand, host.GeometryOperations[1].Operand);
+        Assert.True(operand.IsCuttingOperand);
+        Assert.False(model.FindPart(104)!.IsCuttingOperand);
+        using var json = JsonDocument.Parse(model.ToJson());
+        var parts = json.RootElement.GetProperty("parts");
+        Assert.Equal(4, parts.GetArrayLength());
+        var operations = parts.EnumerateArray().Single(p => p.GetProperty("id").GetInt32() == 101)
+            .GetProperty("geometryOperations");
+        Assert.Equal(102, operations[1].GetProperty("operandId").GetInt32());
+        Assert.True(parts.EnumerateArray().Single(p => p.GetProperty("id").GetInt32() == 102)
+            .GetProperty("isCuttingOperand").GetBoolean());
+
+        var result = TdbSceneReader.Read(model);
+        Assert.Equal(3, result.PartCount);
+        Assert.Equal(3, result.ProxyBoxCount);
+        Assert.DoesNotContain(result.Document.Elements, e => e.SourceId == "part:102");
+        Assert.Contains(result.Document.Elements, e => e.SourceId == "part:101");
+
+        string ifc = model.ToIfc();
+        Assert.DoesNotContain("'Part_102'", ifc);
+        Assert.Contains("'Part_101'", ifc);
+        Assert.Contains("'Part_103'", ifc);
+        Assert.Contains("'Part_104'", ifc);
+
+        static byte[] Identity(int id, int type)
+        {
+            var row = new byte[72];
+            Synthetic.Le32(id).CopyTo(row, 0);
+            Synthetic.Le32(type).CopyTo(row, 28);
+            return row;
+        }
+
+        static byte[] Part(int id)
+        {
+            var row = new byte[64];
+            Synthetic.Le32(id).CopyTo(row, 0);
+            Synthetic.Le32(1).CopyTo(row, 12);
+            Synthetic.Le32(2).CopyTo(row, 16);
+            return row;
+        }
+
+        static byte[] Point(int id, double x)
+        {
+            var row = new byte[32];
+            Synthetic.Le32(id).CopyTo(row, 0);
+            Synthetic.Le64(BitConverter.DoubleToUInt64Bits(x)).CopyTo(row, 8);
+            return row;
+        }
+
+        static byte[] Relation(int id, int kind, int target, int operand)
+        {
+            var row = new byte[60];
+            Synthetic.Le32(id).CopyTo(row, 0);
+            Synthetic.Le32(kind).CopyTo(row, 4);
+            Synthetic.Le32(target).CopyTo(row, 8);
+            Synthetic.Le32(operand).CopyTo(row, 12);
+            return row;
+        }
+    }
+
+    [Fact]
     public void Read_ConvertsTeklaModelToValidSceneDocument()
     {
         var model = CreateSyntheticModel();

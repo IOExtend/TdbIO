@@ -198,6 +198,23 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.IsCuttingOperand)
+                writer.WriteBoolean("isCuttingOperand", true);
+
+            if (p.GeometryOperations.Count != 0)
+            {
+                writer.WriteStartArray("geometryOperations");
+                foreach (var operation in p.GeometryOperations)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("relationId", operation.Relation.Id);
+                    writer.WriteNumber("typeCode", operation.Relation.Type);
+                    writer.WriteNumber("operandId", operation.Operand.Id);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
+
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
 

@@ -43,6 +43,7 @@ API between minor releases.
 - The native model reads supported UPE positioning. Scene and HTML export extrude parallel channels with radii from a matching profile in the supplied catalog.
 - Straight parts with supported numeric rectangular profiles expose native dimensions and placement. Scene and HTML reconstruct them without a catalog.
 - Scene and HTML reconstruct supported contour slabs with numeric thickness when the supplied model catalog has no profile with that name.
+- The native model links solid geometry operands to their target parts. Scene, HTML and IFC omit the linked cutting tools as separate solids.
 - Scene JSON and HTML use reconstructed meshes for centered plates with simple convex or concave contours and report the remaining proxy boxes.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
   table 138, including planes without grid labels.

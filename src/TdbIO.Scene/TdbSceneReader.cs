@@ -176,6 +176,9 @@ public static class TdbSceneReader
         // 2. Parts
         foreach (var part in model.Parts)
         {
+            if (part.IsCuttingOperand)
+                continue;
+
             partCount++;
             long partId = nextElemId++;
             convertedElements++;

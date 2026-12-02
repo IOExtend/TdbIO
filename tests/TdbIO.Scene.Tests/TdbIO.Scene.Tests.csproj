@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\TdbIO.Cli\TdbIO.Cli.csproj" />
     <Compile Include="..\TdbIO.Tests\Synthetic.cs" Link="Synthetic.cs" />
     <Compile Include="..\TdbIO.Tests\Synthetic.Container.cs" Link="Synthetic.Container.cs" />
+    <Compile Include="..\TdbIO.Tests\Synthetic.Tables.cs" Link="Synthetic.Tables.cs" />
   </ItemGroup>
 
 </Project>
