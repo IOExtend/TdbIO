@@ -102,9 +102,9 @@ Each system consists of an origin and two points on its axes, as doubles. An all
 Each all-zero range is null. Bounds with equal edges are preserved.
 `StoredScale` is the positive value from the file. The reader preserves its representation.
 `ModelObjectGuid` contains the optional GUID stored in the view record. Resolve it with
-`TeklaModel.FindObject(Guid)` on the corresponding model. `Field353` and `Field1337` are
-the two stored position pairs, named by their byte offsets in the view record. Their exact roles
-in the placement of the view on the sheet are still being investigated.
+`TeklaModel.FindObject(Guid)` on the corresponding model. `PaperOrigin` gives the stored paper
+origin at `Field353`. `ToPaperPoint(point)` converts displayed view coordinates to paper millimetres
+using the stored origin and scale. `Field1337` preserves the second position pair by its byte offset.
 
 `ReadModelObjectReferences()` reads drawing records of type 259 in file order. Each reference has a
 drawing record ID, a view number and a stored model object GUID. Match the view number within the
@@ -155,6 +155,8 @@ have one, three and four XYZ points respectively. Unrecognized types retain thei
 their original bytes available through `ReadSections()`.
 Pass a type-278 object's `GeometryHeadId` to `ReadGeometryChain()` to follow the stored records in order.
 The method returns an empty list when the head ID is zero and reports missing, repeated or cyclic IDs.
+For a point in the object's local XY plane, use `object.CoordinateSystem.TransformPlanePoint(point)`
+to get its coordinates in the containing view. The view's `ToPaperPoint()` applies paper scale and translation.
 
 `ReadGrids()` and `ReadGridLines()` return the stored grids and grid lines. Join
 `DrawingGridLine.GridId` to `DrawingGrid.Id` in the same drawing. Resolve each

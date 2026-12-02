@@ -104,7 +104,40 @@ public sealed class DrawingViewTests
 
         Assert.Equal(guid, geometry.ModelObjectGuid);
         Assert.Equal(new DrawingPoint2D(-7.5, 140), geometry.Field353);
+        Assert.Equal(geometry.Field353, geometry.PaperOrigin);
         Assert.Equal(new DrawingPoint2D(63.25, -4), geometry.Field1337);
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(0.05)]
+    public void PlacesViewPointsOnPaperUsingBothScaleConventions(double scale)
+    {
+        byte[] payload = WithViewAndMark();
+        WriteViewNumbers(payload, 353, [60, 75]);
+        WriteViewNumbers(payload, 385, [scale]);
+        WriteViewNumbers(payload, 1337, [10, 15]);
+        DrawingViewGeometry geometry = Assert.Single(Open(payload).ReadViewGeometry());
+
+        Assert.Equal(new DrawingPoint2D(60, 75), geometry.ToPaperPoint(default));
+        Assert.Equal(new DrawingPoint2D(70, 71), geometry.ToPaperPoint(new(200, -80)));
+    }
+
+    [Fact]
+    public void TransformsPlanePointsThroughTheStoredFrame()
+    {
+        var frame = new DrawingViewCoordinateSystem(new(30, 20, 5), new(30, 21, 5), new(30, 20, 6));
+
+        Assert.Equal(new DrawingPoint3D(30, 22, 2), frame.TransformPlanePoint(new(2, -3)));
+        Assert.Throws<InvalidOperationException>(() => frame.TransformPlanePoint(new(double.NaN, 0)));
+    }
+
+    [Fact]
+    public void RejectsInvalidPaperProjection()
+    {
+        var geometry = new DrawingViewGeometry(default, null, null, 0);
+        Assert.Throws<InvalidOperationException>(() => geometry.ToPaperPoint(default));
+        Assert.Throws<InvalidOperationException>(() => (geometry with { StoredScale = 10 }).ToPaperPoint(new(double.PositiveInfinity, 0)));
     }
 
     [Fact]

@@ -34,7 +34,23 @@ public readonly record struct DrawingPoint3D(double X, double Y, double Z);
 /// <param name="Origin">The origin of the coordinate system.</param>
 /// <param name="XAxisPoint">A point one unit along the X axis from the origin.</param>
 /// <param name="YAxisPoint">A point one unit along the Y axis from the origin.</param>
-public readonly record struct DrawingViewCoordinateSystem(DrawingPoint3D Origin, DrawingPoint3D XAxisPoint, DrawingPoint3D YAxisPoint);
+public readonly record struct DrawingViewCoordinateSystem(DrawingPoint3D Origin, DrawingPoint3D XAxisPoint, DrawingPoint3D YAxisPoint)
+{
+    /// <summary>Transforms a point in the local XY plane into the coordinate space that stores this frame.</summary>
+    /// <param name="point">Coordinates along the stored X and Y directions.</param>
+    /// <returns>The origin displaced by the given coordinates along both directions.</returns>
+    /// <exception cref="InvalidOperationException">The resulting position is nonfinite.</exception>
+    public DrawingPoint3D TransformPlanePoint(DrawingPoint2D point)
+    {
+        var result = new DrawingPoint3D(
+            Origin.X + point.X * (XAxisPoint.X - Origin.X) + point.Y * (YAxisPoint.X - Origin.X),
+            Origin.Y + point.X * (XAxisPoint.Y - Origin.Y) + point.Y * (YAxisPoint.Y - Origin.Y),
+            Origin.Z + point.X * (XAxisPoint.Z - Origin.Z) + point.Y * (YAxisPoint.Z - Origin.Z));
+        if (!double.IsFinite(result.X) || !double.IsFinite(result.Y) || !double.IsFinite(result.Z))
+            throw new InvalidOperationException("The transformed drawing point must be finite.");
+        return result;
+    }
+}
 
 /// <summary>The stored X and Y ranges of a drawing view coordinate system.</summary>
 /// <param name="MinX">The lower X coordinate.</param>
@@ -64,8 +80,29 @@ public readonly record struct DrawingViewGeometry(
     /// <summary>The raw coordinate pair starting at offset 353 from the view row flag.</summary>
     public DrawingPoint2D Field353 { get; init; }
 
+    /// <summary>The stored origin of the view in paper millimetres, also available as <see cref="Field353"/>.</summary>
+    public DrawingPoint2D PaperOrigin => Field353;
+
     /// <summary>The raw coordinate pair starting at offset 1337 from the view row flag.</summary>
     public DrawingPoint2D Field1337 { get; init; }
+
+    /// <summary>Scales a point in view coordinates and translates it by the stored paper origin.</summary>
+    /// <param name="point">The point in the displayed view coordinate plane.</param>
+    /// <returns>The position in paper millimetres.</returns>
+    /// <exception cref="InvalidOperationException">The stored scale is nonpositive or nonfinite, or the resulting position is nonfinite.</exception>
+    public DrawingPoint2D ToPaperPoint(DrawingPoint2D point)
+    {
+        double scale = StoredScale;
+        if (!double.IsFinite(scale) || scale <= 0)
+            throw new InvalidOperationException("The stored scale must be positive and finite.");
+
+        double x = scale < 1 ? point.X * scale : point.X / scale;
+        double y = scale < 1 ? point.Y * scale : point.Y / scale;
+        var result = new DrawingPoint2D(PaperOrigin.X + x, PaperOrigin.Y + y);
+        if (!double.IsFinite(result.X) || !double.IsFinite(result.Y))
+            throw new InvalidOperationException("The drawing paper point must be finite.");
+        return result;
+    }
 }
 
 /// <summary>The name of a stored view property preset and its assignment to a view.</summary>
