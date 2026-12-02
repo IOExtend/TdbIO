@@ -90,7 +90,8 @@ and round sections, solid rectangular sections, and angles, parallel channels an
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
 Scene, HTML and IFC omit linked cutting tools as separate elements. Scene and HTML subtract supported straight-edged
-PL cuts from centered plates when the tool is parallel and passes through both faces. The remaining plate may have
+PL cuts from centered plates when the tool passes through both faces. Inclined tools use separate face sections
+when the boundary topology stays constant through the thickness. The remaining plate may have
 holes, altered outer edges or separate pieces in one mesh. A cut that consumes the entire body leaves the scene
 element with no mesh. IFC still exports its proxy boxes. Other cuts are available as links in the native model.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.

@@ -24,14 +24,14 @@ internal static class ExtrusionMesh
 
     // Orient the outer boundaries counterclockwise and the holes clockwise.
     internal static SceneGeometry? Assemble(int id, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
-        int[] ringCounts, int[]? capTriangles)
+        int[] ringCounts, int[]? capTriangles, int[]? lowerTriangles = null)
     {
         int count = top.Length;
         var vertices = new List<Vector3d>(6 * count);
         var normals = new List<Vector3d>(6 * count);
         var indices = new List<int>(12 * count - 12);
-        AddCap(top, normal, reverse: false);
-        AddCap(bottom, new Vector3d(-normal.X, -normal.Y, -normal.Z), reverse: true);
+        AddCap(top, normal, capTriangles, reverse: false);
+        AddCap(bottom, -normal, lowerTriangles ?? capTriangles, reverse: true);
 
         int offset = 0;
         for (int ring = 0; ring < ringCounts.Length; ring++)
@@ -41,11 +41,15 @@ internal static class ExtrusionMesh
             {
                 int i = offset + j;
                 int next = offset + (j + 1) % ringCount;
-                Vector3d outward = Vector3d.Cross(bottom[next] - bottom[i], normal);
+                Vector3d rise = lowerTriangles is null ? normal : top[next] - bottom[i];
+                Vector3d outward = Vector3d.Cross(bottom[next] - bottom[i], rise);
                 double length = double.Hypot(double.Hypot(outward.X, outward.Y), outward.Z);
                 if (length <= 0 || !double.IsFinite(length))
                     return null;
                 var side = new Vector3d(outward.X / length, outward.Y / length, outward.Z / length);
+                if (lowerTriangles is not null && !(Vector3d.Dot(side,
+                    Vector3d.Cross(top[next] - bottom[i], top[i] - bottom[i])) > 0))
+                    return null;
                 int start = vertices.Count;
                 vertices.AddRange([bottom[i], bottom[next], top[next], top[i]]);
                 normals.AddRange([side, side, side, side]);
@@ -63,21 +67,21 @@ internal static class ExtrusionMesh
             Indices = indices,
         };
 
-        void AddCap(Vector3d[] boundary, Vector3d outward, bool reverse)
+        void AddCap(Vector3d[] boundary, Vector3d outward, int[]? triangles, bool reverse)
         {
             int start = vertices.Count;
             vertices.AddRange(boundary);
             for (int i = 0; i < count; i++)
                 normals.Add(outward);
-            if (capTriangles is null)
+            if (triangles is null)
             {
                 for (int i = 1; i + 1 < count; i++)
                     AddTriangle(0, i, i + 1);
             }
             else
             {
-                for (int i = 0; i < capTriangles.Length; i += 3)
-                    AddTriangle(capTriangles[i], capTriangles[i + 1], capTriangles[i + 2]);
+                for (int i = 0; i < triangles.Length; i += 3)
+                    AddTriangle(triangles[i], triangles[i + 1], triangles[i + 2]);
             }
 
             void AddTriangle(int a, int b, int c)

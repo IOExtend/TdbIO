@@ -926,6 +926,43 @@ public sealed class TdbSceneReaderTests
         Assert.Empty(result.GeometryDiagnostics);
     }
 
+    [Fact]
+    public void JoinsTheDifferentFaceSectionsOfAnInclinedEdgeCut()
+    {
+        var host = TestPlate([new(0, 0, 0), new(80, 0, 0), new(80, 40, 0), new(0, 40, 0)]);
+        var mesh = Assert.Single(TdbSceneReader.Read(PlateWithCuts(host, InclinedCut(-5, 15))).Document.Geometries);
+
+        Assert.Equal(0.002975, AssertClosedAndMeasureCap(mesh, new(0, 0, 1)), 12);
+        Assert.Equal(0.00303125, AssertClosedAndMeasureCap(mesh, new(0, 0, -1)), 12);
+        Assert.Contains(mesh.Vertices, p => Math.Abs(p.X - 0.015) < 1e-12 && Math.Abs(p.Z - 0.005) < 1e-12);
+        Assert.Contains(mesh.Vertices, p => Math.Abs(p.X - 0.01125) < 1e-12 && Math.Abs(p.Z) < 1e-12);
+        Assert.Contains(mesh.Normals!, n => Math.Abs(n.X + 0.8) < 1e-12 && Math.Abs(n.Z - 0.6) < 1e-12);
+    }
+
+    [Fact]
+    public void RetainsParallelCutsWhenAnInclinedCutChangesBoundaryTopology()
+    {
+        var host = TestPlate([new(0, 0, 0), new(80, 0, 0), new(80, 40, 0), new(0, 40, 0)]);
+        var model = PlateWithCuts(host, InclinedCut(1, 15), RectangularCut(50, 10, 60, 25, -4, 9));
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        Assert.Equal(0.00305, AssertClosedAndMeasureCap(mesh, new(0, 0, 1)), 12);
+        Assert.Equal(0.00305, AssertClosedAndMeasureCap(mesh, new(0, 0, -1)), 12);
+    }
+
+    private static ModelPlateGeometry InclinedCut(double left, double right)
+    {
+        var axis = new ModelVector3D(0.6, 0, 0.8);
+        (double X, double Y)[] section = [(left, 10), (right, 10), (right, 25), (left, 25)];
+        return new(60, axis, section.Select(p => Face(p, -30)).ToArray(), section.Select(p => Face(p, 30)).ToArray());
+
+        ModelVector3D Face((double X, double Y) p, double halfThickness)
+        {
+            double distance = halfThickness - p.X * axis.X - 2.5 * axis.Z;
+            return new(p.X + axis.X * distance, p.Y, 5 + axis.Z * distance);
+        }
+    }
+
     private static ModelPlateGeometry RectangularCut(int left, int front, int right, int back, int bottom,
         int top, bool reverse = false)
     {
@@ -947,7 +984,9 @@ public sealed class TdbSceneReaderTests
             var face = Vector3d.Cross(b - a, c - a);
             Assert.True(Vector3d.Dot(face, mesh.Normals![mesh.Indices[i]]) > 0);
             double area = Vector3d.Dot(face, normal) / 2;
-            if (area > 1e-12) capArea += area;
+            if (area > 1e-12 && Math.Abs(Vector3d.Dot(b - a, normal)) < 1e-12 &&
+                Math.Abs(Vector3d.Dot(c - a, normal)) < 1e-12)
+                capArea += area;
             foreach (var edge in new[] { (a, b), (b, c), (c, a) })
                 edges[edge] = edges.GetValueOrDefault(edge) + 1;
         }
