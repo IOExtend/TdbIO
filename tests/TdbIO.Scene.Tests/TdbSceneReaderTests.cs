@@ -200,6 +200,25 @@ public sealed class TdbSceneReaderTests
         Assert.Empty(result.GeometryDiagnostics);
     }
 
+    [Theory]
+    [InlineData("PL12.5x200", 100, 6.25, "100.,6.25", false)]
+    [InlineData("ipe200", 50, 100, "50.,100.", false)]
+    [InlineData("PL12*invalid", 75, 75, "75.,75.", true)]
+    public void ProxyProfileDimensionsAgreeInSceneAndIfc(string profile, double halfWidth, double halfHeight,
+        string ifcDimensions, bool fallback)
+    {
+        var model = SinglePartModel(profile, new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0));
+        var scene = TdbSceneReader.Read(model);
+        var vertices = Assert.Single(scene.Document.Geometries).Vertices;
+
+        Assert.Equal(halfWidth * 0.001, vertices.Max(point => point.Y), precision: 12);
+        Assert.Equal(halfHeight * 0.001, vertices.Max(point => point.Z), precision: 12);
+        Assert.Equal(fallback, scene.GeometryDiagnostics.Any(d => d.Kind == TdbGeometryDiagnosticKind.FallbackDimensions));
+
+        string ifc = model.ToIfc(new TeklaIfcExportOptions { ConvertMmToMetres = false });
+        Assert.Contains($"IFCCARTESIANPOINT((6000.,{ifcDimensions}))", ifc);
+    }
+
     [Fact]
     public void Read_UnrecognizedProfileReportsFallbackDimensions()
     {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using IOScene;
 using TdbIO;
+using TdbIO.Internal.Export;
 using Vector3d = IOScene.Vector3d;
 using RgbaColor = IOScene.RgbaColor;
 
@@ -472,7 +473,9 @@ public static class TdbSceneReader
         double vY = dirZ * perpX - dirX * perpZ;
         double vZ = dirX * perpY - dirY * perpX;
 
-        (double hw, double hh, bool fromName) = EstimateProfileDimensions(profile, scale);
+        var (halfWidthMm, halfHeightMm, fromName) = ProxyProfileDimensions.Estimate(profile);
+        double hw = halfWidthMm * scale;
+        double hh = halfHeightMm * scale;
 
         double x0 = p0.X * scale;
         double y0 = p0.Y * scale;
@@ -529,61 +532,5 @@ public static class TdbSceneReader
         AddFace(c3, c0, c4, c7, nLeft);    // Left
 
         return (vertices, normals, indices, false, fromName);
-    }
-
-    /// <summary>Estimates the width and the height of the profile from its name, in metres.</summary>
-    /// <returns>The half dimensions in metres, and whether the name gave dimensions (false when the defaults of
-    /// 150 mm x 150 mm were used).</returns>
-    private static (double HalfWidth, double HalfHeight, bool FromName) EstimateProfileDimensions(string profile, double scale)
-    {
-        double widthMm = 150.0;
-        double heightMm = 150.0;
-        bool fromName = false;
-
-        if (!string.IsNullOrEmpty(profile))
-        {
-            string p = profile.ToUpperInvariant();
-            if (p.StartsWith("PL", StringComparison.OrdinalIgnoreCase))
-            {
-                var parts = p[2..].Split(['*', 'x', 'X']);
-                if (parts.Length >= 2)
-                {
-                    bool parsedT = double.TryParse(parts[0], CultureInfo.InvariantCulture, out double t);
-                    bool parsedW = double.TryParse(parts[1], CultureInfo.InvariantCulture, out double w);
-
-                    if ((parsedT && !double.IsFinite(t)) || (parsedW && !double.IsFinite(w)))
-                    {
-                        throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Non-finite dimension in profile '{profile}'."));
-                    }
-
-                    if (parsedT && parsedW && t > 0 && w > 0)
-                    {
-                        heightMm = t;
-                        widthMm = w;
-                        fromName = true;
-                    }
-                }
-            }
-            else
-            {
-                int idx = 0;
-                while (idx < p.Length && !char.IsDigit(p[idx])) idx++;
-                int end = idx;
-                while (end < p.Length && char.IsDigit(p[end])) end++;
-                if (end > idx && int.TryParse(p[idx..end], CultureInfo.InvariantCulture, out int size) && size > 10)
-                {
-                    heightMm = size;
-                    widthMm = p.StartsWith("IPE") ? size * 0.5 : size;
-                    fromName = true;
-                }
-            }
-        }
-
-        if (!double.IsFinite(widthMm) || !double.IsFinite(heightMm))
-        {
-            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Non-finite dimension in profile '{profile}'."));
-        }
-
-        return (widthMm * 0.5 * scale, heightMm * 0.5 * scale, fromName);
     }
 }

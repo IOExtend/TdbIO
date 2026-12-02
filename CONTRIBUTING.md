@@ -79,6 +79,10 @@ public API of `TdbIO`. No engine project references an IOScene type or
 another IOExtend package, and the engine grants the adapter no access to its
 internals.
 
+The scene adapter and the legacy IFC exporter compile the same proxy profile
+dimension estimate from `src/Export`. Each exporter applies its own units.
+The native engine build excludes this presentation code.
+
 CI also compiles the native engine and its scene adapter without the IFC
 sources. Use a separate artifact path for this compile check. It keeps the
 regular build available for testing and produces no NuGet package.

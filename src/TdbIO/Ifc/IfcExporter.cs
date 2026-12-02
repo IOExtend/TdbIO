@@ -406,7 +406,9 @@ internal static class IfcExporter
         double vZ = dirX * perpY - dirY * perpX;
 
         // Default half-width and half-height (approximate from profile if possible)
-        (double hw, double hh) = EstimateProfileDimensions(profile, scale);
+        var (halfWidthMm, halfHeightMm, _) = ProxyProfileDimensions.Estimate(profile);
+        double hw = halfWidthMm * scale;
+        double hh = halfHeightMm * scale;
 
         // 8 box vertices: 4 at p0, 4 at p1
         double x0 = p0.X * scale;
@@ -439,58 +441,6 @@ internal static class IfcExporter
 
         int shellId = w.Add("IFCCLOSEDSHELL", StepWriter.List(faces.Select(StepWriter.Ref)));
         return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
-    }
-
-    private static (double HalfWidth, double HalfHeight) EstimateProfileDimensions(string profile, double scale)
-    {
-        double widthMm = 150.0;
-        double heightMm = 150.0;
-
-        if (!string.IsNullOrEmpty(profile))
-        {
-            string p = profile.ToUpperInvariant();
-            if (p.StartsWith("PL", StringComparison.OrdinalIgnoreCase))
-            {
-                // PL10*150 or PL10X150
-                var parts = p[2..].Split(['*', 'x', 'X']);
-                if (parts.Length >= 2)
-                {
-                    bool parsedT = double.TryParse(parts[0], CultureInfo.InvariantCulture, out double t);
-                    bool parsedW = double.TryParse(parts[1], CultureInfo.InvariantCulture, out double w);
-
-                    if ((parsedT && !double.IsFinite(t)) || (parsedW && !double.IsFinite(w)))
-                    {
-                        throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Non-finite dimension in profile '{profile}'."));
-                    }
-
-                    if (parsedT && parsedW && t > 0 && w > 0)
-                    {
-                        heightMm = t;
-                        widthMm = w;
-                    }
-                }
-            }
-            else
-            {
-                // HEA300, IPE200, etc. Extract first integer
-                int idx = 0;
-                while (idx < p.Length && !char.IsDigit(p[idx])) idx++;
-                int end = idx;
-                while (end < p.Length && char.IsDigit(p[end])) end++;
-                if (end > idx && int.TryParse(p[idx..end], CultureInfo.InvariantCulture, out int size) && size > 10)
-                {
-                    heightMm = size;
-                    widthMm = p.StartsWith("IPE") ? size * 0.5 : size;
-                }
-            }
-        }
-
-        if (!double.IsFinite(widthMm) || !double.IsFinite(heightMm))
-        {
-            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Non-finite dimension in profile '{profile}'."));
-        }
-
-        return (widthMm * 0.5 * scale, heightMm * 0.5 * scale);
     }
 
     private static int AddPoint(StepWriter w, double x, double y, double z) =>

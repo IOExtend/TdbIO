@@ -24,6 +24,10 @@
     <Compile Remove="Ifc/**/*.cs" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(BuildNativeCoreOnly)' != 'true'">
+    <Compile Include="..\Export\ProxyProfileDimensions.cs" Link="Export/ProxyProfileDimensions.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="TdbIO.Tests" />
     <InternalsVisibleTo Include="TdbIO.Scene.Tests" />
