@@ -76,6 +76,8 @@ stored as a u32 at byte 569.
 Version 9.52 has two further sections. Options have 160-byte bodies and row type 328. The record identifier,
 option identifier and value type code are u32 at bytes 5, 9 and 13 from the row flag. The value slots are
 128 bytes of text at byte 17, an i32 at byte 145 and an f64 at byte 153.
+The value type codes for the integer, text and floating-point slots are 1, 2 and 3 respectively.
+Option identifier 1 uses the integer slot as a drawing-type bit mask.
 
 Frame records have 80-byte bodies and row type 329. From the row flag, the identifier, number, frame type,
 enabled field and color code are u32 at bytes 5, 9, 13, 17 and 21. The distances from the left, top, right

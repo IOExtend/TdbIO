@@ -55,7 +55,28 @@ public readonly record struct DrawingLayoutTable(
 /// <param name="IntegerValue">The stored signed integer slot.</param>
 /// <param name="RealValue">The stored floating-point slot.</param>
 public readonly record struct DrawingLayoutOption(
-    long Offset, uint Id, uint OptionId, uint ValueTypeCode, string TextValue, int IntegerValue, double RealValue);
+    long Offset, uint Id, uint OptionId, uint ValueTypeCode, string TextValue, int IntegerValue, double RealValue)
+{
+    /// <summary>The stored value type. Codes outside the named values remain representable.</summary>
+    public DrawingLayoutOptionValueType ValueType => (DrawingLayoutOptionValueType)ValueTypeCode;
+
+    /// <summary>The stored drawing-type mask for integer option 1, or null for other options.</summary>
+    public uint? DrawingTypeMask =>
+        OptionId == 1 && ValueType == DrawingLayoutOptionValueType.Integer ? unchecked((uint)IntegerValue) : null;
+}
+
+/// <summary>The known value types of a stored drawing layout option.</summary>
+public enum DrawingLayoutOptionValueType : uint
+{
+    /// <summary>The signed integer slot.</summary>
+    Integer = 1,
+
+    /// <summary>The text slot.</summary>
+    Text = 2,
+
+    /// <summary>The double-precision slot.</summary>
+    Real = 3,
+}
 
 /// <summary>A stored frame record of a version 9.52 drawing layout.</summary>
 /// <param name="Offset">The offset of the row flag in the file.</param>

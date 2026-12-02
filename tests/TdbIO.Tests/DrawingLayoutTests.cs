@@ -188,10 +188,28 @@ public sealed class DrawingLayoutTests
         BinaryPrimitives.WriteDoubleLittleEndian(frame.AsSpan(49), 4.5);
 
         var layout = Open(Concat(prefix, Le32(1), Le32(160), option, Le32(1), Le32(80), frame));
+        DrawingLayoutOption storedOption = Assert.Single(layout.ReadOptions());
         Assert.Equal(new DrawingLayoutOption(prefix.Length + 8L, 94, 12, 3, new string('q', 128), -48, 3.75),
-            Assert.Single(layout.ReadOptions()));
+            storedOption);
+        Assert.Equal(DrawingLayoutOptionValueType.Real, storedOption.ValueType);
         Assert.Equal(new DrawingLayoutFrame(prefix.Length + 16L + option.Length, 95, 2, 7, 1,
             0x80000008, 1.5, 2.5, 3.5, 4.5), Assert.Single(layout.ReadFrames()));
+    }
+
+    [Theory]
+    [InlineData(1u, 1u, 63, 63u)]
+    [InlineData(1u, 1u, 0, 0u)]
+    [InlineData(1u, 1u, -2147483647, 0x80000001u)]
+    [InlineData(2u, 1u, 63, null)]
+    [InlineData(1u, 2u, 63, null)]
+    [InlineData(1u, 3u, 63, null)]
+    [InlineData(1u, 77u, 63, null)]
+    public void DrawingTypeMaskUsesOnlyIntegerOptionOne(uint id, uint code, int value, uint? mask)
+    {
+        var option = new DrawingLayoutOption(0, 94, id, code, "", value, 0);
+
+        Assert.Equal(code, (uint)option.ValueType);
+        Assert.Equal(mask, option.DrawingTypeMask);
     }
 
     [Fact]

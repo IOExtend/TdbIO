@@ -117,7 +117,11 @@ The same records expose the stored `Scale`, `XOffset` and `YOffset`, raw anchor 
 `TableCornerCode` and `ReferenceCornerCode`, and the stored `Flags`.
 
 In version 9.52, `ReadOptions()` exposes the record and option identifiers, the raw value type code, and the
-stored text, integer and floating-point slots. `ReadFrames()` exposes the stored frame numbers, raw type,
+stored text, integer and floating-point slots. `ValueType` names the known codes through
+`DrawingLayoutOptionValueType`. Integer option 1 exposes the stored drawing-type bits through
+`DrawingTypeMask`. That property is null for other records.
+
+`ReadFrames()` exposes the stored frame numbers, raw type,
 enabled and color codes, and distances from the left, top, right and bottom edges. Both methods return an empty
 sequence in version 7.98.
 
