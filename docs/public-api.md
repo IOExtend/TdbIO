@@ -433,6 +433,15 @@ with usable axes get rectangular proxies. `ElementsWithGeometry` includes both k
 The scene is intended for viewing. Reconstructed meshes represent the base plates before other
 model operations.
 
+## Profile catalogs
+
+`TdbFile.Open` recognizes gzip-compressed version 10 profile catalogs (`profdb.bin`).
+`ProfileCatalogDocument.Profiles` reads the name index in file order with each entry's
+ID, any stored link to another profile ID and the unclassified words at offsets 8 and 12.
+Names can repeat. `Sections` exposes the raw rows including their marker bytes, and
+`Trailer` holds the final eight bytes. `ToJson()` and `WriteJson()` export the headers,
+index and trailer.
+
 ## Files next to the model
 
 | Type | Use |

@@ -24,7 +24,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio info <file>` | every supported kind | `key: value` lines: the kind, its main values and the number of warnings. |
 | `tdbio tables <file>` | model databases (`.db1`), DBV@ files | A tab-separated header line, then one line per table section. |
 | `tdbio text <file>` | model databases (`.db1`) | A tab-separated header line, then one line per text chain, then one line per orphan row. |
-| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
+| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`), profile catalogs (`profdb.bin`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
 | `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
@@ -36,13 +36,23 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | Option | Commands | Effect |
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
-| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files and drawing snapshots. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
+| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 
 An option given twice is a usage error.
 
 Use `--encoding cp1252` for a model saved with a Western European code page when detection reports `cp1251`.
 A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a
 warning and omits the drawing count.
+
+## Profile catalog export
+
+```sh
+tdbio info profdb.bin --json
+tdbio export profdb.bin profiles.json --indent
+```
+
+The version 10 catalog JSON includes the section headers, stored profile name index in file
+order and the eight raw trailer bytes as Base64. Duplicate names remain in the index.
 
 ## Drawing snapshot export
 

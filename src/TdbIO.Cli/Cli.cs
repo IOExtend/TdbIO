@@ -28,7 +28,8 @@ internal static class Cli
           info      The kind of the file and its main values.
           tables    The table sections of a model database (.db1) or a DBV@ file, one line each.
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
-          export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer, or a drawing snapshot (.dg.dpm) as JSON.
+          export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
+                    Drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin) export as native JSON.
 
         Arguments:
           <file>    Path to input file (.db1, .db2, DBV@, etc.).
@@ -42,7 +43,7 @@ internal static class Cli
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
-                        drawing snapshots (.dg.dpm), instead of detecting it (info, export).
+                        drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
 
         Warnings go to stderr and do not change the exit code.
         Exit codes: 0 done, 1 usage error, 2 input error (missing, malformed or unsupported file).
@@ -89,8 +90,8 @@ internal static class Cli
             {
                 TdbFileKind kind = TdbFile.DetectKind(command.Path);
                 if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv
-                    or TdbFileKind.DrawingSnapshot))
-                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files and drawing snapshots only.");
+                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog))
+                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots and profile catalogs only.");
             }
 
             TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions { TextEncoding = command.Encoding });
@@ -296,6 +297,11 @@ internal static class Cli
                 Add("contentOffset", snapshot.ContentOffset);
                 Add("contentLength", snapshot.Content.Length);
                 break;
+            case ProfileCatalogDocument profiles:
+                Add("version", profiles.Version);
+                Add("sections", profiles.Sections.Count);
+                Add("profiles", profiles.Profiles.Count);
+                break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
                 break;
@@ -412,27 +418,13 @@ internal static class Cli
     private static IReadOnlyList<string> Export(TextWriter w, TdbDocument doc, Command cmd)
     {
         if (doc is DrawingSnapshotDocument snapshot)
-        {
-            if (cmd.Ifc || cmd.SceneJson || cmd.Html)
-                throw new WrongKindException("Drawing snapshot export supports native JSON.");
-            if (cmd.OutputPath != null)
-            {
-                WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
-                {
-                    using var stream = File.Create(tmp);
-                    snapshot.WriteJson(stream, cmd.Indent);
-                });
-            }
-            else
-            {
-                w.WriteLine(snapshot.ToJson(cmd.Indent));
-            }
-            return [];
-        }
+            return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
+        if (doc is ProfileCatalogDocument catalog)
+            return ExportNativeJson(w, cmd, catalog.ToJson, catalog.WriteJson, "Profile catalog");
 
         var geometryWarnings = new List<string>();
         if (doc is not Db1Document db1)
-            throw new WrongKindException($"'export' needs a model database (.db1) or a drawing snapshot (.dg.dpm), not {doc.Kind}.");
+            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm) or profile catalog (profdb.bin), not {doc.Kind}.");
         var model = db1.ReadModel();
         model.ValidateFiniteNumbers();
 
@@ -523,6 +515,26 @@ internal static class Cli
             }
         }
         return geometryWarnings;
+    }
+
+    private static IReadOnlyList<string> ExportNativeJson(TextWriter w, Command cmd,
+        Func<bool, string> toJson, Action<Stream, bool> writeJson, string format)
+    {
+        if (cmd.Ifc || cmd.SceneJson || cmd.Html)
+            throw new WrongKindException($"{format} export supports native JSON.");
+        if (cmd.OutputPath != null)
+        {
+            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
+            {
+                using var stream = File.Create(tmp);
+                writeJson(stream, cmd.Indent);
+            });
+        }
+        else
+        {
+            w.WriteLine(toJson(cmd.Indent));
+        }
+        return [];
     }
 
     // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.

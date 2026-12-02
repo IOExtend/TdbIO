@@ -23,6 +23,7 @@ internal static class KindDetector
         if (head.StartsWith("IdRangeMapper"u8)) return TdbFileKind.IdRanges;
         if (head.StartsWith("!Guid mapping for "u8)) return TdbFileKind.GuidMapper;
         if (head.StartsWith("DBV@"u8)) return TdbFileKind.Dbv;
+        if (ProfileCatalogDocument.HasHeader(head)) return TdbFileKind.ProfileCatalog;
         return TdbFileKind.Unknown;
     }
 

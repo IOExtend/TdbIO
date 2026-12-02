@@ -99,6 +99,7 @@ public static class TdbFile
                 TdbFileKind.IdRanges => IdRangeDocument.Create(payload),
                 TdbFileKind.GuidMapper => GuidMapperDocument.Create(payload),
                 TdbFileKind.Dbv => DbvDocument.Create(payload, options.TextEncoding),
+                TdbFileKind.ProfileCatalog => ProfileCatalogDocument.Create(payload, options.TextEncoding),
                 _ => throw NotRecognised(),
             };
         }

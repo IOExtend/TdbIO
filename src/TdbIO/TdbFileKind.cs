@@ -45,4 +45,7 @@ public enum TdbFileKind
 
     /// <summary>An uncompressed drawing snapshot (<c>.dg.dpm</c>) with a <c>DPM</c> header.</summary>
     DrawingSnapshot,
+
+    /// <summary>A gzip-compressed version 10 profile catalog (<c>profdb.bin</c>).</summary>
+    ProfileCatalog,
 }
