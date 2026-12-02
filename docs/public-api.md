@@ -83,6 +83,11 @@ offset or line number. A warning never contains text from the file. Warnings are
 first byte after the list. `Content` contains the bytes from that offset to the end, and `Payload` contains the
 whole unpacked file.
 
+`ReadSections()` enumerates the drawing sections in file order, including those with no rows. Each
+`DrawingSection` exposes `Offset` (the start of its header), `Count`, `RowSize` (the row body size) and
+`Rows`. The raw rows refer to the unpacked file buffer. Each starts with its flag byte followed by
+`RowSize` body bytes. Malformed content gives an `InvalidDataException` during enumeration.
+
 ## Table sections and DBV@ files
 
 | Type | Use |

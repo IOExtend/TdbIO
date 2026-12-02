@@ -48,6 +48,70 @@ public sealed class DrawingDocumentTests
         AssertInvalidAt(payload, offset);
     }
 
+    [Fact]
+    public void SectionsKeepRowsInFileOrderAndIncludeEmptySections()
+    {
+        byte[] payload = DrawingWithSections();
+        var drawing = Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
+        var sections = drawing.ReadSections().ToArray();
+
+        Assert.Collection(sections, section =>
+        {
+            Assert.Equal(33L, section.Offset);
+            Assert.Equal(2u, section.Count);
+            Assert.Equal(3u, section.RowSize);
+            Assert.Equal(payload[41..49], section.Rows.ToArray());
+        }, section =>
+        {
+            Assert.Equal(49L, section.Offset);
+            Assert.Equal(0u, section.Count);
+            Assert.Equal(9u, section.RowSize);
+            Assert.Empty(section.Rows.ToArray());
+        });
+        Assert.Equal(sections, drawing.ReadSections().ToArray());
+    }
+
+    [Theory]
+    [InlineData(31, 26)]
+    [InlineData(33, 33)]
+    [InlineData(37, 33)]
+    [InlineData(48, 33)]
+    public void CutSectionReportsItsOffset(int length, long offset) =>
+        AssertInvalidSectionsAt(DrawingWithSections()[..length], offset);
+
+    [Theory]
+    [InlineData(26, 1)]
+    [InlineData(37, 0)]
+    [InlineData(45, 0)]
+    public void MalformedSectionReportsItsOffset(int offset, byte value)
+    {
+        byte[] payload = DrawingWithSections();
+        payload[offset] = value;
+        AssertInvalidSectionsAt(payload, offset);
+    }
+
+    [Fact]
+    public void OversizedSectionIsRejectedBeforeReadingRows()
+    {
+        byte[] payload = DrawingWithSections();
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(33), uint.MaxValue);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(37), uint.MaxValue);
+        AssertInvalidSectionsAt(payload, 33);
+    }
+
+    private static byte[] DrawingWithSections() => Concat(
+        DrawingPayload()[..26],
+        [0, 0, 0, 0x80, 0, 0, 0],
+        Le32(2), Le32(3), [4, 0x9A, 0x46, 0x52, 4, 0x2B, 0, 0xFE],
+        Le32(0), Le32(9));
+
+    private static void AssertInvalidSectionsAt(byte[] payload, long offset)
+    {
+        var drawing = Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadSections().ToArray());
+        Assert.Equal(offset, error.Data["Offset"]);
+    }
+
     private static void AssertInvalidAt(byte[] payload, long offset)
     {
         var error = Assert.Throws<InvalidDataException>(() => TdbFile.Open(new MemoryStream(Gzip(payload))));

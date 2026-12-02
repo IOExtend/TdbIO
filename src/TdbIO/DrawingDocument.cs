@@ -2,12 +2,15 @@ using TdbIO.Internal;
 
 namespace TdbIO;
 
-/// <summary>A drawing file (<c>.dg</c>). Reads the header list of version 9.52 and keeps the drawing content as bytes.</summary>
+/// <summary>A drawing file (<c>.dg</c>) of version 9.52. Reads the header list and exposes the drawing sections as raw rows.</summary>
 public sealed class DrawingDocument : TdbDocument
 {
     private const int CountOffset = XsteelHeader.VersionEnd;
     private const int EntriesOffset = CountOffset + sizeof(uint);
     private const int EntryLength = sizeof(uint) + sizeof(byte);
+    private const int SectionHeaderLength = 2 * sizeof(uint);
+
+    private static ReadOnlySpan<byte> SectionPreamble => [0, 0, 0, 0x80, 0, 0, 0];
 
     private readonly byte[] _payload;
 
@@ -42,6 +45,42 @@ public sealed class DrawingDocument : TdbDocument
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, HeaderEntryCount);
         return Bytes.U32(_payload, EntriesOffset + EntryLength * index);
+    }
+
+    /// <summary>Reads the sections after the drawing header in file order. Rows refer to the unpacked file buffer.</summary>
+    /// <returns>Sections read and validated as the returned sequence is enumerated.</returns>
+    /// <exception cref="InvalidDataException">The drawing content has a malformed section or preamble.</exception>
+    public IEnumerable<DrawingSection> ReadSections()
+    {
+        int position = ContentOffset;
+        int preambleLength = SectionPreamble.Length;
+        Bytes.Need(position, preambleLength, _payload.Length, "drawing section preamble");
+        if (!_payload.AsSpan(position, preambleLength).SequenceEqual(SectionPreamble))
+            throw FormatError.At("unexpected drawing section preamble", position);
+        position += preambleLength;
+
+        do
+        {
+            Bytes.Need(position, SectionHeaderLength, _payload.Length, "drawing section header");
+            uint count = Bytes.U32(_payload, position);
+            uint rowSize = Bytes.U32(_payload, position + sizeof(uint));
+            if (rowSize == 0) throw FormatError.At("drawing section row size is zero", position + sizeof(uint));
+
+            int rowsOffset = position + SectionHeaderLength;
+            ulong stride = 1UL + rowSize;
+            ulong rowsLength = count * stride;
+            if (rowsLength > (ulong)(_payload.Length - rowsOffset))
+                throw FormatError.At("drawing section rows run past the end", position);
+
+            int end = rowsOffset + (int)rowsLength;
+            for (long marker = rowsOffset; marker < end; marker += (long)stride)
+            {
+                if (_payload[(int)marker] != 0x04)
+                    throw FormatError.At("unexpected drawing section row flag", marker);
+            }
+            yield return new DrawingSection(position, count, rowSize, _payload.AsMemory(rowsOffset, (int)rowsLength));
+            position = end;
+        } while (position < _payload.Length);
     }
 
     internal static DrawingDocument Create(byte[] payload)

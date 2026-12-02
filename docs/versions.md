@@ -37,7 +37,12 @@ Across all versions from `9.08` to `9.66`, the container header follows an ident
 Drawing files (`.dg`) use type byte `0x20` and share the first 12 bytes of the model container header through the
 version field. In version 9.52 a little-endian entry count starts at offset 12. Each entry consists of a
 little-endian 32-bit identifier and one flag byte. The count gives the entries with flag `0x04`. An additional
-entry with flag zero ends the list. The drawing content begins immediately after that entry.
+entry with flag zero ends the list.
+
+The drawing content starts with `00 00 00 80 00 00 00`. Each subsequent section starts with a
+little-endian 32-bit row count and 32-bit body size. Each row has flag `0x04` followed by its body.
+Sections with a count of zero end immediately after their header. The rows of one section run directly
+into the next header or the end of the file.
 
 ### Gzip compression: Single-member vs Multi-member streams
 
