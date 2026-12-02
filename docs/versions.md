@@ -53,7 +53,9 @@ strings in chain order, including XML markup.
 View records are in section 4, with a 4740-byte body and row type 260. The u32 values at bytes 5 and 9
 from the flag are the record identifier and view number. Two coordinate systems begin at bytes 49 and 169.
 Each consists of three XYZ points stored as f64 values, in origin, X-axis point and Y-axis point order.
-All nine zero coordinates denote an unspecified system. The stored scale is an f64 at byte 385.
+All nine zero coordinates denote an unspecified system. The planar ranges at bytes 121 and 241 are
+four f64 values in minimum X, maximum X, minimum Y and maximum Y order. Four zero values denote
+an unspecified range. The stored scale is an f64 at byte 385.
 
 Section 3 contains model object references with 664-byte bodies and row type 259. From the row flag,
 the drawing record ID and view number are u32 values at bytes 5 and 9. The model object GUID at

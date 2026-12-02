@@ -9,7 +9,9 @@ public sealed partial class DrawingDocument
     private const int ViewSectionOrdinal = 4;
     private const int ViewRowSize = 4740;
     private const int FirstViewCoordinateSystemOffset = 49;
+    private const int FirstViewPlanarBoundsOffset = 121;
     private const int SecondViewCoordinateSystemOffset = 169;
+    private const int SecondViewPlanarBoundsOffset = 241;
     private const int ViewScaleOffset = 385;
     private const int MarkSectionOrdinal = 6;
     private const int MarkRowSize = 584;
@@ -50,9 +52,9 @@ public sealed partial class DrawingDocument
         }
     }
 
-    /// <summary>Reads the stored coordinate systems and scale values in view order.</summary>
-    /// <returns>View geometry with its original three-point coordinate systems and stored scale.</returns>
-    /// <exception cref="InvalidDataException">The view section, a view record, or a stored coordinate or scale is malformed.</exception>
+    /// <summary>Reads the stored coordinate systems, planar bounds and scale values in view order.</summary>
+    /// <returns>View geometry with its three-point coordinate systems, planar bounds and stored scale.</returns>
+    /// <exception cref="InvalidDataException">The view section, a view record, or a stored geometry field is malformed.</exception>
     public IEnumerable<DrawingViewGeometry> ReadViewGeometry()
     {
         foreach (DrawingView view in ReadViews())
@@ -63,7 +65,11 @@ public sealed partial class DrawingDocument
                 throw FormatError.At("drawing view scale must be positive and finite", scaleOffset);
 
             yield return new DrawingViewGeometry(view, ReadViewCoordinateSystem(view.Offset + FirstViewCoordinateSystemOffset),
-                ReadViewCoordinateSystem(view.Offset + SecondViewCoordinateSystemOffset), scale);
+                ReadViewCoordinateSystem(view.Offset + SecondViewCoordinateSystemOffset), scale)
+            {
+                FirstPlanarBounds = ReadViewPlanarBounds(view.Offset + FirstViewPlanarBoundsOffset),
+                SecondPlanarBounds = ReadViewPlanarBounds(view.Offset + SecondViewPlanarBoundsOffset),
+            };
         }
     }
 
@@ -78,6 +84,21 @@ public sealed partial class DrawingDocument
     private DrawingPoint3D ReadViewPoint(long offset) =>
         new(ReadFiniteViewCoordinate(offset), ReadFiniteViewCoordinate(offset + sizeof(double)),
             ReadFiniteViewCoordinate(offset + 2 * sizeof(double)));
+
+    private DrawingPlanarBounds? ReadViewPlanarBounds(long offset)
+    {
+        long maxXOffset = offset + sizeof(double);
+        long maxYOffset = offset + 3 * sizeof(double);
+        double minX = ReadFiniteViewCoordinate(offset);
+        double maxX = ReadFiniteViewCoordinate(maxXOffset);
+        double minY = ReadFiniteViewCoordinate(offset + 2 * sizeof(double));
+        double maxY = ReadFiniteViewCoordinate(maxYOffset);
+        if (maxX < minX) throw FormatError.At("drawing view maximum X precedes minimum X", maxXOffset);
+        if (maxY < minY) throw FormatError.At("drawing view maximum Y precedes minimum Y", maxYOffset);
+
+        var bounds = new DrawingPlanarBounds(minX, maxX, minY, maxY);
+        return bounds == default ? null : bounds;
+    }
 
     private double ReadFiniteViewCoordinate(long offset)
     {

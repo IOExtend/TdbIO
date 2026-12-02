@@ -25,6 +25,13 @@ public readonly record struct DrawingPoint3D(double X, double Y, double Z);
 /// <param name="YAxisPoint">A point one unit along the Y axis from the origin.</param>
 public readonly record struct DrawingViewCoordinateSystem(DrawingPoint3D Origin, DrawingPoint3D XAxisPoint, DrawingPoint3D YAxisPoint);
 
+/// <summary>The stored X and Y ranges of a drawing view coordinate system.</summary>
+/// <param name="MinX">The lower X coordinate.</param>
+/// <param name="MaxX">The upper X coordinate.</param>
+/// <param name="MinY">The lower Y coordinate.</param>
+/// <param name="MaxY">The upper Y coordinate.</param>
+public readonly record struct DrawingPlanarBounds(double MinX, double MaxX, double MinY, double MaxY);
+
 /// <summary>The coordinate systems and scale stored with a drawing view.</summary>
 /// <param name="View">The view that owns this geometry.</param>
 /// <param name="FirstCoordinateSystem">The first stored coordinate system, or null when all nine coordinates are zero.</param>
@@ -32,7 +39,14 @@ public readonly record struct DrawingViewCoordinateSystem(DrawingPoint3D Origin,
 /// <param name="StoredScale">The scale value as stored in the view record.</param>
 public readonly record struct DrawingViewGeometry(
     DrawingView View, DrawingViewCoordinateSystem? FirstCoordinateSystem,
-    DrawingViewCoordinateSystem? SecondCoordinateSystem, double StoredScale);
+    DrawingViewCoordinateSystem? SecondCoordinateSystem, double StoredScale)
+{
+    /// <summary>The X and Y bounds stored after the first coordinate system, or null when all four values are zero.</summary>
+    public DrawingPlanarBounds? FirstPlanarBounds { get; init; }
+
+    /// <summary>The X and Y bounds stored after the second coordinate system, or null when all four values are zero.</summary>
+    public DrawingPlanarBounds? SecondPlanarBounds { get; init; }
+}
 
 /// <summary>The name of a stored view property preset and its assignment to a view.</summary>
 /// <param name="View">The view resolved in this drawing.</param>

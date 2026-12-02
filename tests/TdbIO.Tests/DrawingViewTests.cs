@@ -39,6 +39,8 @@ public sealed class DrawingViewTests
         byte[] payload = WithViewAndMark();
         WriteViewNumbers(payload, 49, [4, 5, 6, 4, 6, 6, 3, 5, 6]);
         WriteViewNumbers(payload, 169, [40, 50, 60, 41, 50, 60, 40, 50, 61]);
+        WriteViewNumbers(payload, 121, [-5.25, 15.5, -4, 9.5]);
+        WriteViewNumbers(payload, 241, [-2, 5, -8, -3]);
         WriteViewNumbers(payload, 385, [scale]);
         var drawing = Open(payload);
 
@@ -48,6 +50,8 @@ public sealed class DrawingViewTests
             geometry.FirstCoordinateSystem);
         Assert.Equal(new DrawingViewCoordinateSystem(new(40, 50, 60), new(41, 50, 60), new(40, 50, 61)),
             geometry.SecondCoordinateSystem);
+        Assert.Equal(new DrawingPlanarBounds(-5.25, 15.5, -4, 9.5), geometry.FirstPlanarBounds);
+        Assert.Equal(new DrawingPlanarBounds(-2, 5, -8, -3), geometry.SecondPlanarBounds);
         Assert.Equal(scale, geometry.StoredScale);
     }
 
@@ -60,13 +64,30 @@ public sealed class DrawingViewTests
         DrawingViewGeometry geometry = Assert.Single(Open(payload).ReadViewGeometry());
         Assert.Null(geometry.FirstCoordinateSystem);
         Assert.Null(geometry.SecondCoordinateSystem);
+        Assert.Null(geometry.FirstPlanarBounds);
+        Assert.Null(geometry.SecondPlanarBounds);
         Assert.Equal(1, geometry.StoredScale);
+    }
+
+    [Fact]
+    public void EqualEdgesPreserveAStoredZeroWidthRange()
+    {
+        byte[] payload = WithViewAndMark();
+        WriteViewNumbers(payload, 385, [1]);
+        WriteViewNumbers(payload, 121, [5, 5, -2, 3]);
+
+        DrawingViewGeometry geometry = Assert.Single(Open(payload).ReadViewGeometry());
+        Assert.Equal(new DrawingPlanarBounds(5, 5, -2, 3), geometry.FirstPlanarBounds);
+        Assert.Null(geometry.SecondPlanarBounds);
     }
 
     [Theory]
     [InlineData(385, 0)]
     [InlineData(385, double.PositiveInfinity)]
     [InlineData(169 + 16, double.NaN)]
+    [InlineData(121, double.PositiveInfinity)]
+    [InlineData(129, -1)]
+    [InlineData(265, -1)]
     public void InvalidViewGeometryReportsTheFieldOffset(int field, double value)
     {
         byte[] payload = WithViewAndMark();

@@ -96,6 +96,8 @@ The chains expose their source bytes and IDs in chain order. `IsSaveStamp` is fa
 `ReadViews()` returns the stored view record offset, identifier and view number.
 `ReadViewGeometry()` returns each view with its two stored coordinate systems and `StoredScale`.
 Each system consists of an origin and two points on its axes, as doubles. An all-zero system is null.
+`FirstPlanarBounds` and `SecondPlanarBounds` give the stored X/Y ranges associated with those systems.
+Each all-zero range is null. Bounds with equal edges are preserved.
 `StoredScale` is the positive value from the file. The reader preserves its representation.
 
 `ReadModelObjectReferences()` reads drawing records of type 259 in file order. Each reference has a

@@ -12,7 +12,7 @@ API between minor releases.
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
   `ReadTextSection()` joins drawing text chains, including embedded XML.
   `ReadViews()` and `ReadMarkTextLinks()` expose view numbers and stored links to these text chains.
-  `ReadViewGeometry()` exposes the two stored view coordinate systems and the scale value.
+  `ReadViewGeometry()` exposes the two stored view coordinate systems, their planar bounds and the scale value.
   `ReadModelObjectReferences()` reads stored links from drawing records to model objects.
   `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.
   Their link readers expose the stored scopes, and `ReadViewPropertyPresets()` resolves the names assigned to views.
