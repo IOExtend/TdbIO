@@ -12,6 +12,8 @@ API of the library.
 Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio tables <file> [--json]
        tdbio text <file> [--json]
+       tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
+              [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio --help | -h | --version
 ```
 
@@ -22,7 +24,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio info <file>` | every supported kind | `key: value` lines: the kind, its main values and the number of warnings. |
 | `tdbio tables <file>` | model databases (`.db1`), DBV@ files | A tab-separated header line, then one line per table section. |
 | `tdbio text <file>` | model databases (`.db1`) | A tab-separated header line, then one line per text chain, then one line per orphan row. |
-| `tdbio export <file> [output]` | model databases (`.db1`) | The object model as JSON (default), or with an option: `--ifc` (IFC), `--scene-json` (an IOScene scene), or no format option and an `.html` output (a standalone viewer). |
+| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
 | `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
@@ -34,9 +36,25 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | Option | Commands | Effect |
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
-| `--encoding <name>` | `info`, `export` | Read a template or report, or the text values of the table rows of a model database (`.db1`) or DBV@ file, with this encoding instead of detecting it: `ascii`, `utf-8`, `cp1251` or `cp1252`. Give it for a model saved with a Western European code page, which the detection reads as `cp1251`. The encoding is strict: a byte it does not define is an input error, except in the text of a drawing under `info`, which then warns instead of counting the drawings. Given for any other kind of file, it is a usage error. |
+| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files and drawing snapshots. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 
 An option given twice is a usage error.
+
+Use `--encoding cp1252` for a model saved with a Western European code page when detection reports `cp1251`.
+A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a
+warning and omits the drawing count.
+
+## Drawing snapshot export
+
+```sh
+tdbio export sheet.dg.dpm sheet.json --indent
+```
+
+Omitting the destination writes JSON to standard output. The JSON includes the snapshot header and `views`
+in file order. Each view has a `header` and an `objects` array. Object entries include typed graphic
+collections, `commands` in their stored order and the original object `record` encoded as Base64.
+Command offsets are byte positions in the source snapshot. Their `kind`, `firstIndex` and `itemCount`
+locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapshots) for the graphic fields.
 
 ## Geometry warnings of an export
 
@@ -60,7 +78,7 @@ the line with the number of boxes.
 | Code | Name | Meaning |
 | --- | --- | --- |
 | 0 | done | The command finished and its output was written. Warnings do not change the code. |
-| 1 | usage | The command line is wrong: no command, an unknown command or option, no file, an empty file name, an extra argument, an option repeated, `--encoding` without a value or with an unknown one, or `--encoding` for a file that is not a template, report, model database or DBV@ file. Two lines on standard error: `tdbio: <problem>` and `Run 'tdbio --help' for usage.` |
+| 1 | usage | The command line is wrong: no command, an unknown command or option, no file, an empty file name, an extra argument, an option repeated, `--encoding` without a value or with an unknown one, or `--encoding` for an unsupported file kind. Two lines on standard error: `tdbio: <problem>` and `Run 'tdbio --help' for usage.` |
 | 2 | input | The file cannot be used: it does not exist or cannot be read, is not recognised, is cut or malformed, is over a limit, is not supported (an unsupported drawing version, UTF-16 text), or is of a kind the command does not handle (for example `tables` on a `.nc1` file). One line on standard error, `tdbio: <problem>`, no stack trace. |
 
 The whole output is built before anything is written, so a failing command writes nothing to standard output. A
@@ -82,6 +100,7 @@ JSON.
 | `Db2` | `version`, `modelGuid`, `records`, `rows` (the sum of the row counts) |
 | `Drawing` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in unpacked bytes |
 | `DrawingLayout` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in file bytes |
+| `DrawingSnapshot` | `title`, `width`, `height`, `firstViewId`, `contentOffset` and `contentLength` |
 | `GuidMapper` | `pairs` |
 | `IdRanges` | `next`, `ranges` |
 | `History` | `pageSize`, `pageCount`, `length` |

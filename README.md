@@ -121,6 +121,9 @@ tdbio export model.db1 model.ifc
 
 # Generate an interactive 3D WebGL HTML viewer that works offline
 tdbio export model.db1 viewer.html
+
+# Export the views and drawing commands of a snapshot
+tdbio export sheet.dg.dpm sheet.json
 ```
 
 Every command takes `--json` to write one JSON object instead of text. Warnings go to standard error and do not change
@@ -205,7 +208,7 @@ file name.
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
-| Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, title, first view ID and raw graphic data |
+| Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, views, ordered graphic commands and native JSON |
 
 Values that differ from the ones always seen are kept and reported in `Warnings`.
 

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using TdbIO.Internal;
 
 namespace TdbIO;
@@ -99,6 +100,15 @@ public sealed class DrawingSnapshotDocument : TdbDocument
             yield return new DrawingSnapshotGraphicView(view, objects);
         }
     }
+
+    /// <summary>Encodes the snapshot header, views and graphic records as native JSON.</summary>
+    public string ToJson(bool indented = false) => DrawingSnapshotJsonWriter.ToJson(this, indented);
+
+    /// <summary>Writes native JSON one view at a time, leaving the stream open.</summary>
+    public void WriteJson(Stream stream, bool indented = false) => DrawingSnapshotJsonWriter.Write(this, stream, indented);
+
+    /// <summary>Writes one native JSON object into an existing writer.</summary>
+    public void WriteJson(Utf8JsonWriter writer) => DrawingSnapshotJsonWriter.Write(this, writer);
 
     private static (int Length, int ScaleOffset, int CountWidth) GetViewLayout(byte layout) => layout switch
     {

@@ -60,6 +60,7 @@ API between minor releases.
   `Commands` preserves mixed graphic command order, byte ranges and references to the decoded entries.
   Run styles expose stored color and line type codes. Hatch headers expose both stored color codes.
   Hatch placement exposes the stored scale, origin and rotation, with projection for uniform scales.
+  Native snapshot JSON is available through `ToJson()`, `WriteJson()` and `tdbio export sheet.dg.dpm`.
 
 ## [0.2.0] - 2026-11-29
 

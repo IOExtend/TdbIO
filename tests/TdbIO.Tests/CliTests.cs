@@ -504,6 +504,61 @@ public sealed class CliTests : IDisposable
     public void ExportOnDbvIsAnInputError() => AssertInputError("export", Dbv());
 
     [Fact]
+    public void ExportWritesSnapshotJsonToStdoutAndFileWithExplicitEncoding()
+    {
+        byte[] text = Concat([5], new byte[28], [1, 0xe9, 0]);
+        byte[] record = GraphicObject(42, 10, Concat([1], new byte[7], text));
+        string path = File("view.dg.dpm", SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var (exit, stdout, stderr) = Run("export", path, "--encoding", "cp1252", "--indent");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var output = JsonDocument.Parse(stdout);
+        var root = output.RootElement;
+        Assert.Equal("DrawingSnapshot", root.GetProperty("kind").GetString());
+        Assert.Equal("é", root.GetProperty("views")[0].GetProperty("objects")[0].GetProperty("texts")[0]
+            .GetProperty("contents").GetString());
+
+        string target = Path.Combine(_folder, "snapshot.json");
+        var (fileExit, fileStdout, fileStderr) = Run("export", path, target, "--encoding", "cp1252", "--indent");
+        Assert.Equal(Cli.ExitOk, fileExit);
+        Assert.Empty(fileStdout);
+        Assert.Empty(fileStderr);
+        Assert.Equal(stdout.TrimEnd(), System.IO.File.ReadAllText(target));
+    }
+
+    [Theory]
+    [InlineData("--ifc")]
+    [InlineData("--html")]
+    [InlineData("--scene-json")]
+    public void SnapshotExportRequiresTheNativeFormat(string option)
+    {
+        string path = File("view.dg.dpm", SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 0)));
+        var (exit, stdout, stderr) = Run("export", path, option);
+        Assert.Equal(Cli.ExitInput, exit);
+        Assert.Empty(stdout);
+        Assert.Contains("Drawing snapshot export supports native JSON.", stderr);
+    }
+
+    [Fact]
+    public void SnapshotExportPreservesDestinationWhenALaterViewIsTruncated()
+    {
+        string path = File("view.dg.dpm", SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1),
+            GraphicObject(42, 10, new byte[8]), [6]));
+        string target = File("snapshot.json", Ascii("previous"));
+
+        var (exit, stdout, stderr) = Run("export", path, target);
+        Assert.Equal(Cli.ExitInput, exit);
+        Assert.Empty(stdout);
+        Assert.Contains("drawing snapshot view header", stderr);
+        Assert.Equal("previous", System.IO.File.ReadAllText(target));
+
+        var (stdoutExit, output, _) = Run("export", path);
+        Assert.Equal(Cli.ExitInput, stdoutExit);
+        Assert.Empty(output);
+    }
+
+    [Fact]
     public void ExportOutputsJsonForDb1()
     {
         var (exit, stdout, stderr) = Run("export", Db1WithTables(), "--indent");

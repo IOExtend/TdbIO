@@ -28,7 +28,7 @@ internal static class Cli
           info      The kind of the file and its main values.
           tables    The table sections of a model database (.db1) or a DBV@ file, one line each.
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
-          export    Decodes the object model of a model database (.db1) and writes it as JSON, IFC, or 3D HTML viewer.
+          export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer, or a drawing snapshot (.dg.dpm) as JSON.
 
         Arguments:
           <file>    Path to input file (.db1, .db2, DBV@, etc.).
@@ -41,8 +41,8 @@ internal static class Cli
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
-          --encoding    The encoding of a template or report, or of the text values of a model database (.db1)
-                        or DBV@ file, instead of detecting it (info, export).
+          --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
+                        drawing snapshots (.dg.dpm), instead of detecting it (info, export).
 
         Warnings go to stderr and do not change the exit code.
         Exit codes: 0 done, 1 usage error, 2 input error (missing, malformed or unsupported file).
@@ -88,8 +88,9 @@ internal static class Cli
             if (command.Encoding != null)
             {
                 TdbFileKind kind = TdbFile.DetectKind(command.Path);
-                if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv))
-                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1) and DBV@ files only.");
+                if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv
+                    or TdbFileKind.DrawingSnapshot))
+                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files and drawing snapshots only.");
             }
 
             TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions { TextEncoding = command.Encoding });
@@ -410,8 +411,28 @@ internal static class Cli
 
     private static IReadOnlyList<string> Export(TextWriter w, TdbDocument doc, Command cmd)
     {
+        if (doc is DrawingSnapshotDocument snapshot)
+        {
+            if (cmd.Ifc || cmd.SceneJson || cmd.Html)
+                throw new WrongKindException("Drawing snapshot export supports native JSON.");
+            if (cmd.OutputPath != null)
+            {
+                WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
+                {
+                    using var stream = File.Create(tmp);
+                    snapshot.WriteJson(stream, cmd.Indent);
+                });
+            }
+            else
+            {
+                w.WriteLine(snapshot.ToJson(cmd.Indent));
+            }
+            return [];
+        }
+
         var geometryWarnings = new List<string>();
-        if (doc is not Db1Document db1) throw new WrongKindException($"'export' needs a model database (.db1), not {doc.Kind}.");
+        if (doc is not Db1Document db1)
+            throw new WrongKindException($"'export' needs a model database (.db1) or a drawing snapshot (.dg.dpm), not {doc.Kind}.");
         var model = db1.ReadModel();
         model.ValidateFiniteNumbers();
 

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
 
@@ -6,6 +7,62 @@ namespace TdbIO.Tests;
 
 public sealed class DrawingSnapshotTests
 {
+    [Fact]
+    public void WritesNativeJsonWithViewOrderCommandsAndRawRecords()
+    {
+        byte[] header = ViewHeader(121, 101, 4, 8, 20, 2);
+        byte[] first = GraphicObject(42, 10, Concat([2], new byte[7], [9], Coordinates(1, 2),
+            [2], Coordinates(1, 2, 3, 4)));
+        byte[] second = GraphicObject(42, 10, new byte[8]);
+        var snapshot = Open(SnapshotWithViews(0x78, header, first, second, ViewHeader(121, 101, 4, 90, 1, 0)));
+
+        using var stream = new MemoryStream();
+        snapshot.WriteJson(stream, indented: true);
+        Assert.True(stream.CanWrite);
+        string json = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Equal(snapshot.ToJson(indented: true), json);
+        Assert.Contains("\n", json);
+        using var output = JsonDocument.Parse(json);
+        var root = output.RootElement;
+        Assert.Equal("DrawingSnapshot", root.GetProperty("kind").GetString());
+        Assert.Equal("Test sheet", root.GetProperty("title").GetString());
+        Assert.Equal(0x78, root.GetProperty("layout").GetInt32());
+        Assert.Equal(620.5, root.GetProperty("size").GetProperty("width").GetDouble());
+        var views = root.GetProperty("views");
+        Assert.Equal(2, views.GetArrayLength());
+        Assert.Empty(views[1].GetProperty("objects").EnumerateArray());
+        var objects = views[0].GetProperty("objects");
+        Assert.Equal([42, 42], objects.EnumerateArray().Select(item => item.GetProperty("id").GetInt32()));
+        Assert.Equal(first, objects[0].GetProperty("record").GetBytesFromBase64());
+        Assert.Equal(second, objects[1].GetProperty("record").GetBytesFromBase64());
+        Assert.Equal(["Point", "Lines"], objects[0].GetProperty("commands").EnumerateArray()
+            .Select(command => command.GetProperty("kind").GetString()));
+        Assert.Equal(1, objects[0].GetProperty("points")[0].GetProperty("x").GetDouble());
+
+        using var embedded = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(embedded))
+        {
+            writer.WriteStartArray();
+            snapshot.WriteJson(writer);
+            writer.WriteEndArray();
+        }
+        using var array = JsonDocument.Parse(embedded.ToArray());
+        Assert.Equal("Test sheet", array.RootElement[0].GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public void JsonRejectsAPlacementWhoseDerivedScaleOverflows()
+    {
+        byte[] hatchHeader = new byte[97];
+        Coordinates(double.MaxValue, double.MaxValue, 0, 2).CopyTo(hatchHeader, 8);
+        byte[] style = Concat([1, 0, 0, 0, 1, 1, 0, 0, 0, 1], hatchHeader, new byte[41]);
+        byte[] record = GraphicObject(42, 10, Concat([1], style, [12, 10, 0]));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ToJson());
+        Assert.Equal(285L, error.Data["Offset"]);
+    }
+
     [Fact]
     public void DetectsAndOpensTheSnapshotByItsHeader()
     {
@@ -695,9 +752,6 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(260, record.Lines.Count);
     }
 
-    private static byte[] GraphicObject(int id, byte kind, byte[] run) =>
-        Concat([4], Le32(unchecked((uint)id)), [kind, 1, 0, 0], run);
-
     private static byte[] Coordinates(params double[] coordinates) =>
         Concat(coordinates.Select(value => Le64(BitConverter.DoubleToUInt64Bits(value))).ToArray());
 
@@ -706,23 +760,4 @@ public sealed class DrawingSnapshotTests
 
     private static DrawingSnapshotDocument Open(byte[] bytes) =>
         Assert.IsType<DrawingSnapshotDocument>(TdbFile.Open(new MemoryStream(bytes)));
-
-    private static byte[] SnapshotWithViews(int marker, params byte[][] views)
-    {
-        byte[] header = DrawingSnapshotPayload()[..144];
-        header[4] = (byte)marker;
-        return Concat(header, Concat(views));
-    }
-
-    private static byte[] ViewHeader(int length, int scaleOffset, int countWidth, int id, double scale, uint objects)
-    {
-        var bytes = new byte[length];
-        bytes[0] = 6;
-        Le32(unchecked((uint)id)).CopyTo(bytes, 1);
-        Le64(BitConverter.DoubleToUInt64Bits(14)).CopyTo(bytes, 5);
-        Le64(BitConverter.DoubleToUInt64Bits(-8)).CopyTo(bytes, 13);
-        Le64(BitConverter.DoubleToUInt64Bits(scale)).CopyTo(bytes, scaleOffset);
-        Le32(objects).AsSpan(0, countWidth).CopyTo(bytes.AsSpan(length - countWidth));
-        return bytes;
-    }
 }

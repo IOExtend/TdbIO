@@ -266,6 +266,12 @@ If enumeration reaches a malformed record or an unsupported command, it reports 
 Previously yielded views and the raw
 `Content` remain available.
 
+`ToJson()` and `WriteJson()` export the snapshot header and graphics as native JSON. The stream overload
+writes one view at a time and leaves the stream open. The writer overload writes a single object into the
+caller-supplied `Utf8JsonWriter`. The payload includes physical object records as Base64, and the graphic
+collections and commands use camel-case property names. Calculated coordinates such as `originInView`
+may differ in their final digits across target frameworks.
+
 ## Drawing layouts
 
 `DrawingLayoutDocument` exposes `Version`, `HeaderEntryCount`, `GetHeaderEntryId(index)`, `ContentOffset`,

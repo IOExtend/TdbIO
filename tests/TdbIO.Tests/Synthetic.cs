@@ -41,6 +41,28 @@ internal static partial class Synthetic
         return Concat(header, [6], Le32(73), [1, 2, 3, 4]);
     }
 
+    public static byte[] SnapshotWithViews(int marker, params byte[][] views)
+    {
+        byte[] header = DrawingSnapshotPayload()[..144];
+        header[4] = (byte)marker;
+        return Concat(header, Concat(views));
+    }
+
+    public static byte[] ViewHeader(int length, int scaleOffset, int countWidth, int id, double scale, uint objects)
+    {
+        var bytes = new byte[length];
+        bytes[0] = 6;
+        Le32(unchecked((uint)id)).CopyTo(bytes, 1);
+        Le64(BitConverter.DoubleToUInt64Bits(14)).CopyTo(bytes, 5);
+        Le64(BitConverter.DoubleToUInt64Bits(-8)).CopyTo(bytes, 13);
+        Le64(BitConverter.DoubleToUInt64Bits(scale)).CopyTo(bytes, scaleOffset);
+        Le32(objects).AsSpan(0, countWidth).CopyTo(bytes.AsSpan(length - countWidth));
+        return bytes;
+    }
+
+    public static byte[] GraphicObject(int id, byte kind, byte[] run) =>
+        Concat([4], Le32(unchecked((uint)id)), [kind, 1, 0, 0], run);
+
     public static byte[] DrawingLayoutPayload(string version)
     {
         bool legacy = version == "7.98";
