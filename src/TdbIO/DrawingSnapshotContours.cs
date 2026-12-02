@@ -31,6 +31,38 @@ public readonly record struct DrawingSnapshotHatch(long Offset, ReadOnlyMemory<b
 
     /// <summary>The second stored color code in the hatch header.</summary>
     public uint SecondaryColorCode { get; internal init; }
+
+    /// <summary>The stored placement of the hatch pattern.</summary>
+    public DrawingSnapshotHatchPlacement Placement { get; internal init; }
+}
+
+/// <summary>The placement of a stored hatch pattern relative to its drawing view.</summary>
+/// <param name="FirstScale">The first stored scale coefficient.</param>
+/// <param name="SecondScale">The second stored scale coefficient.</param>
+/// <param name="ScaleFactor">The stored common scale multiplier.</param>
+/// <param name="StoredOrigin">The origin in the unscaled and unrotated frame.</param>
+/// <param name="RotationDegrees">The stored rotation in degrees in the XY plane.</param>
+public readonly record struct DrawingSnapshotHatchPlacement(double FirstScale, double SecondScale,
+    double ScaleFactor, DrawingPoint2D StoredOrigin, double RotationDegrees)
+{
+    /// <summary>The combined scale when the two stored scale coefficients are equal.</summary>
+    public double? UniformScale => FirstScale == SecondScale ? FirstScale * ScaleFactor : null;
+
+    /// <summary>The hatch origin in view-relative paper millimetres for a uniform scale.</summary>
+    public DrawingPoint2D? OriginInView => ToViewPoint(default);
+
+    /// <summary>Projects a pattern point to view-relative paper millimetres for a uniform scale.</summary>
+    /// <returns>The projected point, or null if the stored scale coefficients differ.</returns>
+    public DrawingPoint2D? ToViewPoint(DrawingPoint2D point)
+    {
+        if (UniformScale is not double scale)
+            return null;
+
+        double x = (StoredOrigin.X + point.X) * scale;
+        double y = (StoredOrigin.Y + point.Y) * scale;
+        var (sin, cos) = Math.SinCos(RotationDegrees * (Math.PI / 180));
+        return new DrawingPoint2D(x * cos - y * sin, x * sin + y * cos);
+    }
 }
 
 /// <summary>A family of parallel lines in a snapshot hatch pattern.</summary>

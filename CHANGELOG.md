@@ -59,6 +59,7 @@ API between minor releases.
   `ContourGroups` exposes ordered contour segments and attached hatch line families.
   `Commands` preserves mixed graphic command order, byte ranges and references to the decoded entries.
   Run styles expose stored color and line type codes. Hatch headers expose both stored color codes.
+  Hatch placement exposes the stored scale, origin and rotation, with projection for uniform scales.
 
 ## [0.2.0] - 2026-11-29
 

@@ -305,6 +305,14 @@ internal static class DrawingSnapshotGraphicsReader
             // Two colors, four doubles, a flag, and seven doubles precede the families in all layouts.
             int headerLength = 2 * ColorWidth + 11 * sizeof(double) + sizeof(byte);
             Skip(headerLength);
+            long valuesOffset = offset + 2 * ColorWidth;
+            long originOffset = valuesOffset + 7 * sizeof(double) + sizeof(byte);
+            var placement = new DrawingSnapshotHatchPlacement(
+                ReadHatchNumber(valuesOffset),
+                ReadHatchNumber(valuesOffset + sizeof(double)),
+                ReadHatchNumber(valuesOffset + 3 * sizeof(double)),
+                new DrawingPoint2D(ReadHatchNumber(originOffset), ReadHatchNumber(originOffset + sizeof(double))),
+                ReadHatchNumber(originOffset + 3 * sizeof(double)));
             var families = new DrawingSnapshotHatchFamily[familyCount];
             for (int i = 0; i < familyCount; i++)
             {
@@ -322,15 +330,22 @@ internal static class DrawingSnapshotGraphicsReader
             {
                 ColorCode = ReadColor(offset),
                 SecondaryColorCode = ReadColor(offset + ColorWidth),
+                Placement = placement,
             };
         }
 
         private double ReadHatchNumber()
         {
-            double value = Bytes.F64(_data, Offset);
-            if (!double.IsFinite(value))
-                throw FormatError.At("drawing snapshot hatch value must be finite", Offset);
+            double value = ReadHatchNumber(Offset);
             Offset += sizeof(double);
+            return value;
+        }
+
+        private double ReadHatchNumber(long offset)
+        {
+            double value = Bytes.F64(_data, offset);
+            if (!double.IsFinite(value))
+                throw FormatError.At("drawing snapshot hatch value must be finite", offset);
             return value;
         }
 

@@ -253,6 +253,8 @@ text and font name. `StoredMetric` preserves the additional numeric field that f
 Each element of `ContourGroups` preserves the stored command tag, contour boundaries, and the order of
 straight and circular segments. A tagged hatch contour exposes its `Hatch` with line families and dash lengths
 in pattern coordinates, both stored color codes, and the raw pattern header.
+`Hatch.Placement` exposes the stored scale coefficients, scale factor, origin and rotation. When the coefficients
+are equal, `OriginInView` and `ToViewPoint()` give positions in view-relative paper millimetres.
 For the mixed sequence of graphics, `InitialRun` gives the untagged count and style range. `Commands`
 gives each following tag and byte range in file order. Use `Kind` to choose the typed collection and
 `FirstIndex` and `ItemCount` to find its entries. An intervening style command has no typed entries,

@@ -304,6 +304,9 @@ public sealed class DrawingSnapshotTests
         byte[] hatchHeader = new byte[wide ? 97 : 91];
         hatchHeader[0] = 42;
         hatchHeader[wide ? 4 : 1] = 31;
+        int placementOffset = wide ? 8 : 2;
+        Coordinates(2, 2, 0, 0.25).CopyTo(hatchHeader, placementOffset);
+        Coordinates(6, 10, 0, 90).CopyTo(hatchHeader, placementOffset + 57);
         byte[] first = Concat(Coordinates(30, 10, -4, 0, 1), [3], Coordinates(1, 0, -2));
         byte[] second = Concat(Coordinates(90, 5, -2, 8, 9), [0]);
         byte[] hatched = Concat([1], Le32(0), Count(1), style, hatchHeader, first, second, [12], contour);
@@ -328,6 +331,14 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(hatchHeader, hatch.RawHeader.ToArray());
         Assert.Equal(42u, hatch.ColorCode);
         Assert.Equal(31u, hatch.SecondaryColorCode);
+        Assert.Equal(new DrawingSnapshotHatchPlacement(2, 2, 0.25, new(6, 10), 90), hatch.Placement);
+        Assert.Equal(0.5, Assert.IsType<double>(hatch.Placement.UniformScale));
+        var origin = Assert.IsType<DrawingPoint2D>(hatch.Placement.OriginInView);
+        Assert.Equal(-5, origin.X, 12);
+        Assert.Equal(3, origin.Y, 12);
+        var point = Assert.IsType<DrawingPoint2D>(hatch.Placement.ToViewPoint(new(1, 2)));
+        Assert.Equal(-6, point.X, 12);
+        Assert.Equal(3.5, point.Y, 12);
         Assert.Equal(2, hatch.Families.Count);
         Assert.Equal(30, hatch.Families[0].AngleDegrees);
         Assert.Equal(new DrawingPoint2D(10, -4), hatch.Families[0].Offset);
@@ -338,6 +349,29 @@ public sealed class DrawingSnapshotTests
         Assert.Equal((byte)11, groups[1].Tag);
         Assert.Equal(2, groups[1].Contours.Count);
         Assert.Null(groups[1].Hatch);
+    }
+
+    [Fact]
+    public void UnequalHatchScaleCoefficientsHaveNoUniformProjection()
+    {
+        var placement = new DrawingSnapshotHatchPlacement(2, 3, 0.25, new(6, 10), 90);
+
+        Assert.Null(placement.UniformScale);
+        Assert.Null(placement.OriginInView);
+        Assert.Null(placement.ToViewPoint(new(1, 2)));
+    }
+
+    [Fact]
+    public void NonFiniteHatchScaleReportsItsFieldOffset()
+    {
+        byte[] header = new byte[97];
+        Coordinates(double.NaN).CopyTo(header, 8);
+        byte[] style = Concat([1, 0, 0, 0, 1, 1, 0, 0, 0, 1], header);
+        byte[] record = GraphicObject(42, 10, Concat([1], style));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), record));
+
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + 9 + 1 + 10 + 8, error.Data["Offset"]);
     }
 
     [Theory]
