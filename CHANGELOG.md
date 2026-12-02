@@ -63,6 +63,7 @@ API between minor releases.
 
 ### Fixed
 
+- IFC exports record the version of the TdbIO library in `IfcApplication.Version`.
 - The text values of table rows are no longer required to be UTF-8. They are single-byte in the code page of the system
   that saved the model, so `ReadModel()` and `tdbio export` failed with `invalid UTF-8 string` on every model saved on a
   non-English system. Each value is now read as ASCII or UTF-8 when its bytes are, else in code page 1251 or 1252,

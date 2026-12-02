@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using TdbIO;
 using TdbIO.Internal;
@@ -16,6 +17,9 @@ namespace TdbIO.Internal.Export;
 internal static class IfcExporter
 {
     private const string DegreeInRadians = "0.017453292519943278";
+
+    private static readonly string ApplicationVersion = typeof(IfcExporter).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
 
     /// <summary>Writes a <see cref="TeklaModel"/> to an IFC file at the specified path.</summary>
     public static void WriteFile(TeklaModel model, string path, TeklaIfcExportOptions? options = null)
@@ -71,7 +75,7 @@ internal static class IfcExporter
         int personId = w.Add("IFCPERSON", $"$,{StepWriter.Str(options.Author)},$,$,$,$,$,$");
         int orgId = w.Add("IFCORGANIZATION", $"$,{StepWriter.Str(options.Organization)},$,$,$");
         int personOrgId = w.Add("IFCPERSONANDORGANIZATION", $"{StepWriter.Ref(personId)},{StepWriter.Ref(orgId)},$");
-        int appId = w.Add("IFCAPPLICATION", $"{StepWriter.Ref(orgId)},'0.1.0',{StepWriter.Str(options.Application)},'TdbIO'");
+        int appId = w.Add("IFCAPPLICATION", $"{StepWriter.Ref(orgId)},{StepWriter.Str(ApplicationVersion)},{StepWriter.Str(options.Application)},'TdbIO'");
 
         int epochSeconds = (int)(DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
         int ownerHistoryId = w.Add("IFCOWNERHISTORY",

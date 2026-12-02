@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using TdbIO.Internal;
 using TdbIO.Internal.Export;
 using Xunit;
@@ -124,6 +126,18 @@ public sealed class IfcExportTests
         Assert.Equal(22, guid1.Length);
         Assert.Equal(guid1, guid2);
         Assert.NotEqual(guid1, guidOther);
+    }
+
+    [Fact]
+    public void TeklaModel_ToIfc_RecordsTheEngineVersion()
+    {
+        var model = CreateSyntheticModel();
+        string version = typeof(TeklaModel).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+
+        string ifc = model.ToIfc();
+
+        Assert.Matches($@"IFCAPPLICATION\(#\d+,'{Regex.Escape(version)}',", ifc);
     }
 
     [Fact]
