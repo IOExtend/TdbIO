@@ -25,6 +25,9 @@ internal static partial class Synthetic
 
     public static byte[] Concat(params byte[][] parts) => parts.SelectMany(p => p).ToArray();
 
+    public static byte[] DrawingPayload() =>
+        Concat(Ascii("Xsteel  9.52"), Le32(1), Le32(513), [4], Le32(1712), [0], [0x27, 0x8A, 0x55]);
+
     /// <summary>The raw deflate stream of <paramref name="payload"/>.</summary>
     public static byte[] Deflate(byte[] payload)
     {

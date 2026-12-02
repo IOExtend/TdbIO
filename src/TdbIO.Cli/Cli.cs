@@ -275,6 +275,12 @@ internal static class Cli
                 Add("records", db2.Records.Count);
                 Add("rows", db2.Records.Sum(r => (long)r.Count));
                 break;
+            case DrawingDocument drawing:
+                Add("version", drawing.Version);
+                Add("headerEntries", drawing.HeaderEntryCount);
+                Add("contentOffset", drawing.ContentOffset);
+                Add("contentLength", drawing.Content.Length);
+                break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
                 break;

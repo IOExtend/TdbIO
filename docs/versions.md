@@ -19,7 +19,7 @@ This document records the database and file format characteristics across multip
 
 ## Container format
 
-### Container header (49 bytes)
+### Model container header (49 bytes)
 
 Across all versions from `9.08` to `9.66`, the container header follows an identical 49-byte (0x31) fixed ASCII layout:
 
@@ -27,11 +27,17 @@ Across all versions from `9.08` to `9.66`, the container header follows an ident
 - `0x06` (1 byte): File type byte:
   - `0x85` for model databases (`.db1`, `xslib.db1`).
   - `0x80` for model records (`.db2`, `xslib.db2`).
-  - `0x20` for drawing files (`.cgr`).
 - `0x07` (1 byte): Separator space (`0x20`).
 - `0x08..0x0B` (4 bytes): Version formatted as `%5.2f` (e.g. `9.08`, `9.21`, `9.52`, `9.60`, `9.65`, `9.66`).
 - `0x0C` (1 byte): Separator space (`0x20`).
 - `0x0D..0x30` (36 bytes): Model GUID formatted as lowercase hyphenated UUID (`8-4-4-4-12`).
+
+### Drawing container header
+
+Drawing files (`.dg`) use type byte `0x20` and share the first 12 bytes of the model container header through the
+version field. In version 9.52 a little-endian entry count starts at offset 12. Each entry consists of a
+little-endian 32-bit identifier and one flag byte. The count gives the entries with flag `0x04`. An additional
+entry with flag zero ends the list. The drawing content begins immediately after that entry.
 
 ### Gzip compression: Single-member vs Multi-member streams
 

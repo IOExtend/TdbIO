@@ -61,7 +61,7 @@ the line with the number of boxes.
 | --- | --- | --- |
 | 0 | done | The command finished and its output was written. Warnings do not change the code. |
 | 1 | usage | The command line is wrong: no command, an unknown command or option, no file, an empty file name, an extra argument, an option repeated, `--encoding` without a value or with an unknown one, or `--encoding` for a file that is not a template, report, model database or DBV@ file. Two lines on standard error: `tdbio: <problem>` and `Run 'tdbio --help' for usage.` |
-| 2 | input | The file cannot be used: it does not exist or cannot be read, is not recognised, is cut or malformed, is over a limit, is not supported (a drawing file, UTF-16 text), or is of a kind the command does not handle (for example `tables` on a `.nc1` file). One line on standard error, `tdbio: <problem>`, no stack trace. |
+| 2 | input | The file cannot be used: it does not exist or cannot be read, is not recognised, is cut or malformed, is over a limit, is not supported (an unsupported drawing version, UTF-16 text), or is of a kind the command does not handle (for example `tables` on a `.nc1` file). One line on standard error, `tdbio: <problem>`, no stack trace. |
 
 The whole output is built before anything is written, so a failing command writes nothing to standard output. A
 message about malformed data ends with the offset of the problem, for example
@@ -80,6 +80,7 @@ JSON.
 | --- | --- |
 | `Db1` | `version`, `modelGuid`, `idMapEntries`, `idMapField65` (hex in text), `idMapField73`, `drawings` (the rows of the drawing table that are not deleted or superseded), `textSections`, `textChains`, `saveStamps`, `lastSavedAt` (the latest save stamp date) |
 | `Db2` | `version`, `modelGuid`, `records`, `rows` (the sum of the row counts) |
+| `Drawing` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in unpacked bytes |
 | `GuidMapper` | `pairs` |
 | `IdRanges` | `next`, `ranges` |
 | `History` | `pageSize`, `pageCount`, `length` |

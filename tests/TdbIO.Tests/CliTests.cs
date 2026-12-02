@@ -387,7 +387,32 @@ public sealed class CliTests : IDisposable
     public void MissingFileIsAnInputError() => AssertInputError("info", Path.Combine(_folder, "none.db1"));
 
     [Fact]
-    public void DrawingIsAnInputError() => AssertInputError("info", File("x.dg", Gzip(XsteelHead(0x20))));
+    public void UnsupportedDrawingVersionIsAnInputError() =>
+        AssertInputError("info", File("x.dg", Gzip(XsteelHead(0x20))));
+
+    [Fact]
+    public void DrawingInfoReportsTheHeaderAndContentLength()
+    {
+        string path = File("drawing.dg", Gzip(DrawingPayload()));
+        var (exit, stdout, stderr) = Run("info", path);
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        Assert.Equal(["kind: Drawing", "version: 9.52", "headerEntries: 2", "contentOffset: 26",
+            "contentLength: 3", "warnings: 0"], Lines(stdout));
+
+        var (jsonExit, json, jsonError) = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, jsonExit);
+        Assert.Empty(jsonError);
+        using var output = JsonDocument.Parse(json);
+        Assert.Equal("Drawing", output.RootElement.GetProperty("kind").GetString());
+        Assert.Equal("9.52", output.RootElement.GetProperty("version").GetString());
+        Assert.Equal(2, output.RootElement.GetProperty("headerEntries").GetInt32());
+        Assert.Equal(26, output.RootElement.GetProperty("contentOffset").GetInt32());
+        Assert.Equal(3, output.RootElement.GetProperty("contentLength").GetInt32());
+    }
+
+    [Fact]
+    public void TablesOnDrawingIsAnInputError() => AssertInputError("tables", File("x.dg", Gzip(DrawingPayload())));
 
     [Fact]
     public void TablesOnDstvIsAnInputError() => AssertInputError("tables", File("p.nc1", Nc1File(Nc1Rectangle())));

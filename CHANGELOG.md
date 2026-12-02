@@ -4,6 +4,13 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html); versions before 1.0 may change the
 API between minor releases.
 
+## [Unreleased]
+
+### Added
+
+- `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
+  remaining content as raw bytes. `tdbio info` reports the header entry count and the location and length of that content.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

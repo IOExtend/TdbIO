@@ -56,7 +56,7 @@ public partial class VectorTests
     });
 
     [SkippableFact]
-    public void ContainerDrawingHeaderIsNotSupported() => ContainerVector.ForEach(["bytes_7_12"], (entry, x, bytes) =>
+    public void ContainerDrawingHeaderIsNotModelHeader() => ContainerVector.ForEach(["bytes_7_12"], (entry, x, bytes) =>
     {
         TestVectors.CheckKeys(entry, ["magic", "type_byte", "bytes_7_12"], []);
         Assert.True(bytes.AsSpan().StartsWith(Encoding.ASCII.GetBytes(x.GetProperty("magic").GetString()!)));

@@ -14,8 +14,7 @@ public enum TdbFileKind
     /// <c>.bak</c> copies).</summary>
     Db2,
 
-    /// <summary>A drawing file: gzip data that unpacks to <c>Xsteel</c> with type byte 0x20. Recognised but not
-    /// supported.</summary>
+    /// <summary>A drawing file (<c>.dg</c>): gzip data that unpacks to <c>Xsteel</c> with type byte 0x20.</summary>
     Drawing,
 
     /// <summary>An id range file: gzip data that unpacks to <c>IdRangeMapper</c> (<c>.idrm</c> files).</summary>

@@ -1,0 +1,65 @@
+using TdbIO.Internal;
+
+namespace TdbIO;
+
+/// <summary>A drawing file (<c>.dg</c>). Reads the header list of version 9.52 and keeps the drawing content as bytes.</summary>
+public sealed class DrawingDocument : TdbDocument
+{
+    private const int CountOffset = XsteelHeader.VersionEnd;
+    private const int EntriesOffset = CountOffset + sizeof(uint);
+    private const int EntryLength = sizeof(uint) + sizeof(byte);
+
+    private readonly byte[] _payload;
+
+    private DrawingDocument(byte[] payload, string version, int entryCount) : base(TdbFileKind.Drawing, [])
+    {
+        _payload = payload;
+        Version = version;
+        HeaderEntryCount = entryCount;
+    }
+
+    /// <summary>The version text of the drawing header.</summary>
+    public string Version { get; }
+
+    /// <summary>The number of header list entries, including the last entry whose flag is zero.</summary>
+    public int HeaderEntryCount { get; }
+
+    /// <summary>The offset in the unpacked file of the first byte after the header list.</summary>
+    public int ContentOffset => EntriesOffset + EntryLength * HeaderEntryCount;
+
+    /// <summary>The bytes after the header list.</summary>
+    public ReadOnlyMemory<byte> Content => _payload.AsMemory(ContentOffset);
+
+    /// <summary>The whole unpacked file, header included.</summary>
+    public ReadOnlyMemory<byte> Payload => _payload;
+
+    /// <summary>Gets the raw identifier of a header list entry in file order.</summary>
+    /// <param name="index">The zero-based index of the entry.</param>
+    /// <returns>The stored identifier.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The index is outside the list.</exception>
+    public uint GetHeaderEntryId(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, HeaderEntryCount);
+        return Bytes.U32(_payload, EntriesOffset + EntryLength * index);
+    }
+
+    internal static DrawingDocument Create(byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        string version = XsteelHeader.ReadVersion(payload, "drawing container");
+        if (version != "9.52") throw new NotSupportedException("drawing container version is not supported");
+
+        long entryCount = (long)Bytes.U32(payload, CountOffset) + 1;
+        Bytes.Need(EntriesOffset, EntryLength * entryCount, payload.Length, "drawing header list");
+        for (int i = 0; i < entryCount; i++)
+        {
+            int flagOffset = EntriesOffset + EntryLength * i + sizeof(uint);
+            byte expected = i == entryCount - 1 ? (byte)0 : (byte)4;
+            if (payload[flagOffset] != expected)
+                throw FormatError.At("unexpected drawing header list flag", flagOffset);
+        }
+
+        return new DrawingDocument(payload, version, (int)entryCount);
+    }
+}

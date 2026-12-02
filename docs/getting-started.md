@@ -87,7 +87,7 @@ var report = (ReportDocument)TdbFile.Open(stream, fileName: "list.xsr");
 ```
 
 Malformed data throws `InvalidDataException`; its message ends with the offset of the problem, and `Data["Offset"]`
-holds it as a `long`. A file that is recognised but not supported (a drawing file, a UTF-16 report) throws
+holds it as a `long`. A file that is recognised but not supported (an unsupported drawing version, a UTF-16 report) throws
 `NotSupportedException`. Values that are kept although they differ from
 what is expected are listed in `Warnings`. Large input is capped by `TdbReadOptions.MaxUnpackedLength` (1 GiB by
 default):

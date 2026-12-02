@@ -27,7 +27,7 @@ The kind of each document:
 | --- | --- | --- |
 | `Db1` | `Db1Document` | gzip data that unpacks to `Xsteel` with type byte 0x85 |
 | `Db2` | `Db2Document` | gzip data that unpacks to `Xsteel` with type byte 0x80 |
-| `Drawing` | none: `Open` throws `NotSupportedException` | gzip data that unpacks to `Xsteel` with type byte 0x20 |
+| `Drawing` | `DrawingDocument` | gzip data that unpacks to `Xsteel` with type byte 0x20 (`.dg` version 9.52) |
 | `IdRanges` | `IdRangeDocument` | gzip data that unpacks to `IdRangeMapper` |
 | `GuidMapper` | `GuidMapperDocument` | gzip data that unpacks to `!Guid mapping for ` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
@@ -44,7 +44,7 @@ type byte. Gzip data is never a report, whatever its file name.
 | Exception | When |
 | --- | --- |
 | `InvalidDataException` | Malformed, cut or inconsistent data; an unknown `Xsteel` type; a limit exceeded; a file that is not recognised; text that a forced `TdbReadOptions.TextEncoding` cannot decode. No partial result is returned. The message ends with ` at offset 0x…` (and ` line N` for line-based text), and `Exception.Data["Offset"]` holds the offset as a `long`: in the unpacked data for the content of gzip files, in the file for errors of the gzip wrapper itself (header, compressed data, size and CRC-32) and for other files; the error for input longer than a read limit gives that limit; for templates the character offset. |
-| `NotSupportedException` | A drawing file; a report with a UTF-16 byte order mark. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
+| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
 | `ArgumentNullException`, `ArgumentException` | A null or empty path, a null or unreadable stream, a null key for `TemplateBlock.GetValue`. |
 | `ArgumentOutOfRangeException` | `TdbReadOptions.MaxUnpackedLength` out of range. |
 | `IOException`, `UnauthorizedAccessException` | The file or stream cannot be read. |
@@ -75,6 +75,13 @@ offset or line number. A warning never contains text from the file. Warnings are
 | `TextChain` | One text: `HeadId`, `HeadTag` and `HeadField13` (raw), `RowIds` (chain order), `Text` (the bytes as stored, not decoded). `IsSaveStamp` is true when the text starts with `Save:`; `SavedAt` is its date and time, or null. `RevealSaveText()` returns the revealed bytes of a save stamp: fields separated by `;`. Fields after the date and time can hold names of people or machines; do not log them. |
 | `Db2Document` | A model records file (`.db2`, `xslib.db2` and their `.bak` copies): `Version`, `ModelGuid`, `Records` (in file order, ending exactly at the end of the file) and `Payload`. |
 | `Db2Record` | `Offset`, `Key`, `Count`, `RowSize` and `Rows`: `Count` times one marker byte and `RowSize` bytes, raw. |
+
+## Drawing files
+
+`DrawingDocument` exposes `Version`, `HeaderEntryCount` and the raw identifiers in file order through
+`GetHeaderEntryId(index)`. The last entry has a zero flag and is included in the count. `ContentOffset` locates the
+first byte after the list. `Content` contains the bytes from that offset to the end, and `Payload` contains the
+whole unpacked file.
 
 ## Table sections and DBV@ files
 
@@ -218,7 +225,7 @@ for a model saved with a Western European page (`tdbio export --encoding cp1252`
 
 The compressed data must end exactly where the 8-byte gzip trailer starts, so a second member or any other bytes after
 the compressed data are an error. A plain file of an unknown kind is rejected after its first 64 KiB are read. Gzip data is read and unpacked
-(up to `MaxUnpackedLength`) before its kind is known, so an unknown kind or a drawing file is rejected only after that.
+(up to `MaxUnpackedLength`) before its kind is known, so an unknown gzip kind is rejected after unpacking.
 
 ## Diagnostics
 

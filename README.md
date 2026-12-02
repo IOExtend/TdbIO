@@ -3,14 +3,15 @@
 </p>
 
 TdbIO is a .NET library and command line tool that reads Tekla Structures files directly from disk, without Tekla
-Structures: model databases (`.db1`, `.db2` and their `.bak` copies), DBV@ files, id range and GUID map files,
-`history.db`, DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
+Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawing headers (`.dg`), DBV@ files,
+id range and GUID map files, `history.db`, DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
 
 ## What it does
 
 - Tells the kind of a file from its content and opens it as a typed, read-only document.
 - Unpacks the gzip wrapper of model files and checks it (size, CRC-32), with a cap on the unpacked size.
 - Reads the header of model databases, the id map, the text chains and the date of each save stamp.
+- Reads the header and identifier list of version 9.52 drawing files and exposes the rest as bytes.
 - Walks the table sections of model databases and DBV@ files to the last byte. Rows are given as raw bytes, and the
   rows of the most used tables of a model database also as typed values.
 - Builds a read-only object model of a model database: parts, assemblies, bolts, welds, their points and attributes.
@@ -197,7 +198,7 @@ file name.
 | `.nc1` (DSTV NC) | `Nc1` | Header fields, blocks, `AK` and `BO` lines | Lines of other blocks, the meaning of number suffixes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
-| Drawing files | `Drawing` | Recognised only | Opening one throws `NotSupportedException` |
+| Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header and identifier list, followed by raw content |
 
 Values that differ from the ones always seen are kept and reported in `Warnings`.
 
@@ -216,7 +217,7 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
   read in code page 1251 or 1252, chosen once for the whole file. `TdbReadOptions.TextEncoding` (`--encoding` of the
   command line tool) sets the encoding instead. The choice between the two pages cannot tell Cyrillic from Latin letters
   with diacritics, so give the encoding for a model saved with a Western European page.
-- Drawing files are recognised but not read. Of `history.db` only the header is read.
+- Drawing content after the version 9.52 header list is exposed as raw bytes. Of `history.db` only the header is read.
 - Only gzip data with one member, header flags 0 and nothing after the trailer is accepted.
 - Templates and reports in UTF-16 are not supported. DSTV NC files must be ASCII with CR LF line breaks.
 - A file is read into memory whole. The unpacked size is capped at 1 GiB by default (`TdbReadOptions.MaxUnpackedLength`);
