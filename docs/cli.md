@@ -58,15 +58,13 @@ locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapsho
 
 ## Geometry warnings of an export
 
-The IFC, scene JSON and HTML viewer exports draw each part as a rectangular proxy box between its start and end point,
-with the width and height estimated from the numbers in the profile name (150 mm × 150 mm when none are read). The
-estimate does not check the profile. A part with no start or end point, or with the two less than 0.001 mm apart, gets
-no box; the IFC export keeps its element without a body. The meshes are not decoded Tekla solids and are not made for
-clash detection or exact measurement. The warnings go to standard error, so the output on standard output or in the file
-holds none of them, and they do not change the exit code. The JSON export of the object model has no geometry and no
-such warning.
+Scene JSON and HTML build meshes for supported strictly convex centered base plates. Their boundaries are available in
+the native model JSON. For other parts, and for IFC output, the exporters use rectangular proxies between the part
+endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
+The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
+These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.
 
-All three exports print one line with the number of proxy boxes. The scene JSON export (`--scene-json`) and the HTML
+All three exports report the number of proxy boxes when any are used. The scene JSON export (`--scene-json`) and the HTML
 viewer export build the scene of the `TdbIO.Scene` adapter and then also print, each after a summary line, one line per
 part whose box has the default dimensions and one line per part with no usable geometry (no start or end point, or a
 degenerate axis). A part is named by its GUID, or `part:{id}` when it has none. Up to 20 parts per kind are listed; the

@@ -10,9 +10,9 @@ namespace TdbIO.Scene;
 
 /// <summary>
 /// Converts Tekla Structures models (<see cref="TeklaModel"/>) or model files into an <see cref="SceneDocument"/>.
-/// The geometry of the scene is approximate: every part is a rectangular proxy box between its start and end point,
-/// never the decoded Tekla solid. <see cref="TdbSceneResult.GeometryDiagnostics"/> reports the parts
-/// whose proxy box has the default dimensions and the parts that got no mesh.
+/// The scene uses reconstructed meshes for supported convex centered base plates and rectangular proxy boxes for
+/// other parts with usable axes. <see cref="TdbSceneResult.GeometryDiagnostics"/> reports default proxy dimensions
+/// and parts without a mesh.
 /// </summary>
 public static class TdbSceneReader
 {
@@ -101,6 +101,7 @@ public static class TdbSceneReader
 
         int convertedElements = 0;
         int elementsWithGeometry = 0;
+        int centeredPlateCount = 0;
         int partCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
@@ -254,52 +255,57 @@ public static class TdbSceneReader
                 materialCache[matKey] = matId;
             }
 
-            // Geometry (in metres, scale factor 0.001): a rectangular proxy box around the part axis, never the decoded
-            // Tekla solid. A part with default dimensions or without a mesh is reported, named by its source id: a warning
-            // never holds text from the file.
-            if (options.GenerateGeometry)
+            if (!options.GenerateGeometry) continue;
+            if (part.CenteredPlateGeometry is { } plate && CenteredPlateMesh.Create(nextGeomId, plate) is { } plateMesh)
             {
-                if (part.StartPoint.HasValue && part.EndPoint.HasValue)
-                {
-                    var (geomVertices, geomNormals, geomIndices, degenerateAxis, dimensionsFromName) = BuildBoxMesh(part.StartPoint.Value, part.EndPoint.Value, part.Profile, 0.001);
-                    if (degenerateAxis)
-                    {
-                        geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
-                            string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: the start and end points coincide, the axis is degenerate; no mesh was emitted.")));
-                    }
-                    else if (geomVertices.Count > 0)
-                    {
-                        int geomId = nextGeomId++;
-                        scene.Geometries.Add(new SceneGeometry
-                        {
-                            Id = geomId,
-                            Topology = SceneTopology.Triangles,
-                            Vertices = geomVertices,
-                            Normals = geomNormals,
-                            Indices = geomIndices,
-                        });
+                AddGeometry(plateMesh);
+                centeredPlateCount++;
+                continue;
+            }
 
-                        scene.Instances.Add(new SceneInstance
-                        {
-                            ElementId = partId,
-                            GeometryId = geomId,
-                            MaterialId = matId,
-                            Color = ColorForClass(part.Class),
-                        });
+            if (part.StartPoint is not { } start || part.EndPoint is not { } end)
+            {
+                geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
+                    string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no start or end point; no mesh was emitted.")));
+                continue;
+            }
 
-                        elementsWithGeometry++;
-                        if (!dimensionsFromName)
-                        {
-                            geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
-                                string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
-                        }
-                    }
-                }
-                else
+            var (geomVertices, geomNormals, geomIndices, degenerateAxis, dimensionsFromName) = BuildBoxMesh(start, end, part.Profile, 0.001);
+            if (degenerateAxis)
+            {
+                geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
+                    string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: the start and end points coincide, the axis is degenerate; no mesh was emitted.")));
+                continue;
+            }
+            if (geomVertices.Count == 0) continue;
+
+            AddGeometry(new SceneGeometry
+            {
+                Id = nextGeomId,
+                Topology = SceneTopology.Triangles,
+                Vertices = geomVertices,
+                Normals = geomNormals,
+                Indices = geomIndices,
+            });
+
+            if (!dimensionsFromName)
+            {
+                geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
+                    string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
+            }
+
+            void AddGeometry(SceneGeometry geometry)
+            {
+                scene.Geometries.Add(geometry);
+                scene.Instances.Add(new SceneInstance
                 {
-                    geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
-                        string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no start or end point; no mesh was emitted.")));
-                }
+                    ElementId = partId,
+                    GeometryId = geometry.Id,
+                    MaterialId = matId,
+                    Color = ColorForClass(part.Class),
+                });
+                nextGeomId++;
+                elementsWithGeometry++;
             }
         }
 
@@ -405,7 +411,7 @@ public static class TdbSceneReader
         }
 
         var diagnostics = scene.Validate();
-        return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry, partCount);
+        return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry, partCount, centeredPlateCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch

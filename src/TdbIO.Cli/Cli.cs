@@ -555,8 +555,7 @@ internal static class Cli
                 case TdbGeometryDiagnosticKind.NoGeometry: none.Add(d); break;
             }
         }
-        // Only parts have meshes, and each mesh is a proxy box.
-        if (result.ElementsWithGeometry > 0) lines.Add(ProxyBoxWarning(result.ElementsWithGeometry, result.PartCount));
+        if (result.ProxyBoxCount > 0) lines.Add(ProxyBoxWarning(result.ProxyBoxCount, result.PartCount));
         AddDetails(lines, fallback, Noun(fallback.Count, "part uses", "parts use") + " the default dimensions of 150x150 mm because none were read from the profile name:");
         AddDetails(lines, none, Noun(none.Count, "part has", "parts have") + " no usable geometry:");
         return lines;

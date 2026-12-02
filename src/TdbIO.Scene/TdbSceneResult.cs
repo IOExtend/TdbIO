@@ -13,7 +13,8 @@ public sealed class TdbSceneResult
         IReadOnlyList<TdbGeometryDiagnostic> geometryDiagnostics,
         int elementCount,
         int elementsWithGeometry,
-        int partCount)
+        int partCount,
+        int centeredPlateCount)
     {
         Document = document;
         Diagnostics = diagnostics;
@@ -21,6 +22,7 @@ public sealed class TdbSceneResult
         ElementCount = elementCount;
         ElementsWithGeometry = elementsWithGeometry;
         PartCount = partCount;
+        CenteredPlateCount = centeredPlateCount;
     }
 
     /// <summary>The scene, in metres with Z up.</summary>
@@ -30,7 +32,7 @@ public sealed class TdbSceneResult
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }
 
     /// <summary>Findings about the geometry of the parts: the proxy boxes with default dimensions and the parts that got
-    /// no mesh. Every mesh is a rectangular proxy box around the part axis, not the decoded Tekla solid.</summary>
+    /// no mesh.</summary>
     public IReadOnlyList<TdbGeometryDiagnostic> GeometryDiagnostics { get; }
 
     /// <summary>The exact factor applied to every coordinate: Tekla millimetres to metres (0.001).</summary>
@@ -39,8 +41,14 @@ public sealed class TdbSceneResult
     /// <summary>Number of converted Tekla model elements, with or without geometry (excluding model root).</summary>
     public int ElementCount { get; }
 
-    /// <summary>Number of converted elements that have geometry. Each such mesh is a rectangular proxy box.</summary>
+    /// <summary>Number of converted elements that have geometry, including reconstructed plates and proxy boxes.</summary>
     public int ElementsWithGeometry { get; }
+
+    /// <summary>Number of parts with meshes reconstructed from their centered base plate contours.</summary>
+    public int CenteredPlateCount { get; }
+
+    /// <summary>Number of parts represented by rectangular proxy boxes.</summary>
+    public int ProxyBoxCount => ElementsWithGeometry - CenteredPlateCount;
 
     /// <summary>Number of converted parts, with or without geometry.</summary>
     public int PartCount { get; }

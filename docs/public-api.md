@@ -410,8 +410,13 @@ both face contours. These are base plate boundaries before other model operation
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
 | `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry` (all true by default). |
-| `TdbSceneResult` | `Document` (the scene), `Diagnostics` (the structural validation of the scene), `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `GeometryCount`. |
-| `TdbGeometryDiagnostic` | One finding about the geometry of a part: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message` (names the part by `SourceId`, no text from the file). Every mesh is a rectangular proxy box around the part axis, not the decoded Tekla solid, and `ElementsWithGeometry` counts them; the scene is for viewing, not for clash detection or exact measurement. A part without `FallbackDimensions` has a size estimated from the numbers in its profile name, which does not check the profile. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
+
+The adapter builds closed meshes from strictly convex centered base plate contours. Other parts
+with usable axes get rectangular proxies. `ElementsWithGeometry` includes both kinds of mesh.
+The scene is intended for viewing. Reconstructed meshes represent the base plates before other
+model operations.
 
 ## Files next to the model
 

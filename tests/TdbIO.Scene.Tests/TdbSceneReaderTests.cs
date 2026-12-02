@@ -369,7 +369,53 @@ public sealed class TdbSceneReaderTests
         Assert.Contains("mutually exclusive", err.ToString());
     }
 
-    private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART")
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RendersBothPlateFacesAndTheSideWalls(bool reverse)
+    {
+        ModelVector3D[] boundary = [new(40, 20, 3), new(120, 20, 3), new(120, 51, 3), new(40, 51, 3)];
+        if (reverse) Array.Reverse(boundary);
+        var plate = TestPlate(boundary);
+        var result = TdbSceneReader.Read(SinglePartModel("PL5", null, null, plate: plate));
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(1, result.ElementsWithGeometry);
+        Assert.Equal(1, result.CenteredPlateCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Empty(Cli.SceneGeometryWarnings(result));
+        Assert.Equal(36, mesh.Indices.Count);
+        Assert.Equal(0.005, mesh.Vertices.Max(point => point.Z) - mesh.Vertices.Min(point => point.Z), 12);
+
+        var normals = Assert.IsAssignableFrom<IReadOnlyList<Vector3d>>(mesh.Normals);
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            var a = mesh.Vertices[mesh.Indices[i]];
+            var b = mesh.Vertices[mesh.Indices[i + 1]];
+            var c = mesh.Vertices[mesh.Indices[i + 2]];
+            var normal = normals[mesh.Indices[i]];
+            double dot = ((b.Y - a.Y) * (c.Z - a.Z) - (b.Z - a.Z) * (c.Y - a.Y)) * normal.X
+                + ((b.Z - a.Z) * (c.X - a.X) - (b.X - a.X) * (c.Z - a.Z)) * normal.Y
+                + ((b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X)) * normal.Z;
+            Assert.True(dot > 0);
+        }
+    }
+
+    [Fact]
+    public void AConcavePlateUsesTheExistingProxy()
+    {
+        var plate = TestPlate([new(0, 0, 0), new(80, 0, 0), new(40, 20, 0), new(80, 40, 0), new(0, 40, 0)]);
+        var result = TdbSceneReader.Read(SinglePartModel("PL5", new(1, 0, 0, 0), new(2, 80, 0, 0), plate: plate));
+        Assert.Equal(0, result.CenteredPlateCount);
+        Assert.Equal(1, result.ProxyBoxCount);
+        Assert.Equal(TdbGeometryDiagnosticKind.FallbackDimensions, Assert.Single(result.GeometryDiagnostics).Kind);
+    }
+
+    private static ModelPlateGeometry TestPlate(ModelVector3D[] boundary) =>
+        new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
+
+    private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",
+        ModelPlateGeometry? plate = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -390,7 +436,10 @@ public sealed class TdbSceneReaderTests
             startPoint: p0,
             endPoint: p1,
             length: p0 != null && p1 != null ? 6000 : 0,
-            coordinateSystem: null);
+            coordinateSystem: null)
+        {
+            CenteredPlateGeometry = plate,
+        };
 
         var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));
         return new TeklaModel(doc, Guid.NewGuid(), assemblies: [], parts: [part], bolts: [], welds: [], objects: [part]);
