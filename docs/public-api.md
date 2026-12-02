@@ -137,6 +137,11 @@ The dimension also exposes the stored set reference point and its signed `PaperL
 the start point along the stored direction by `PaperLineOffset * StoredScale` for scales at least one,
 or `PaperLineOffset / StoredScale` for scales below one. The result uses the stored view coordinates.
 
+`ReadGrids()` and `ReadGridLines()` return the stored grids and grid lines. Join
+`DrawingGridLine.GridId` to `DrawingGrid.Id` in the same drawing. Resolve each
+`ModelObjectGuid` using `TeklaModel.FindObject(Guid)` on the corresponding model.
+Nonzero text head IDs refer to chains in `ReadTextSection()`. The chains may be empty.
+
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
 on the same drawing. Use `TeklaModel.FindObject(Guid)` on the corresponding model for each `ModelObjectGuid`.
