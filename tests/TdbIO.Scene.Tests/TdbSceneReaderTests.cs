@@ -404,6 +404,38 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(0.120 * 0.008, MeasureClosedMeshEndArea(mesh, endX: 4.012), 12);
     }
 
+    [Theory]
+    [InlineData(0.0, true)]
+    [InlineData(0.5, true)]
+    [InlineData(-0.5, true)]
+    [InlineData(null, false)]
+    public void ExtrudesParallelChannelsWithTheirWebAtTheReferenceLine(double? factor, bool resolved)
+    {
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii("CHANNEL"))],
+            [Synthetic.CatalogProperty(7, 2, 140), Synthetic.CatalogProperty(7, 3, 65),
+             Synthetic.CatalogProperty(7, 4, 6), Synthetic.CatalogProperty(7, 5, 8),
+             Synthetic.CatalogProperty(7, 6, 10), Synthetic.CatalogProperty(7, 7, 1827),
+             Synthetic.CatalogProperty(7, 8, 519416), Synthetic.CatalogProperty(7, 10, 5642562)],
+            [Synthetic.CatalogDefinition("CHANNEL", 4, 4001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("CHANNEL", new(1, 0, 0, 0), new(2, 4000, 0, 0), type: 2, frame: frame,
+            channelPlacement: factor is double height ? new(height) : null);
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(resolved ? 1 : 0, result.CatalogChannelSectionCount);
+        Assert.Equal(resolved ? 0 : 1, result.ProxyBoxCount);
+        if (!resolved) return;
+
+        Assert.Equal(0.14 * factor!.Value - 0.07, mesh.Vertices.Min(v => v.Y), 12);
+        Assert.Equal(0.14 * factor.Value + 0.07, mesh.Vertices.Max(v => v.Y), 12);
+        Assert.Equal(0, mesh.Vertices.Min(v => v.Z), 12);
+        Assert.Equal(0.065, mesh.Vertices.Max(v => v.Z), 12);
+        double expectedArea = (2 * 65 * 8 + 124 * 6 + 2 * (1 - 9 * Math.Sin(Math.PI / 36)) * 100) * 1e-6;
+        Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh), 12);
+    }
+
     private static double MeasureClosedMeshEndArea(SceneGeometry mesh, double endX = 4)
     {
         Assert.NotNull(mesh.Normals);
@@ -715,7 +747,8 @@ public sealed class TdbSceneReaderTests
         ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null,
         ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null,
         ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null,
-        ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null)
+        ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null,
+        ModelChannelSectionPlacement? channelPlacement = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -746,6 +779,7 @@ public sealed class TdbSceneReaderTests
             AngleSectionPlacement = anglePlacement,
             RectangularSection = rectangularSection,
             RectangularSectionPlacement = rectangularPlacement,
+            ChannelSectionPlacement = channelPlacement,
         };
 
         var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));

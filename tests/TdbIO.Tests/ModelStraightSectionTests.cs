@@ -4,7 +4,7 @@ using static TdbIO.Tests.Synthetic;
 
 namespace TdbIO.Tests;
 
-public sealed class ModelRectangularSectionTests
+public sealed class ModelStraightSectionTests
 {
     [Theory]
     [InlineData("8*120", 10, 0, 2, 0, -7, 10, -7, -14, true)]
@@ -43,8 +43,29 @@ public sealed class ModelRectangularSectionTests
         Assert.Null(part.RectangularSectionPlacement);
     }
 
+    [Theory]
+    [InlineData("UPE", 0, 1, 0, 0, 0.0)]
+    [InlineData("UPE", 1, 1, 0, 0, 0.5)]
+    [InlineData("UPE", 2, 1, 0, 0, -0.5)]
+    [InlineData("UPE", 0, 2, 0, 0, null)]
+    [InlineData("UPE", 2, 1, 1, 0, null)]
+    [InlineData("UPE", 2, 1, 0, 3, null)]
+    [InlineData("", 1, 1, 0, 0, null)]
+    public void ReadsConfirmedChannelPositions(string prefix, int plane, int depth, int rotation,
+        float startOffset, double? factor)
+    {
+        var model = Open(prefix, prefix.Length == 0 ? "UPE140" : "140", 0, plane, depth, rotation, 0, 0,
+            startOffset, endOffset: 0).ReadModel();
+        Assert.Equal(factor, Assert.Single(model.Parts).ChannelSectionPlacement?.HeightFactor);
+        using var json = JsonDocument.Parse(model.ToJson());
+        var item = json.RootElement.GetProperty("parts")[0];
+        Assert.Equal(factor.HasValue, item.TryGetProperty("channelSectionPlacement", out var placement));
+        if (factor is double height)
+            Assert.Equal(height, placement.GetProperty("heightFactor").GetDouble());
+    }
+
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
-        float heightShift, float depthShift)
+        float heightShift, float depthShift, float startOffset = -25, float endOffset = 12)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -62,8 +83,8 @@ public sealed class ModelRectangularSectionTests
         byte[] pool = TextRow(51, 0, 0, Ascii(parameters))[1..46];
         var position = new byte[52];
         Le32(52).CopyTo(position, 0);
-        Le32(BitConverter.SingleToInt32Bits(-25)).CopyTo(position, 4);
-        Le32(BitConverter.SingleToInt32Bits(12)).CopyTo(position, 16);
+        Le32(BitConverter.SingleToInt32Bits(startOffset)).CopyTo(position, 4);
+        Le32(BitConverter.SingleToInt32Bits(endOffset)).CopyTo(position, 16);
         Le32(plane).CopyTo(position, 28);
         Le32(BitConverter.SingleToInt32Bits(heightShift)).CopyTo(position, 32);
         Le32(rotation).CopyTo(position, 36);

@@ -437,6 +437,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>Offsets of the center and end faces for a supported rectangular section placement.</summary>
     public ModelRectangularSectionPlacement? RectangularSectionPlacement { get; internal init; }
 
+    /// <summary>The supported placement of a straight UPE channel, or null when unresolved.</summary>
+    public ModelChannelSectionPlacement? ChannelSectionPlacement { get; internal init; }
+
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
 

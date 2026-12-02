@@ -191,6 +191,13 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.ChannelSectionPlacement is { } channelPlacement)
+            {
+                writer.WriteStartObject("channelSectionPlacement");
+                writer.WriteNumber("heightFactor", channelPlacement.HeightFactor);
+                writer.WriteEndObject();
+            }
+
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
 

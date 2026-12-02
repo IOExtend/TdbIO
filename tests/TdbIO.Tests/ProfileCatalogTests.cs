@@ -206,6 +206,31 @@ public sealed class ProfileCatalogTests
             Assert.Equal(new ProfileCatalogAngleSection(new(100, 80, 8), 12, 5), angle);
     }
 
+    [Theory]
+    [InlineData(123, 0, true)]
+    [InlineData(123, 1, false)]
+    [InlineData(177, 0.05, false)]
+    [InlineData(7, 1700, false)]
+    [InlineData(8, 470000, false)]
+    [InlineData(10, 6000000, false)]
+    public void ResolvesParallelChannelsWithSharpFlangeTips(int code, double value, bool resolved)
+    {
+        var props = new (int Code, double Value)[]
+        {
+            (2, 140), (3, 65), (4, 6), (5, 8), (6, 10), (7, 1827), (8, 519416),
+            (10, 5642562), (123, 0), (177, 0),
+        };
+        var rows = props.Select(p => CatalogProperty(5, p.Code, p.Code == code ? value : p.Value)).ToArray();
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("CHANNEL"))],
+            rows, [CatalogDefinition("CHANNEL", 4, 4001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.False(catalog.TryGetParallelChannel("channel", out _));
+        Assert.Equal(resolved, catalog.TryGetParallelChannel("CHANNEL", out var section));
+        if (resolved)
+            Assert.Equal(new ProfileCatalogChannelSection(140, 65, 6, 8, 10), section);
+    }
+
     [Fact]
     public void RejectsNonfinitePropertyValuesAtTheirOffset()
     {

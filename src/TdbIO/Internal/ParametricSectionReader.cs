@@ -79,6 +79,24 @@ internal static class ParametricSectionReader
         return new(offsets.Start, offsets.End, heightOffset, widthOffset);
     }
 
+    internal static ModelChannelSectionPlacement? ReadChannelPlacement(
+        ObjectRow part, PartAttrRow attributes, string parameters, TableRow? positioning)
+    {
+        if (part is not { Type: 2, Subtype: 0 } ||
+            attributes is not { ObjType: 2, Profile: "UPE", FormType: 0 or 10 } ||
+            !ReadPositiveNumber(parameters.AsSpan(), out _) ||
+            ReadSectionOffsets(positioning) is not { Depth: 1, Start: 0, End: 0, Height: 0, Width: 0 } offsets)
+            return null;
+
+        return offsets.Plane switch
+        {
+            0 => new(0),
+            1 => new(0.5),
+            2 => new(-0.5),
+            _ => null,
+        };
+    }
+
     private static SectionOffsets? ReadSectionOffsets(TableRow? positioning)
     {
         if (positioning is not { } row)

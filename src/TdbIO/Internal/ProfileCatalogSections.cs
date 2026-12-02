@@ -3,7 +3,8 @@ namespace TdbIO.Internal;
 internal static class ProfileCatalogSections
 {
     internal static (Dictionary<string, ProfileCatalogISection>, Dictionary<string, ModelRoundSection>,
-        Dictionary<string, ProfileCatalogRectangularHollowSection>, Dictionary<string, ProfileCatalogAngleSection>) Index(
+        Dictionary<string, ProfileCatalogRectangularHollowSection>, Dictionary<string, ProfileCatalogAngleSection>,
+        Dictionary<string, ProfileCatalogChannelSection>) Index(
         IEnumerable<ProfileCatalogEntry> entries, IEnumerable<ProfileCatalogDefinition> definitions,
         IEnumerable<ProfileCatalogProperty> properties)
     {
@@ -13,6 +14,7 @@ internal static class ProfileCatalogSections
         var iSections = new Dictionary<string, ProfileCatalogISection>(StringComparer.Ordinal);
         var circularHollowSections = new Dictionary<string, ModelRoundSection>(StringComparer.Ordinal);
         var angleSections = new Dictionary<string, ProfileCatalogAngleSection>(StringComparer.Ordinal);
+        var channelSections = new Dictionary<string, ProfileCatalogChannelSection>(StringComparer.Ordinal);
         var rectangularHollowSections = new Dictionary<string, ProfileCatalogRectangularHollowSection>(StringComparer.Ordinal);
 
         foreach (var names in entries.GroupBy(entry => entry.Name, StringComparer.Ordinal))
@@ -37,8 +39,12 @@ internal static class ProfileCatalogSections
                 ReadAngleSection(values.Where(property => property.Code is 2 or 3 or 6 or 7 or 8 or 123 or 227 or 228))
                     is { } angle)
                 angleSections.Add(names.Key, angle);
+            if (definition is { FamilyCode: 4, ShapeCode: 4001 } &&
+                ReadParallelChannel(values.Where(property => property.Code is >= 2 and <= 8 or 10 or 123 or 177))
+                    is { } channel)
+                channelSections.Add(names.Key, channel);
         }
-        return (iSections, circularHollowSections, rectangularHollowSections, angleSections);
+        return (iSections, circularHollowSections, rectangularHollowSections, angleSections, channelSections);
     }
 
     private static ProfileCatalogISection? ReadParallelISection(IEnumerable<ProfileCatalogProperty> properties)
@@ -57,6 +63,31 @@ internal static class ProfileCatalogSections
 
         double area = 2 * width * flange + (height - 2 * flange) * web + (4 - Math.PI) * radius * radius;
         return MatchesRoundedProperty(area, savedArea) ? new(height, width, web, flange, radius) : null;
+    }
+
+    private static ProfileCatalogChannelSection? ReadParallelChannel(IEnumerable<ProfileCatalogProperty> properties)
+    {
+        var values = IndexUniqueProperties(properties);
+        if (values is null || values.GetValueOrDefault(123) != 0 || values.GetValueOrDefault(177) != 0 ||
+            !values.TryGetValue(2, out double height) || !values.TryGetValue(3, out double width) ||
+            !values.TryGetValue(4, out double web) || !values.TryGetValue(5, out double flange) ||
+            !values.TryGetValue(6, out double radius) || !values.TryGetValue(7, out double savedArea) ||
+            !values.TryGetValue(8, out double savedCoverArea) || !values.TryGetValue(10, out double savedMoment))
+            return null;
+
+        double clear = height - 2 * flange;
+        if (!(web > 0 && flange > 0 && radius >= 0 && radius < width - web && radius < clear / 2))
+            return null;
+
+        double area = 2 * width * flange + clear * web + 2 * (1 - Math.PI / 4) * radius * radius;
+        double perimeter = 2 * height + 4 * width - 2 * web - 2 * (2 - Math.PI / 2) * radius;
+        double moment = (width * height * height * height - (width - web) * clear * clear * clear) / 12 +
+            2 * CornerMoment(radius, clear / 2 - radius);
+        const double coverLength = 1000; // The catalog stores exposed area per metre in mm².
+        return MatchesRoundedProperty(area, savedArea) &&
+            MatchesRoundedProperty(perimeter * coverLength, savedCoverArea) && MatchesRoundedProperty(moment, savedMoment)
+            ? new(height, width, web, flange, radius)
+            : null;
     }
 
     private static ModelRoundSection? ReadCircularHollowSection(IEnumerable<ProfileCatalogProperty> properties)
@@ -126,15 +157,14 @@ internal static class ProfileCatalogSections
             ? section : null;
     }
 
-    private static double RoundedRectangleMoment(double height, double width, double radius)
+    private static double RoundedRectangleMoment(double height, double width, double radius) =>
+        width * height * height * height / 12 - 4 * CornerMoment(radius, height / 2 - radius);
+
+    private static double CornerMoment(double radius, double offset)
     {
-        // Each rounded corner removes a square minus a quarter disk. Shift its moment about
-        // the disk centre to the rectangle's centroidal axis using its area and first moment.
-        double offset = height / 2 - radius;
+        // Shift the moment of a square minus a quarter disk from the disk centre to the section axis.
         double r2 = radius * radius;
-        double cut = r2 * (offset * offset * (1 - Math.PI / 4) +
-            offset * radius / 3 + r2 * (1.0 / 3 - Math.PI / 16));
-        return width * height * height * height / 12 - 4 * cut;
+        return r2 * (offset * offset * (1 - Math.PI / 4) + offset * radius / 3 + r2 * (1.0 / 3 - Math.PI / 16));
     }
 
     private static Dictionary<int, double>? IndexUniqueProperties(IEnumerable<ProfileCatalogProperty> properties)

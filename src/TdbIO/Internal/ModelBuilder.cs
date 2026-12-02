@@ -295,6 +295,7 @@ internal static class ModelBuilder
                 RectangularSectionPlacement = rectangle is { } section
                     ? ParametricSectionReader.ReadRectanglePlacement(section, position)
                     : null,
+                ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),
                 CenteredPlateGeometry = ReadCenteredPlate(obj, profile, localFrame, geometry, position),
             };
 

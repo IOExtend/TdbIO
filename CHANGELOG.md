@@ -40,6 +40,7 @@ API between minor releases.
 - Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.
 - The native model reads straight L section dimensions and supported placement offsets. A matching fixed profile in the supplied catalog adds root and toe radii for scene and HTML export.
 - Straight PL sections expose native dimensions and supported positioning. Scene and HTML export place the flat bar using its saved axes and end offsets.
+- The native model reads supported UPE positioning. Scene and HTML export extrude parallel channels with radii from a matching profile in the supplied catalog.
 - Scene JSON and HTML use reconstructed meshes for centered plates with simple convex or concave contours and report the remaining proxy boxes.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
   table 138, including planes without grid labels.

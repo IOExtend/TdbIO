@@ -20,6 +20,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
     private readonly Dictionary<string, ModelRoundSection> circularHollowSectionsByName;
     private readonly Dictionary<string, ProfileCatalogRectangularHollowSection> rectangularHollowSectionsByName;
     private readonly Dictionary<string, ProfileCatalogAngleSection> angleSectionsByName;
+    private readonly Dictionary<string, ProfileCatalogChannelSection> channelSectionsByName;
 
     private ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles,
         ProfileCatalogProperty[] properties, ProfileCatalogDefinition[] definitions, int trailerOffset)
@@ -32,7 +33,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         Definitions = Array.AsReadOnly(definitions);
         Trailer = Payload[trailerOffset..];
         dimensionsByName = IndexDimensions(profiles, properties);
-        (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName, angleSectionsByName) =
+        (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName, angleSectionsByName, channelSectionsByName) =
             ProfileCatalogSections.Index(profiles, definitions, properties);
     }
 
@@ -66,6 +67,10 @@ public sealed class ProfileCatalogDocument : TdbDocument
     /// <summary>Looks up an equal-thickness angle section by exact, case-sensitive name.</summary>
     public bool TryGetAngleSection(string profileName, out ProfileCatalogAngleSection section) =>
         angleSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up a channel with parallel flanges by exact, case-sensitive name.</summary>
+    public bool TryGetParallelChannel(string profileName, out ProfileCatalogChannelSection section) =>
+        channelSectionsByName.TryGetValue(profileName, out section);
 
     /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
     /// Returns false for a missing or repeated name, duplicate dimensions, or a missing or nonpositive dimension.</summary>
