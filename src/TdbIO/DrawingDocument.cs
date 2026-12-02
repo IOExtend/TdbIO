@@ -79,6 +79,13 @@ public sealed partial class DrawingDocument : TdbDocument
         return section;
     }
 
+    private DrawingViewCoordinateSystem ReadCoordinateSystem(long offset, string coordinateName)
+    {
+        const int pointLength = 3 * sizeof(double);
+        return new DrawingViewCoordinateSystem(ReadFinitePoint(offset, coordinateName),
+            ReadFinitePoint(offset + pointLength, coordinateName), ReadFinitePoint(offset + 2 * pointLength, coordinateName));
+    }
+
     private DrawingPoint3D ReadFinitePoint(long offset, string name) =>
         new(ReadFiniteCoordinate(offset, name), ReadFiniteCoordinate(offset + sizeof(double), name),
             ReadFiniteCoordinate(offset + 2 * sizeof(double), name));

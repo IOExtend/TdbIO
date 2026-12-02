@@ -22,6 +22,8 @@ API between minor releases.
   `ReadDimensions()`, `ReadDimensionSets()` and `ReadDimensionModelObjectLinks()` expose drawing dimensions, sets and model links.
   Dimensions expose the set reference point and paper line offset, and compute a line point in view coordinates.
   `ReadSectionMarks()` reads straight section marks with their two stored points, text chain links and section view number.
+  `ReadType278Objects()` reads local coordinate systems. `ReadGeometryGroups()` and `ReadGeometryGroupLinks()`
+  read the geometry group records and their associations with those objects.
   `ReadGrids()` and `ReadGridLines()` expose drawing grids, their grid lines and model GUIDs.
 - `Db1Document.ReadGridPlaneLabels()` reads the labels of model grid planes from table 139.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from

@@ -99,15 +99,9 @@ public sealed partial class DrawingDocument
 
     private DrawingViewCoordinateSystem? ReadViewCoordinateSystem(long offset)
     {
-        const int pointLength = 3 * sizeof(double);
-        var frame = new DrawingViewCoordinateSystem(ReadViewPoint(offset), ReadViewPoint(offset + pointLength),
-            ReadViewPoint(offset + 2 * pointLength));
+        var frame = ReadCoordinateSystem(offset, "drawing view coordinate");
         return frame == default ? null : frame;
     }
-
-    private DrawingPoint3D ReadViewPoint(long offset) =>
-        new(ReadFiniteViewCoordinate(offset), ReadFiniteViewCoordinate(offset + sizeof(double)),
-            ReadFiniteViewCoordinate(offset + 2 * sizeof(double)));
 
     private DrawingPoint2D ReadViewPosition(long offset) =>
         new(ReadFiniteViewCoordinate(offset), ReadFiniteViewCoordinate(offset + sizeof(double)));

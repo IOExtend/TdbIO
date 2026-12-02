@@ -146,6 +146,11 @@ reference is stored.
 `TextHeadId401`, `TextHeadId405`, `TextHeadId609` and `TextHeadId613` are the four stored links
 to mark XML in `ReadTextSection()`. A zero ID means the link is absent. `Field13` preserves the raw value.
 
+`ReadType278Objects()` returns the object ID, containing view number and stored coordinate system of each
+type-278 record. `Field89` and `Field97` preserve the two following doubles.
+`ReadGeometryGroupLinks()` returns the type-279 associations. Match `DrawingObjectId` to the type-278
+object's ID and `GroupId` to the ID from `ReadGeometryGroups()`. Each group reports its raw `Field5`.
+
 `ReadGrids()` and `ReadGridLines()` return the stored grids and grid lines. Join
 `DrawingGridLine.GridId` to `DrawingGrid.Id` in the same drawing. Resolve each
 `ModelObjectGuid` using `TeklaModel.FindObject(Guid)` on the corresponding model.
