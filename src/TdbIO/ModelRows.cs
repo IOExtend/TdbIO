@@ -154,7 +154,7 @@ public readonly record struct CoordsysRow(int Id, int AttrId, double X, double Y
 /// <param name="StartPointId">The start point identifier in table 13 (<c>point</c>).</param>
 /// <param name="EndPointId">The end point identifier in table 13 (<c>point</c>).</param>
 /// <param name="GeometryTreeRootId">The geometry tree root node identifier.</param>
-/// <param name="CoordsysAttrId">The coordinate system attribute identifier.</param>
+/// <param name="CoordsysAttrId">The direction row identifier in table 47 (<see cref="CoordsysAxesRow"/>).</param>
 /// <param name="Reserved">Reserved integer field.</param>
 /// <param name="CoordsysX">Local coordinate system origin X.</param>
 /// <param name="CoordsysY">Local coordinate system origin Y.</param>

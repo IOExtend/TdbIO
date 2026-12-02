@@ -125,6 +125,16 @@ internal static class ModelJsonWriter
             }
             else writer.WriteNull("coordinateSystem");
 
+            if (p.LocalFrame is { } frame)
+            {
+                writer.WriteStartObject("localFrame");
+                WriteVector(writer, "origin", frame.Origin);
+                writer.WriteNumber("axesId", frame.Axes.Id);
+                WriteVector(writer, "firstDirection", frame.Axes.FirstDirection);
+                WriteVector(writer, "secondDirection", frame.Axes.SecondDirection);
+                writer.WriteEndObject();
+            }
+
             writer.WriteStartArray("boltIds");
             foreach (var b in p.Bolts) writer.WriteNumberValue(b.Id);
             writer.WriteEndArray();
@@ -239,6 +249,15 @@ internal static class ModelJsonWriter
         WriteFiniteNumber(writer, "x", pt.X, ptOff > 0 ? ptOff + 8 : 0);
         WriteFiniteNumber(writer, "y", pt.Y, ptOff > 0 ? ptOff + 16 : 0);
         WriteFiniteNumber(writer, "z", pt.Z, ptOff > 0 ? ptOff + 24 : 0);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteVector(Utf8JsonWriter writer, string propertyName, ModelVector3D vector)
+    {
+        writer.WriteStartObject(propertyName);
+        writer.WriteNumber("x", vector.X);
+        writer.WriteNumber("y", vector.Y);
+        writer.WriteNumber("z", vector.Z);
         writer.WriteEndObject();
     }
 

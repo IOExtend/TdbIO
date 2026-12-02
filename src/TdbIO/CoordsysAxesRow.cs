@@ -9,7 +9,7 @@ namespace TdbIO;
 public readonly record struct ModelVector3D(double X, double Y, double Z);
 
 /// <summary>The two direction vectors of a model coordinate system.</summary>
-/// <param name="Id">The coordinate system attribute identifier referenced by <see cref="CoordsysRow.AttrId"/>.</param>
+/// <param name="Id">The attribute identifier referenced by <see cref="CoordsysRow.AttrId"/> or <see cref="PartRow.CoordsysAttrId"/>.</param>
 /// <param name="FirstDirection">The first stored direction vector.</param>
 /// <param name="SecondDirection">The second stored direction vector.</param>
 public readonly record struct CoordsysAxesRow(int Id, ModelVector3D FirstDirection, ModelVector3D SecondDirection)

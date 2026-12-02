@@ -410,8 +410,11 @@ public sealed class ModelPart : ModelObject
     /// <summary>The geometric length of the part.</summary>
     public double Length { get; }
 
-    /// <summary>The local coordinate system origin and scale.</summary>
+    /// <summary>The legacy table 3 lookup by coordinate system identifier. Use <see cref="LocalFrame"/> for the part's frame.</summary>
     public ModelCoordsys? CoordinateSystem { get; }
+
+    /// <summary>The origin and stored axes of the part, or null when the directions could not be resolved.</summary>
+    public ModelPartFrame? LocalFrame { get; internal init; }
 
     /// <summary>All bolts connected to this part.</summary>
     public IReadOnlyList<ModelBolt> Bolts { get; internal set; }
@@ -533,6 +536,11 @@ public readonly record struct ModelCoordsys(int Id, double X, double Y, double Z
     /// <inheritdoc/>
     public override string ToString() => $"Origin=({X:F2}, {Y:F2}, {Z:F2}), Length={Length:F2}";
 }
+
+/// <summary>The coordinate frame stored for a model part.</summary>
+/// <param name="Origin">The position of the local origin in model millimetres.</param>
+/// <param name="Axes">The two stored axis vectors and their attribute identifier.</param>
+public readonly record struct ModelPartFrame(ModelVector3D Origin, CoordsysAxesRow Axes);
 
 /// <summary>A single hole in a connected part penetrated by a bolt group.</summary>
 /// <param name="No">The hole index in the group.</param>

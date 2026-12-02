@@ -125,6 +125,11 @@ internal static class ModelBuilder
         var coords = new Dictionary<int, ModelCoordsys>(csysRows.Count);
         foreach (var (cs, offset) in csysRows) coords[cs.Id] = new ModelCoordsys(cs.Id, cs.X, cs.Y, cs.Z, cs.Length) { Offset = offset };
 
+        var partAxes = sections.Where(s => s.Key == CoordsysAxesRow.TableKey && s.RowSize == CoordsysAxesRow.ExpectedRowSize)
+            .SelectMany(s => s.Rows)
+            .Where(row => row.IsActive)
+            .ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
+
         var partAttrs = new Dictionary<int, PartAttrRow>(paRows.Count);
         foreach (var pa in paRows) partAttrs[pa.Id] = pa;
 
@@ -273,7 +278,8 @@ internal static class ModelBuilder
                 numAttrs,
                 lengthOffset: pBodyOffset + 56)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id)
+                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
+                LocalFrame = ReadPartFrame(p, pBodyOffset, partAxes),
             };
 
             parts.Add(part);
@@ -547,6 +553,30 @@ internal static class ModelBuilder
         allObjects.AddRange(genericObjectsById.Values);
 
         return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects);
+    }
+
+    private static ModelPartFrame? ReadPartFrame(PartRow part, long offset, ILookup<int, TableRow> axes)
+    {
+        if (part.CoordsysAttrId <= 0)
+            return null;
+
+        using var matches = axes[part.CoordsysAttrId].GetEnumerator();
+        if (!matches.MoveNext())
+            return null;
+        TableRow row = matches.Current;
+        if (matches.MoveNext())
+            throw FormatError.At("part has ambiguous coordinate system direction rows", offset + 24);
+
+        var origin = new ModelVector3D(ReadOriginCoordinate(part.CoordsysX, offset + 32),
+            ReadOriginCoordinate(part.CoordsysY, offset + 40), ReadOriginCoordinate(part.CoordsysZ, offset + 48));
+        return new ModelPartFrame(origin, row.AsCoordsysAxes());
+    }
+
+    private static double ReadOriginCoordinate(double value, long offset)
+    {
+        if (!double.IsFinite(value))
+            throw FormatError.At("part coordinate system origin must be finite", offset);
+        return value;
     }
 
     private static List<T> GetActiveRows<T>(TableSection? section, int expectedSize, Func<TableRow, T> decode)
