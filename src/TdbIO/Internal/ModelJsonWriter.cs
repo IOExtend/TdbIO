@@ -138,6 +138,14 @@ internal static class ModelJsonWriter
             if (p.HasDefaultPositioning)
                 writer.WriteBoolean("hasDefaultPositioning", true);
 
+            if (p.ISectionPlacement is { } placement)
+            {
+                writer.WriteStartObject("iSectionPlacement");
+                writer.WriteNumber("heightFactor", placement.HeightFactor);
+                writer.WriteNumber("widthFactor", placement.WidthFactor);
+                writer.WriteEndObject();
+            }
+
             if (p.StoredGeometry is { } geometry)
                 WritePartGeometry(writer, geometry);
 

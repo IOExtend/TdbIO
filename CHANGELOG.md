@@ -30,7 +30,7 @@ API between minor releases.
   `ReadGeometryChain()` follows an object's stored geometry links.
   `ReadGrids()` and `ReadGridLines()` expose drawing grids, their grid lines and model GUIDs.
   Grid lines also expose their stored color and line type codes.
-- `ProfileCatalogDocument` reads version 10 `profdb.bin` name indexes, numeric properties and raw sections. The CLI reports catalog counts and exports the index and properties as native JSON. Scene and HTML export can use an explicitly supplied catalog to extrude supported I-sections or size proxy boxes.
+- `ProfileCatalogDocument` reads version 10 `profdb.bin` name indexes, numeric properties and raw sections. The CLI reports catalog counts and exports the index and properties as native JSON. Scene and HTML export can use an explicitly supplied catalog to extrude supported I-sections or size proxy boxes. The native model exposes the center shift for supported I-section positioning.
 - `Db1Document.ReadGridPlaneLabels()` reads the labels of model grid planes from table 139.
 - `ModelPart.LocalFrame` pairs the part origin in table 10 with the stored directions in table 47. Native model JSON includes the resolved frame.
 - `ModelPart.StoredGeometry` resolves part nodes in table 127 and their stored point lists in table 36. Native model JSON includes the resolved geometry records.

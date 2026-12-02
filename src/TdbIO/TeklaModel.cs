@@ -419,6 +419,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>True when one active table 119 positioning record resolves and all fields after its ID are zero.</summary>
     public bool HasDefaultPositioning { get; internal init; }
 
+    /// <summary>The center shift for supported positioning of a straight symmetric I-section, or null if unresolved.</summary>
+    public ModelISectionPlacement? ISectionPlacement { get; internal init; }
+
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }
 

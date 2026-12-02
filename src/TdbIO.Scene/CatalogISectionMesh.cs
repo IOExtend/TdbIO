@@ -6,7 +6,7 @@ internal static class CatalogISectionMesh
 {
     internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end, ProfileCatalogISection section)
     {
-        if (part is not { Type: 2, Subtype: 0, HasDefaultPositioning: true, LocalFrame: { } frame })
+        if (part is not { Type: 2, Subtype: 0, ISectionPlacement: { } placement, LocalFrame: { } frame })
             return null;
 
         const double metres = 0.001;
@@ -25,6 +25,10 @@ internal static class CatalogISectionMesh
 
         Vector3d widthAxis = Vector3d.Cross(axis, savedY).Normalized();
         Vector3d heightAxis = Vector3d.Cross(axis, widthAxis);
+        Vector3d centerShift = widthAxis * (placement.WidthFactor * section.Width * metres)
+            - heightAxis * (placement.HeightFactor * section.Height * metres);
+        origin += centerShift;
+        finish += centerShift;
         Vector2d[] contour = Outline(section);
         Vector3d[] front = contour.Select(point => At(finish, point)).ToArray();
         Vector3d[] back = contour.Select(point => At(origin, point)).ToArray();

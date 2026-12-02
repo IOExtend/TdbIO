@@ -8,6 +8,11 @@ namespace TdbIO;
 /// <param name="Z">The Z component.</param>
 public readonly record struct ModelVector3D(double X, double Y, double Z);
 
+/// <summary>Shifts the center of a symmetric I-section relative to the part reference line.</summary>
+/// <param name="HeightFactor">Fraction of the profile height to shift along positive local Y.</param>
+/// <param name="WidthFactor">Fraction of the profile width to shift along positive local Z.</param>
+public readonly record struct ModelISectionPlacement(double HeightFactor, double WidthFactor);
+
 /// <summary>The two direction vectors of a model coordinate system.</summary>
 /// <param name="Id">The attribute identifier referenced by <see cref="CoordsysRow.AttrId"/> or <see cref="PartRow.CoordsysAttrId"/>.</param>
 /// <param name="FirstDirection">The first stored direction vector.</param>

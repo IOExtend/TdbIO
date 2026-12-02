@@ -285,6 +285,7 @@ internal static class ModelBuilder
                 LocalFrame = localFrame,
                 StoredGeometry = geometry,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
+                ISectionPlacement = ReadISectionPlacement(obj, position),
                 CenteredPlateGeometry = ReadCenteredPlate(obj, profile, localFrame, geometry, position),
             };
 
@@ -625,6 +626,31 @@ internal static class ModelBuilder
             return null;
 
         return CenteredPlateReader.Read(thickness, basis, points);
+    }
+
+    private static ModelISectionPlacement? ReadISectionPlacement(ObjectRow part, TableRow? positioning)
+    {
+        if (part is not { Type: 2, Subtype: 0 } || positioning is not { } row)
+            return null;
+
+        ReadOnlySpan<byte> body = row.Body.Span;
+        // The preceding slots can carry either sign bit on zero in otherwise supported records.
+        for (int offset = 4; offset < 28; offset += sizeof(float))
+            if (Bytes.F32(body, offset) != 0)
+                return null;
+
+        if (Bytes.F32(body, 32) != 0 || Bytes.I32(body, 36) != 0 ||
+            Bytes.F32(body, 40) != 0 || Bytes.F32(body, 48) != 0)
+            return null;
+
+        return (Bytes.I32(body, 28), Bytes.I32(body, 44)) switch
+        {
+            (0, 0) => new(0, 0),
+            (1, 0) => new(0.5, 0),
+            (2, 0) => new(-0.5, 0),
+            (1, 2) => new(0.5, -0.5),
+            _ => null,
+        };
     }
 
     private static TableRow? ReadUniquePositioning(ILookup<int, TableRow> rows, int id)

@@ -61,8 +61,8 @@ Pass a catalog explicitly to use its dimensions in a scene or viewer export.
 tdbio export model.db1 model.html --profile-catalog profdb.bin
 ```
 
-For straight parts with a default position, the viewer can extrude supported symmetric
-I-sections from the catalog, including root radii. For other parts using rectangular proxies,
+For straight parts with a supported position, the viewer can extrude symmetric I-sections
+from the catalog, including root radii and the center shift relative to the reference line. For other parts using rectangular proxies,
 the catalog supplies height and width when both resolve by exact profile name. The usual
 profile-name estimate applies when no unambiguous pair is available.
 

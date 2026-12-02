@@ -429,9 +429,12 @@ base plate before other model operations.
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
 Circular edges are sampled in steps of up to five degrees. With a supplied catalog, the adapter
-also extrudes supported I-sections for straight parts with `ModelPart.HasDefaultPositioning`
-and usable local axes. The property is true when a unique active table 119 record resolves with
-all positioning fields zero. Other parts with usable axes get rectangular proxies.
+also extrudes supported I-sections for straight parts with `ModelPart.ISectionPlacement`
+and usable local axes. The placement gives the shift of the section center along local Y as a
+fraction of its height and along local Z as a fraction of its width. Native JSON includes these
+values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
+119 record whose bytes after the ID are all zero. Other parts with usable axes get rectangular
+proxies.
 `ElementsWithGeometry` counts every mesh. Reconstructed meshes represent base solids before
 cuts and other model operations.
 
