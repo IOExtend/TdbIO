@@ -858,32 +858,7 @@ public sealed class TdbSceneReaderTests
         var second = MakePlate([(70, 10), (100, 10), (100, 30), (90, 30), (90, 20), (70, 20)], -4, 9, reverse);
         var result = TdbSceneReader.Read(PlateWithCuts(host, first, second));
         var mesh = Assert.Single(result.Document.Geometries);
-        var edges = new Dictionary<(Vector3d, Vector3d), int>();
-        double capArea = 0;
-        int capCount = 0;
-        for (int i = 0; i < mesh.Indices.Count; i += 3)
-        {
-            var a = mesh.Vertices[mesh.Indices[i]];
-            var b = mesh.Vertices[mesh.Indices[i + 1]];
-            var c = mesh.Vertices[mesh.Indices[i + 2]];
-            var face = Vector3d.Cross(b - a, c - a);
-            Assert.True(Vector3d.Dot(face, mesh.Normals![mesh.Indices[i]]) > 0);
-            double area = Vector3d.Dot(face, new(normal.X, normal.Y, normal.Z)) / 2;
-            if (area > 1e-12)
-            {
-                capArea += area;
-                capCount++;
-            }
-            foreach (var edge in new[] { (a, b), (b, c), (c, a) })
-                edges[edge] = edges.GetValueOrDefault(edge) + 1;
-        }
-        Assert.Equal(18, capCount);
-        Assert.Equal(0.00725, capArea, 12);
-        Assert.All(edges, edge =>
-        {
-            Assert.Equal(1, edge.Value);
-            Assert.Equal(1, edges[(edge.Key.Item2, edge.Key.Item1)]);
-        });
+        Assert.Equal(0.00725, AssertClosedAndMeasureCap(mesh, new(normal.X, normal.Y, normal.Z)), 12);
 
         ModelPlateGeometry MakePlate((double X, double Y)[] loop, double bottom, double top, bool flip)
         {
@@ -896,25 +871,93 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(0, 20, -4, 9, false)]
-    [InlineData(-5, 10, -4, 9, false)]
-    [InlineData(10, 20, -4, 4, false)]
-    [InlineData(10, 20, -4, 9, true)]
-    public void LeavesPlateUncutForTouchingIntersectingOrShallowTools(int left, int right,
-        int bottom, int top, bool overlap)
+    [InlineData(0, 20, -4, 9, false, 2900)]
+    [InlineData(-5, 10, -4, 9, false, 3050)]
+    [InlineData(-15, 0, -4, 9, false, 3200)]
+    [InlineData(10, 20, -4, 4, false, 3200)]
+    [InlineData(10, 20, -4, 9, true, 2900)]
+    public void ClipsEdgeNotchesAndUnionsOverlappingThroughCuts(int left, int right, int bottom, int top,
+        bool overlap, int remainingArea)
     {
         var host = TestPlate([new(0, 0, 0), new(80, 0, 0), new(80, 40, 0), new(0, 40, 0)]);
-        var first = Tool(left, right, bottom, top);
-        var model = overlap ? PlateWithCuts(host, first, Tool(15, 30, -4, 9)) : PlateWithCuts(host, first);
+        var first = RectangularCut(left, 10, right, 25, bottom, top);
+        var model = overlap ? PlateWithCuts(host, first, RectangularCut(15, 10, 30, 25, -4, 9, reverse: true))
+            : PlateWithCuts(host, first);
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
-        Assert.Equal(36, mesh.Indices.Count);
+        Assert.Equal(remainingArea * 1e-6, AssertClosedAndMeasureCap(mesh, new(0, 0, 1)), 12);
+        if (remainingArea == 3200) Assert.Equal(36, mesh.Indices.Count);
+    }
 
-        static ModelPlateGeometry Tool(int left, int right, int bottom, int top)
+    [Fact]
+    public void RendersBothClosedPiecesWhenAThroughCutSplitsAPlate()
+    {
+        var host = TestPlate([new(0, 0, 0), new(80, 0, 0), new(80, 40, 0), new(0, 40, 0)]);
+        var cut = RectangularCut(30, -10, 50, 50, -4, 9);
+        var mesh = Assert.Single(TdbSceneReader.Read(PlateWithCuts(host, cut)).Document.Geometries);
+        Assert.Equal(0.0024, AssertClosedAndMeasureCap(mesh, new(0, 0, 1)), 12);
+        Assert.Equal(72, mesh.Indices.Count);
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
         {
-            ModelVector3D[] face = [new(left, 10, bottom), new(right, 10, bottom),
-                new(right, 25, bottom), new(left, 25, bottom)];
-            return new(top - bottom, new(0, 0, 1), face, face.Select(p => p with { Z = top }).ToArray());
+            double[] x = mesh.Indices.Skip(i).Take(3).Select(index => mesh.Vertices[index].X).ToArray();
+            Assert.True(x.All(v => v <= 0.03 + 1e-12) || x.All(v => v >= 0.05 - 1e-12));
         }
+    }
+
+    [Fact]
+    public void RendersAnIslandInsideTheUnionOfThroughCuts()
+    {
+        var host = TestPlate([new(0, 0, 0), new(100, 0, 0), new(100, 100, 0), new(0, 100, 0)]);
+        var model = PlateWithCuts(host,
+            RectangularCut(20, 20, 80, 40, -4, 9), RectangularCut(20, 60, 80, 80, -4, 9),
+            RectangularCut(20, 40, 40, 60, -4, 9), RectangularCut(60, 40, 80, 60, -4, 9));
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0.0068, AssertClosedAndMeasureCap(mesh, new(0, 0, 1)), 12);
+    }
+
+    [Fact]
+    public void PreservesThePartWithoutGeometryWhenACutRemovesItsBody()
+    {
+        var host = TestPlate([new(0, 0, 0), new(80, 0, 0), new(80, 40, 0), new(0, 40, 0)]);
+        var cut = RectangularCut(-10, -10, 90, 50, -4, 9);
+        var result = TdbSceneReader.Read(PlateWithCuts(host, cut));
+        Assert.Equal(1, result.PartCount);
+        Assert.Equal(0, result.ElementsWithGeometry);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Empty(result.GeometryDiagnostics);
+    }
+
+    private static ModelPlateGeometry RectangularCut(int left, int front, int right, int back, int bottom,
+        int top, bool reverse = false)
+    {
+        ModelVector3D[] face = [new(left, front, bottom), new(right, front, bottom),
+            new(right, back, bottom), new(left, back, bottom)];
+        if (reverse) Array.Reverse(face);
+        return new(top - bottom, new(0, 0, 1), face, face.Select(p => p with { Z = top }).ToArray());
+    }
+
+    private static double AssertClosedAndMeasureCap(SceneGeometry mesh, Vector3d normal)
+    {
+        var edges = new Dictionary<(Vector3d, Vector3d), int>();
+        double capArea = 0;
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            var a = mesh.Vertices[mesh.Indices[i]];
+            var b = mesh.Vertices[mesh.Indices[i + 1]];
+            var c = mesh.Vertices[mesh.Indices[i + 2]];
+            var face = Vector3d.Cross(b - a, c - a);
+            Assert.True(Vector3d.Dot(face, mesh.Normals![mesh.Indices[i]]) > 0);
+            double area = Vector3d.Dot(face, normal) / 2;
+            if (area > 1e-12) capArea += area;
+            foreach (var edge in new[] { (a, b), (b, c), (c, a) })
+                edges[edge] = edges.GetValueOrDefault(edge) + 1;
+        }
+        Assert.All(edges, edge =>
+        {
+            Assert.Equal(1, edge.Value);
+            Assert.Equal(1, edges[(edge.Key.Item2, edge.Key.Item1)]);
+        });
+
+        return capArea;
     }
 
     private static TeklaModel PlateWithCuts(ModelPlateGeometry plate, params ModelPlateGeometry[] tools)

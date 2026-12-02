@@ -12,7 +12,9 @@ Build settings shared by every project live in `Directory.Build.props`; the SDK 
 
 None for the core engine (`TdbIO`). The engine library references no external packages and contains no third-party code.
 `TdbIO.Scene` references `IOScene` `[0.1.2, 0.2.0-0.0)` as the neutral scene contract and depends on exactly the
-version of `TdbIO` it ships with. `TdbIO.Cli` references `TdbIO.Scene` and `IOViewer` `0.4.2`, whose library writes the
+version of `TdbIO` it ships with. It uses [Clipper2](https://www.nuget.org/packages/Clipper2/2.0.0) `2.0.0` internally
+for polygon difference and triangulation of cut plates.
+`TdbIO.Cli` references `TdbIO.Scene` and `IOViewer` `0.4.2`, whose library writes the
 standalone HTML viewer of a scene; the tool is the only project that combines the adapter with the viewer.
 
 They use the following .NET runtime libraries:

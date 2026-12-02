@@ -266,10 +266,13 @@ public static class TdbSceneReader
 
             if (!options.GenerateGeometry) continue;
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
-                CenteredPlateMesh.Create(nextGeomId, plate, part.GeometryOperations) is { } plateMesh)
+                CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, out var plateMesh))
             {
-                AddGeometry(plateMesh);
-                centeredPlateCount++;
+                if (plateMesh is not null)
+                {
+                    AddGeometry(plateMesh);
+                    centeredPlateCount++;
+                }
                 continue;
             }
 

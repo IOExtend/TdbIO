@@ -468,10 +468,12 @@ values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an ac
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
 placement. The scene also builds straight rectangular parts from their native dimensions and supported placement.
-Other parts with usable axes get rectangular proxies. Centered plates with straight boundaries
-include disjoint straight-edged openings when supported PL tools are parallel to the plate,
-span both faces and project strictly inside its boundary. The adapter leaves edge cuts, blind
-cuts, overlapping cuts and other model operations unapplied.
+Other parts with usable axes get rectangular proxies. The adapter subtracts the projected union of supported
+straight-edged PL tools from a straight-edged centered plate when the tools are parallel and span both faces.
+It clips the contours in a plate-local plane with a grid spacing of 0.00001 mm. The resulting mesh can contain
+holes and separate pieces. For a fully consumed plate the element remains with no mesh. When the clipped
+outline cannot form a closed mesh, the adapter uses the base plate. Blind cuts and other model operations
+remain available as native data.
 `ElementsWithGeometry` counts every mesh.
 
 ## Profile catalogs
