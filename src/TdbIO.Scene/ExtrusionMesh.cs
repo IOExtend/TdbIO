@@ -19,6 +19,24 @@ internal static class ExtrusionMesh
             Array.Reverse(bottom);
         }
 
+        return Assemble(id, top, bottom, normal, [top.Length], [1], capTriangles);
+    }
+
+    internal static SceneGeometry? Create(int id, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
+        Vector2d[] outer, IReadOnlyList<PlateOpening> openings)
+    {
+        var holes = openings.Select(opening => opening.Projected).ToArray();
+        if (PlateBoundaryTriangulation.Triangulate(outer, holes, out int[] winding) is not { } triangles)
+            return null;
+        var counts = new[] { top.Length }.Concat(holes.Select(hole => hole.Length)).ToArray();
+        var capTop = top.Concat(openings.SelectMany(opening => opening.Top)).ToArray();
+        var capBottom = bottom.Concat(openings.SelectMany(opening => opening.Bottom)).ToArray();
+        return Assemble(id, capTop, capBottom, normal, counts, winding, triangles);
+    }
+
+    private static SceneGeometry? Assemble(int id, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
+        int[] ringCounts, int[] winding, int[]? capTriangles)
+    {
         int count = top.Length;
         var vertices = new List<Vector3d>(6 * count);
         var normals = new List<Vector3d>(6 * count);
@@ -26,18 +44,26 @@ internal static class ExtrusionMesh
         AddCap(top, normal, reverse: false);
         AddCap(bottom, new Vector3d(-normal.X, -normal.Y, -normal.Z), reverse: true);
 
-        for (int i = 0; i < count; i++)
+        int offset = 0;
+        for (int ring = 0; ring < ringCounts.Length; ring++)
         {
-            int next = (i + 1) % count;
-            Vector3d outward = Vector3d.Cross(bottom[next] - bottom[i], normal);
-            double length = double.Hypot(double.Hypot(outward.X, outward.Y), outward.Z);
-            if (length <= 0 || !double.IsFinite(length))
-                return null;
-            var side = new Vector3d(outward.X / length, outward.Y / length, outward.Z / length);
-            int start = vertices.Count;
-            vertices.AddRange([bottom[i], bottom[next], top[next], top[i]]);
-            normals.AddRange([side, side, side, side]);
-            indices.AddRange([start, start + 1, start + 2, start, start + 2, start + 3]);
+            int ringCount = ringCounts[ring];
+            int direction = ring == 0 ? winding[ring] : -winding[ring];
+            for (int j = 0; j < ringCount; j++)
+            {
+                int i = offset + j;
+                int next = offset + (j + direction + ringCount) % ringCount;
+                Vector3d outward = Vector3d.Cross(bottom[next] - bottom[i], normal);
+                double length = double.Hypot(double.Hypot(outward.X, outward.Y), outward.Z);
+                if (length <= 0 || !double.IsFinite(length))
+                    return null;
+                var side = new Vector3d(outward.X / length, outward.Y / length, outward.Z / length);
+                int start = vertices.Count;
+                vertices.AddRange([bottom[i], bottom[next], top[next], top[i]]);
+                normals.AddRange([side, side, side, side]);
+                indices.AddRange([start, start + 1, start + 2, start, start + 2, start + 3]);
+            }
+            offset += ringCount;
         }
 
         return new SceneGeometry

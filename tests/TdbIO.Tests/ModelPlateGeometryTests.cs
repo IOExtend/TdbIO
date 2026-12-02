@@ -198,14 +198,33 @@ public sealed class ModelPlateGeometryTests
         }
     }
 
+    [Theory]
+    [InlineData(11, 2, 0, true)]
+    [InlineData(11, 82, 0, false)]
+    [InlineData(11, 2, 1, false)]
+    [InlineData(2, 2, 0, false)]
+    public void DecodesCenteredPlateCutOperands(int attributeType, int form, int depthMode, bool supported)
+    {
+        var model = Open(objType: attributeType, form: form, depthMode: depthMode, identityType: 11).ReadModel();
+        var operand = Assert.Single(model.Parts);
+        Assert.NotNull(operand.StoredGeometry);
+        Assert.Equal(supported, operand.CenteredPlateGeometry is not null);
+        if (operand.CenteredPlateGeometry is { } plate)
+        {
+            Assert.Equal(12.5, plate.Thickness);
+            Assert.Equal(3.75, plate.NegativeFace[0].X);
+            Assert.Equal(16.25, plate.PositiveFace[0].X);
+        }
+    }
+
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
         int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
         GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null,
-        string prefix = "PL", int objType = 0, int form = 0)
+        string prefix = "PL", int objType = 0, int form = 0, int identityType = 2)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
-        Le32(2).CopyTo(identity, 28);
+        Le32(identityType).CopyTo(identity, 28);
         Le32(1).CopyTo(identity, 32);
         var part = Concat(Le32(15), Le32(31), Le32(41), new byte[8], Le32(51), Le32(61), new byte[4],
             Double(10), Double(20), Double(30), Double(80));

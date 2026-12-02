@@ -443,8 +443,9 @@ Z and the flanges open in the positive Z direction. Native JSON uses `channelSec
 `ModelPart.GeometryOperations` links a target part to its stored operands through active table 16
 rows. Each operation exposes its `Relation` and `Operand` from the model's part records.
 Native JSON includes `geometryOperations` with the relation ID, stored type code and operand ID,
-and tags linked part-cut operands with `isCuttingOperand`. Scene, HTML and IFC omit those tools
-from their exported elements. The target geometry describes the base body before cuts.
+and tags linked part-cut operands with `isCuttingOperand`. For supported centered PL cutting operands,
+`CenteredPlateGeometry` also gives the two face contours. The target's native geometry describes the
+base body. Scene, HTML and IFC omit cutting operands from their exported elements.
 
 ## Scene adapter
 
@@ -467,9 +468,11 @@ values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an ac
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
 placement. The scene also builds straight rectangular parts from their native dimensions and supported placement.
-Other parts with usable axes get rectangular proxies.
-`ElementsWithGeometry` counts every mesh. Reconstructed meshes represent base solids before
-cuts and other model operations.
+Other parts with usable axes get rectangular proxies. Centered plates with straight boundaries
+include disjoint straight-edged openings when supported PL tools are parallel to the plate,
+span both faces and project strictly inside its boundary. The adapter leaves edge cuts, blind
+cuts, overlapping cuts and other model operations unapplied.
+`ElementsWithGeometry` counts every mesh.
 
 ## Profile catalogs
 

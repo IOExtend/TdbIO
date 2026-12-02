@@ -7,10 +7,10 @@ internal static class CenteredPlateReader
     internal const int PositioningTableKey = 119;
     internal const int PositioningRowSize = 52;
 
-    internal static bool HasCenteredPlateProfile(int type, int subtype, string profile, out double thickness)
+    internal static bool TryReadPlateProfile(string profile, out double thickness)
     {
         thickness = 0;
-        return type == 2 && subtype == 1 && profile.StartsWith("PL", StringComparison.OrdinalIgnoreCase) &&
+        return profile.StartsWith("PL", StringComparison.OrdinalIgnoreCase) &&
             TryReadThickness(profile.AsSpan(2), out thickness);
     }
 

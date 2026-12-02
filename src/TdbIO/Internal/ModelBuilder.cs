@@ -665,15 +665,20 @@ internal static class ModelBuilder
         ObjectRow obj, PartAttrRow attributes, string profile, string parameters, ModelPartFrame? frame,
         ModelPartGeometry? geometry, TableRow? positioning)
     {
-        if (obj is not { Type: 2, Subtype: 1 } || frame is not { } basis ||
+        if (obj.Subtype != 1 || obj.Type is not (2 or 11) || frame is not { } basis ||
             geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
             positioning is not { } row || !CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
             return default;
 
-        if (CenteredPlateReader.HasCenteredPlateProfile(obj.Type, obj.Subtype, profile, out double thickness))
+        if (obj.Type == 11 && (attributes is not { ObjType: 11, FormType: 2 } ||
+            !string.Equals(attributes.Profile, "PL", StringComparison.OrdinalIgnoreCase) ||
+            row.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) >= 0))
+            return default;
+
+        if (CenteredPlateReader.TryReadPlateProfile(profile, out double thickness))
             return (CenteredPlateReader.Read(thickness, basis, points), null);
 
-        if (attributes is { ObjType: 2, FormType: 82, Profile: "" } &&
+        if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 82, Profile: "" } &&
             CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out thickness))
             return (null, CenteredPlateReader.Read(thickness, basis, points));
 

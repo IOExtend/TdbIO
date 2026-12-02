@@ -449,13 +449,13 @@ public sealed class ModelPart : ModelObject
     /// <summary>Whether this part record is the operand of a resolved part cut.</summary>
     public bool IsCuttingOperand { get; internal set; }
 
-    /// <summary>The base plate's two face contours when its boundary, thickness and stored midplane resolve.</summary>
+    /// <summary>The face contours of a supported base plate or plate-shaped cut operand.</summary>
     public ModelPlateGeometry? CenteredPlateGeometry { get; internal init; }
 
     internal ModelPlateGeometry? NumericPlateGeometry { get; init; }
 
     /// <summary>
-    /// Returns the reconstructed base plate. For supported slabs with an exact numeric profile,
+    /// Returns the reconstructed base plate or plate-shaped cut operand. For supported slabs with an exact numeric profile,
     /// the number is treated as thickness when it is absent from the supplied model catalog.
     /// </summary>
     public ModelPlateGeometry? GetCenteredPlateGeometry(ProfileCatalogDocument? profileCatalog) =>

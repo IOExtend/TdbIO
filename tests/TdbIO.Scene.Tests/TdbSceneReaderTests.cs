@@ -846,6 +846,88 @@ public sealed class TdbSceneReaderTests
         }
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void RendersDisjointThroughOpeningsWithClosedWalls(bool reverse, bool vertical)
+    {
+        var normal = vertical ? new ModelVector3D(0, -1, 0) : new ModelVector3D(0, 0, 1);
+        var host = MakePlate([(0, 0), (120, 0), (120, 40), (65, 40), (65, 90), (0, 90)], 0, 5, reverse);
+        var first = MakePlate([(20, 10), (40, 10), (40, 30), (20, 30)], -4, 9, !reverse);
+        var second = MakePlate([(70, 10), (100, 10), (100, 30), (90, 30), (90, 20), (70, 20)], -4, 9, reverse);
+        var result = TdbSceneReader.Read(PlateWithCuts(host, first, second));
+        var mesh = Assert.Single(result.Document.Geometries);
+        var edges = new Dictionary<(Vector3d, Vector3d), int>();
+        double capArea = 0;
+        int capCount = 0;
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            var a = mesh.Vertices[mesh.Indices[i]];
+            var b = mesh.Vertices[mesh.Indices[i + 1]];
+            var c = mesh.Vertices[mesh.Indices[i + 2]];
+            var face = Vector3d.Cross(b - a, c - a);
+            Assert.True(Vector3d.Dot(face, mesh.Normals![mesh.Indices[i]]) > 0);
+            double area = Vector3d.Dot(face, new(normal.X, normal.Y, normal.Z)) / 2;
+            if (area > 1e-12)
+            {
+                capArea += area;
+                capCount++;
+            }
+            foreach (var edge in new[] { (a, b), (b, c), (c, a) })
+                edges[edge] = edges.GetValueOrDefault(edge) + 1;
+        }
+        Assert.Equal(18, capCount);
+        Assert.Equal(0.00725, capArea, 12);
+        Assert.All(edges, edge =>
+        {
+            Assert.Equal(1, edge.Value);
+            Assert.Equal(1, edges[(edge.Key.Item2, edge.Key.Item1)]);
+        });
+
+        ModelPlateGeometry MakePlate((double X, double Y)[] loop, double bottom, double top, bool flip)
+        {
+            if (flip) Array.Reverse(loop);
+            return new(top - bottom, normal, loop.Select(p => Map(p, bottom)).ToArray(), loop.Select(p => Map(p, top)).ToArray());
+        }
+
+        ModelVector3D Map((double X, double Y) p, double depth) =>
+            vertical ? new(p.X, -depth, p.Y) : new(p.X, p.Y, depth);
+    }
+
+    [Theory]
+    [InlineData(0, 20, -4, 9, false)]
+    [InlineData(-5, 10, -4, 9, false)]
+    [InlineData(10, 20, -4, 4, false)]
+    [InlineData(10, 20, -4, 9, true)]
+    public void LeavesPlateUncutForTouchingIntersectingOrShallowTools(int left, int right,
+        int bottom, int top, bool overlap)
+    {
+        var host = TestPlate([new(0, 0, 0), new(80, 0, 0), new(80, 40, 0), new(0, 40, 0)]);
+        var first = Tool(left, right, bottom, top);
+        var model = overlap ? PlateWithCuts(host, first, Tool(15, 30, -4, 9)) : PlateWithCuts(host, first);
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(36, mesh.Indices.Count);
+
+        static ModelPlateGeometry Tool(int left, int right, int bottom, int top)
+        {
+            ModelVector3D[] face = [new(left, 10, bottom), new(right, 10, bottom),
+                new(right, 25, bottom), new(left, 25, bottom)];
+            return new(top - bottom, new(0, 0, 1), face, face.Select(p => p with { Z = top }).ToArray());
+        }
+    }
+
+    private static TeklaModel PlateWithCuts(ModelPlateGeometry plate, params ModelPlateGeometry[] tools)
+    {
+        var model = SinglePartModel("PL5", null, null, plate: plate);
+        model.Parts[0].GeometryOperations = tools.Select((tool, i) =>
+        {
+            var operand = SinglePartModel("PL13", null, null, type: 11, plate: tool).Parts[0];
+            return new ModelPartGeometryOperation(new(i, 11, 0, 0, "", 0), operand);
+        }).ToArray();
+        return model;
+    }
+
     [Fact]
     public void ASelfIntersectingPlateUsesTheExistingProxy()
     {

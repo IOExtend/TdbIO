@@ -1,6 +1,6 @@
 namespace TdbIO;
 
-/// <summary>The two face boundaries of a base plate in model coordinates, relative to its stored midplane.</summary>
+/// <summary>The two face boundaries of a base plate or plate-shaped cut operand in model coordinates.</summary>
 public sealed class ModelPlateGeometry
 {
     internal ModelPlateGeometry(double thickness, ModelVector3D normal, ModelVector3D[] negativeFace,
@@ -29,7 +29,7 @@ public sealed class ModelPlateGeometry
     public IReadOnlyList<ModelPlateArc> Arcs { get; }
 }
 
-/// <summary>A circular corner edge of both base plate faces.</summary>
+/// <summary>A circular corner edge of both plate faces.</summary>
 /// <param name="StartVertexIndex">The start in either face boundary. The arc ends at the next vertex.</param>
 /// <param name="Center">The model-space center on the stored midplane, in millimetres.
 /// Offset it by half the plate thickness along the plate normal for the positive face and against it for the negative face.</param>

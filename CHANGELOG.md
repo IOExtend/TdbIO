@@ -44,6 +44,7 @@ API between minor releases.
 - Straight parts with supported numeric rectangular profiles expose native dimensions and placement. Scene and HTML reconstruct them without a catalog.
 - Scene and HTML reconstruct supported contour slabs with numeric thickness when the supplied model catalog has no profile with that name.
 - The native model links solid geometry operands to their target parts. Scene, HTML and IFC omit the linked cutting tools as separate solids.
+- Scene and HTML reconstruct supported straight-edged through openings in centered plates from their linked PL cutting operands.
 - Scene JSON and HTML use reconstructed meshes for centered plates with simple convex or concave contours and report the remaining proxy boxes.
 - `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
   table 138, including planes without grid labels.
