@@ -4,9 +4,6 @@ namespace TdbIO;
 
 public sealed partial class DrawingDocument
 {
-    private const int ObjectAssociationSectionOrdinal = 16;
-    private const int ObjectAssociationRowSize = 32;
-    private const uint MarkPositionType = 311;
     private const int MarkPositionSectionOrdinal = 32;
     private const int MarkPositionRowSize = 120;
 
@@ -15,11 +12,8 @@ public sealed partial class DrawingDocument
     /// <exception cref="InvalidDataException">A section through the object association section or one of its rows is malformed.</exception>
     public IEnumerable<DrawingMarkPositionLink> ReadMarkPositionLinks()
     {
-        DrawingSection section = ReadSection(ObjectAssociationSectionOrdinal, ObjectAssociationRowSize, "object association");
-        long start = section.Offset + SectionHeaderLength;
-        for (int offset = 0; offset < section.Rows.Length; offset += ObjectAssociationRowSize + 1)
+        foreach (long row in ReadObjectAssociationRows())
         {
-            long row = start + offset;
             if (Bytes.U32(_payload, row + 5) == MarkPositionType)
                 yield return new DrawingMarkPositionLink(row, Bytes.U32(_payload, row + 1), Bytes.U32(_payload, row + 9),
                     Bytes.U32(_payload, row + 29));

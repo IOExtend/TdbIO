@@ -42,6 +42,26 @@ public sealed class DrawingCompactObjectTests
             new DrawingMarkPosition(firstPosition + 121, 97, 3, 4, 5, -6, 20)], drawing.ReadMarkPositions());
     }
 
+    [Fact]
+    public void ReadsModelGuidAssociationsAndPluginObjectLinksByCode()
+    {
+        Guid guid = Guid.Parse("01234567-89ab-cdef-9012-3456789abcde");
+        var drawing = Open((AssociationOrdinal, Section(32,
+            AssociationRow(804, 100010, 71, 701, guid),
+            AssociationRow(803, 100006, 72, 702),
+            AssociationRow(802, 264, 73, 703, guid),
+            AssociationRow(801, 100011, 74, 704),
+            AssociationRow(800, 100008, 75, 705, guid))));
+        long firstRow = RowStart(AssociationOrdinal);
+
+        Assert.Equal([new DrawingModelObjectAssociation(firstRow, 804, 100010, 71, guid),
+            new DrawingModelObjectAssociation(firstRow + 66, 802, 264, 703, guid),
+            new DrawingModelObjectAssociation(firstRow + 99, 801, 100011, 74, Guid.Empty)],
+            drawing.ReadModelObjectAssociations());
+        Assert.Equal(new DrawingPluginObjectLink(firstRow + 33, 803, 72, 702),
+            Assert.Single(drawing.ReadPluginObjectLinks()));
+    }
+
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
@@ -59,6 +79,18 @@ public sealed class DrawingCompactObjectTests
         Assert.Empty(drawing.ReadPluginReferences());
         Assert.Empty(drawing.ReadMarkPositionLinks());
         Assert.Empty(drawing.ReadMarkPositions());
+        Assert.Empty(drawing.ReadModelObjectAssociations());
+        Assert.Empty(drawing.ReadPluginObjectLinks());
+    }
+
+    [Fact]
+    public void InvalidAssociationWidthReportsTheWidthField()
+    {
+        var drawing = Open((AssociationOrdinal, Section(31)));
+        var modelError = Assert.Throws<InvalidDataException>(() => drawing.ReadModelObjectAssociations().ToArray());
+        var pluginError = Assert.Throws<InvalidDataException>(() => drawing.ReadPluginObjectLinks().ToArray());
+        Assert.Equal(RowStart(AssociationOrdinal) - 4L, modelError.Data["Offset"]);
+        Assert.Equal(RowStart(AssociationOrdinal) - 4L, pluginError.Data["Offset"]);
     }
 
     [Fact]
@@ -84,8 +116,8 @@ public sealed class DrawingCompactObjectTests
     private static byte[] PluginRow(uint id, uint name, uint view) =>
         Concat([4], Le32(id), Le32(name), Le32(view), new byte[52]);
 
-    private static byte[] AssociationRow(uint id, uint type, uint mark, uint position) =>
-        Concat([4], Le32(id), Le32(type), Le32(mark), new byte[16], Le32(position));
+    private static byte[] AssociationRow(uint id, uint type, uint objectAt9, uint objectAt29, Guid? guid = null) =>
+        Concat([4], Le32(id), Le32(type), Le32(objectAt9), guid?.ToByteArray(bigEndian: true) ?? new byte[16], Le32(objectAt29));
 
     private static byte[] PositionRow(uint id, double firstX, double firstY, double secondX, double secondY, uint field61) =>
         Concat([4], Le32(0), Le32(id), new byte[16], Double(firstX), Double(firstY), Double(secondX), Double(secondY),

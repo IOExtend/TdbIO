@@ -114,6 +114,14 @@ be matched to `Id` in this index within the same drawing.
 `ReadPluginReferences()` returns plug-in object IDs, stored view numbers and `NameTextHeadId` links.
 Match a name link to `TextChain.HeadId` from `ReadTextSection()` in the same drawing. The plug-in object
 ID also matches the type-305 entry in `ReadObjectIndex()` and the scope of its stored properties.
+`ReadPluginObjectLinks()` reads associations with code 100006. Match `PluginId` to a plug-in ID
+from `ReadPluginReferences()` and `DrawingObjectId` to an entry from `ReadObjectIndex()`. A matching
+`DrawingModelObjectReference.Id` gives the referenced model object's GUID when present.
+
+`ReadModelObjectAssociations()` returns drawing object IDs and model GUIDs from associations
+with codes 264, 100010 and 100011. Match `DrawingObjectId` to the index within the same drawing.
+Code 264 associates a mark with a model object. If the model object is absent from the current model,
+the stored GUID is still returned.
 
 `ReadModelObjectLabelLinks()` returns drawing rows with their stored drawing object ID and up to three
 model object GUID and label text pairs. Match each `TextHeadId` to a `TextChain.HeadId` from `ReadTextSection()`
