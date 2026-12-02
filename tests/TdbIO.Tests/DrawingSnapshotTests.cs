@@ -270,7 +270,7 @@ public sealed class DrawingSnapshotTests
         byte[] firstFamily = Concat(Coordinates(30, 100, -50, 0, 0), [6], Coordinates(1, -2, 0, -3, 1, -4));
         byte[] secondFamily = Concat(Coordinates(45, 0, 0, 1, 0), [0]);
         byte[] style = Concat([1, 0, 0, 0, 1, 1, 0, 0, 0, 2], new byte[97], firstFamily, secondFamily);
-        byte[] item = GraphicObject(42, 10, Concat([1], style, [2], Coordinates(1, 2, 3, 4)));
+        byte[] item = GraphicObject(42, 10, Concat([2], style, [2], Coordinates(1, 2, 3, 4), [12, 10, 0]));
         var snapshot = Open(SnapshotWithViews(0x78, view, item, view, item));
 
         var views = snapshot.ReadGraphicViews().ToArray();
@@ -280,7 +280,59 @@ public sealed class DrawingSnapshotTests
             var record = Assert.Single(current.Objects);
             Assert.Equal(item, record.Record.ToArray());
             Assert.Equal(new DrawingLineSegment(new(1, 2), new(3, 4)), Assert.Single(record.Lines));
+            Assert.Null(Assert.Single(record.ContourGroups).Hatch);
         });
+    }
+
+    [Theory]
+    [InlineData(0x71, 95, 85, 2)]
+    [InlineData(0x74, 113, 93, 4)]
+    [InlineData(0x76, 113, 93, 4)]
+    [InlineData(0x78, 121, 101, 4)]
+    public void ReadsContourGroupsInOrderAndAttachesTheDirectlyPrecedingHatch(int layout, int headerLength,
+        int scaleOffset, int headerCountWidth)
+    {
+        bool wide = layout == 0x78;
+        byte[] Count(byte value) => layout == 0x71 ? [value, 0] : [value];
+        byte[] Pair(double ax, double ay, double bx, double by) =>
+            wide ? Coordinates(ax, ay, bx, by) : SingleCoordinates((float)ax, (float)ay, (float)bx, (float)by);
+        byte[] contour = Concat([10], Count(3), [2], Pair(0, 0, 1, 0), [3], Pair(1, 0, 0, 1),
+            SingleCoordinates(0.25f), [2], Pair(0, 1, 0, 0));
+        byte[] style = wide ? [1, 0, 0, 0, 1, 1, 0, 0, 0, 2] : [1, 1, 1, 0, 0, 0, 2];
+        byte[] hatchHeader = new byte[wide ? 97 : 91];
+        hatchHeader[0] = 42;
+        byte[] first = Concat(Coordinates(30, 10, -4, 0, 1), [3], Coordinates(1, 0, -2));
+        byte[] second = Concat(Coordinates(90, 5, -2, 8, 9), [0]);
+        byte[] hatched = Concat([1], Le32(0), Count(1), style, hatchHeader, first, second, [12], contour);
+        byte[] plain = Concat([11], Count(2), contour, contour);
+        byte[] record = GraphicObject(42, 10, Concat(Count(2), new byte[wide ? 7 : 4], hatched, plain));
+        byte[] view = ViewHeader(headerLength, scaleOffset, headerCountWidth, 7, 12, 1);
+        var snapshot = Open(SnapshotWithViews(layout, view, record));
+
+        var graphic = Assert.Single(snapshot.ReadLeadingViewObjects());
+        Assert.Equal(record, graphic.Record.ToArray());
+        Assert.Equal(6, graphic.Lines.Count);
+        Assert.Equal(3, graphic.Arcs.Count);
+        var groups = graphic.ContourGroups;
+        Assert.Equal(2, groups.Count);
+        Assert.Equal((byte)12, groups[0].Tag);
+        var boundary = Assert.Single(groups[0].Contours);
+        Assert.Equal(groups[0].Offset + 1, boundary.Offset);
+        Assert.Equal([new DrawingSnapshotContourSegment(new(0, 0), new(1, 0), null),
+            new(new(1, 0), new(0, 1), 0.25f), new(new(0, 1), new(0, 0), null)], boundary.Segments);
+        var hatch = Assert.IsType<DrawingSnapshotHatch>(groups[0].Hatch);
+        Assert.Equal(groups[0].Offset - first.Length - second.Length - hatchHeader.Length, hatch.Offset);
+        Assert.Equal(hatchHeader, hatch.RawHeader.ToArray());
+        Assert.Equal(2, hatch.Families.Count);
+        Assert.Equal(30, hatch.Families[0].AngleDegrees);
+        Assert.Equal(new DrawingPoint2D(10, -4), hatch.Families[0].Offset);
+        Assert.Equal(new DrawingPoint2D(0, 1), hatch.Families[0].Origin);
+        Assert.Equal([1d, 0d, -2d], hatch.Families[0].Dashes);
+        Assert.Equal(90, hatch.Families[1].AngleDegrees);
+        Assert.Empty(hatch.Families[1].Dashes);
+        Assert.Equal((byte)11, groups[1].Tag);
+        Assert.Equal(2, groups[1].Contours.Count);
+        Assert.Null(groups[1].Hatch);
     }
 
     [Theory]

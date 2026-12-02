@@ -15,11 +15,13 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
     private readonly IReadOnlyList<DrawingSnapshotText>? _texts;
     private readonly IReadOnlyList<DrawingSnapshotSymbol>? _symbols;
     private readonly IReadOnlyList<DrawingSnapshotImage>? _images;
+    private readonly IReadOnlyList<DrawingSnapshotContourGroup>? _contourGroups;
 
     internal DrawingSnapshotGraphicObject(long offset, int id, byte typeCode, IReadOnlyList<DrawingLineSegment> lines,
         ReadOnlyMemory<byte> record, IReadOnlyList<DrawingArcSegment>? arcs, IReadOnlyList<DrawingCircle>? circles,
         IReadOnlyList<DrawingPoint2D>? points, IReadOnlyList<DrawingSnapshotText>? texts,
-        IReadOnlyList<DrawingSnapshotSymbol>? symbols, IReadOnlyList<DrawingSnapshotImage>? images)
+        IReadOnlyList<DrawingSnapshotSymbol>? symbols, IReadOnlyList<DrawingSnapshotImage>? images,
+        IReadOnlyList<DrawingSnapshotContourGroup>? contourGroups)
         : this(offset, id, typeCode, lines, record)
     {
         _arcs = arcs;
@@ -28,6 +30,7 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
         _texts = texts;
         _symbols = symbols;
         _images = images;
+        _contourGroups = contourGroups;
     }
 
     /// <summary>The circular arc segments in view-relative paper millimetres, in file order.</summary>
@@ -47,4 +50,7 @@ public readonly record struct DrawingSnapshotGraphicObject(long Offset, int Id, 
 
     /// <summary>The stored image references in file order.</summary>
     public IReadOnlyList<DrawingSnapshotImage> Images => _images ?? [];
+
+    /// <summary>The stored contour groups and their attached hatch patterns in file order.</summary>
+    public IReadOnlyList<DrawingSnapshotContourGroup> ContourGroups => _contourGroups ?? [];
 }

@@ -8,14 +8,14 @@ internal static class DrawingSnapshotGraphicsReader
     public static IReadOnlyList<DrawingSnapshotGraphicObject> ReadObjects(ReadOnlyMemory<byte> payload,
         DrawingSnapshotViewHeader view, byte layout, Encoding? textEncoding, bool counted, out long next)
     {
-        var reader = new GraphicReader(payload.Span, view.ContentOffset, layout, textEncoding);
+        var reader = new GraphicReader(payload, view.ContentOffset, layout, textEncoding);
         if (counted)
             Bytes.Need(view.ContentOffset, (long)view.StoredObjectCount * reader.MinimumObjectLength, payload.Length,
                 "drawing snapshot graphic objects");
         var objects = new List<DrawingSnapshotGraphicObject>();
         // The first populated view counts physical records. Subsequent views can repeat an ID.
         while (counted ? (uint)objects.Count < view.StoredObjectCount : reader.HasTag(4))
-            objects.Add(reader.ReadObject(payload, counted));
+            objects.Add(reader.ReadObject(counted));
 
         next = reader.Offset;
         if (next < payload.Length && !reader.HasTag(6))
@@ -26,6 +26,7 @@ internal static class DrawingSnapshotGraphicsReader
     private ref struct GraphicReader
     {
         private readonly ReadOnlySpan<byte> _data;
+        private readonly ReadOnlyMemory<byte> _payload;
         private readonly bool _modern;
         private readonly bool _fixedCount16;
         private readonly Encoding? _textEncoding;
@@ -35,10 +36,14 @@ internal static class DrawingSnapshotGraphicsReader
         private readonly List<DrawingSnapshotText> _texts = [];
         private readonly List<DrawingSnapshotSymbol> _symbols = [];
         private readonly List<DrawingSnapshotImage> _images = [];
+        private readonly List<DrawingSnapshotContourGroup> _contourGroups = [];
+        private DrawingSnapshotHatch? _pendingHatch;
+        private long _hatchCommandOffset;
 
-        public GraphicReader(ReadOnlySpan<byte> data, long offset, byte layout, Encoding? textEncoding)
+        public GraphicReader(ReadOnlyMemory<byte> payload, long offset, byte layout, Encoding? textEncoding)
         {
-            _data = data;
+            _payload = payload;
+            _data = payload.Span;
             _modern = layout == 0x78;
             _fixedCount16 = layout == 0x71;
             _textEncoding = textEncoding;
@@ -54,7 +59,7 @@ internal static class DrawingSnapshotGraphicsReader
 
         public bool HasTag(byte tag) => Offset < _data.Length && _data[(int)Offset] == tag;
 
-        public DrawingSnapshotGraphicObject ReadObject(ReadOnlyMemory<byte> payload, bool counted)
+        public DrawingSnapshotGraphicObject ReadObject(bool counted)
         {
             long offset = Offset;
             if (ReadByte() != 4)
@@ -70,12 +75,14 @@ internal static class DrawingSnapshotGraphicsReader
             _texts.Clear();
             _symbols.Clear();
             _images.Clear();
+            _contourGroups.Clear();
+            _pendingHatch = null;
             var lines = new List<DrawingLineSegment>();
             ReadCommands(counted, lines);
             return new DrawingSnapshotGraphicObject(offset, id, type, lines.AsReadOnly(),
-                payload.Slice((int)offset, (int)(Offset - offset)),
+                _payload.Slice((int)offset, (int)(Offset - offset)),
                 CopyIfAny(_arcs), CopyIfAny(_circles), CopyIfAny(_points), CopyIfAny(_texts),
-                CopyIfAny(_symbols), CopyIfAny(_images));
+                CopyIfAny(_symbols), CopyIfAny(_images), CopyIfAny(_contourGroups));
         }
 
         private static IReadOnlyList<T>? CopyIfAny<T>(List<T> values) =>
@@ -132,19 +139,13 @@ internal static class DrawingSnapshotGraphicsReader
                     _points.Add(ReadPoint());
                     break;
                 case 10:
-                    ReadContour(lines);
-                    break;
                 case 11:
-                    uint contours = ReadCount();
-                    for (uint i = 0; i < contours; i++)
-                        ReadTaggedContour(lines);
-                    break;
                 case 12:
-                    ReadTaggedContour(lines);
+                    ReadContourGroup(tag, commandOffset, lines);
                     break;
                 case 13:
                     Skip(sizeof(uint));
-                    uint count = ReadRunHeader();
+                    uint count = ReadRunHeader(canOwnContour: false);
                     for (uint i = 0; i < count; i++)
                         lines.Add(ReadLine());
                     break;
@@ -158,32 +159,48 @@ internal static class DrawingSnapshotGraphicsReader
             return 0;
         }
 
-        private void ReadTaggedContour(List<DrawingLineSegment> lines)
+        private void ReadContourGroup(byte tag, long offset, List<DrawingLineSegment> lines)
+        {
+            uint count = tag == 11 ? ReadCount() : 1;
+            var contours = new List<DrawingSnapshotContour>();
+            for (uint i = 0; i < count; i++)
+                contours.Add(tag == 10 ? ReadContour(offset, lines) : ReadTaggedContour(lines));
+            DrawingSnapshotHatch? hatch = tag == 12 && offset == _hatchCommandOffset ? _pendingHatch : null;
+            _contourGroups.Add(new DrawingSnapshotContourGroup(offset, tag, contours.AsReadOnly(), hatch));
+        }
+
+        private DrawingSnapshotContour ReadTaggedContour(List<DrawingLineSegment> lines)
         {
             long offset = Offset;
             if (ReadByte() != 10)
                 throw FormatError.At("unexpected drawing snapshot contour tag", offset);
-            ReadContour(lines);
+            return ReadContour(offset, lines);
         }
 
-        private void ReadContour(List<DrawingLineSegment> lines)
+        private DrawingSnapshotContour ReadContour(long contourOffset, List<DrawingLineSegment> lines)
         {
             uint count = ReadCount();
+            var segments = new List<DrawingSnapshotContourSegment>();
             for (uint i = 0; i < count; i++)
             {
                 long offset = Offset;
                 switch (ReadByte())
                 {
                     case 2:
-                        lines.Add(ReadLine());
+                        DrawingLineSegment line = ReadLine();
+                        lines.Add(line);
+                        segments.Add(new DrawingSnapshotContourSegment(line.Start, line.End, null));
                         break;
                     case 3:
-                        _arcs.Add(ReadArc());
+                        DrawingArcSegment arc = ReadArc();
+                        _arcs.Add(arc);
+                        segments.Add(new DrawingSnapshotContourSegment(arc.Start, arc.End, arc.SagittaRatio));
                         break;
                     default:
                         throw FormatError.At("unexpected drawing snapshot contour segment tag", offset);
                 }
             }
+            return new DrawingSnapshotContour(contourOffset, segments.AsReadOnly());
         }
 
         private uint ReadCount()
@@ -201,7 +218,7 @@ internal static class DrawingSnapshotGraphicsReader
             return extended;
         }
 
-        private uint ReadRunHeader()
+        private uint ReadRunHeader(bool canOwnContour = true)
         {
             uint count = ReadCount();
             int emptyStyleLength = EmptyStyleLength;
@@ -226,19 +243,46 @@ internal static class DrawingSnapshotGraphicsReader
             int additionalColorLength = _data[start + emptyStyleLength] != 0 ? ColorWidth : 0;
             Skip(styleLength + additionalColorLength);
             if (hatchFamilyCount != 0)
-                SkipHatch(hatchFamilyCount);
+            {
+                var hatch = ReadHatch(hatchFamilyCount);
+                if (canOwnContour && count != 0)
+                {
+                    _pendingHatch = hatch;
+                    _hatchCommandOffset = Offset;
+                }
+            }
             return count;
         }
 
-        private void SkipHatch(int familyCount)
+        private DrawingSnapshotHatch ReadHatch(int familyCount)
         {
+            long offset = Offset;
             // Two colors, four doubles, a flag, and seven doubles precede the families in all layouts.
-            Skip(2 * ColorWidth + 11 * sizeof(double) + sizeof(byte));
+            int headerLength = 2 * ColorWidth + 11 * sizeof(double) + sizeof(byte);
+            Skip(headerLength);
+            var families = new DrawingSnapshotHatchFamily[familyCount];
             for (int i = 0; i < familyCount; i++)
             {
-                Skip(5 * sizeof(double));
-                Skip(ReadByte() * sizeof(double));
+                double angle = ReadHatchNumber();
+                var spacing = new DrawingPoint2D(ReadHatchNumber(), ReadHatchNumber());
+                var origin = new DrawingPoint2D(ReadHatchNumber(), ReadHatchNumber());
+                int dashCount = ReadByte();
+                Bytes.Need(Offset, dashCount * sizeof(double), _data.Length, "drawing snapshot hatch dashes");
+                var dashes = new double[dashCount];
+                for (int j = 0; j < dashCount; j++)
+                    dashes[j] = ReadHatchNumber();
+                families[i] = new DrawingSnapshotHatchFamily(angle, spacing, origin, Array.AsReadOnly(dashes));
             }
+            return new DrawingSnapshotHatch(offset, _payload.Slice((int)offset, headerLength), Array.AsReadOnly(families));
+        }
+
+        private double ReadHatchNumber()
+        {
+            double value = Bytes.F64(_data, Offset);
+            if (!double.IsFinite(value))
+                throw FormatError.At("drawing snapshot hatch value must be finite", Offset);
+            Offset += sizeof(double);
+            return value;
         }
 
         private DrawingLineSegment ReadLine() => new(ReadPoint(), ReadPoint());

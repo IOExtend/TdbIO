@@ -249,8 +249,11 @@ text and font name. `StoredMetric` preserves the additional numeric field that f
 `Symbols` exposes each symbol's position, rotation, resource name, index, and raw numeric fields.
 `Images` exposes each image's resource name, position, and size in paper millimetres. Its
 `StoredMetric` is present when the image command carries the additional numeric field.
-The raw records include counted hatch families and their dash arrays. If enumeration reaches a malformed
-record or an unsupported command, it reports the byte offset. Previously yielded views and the raw
+Each element of `ContourGroups` preserves the stored command tag, contour boundaries, and the order of
+straight and circular segments. A tagged hatch contour exposes its `Hatch` with line families and dash lengths
+in pattern coordinates. The pattern header is available as raw bytes.
+If enumeration reaches a malformed record or an unsupported command, it reports the byte offset.
+Previously yielded views and the raw
 `Content` remain available.
 
 ## Drawing layouts

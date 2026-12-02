@@ -55,6 +55,7 @@ API between minor releases.
   `Circles` and `Points` expose circles and standalone positions in view coordinates.
   `Texts` exposes text and font names with their stored positions, rotations and heights.
   `Symbols` and `Images` expose symbol and image references and their stored placement.
+  `ContourGroups` exposes ordered contour segments and attached hatch line families.
 
 ## [0.2.0] - 2026-11-29
 

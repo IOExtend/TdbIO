@@ -1,0 +1,36 @@
+namespace TdbIO;
+
+/// <summary>A group of contours in a drawing snapshot.</summary>
+/// <param name="Offset">The byte offset of the group command tag.</param>
+/// <param name="Tag">The stored contour command tag.</param>
+/// <param name="Contours">The individual contours in file order.</param>
+/// <param name="Hatch">The hatch pattern that directly precedes the contour command, when present.</param>
+public readonly record struct DrawingSnapshotContourGroup(long Offset, byte Tag,
+    IReadOnlyList<DrawingSnapshotContour> Contours, DrawingSnapshotHatch? Hatch);
+
+/// <summary>An ordered sequence of contour segments in view-relative paper millimetres.</summary>
+/// <param name="Offset">The byte offset of the individual contour tag.</param>
+/// <param name="Segments">The stored sequence of straight and circular segments.</param>
+public readonly record struct DrawingSnapshotContour(long Offset, IReadOnlyList<DrawingSnapshotContourSegment> Segments);
+
+/// <summary>A straight or circular segment of a stored contour.</summary>
+/// <param name="Start">The first endpoint.</param>
+/// <param name="End">The second endpoint.</param>
+/// <param name="SagittaRatio">The stored signed sagitta ratio of a circular segment, or null for a straight segment.</param>
+public readonly record struct DrawingSnapshotContourSegment(DrawingPoint2D Start, DrawingPoint2D End, float? SagittaRatio);
+
+/// <summary>A stored hatch pattern applied to a snapshot contour.</summary>
+/// <param name="Offset">The byte offset of the pattern header within the style record.</param>
+/// <param name="RawHeader">The stored bytes of the pattern header before the first family.</param>
+/// <param name="Families">The stored line families in pattern coordinates.</param>
+public readonly record struct DrawingSnapshotHatch(long Offset, ReadOnlyMemory<byte> RawHeader,
+    IReadOnlyList<DrawingSnapshotHatchFamily> Families);
+
+/// <summary>A family of parallel lines in a snapshot hatch pattern.</summary>
+/// <param name="AngleDegrees">The stored line angle in degrees.</param>
+/// <param name="Offset">The displacement between successive lines, in the local axes of the line.</param>
+/// <param name="Origin">The origin of the first line in pattern coordinates.</param>
+/// <param name="Dashes">The stored dash lengths. Positive lengths specify strokes, negative lengths specify gaps,
+/// and zero specifies a point.</param>
+public readonly record struct DrawingSnapshotHatchFamily(double AngleDegrees, DrawingPoint2D Offset,
+    DrawingPoint2D Origin, IReadOnlyList<double> Dashes);
