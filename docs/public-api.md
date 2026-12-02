@@ -88,6 +88,12 @@ whole unpacked file.
 `Rows`. The raw rows refer to the unpacked file buffer. Each starts with its flag byte followed by
 `RowSize` body bytes. Malformed content gives an `InvalidDataException` during enumeration.
 
+`ReadNumericProperties()` returns records with `Offset`, `Id`, `TypeCode`, `Name` and a double-precision `Value`.
+The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offset`, `Id`, `Name` and a text
+`Value`. Names are decoded as strict ASCII. Text values use the encoding in `TdbReadOptions.TextEncoding` when
+provided or strict ASCII by default. Offsets of both records point to their row flag. Each method checks the
+sections through the requested property section.
+
 ## Table sections and DBV@ files
 
 | Type | Use |

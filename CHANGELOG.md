@@ -10,6 +10,7 @@ API between minor releases.
 
 - `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
+  `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.
   `tdbio info` reports the header entry count and the location and length of the content.
 
 ## [0.2.0] - 2026-11-29

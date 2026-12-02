@@ -35,6 +35,6 @@ public sealed class TdbReadOptions
     /// have no table key). The text of a model is single-byte in the code page of the system that saved it, and nothing
     /// in the file names that page. The choice between the two pages counts bytes from 0xC0, which hold Cyrillic letters
     /// in 1251 and Latin letters with diacritics in 1252: give the encoding for a model saved with a Western European
-    /// page.</summary>
+    /// page. Drawing property values use this encoding when given and strict ASCII by default.</summary>
     public Encoding? TextEncoding { get; init; }
 }

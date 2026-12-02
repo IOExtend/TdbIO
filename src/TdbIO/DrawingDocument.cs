@@ -1,9 +1,10 @@
+using System.Text;
 using TdbIO.Internal;
 
 namespace TdbIO;
 
 /// <summary>A drawing file (<c>.dg</c>) of version 9.52. Reads the header list and exposes the drawing sections as raw rows.</summary>
-public sealed class DrawingDocument : TdbDocument
+public sealed partial class DrawingDocument : TdbDocument
 {
     private const int CountOffset = XsteelHeader.VersionEnd;
     private const int EntriesOffset = CountOffset + sizeof(uint);
@@ -13,10 +14,13 @@ public sealed class DrawingDocument : TdbDocument
     private static ReadOnlySpan<byte> SectionPreamble => [0, 0, 0, 0x80, 0, 0, 0];
 
     private readonly byte[] _payload;
+    private readonly Encoding? _textEncoding;
 
-    private DrawingDocument(byte[] payload, string version, int entryCount) : base(TdbFileKind.Drawing, [])
+    private DrawingDocument(byte[] payload, string version, int entryCount, Encoding? textEncoding)
+        : base(TdbFileKind.Drawing, [])
     {
         _payload = payload;
+        _textEncoding = textEncoding;
         Version = version;
         HeaderEntryCount = entryCount;
     }
@@ -83,7 +87,7 @@ public sealed class DrawingDocument : TdbDocument
         } while (position < _payload.Length);
     }
 
-    internal static DrawingDocument Create(byte[] payload)
+    internal static DrawingDocument Create(byte[] payload, Encoding? textEncoding)
     {
         ArgumentNullException.ThrowIfNull(payload);
         string version = XsteelHeader.ReadVersion(payload, "drawing container");
@@ -99,6 +103,6 @@ public sealed class DrawingDocument : TdbDocument
                 throw FormatError.At("unexpected drawing header list flag", flagOffset);
         }
 
-        return new DrawingDocument(payload, version, (int)entryCount);
+        return new DrawingDocument(payload, version, (int)entryCount, textEncoding);
     }
 }

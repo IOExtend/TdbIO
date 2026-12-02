@@ -44,6 +44,11 @@ little-endian 32-bit row count and 32-bit body size. Each row has flag `0x04` fo
 Sections with a count of zero end immediately after their header. The rows of one section run directly
 into the next header or the end of the file.
 
+The numeric property section is at ordinal 19, counting from zero. Its row body is a u32 identifier, a u32 type
+code (0 or 1), an f64 value and a 21-byte name field. The text property section is at ordinal 21. Its row body
+is a u32 identifier, u32 type code 2, a 21-byte name field and an 81-byte text field. The names and values
+use zero padding within their fields.
+
 ### Gzip compression: Single-member vs Multi-member streams
 
 A key variation across releases lies in how gzip compression is written to disk:
