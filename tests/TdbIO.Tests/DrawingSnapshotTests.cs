@@ -135,6 +135,66 @@ public sealed class DrawingSnapshotTests
         Assert.Equal(265L, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsObjectBoundariesAndStraightSegmentsThroughNestedRuns()
+    {
+        byte[] coloredStyle = [1, 0, 0, 0, 1, 1, 0, 1, 0, 0, 2, 0, 0, 0];
+        byte[] line = Coordinates(1, 2, 3, 4);
+        byte[] batchedLine = Coordinates(-1, -2, -3, -4);
+        byte[] text = Concat([5], new byte[28], [2, (byte)'x', (byte)'y', 0]);
+        byte[] batch = Concat([13], Le32(0), [1], coloredStyle, batchedLine);
+        byte[] nested = Concat([1], Le32(0), [2], new byte[7], text, batch);
+        byte[] item = GraphicObject(-17, 10, Concat([2], coloredStyle, [2], line, nested));
+        byte[] emptyItem = GraphicObject(91, 7, new byte[8]);
+        byte[] view = ViewHeader(121, 101, 4, -37, 20, 2);
+        var snapshot = Open(SnapshotWithViews(0x78, view, item, emptyItem, ViewHeader(121, 101, 4, 5, 1, 0)));
+
+        var objects = snapshot.ReadLeadingViewObjects();
+        Assert.Equal(2, objects.Count);
+        Assert.Equal(-17, objects[0].Id);
+        Assert.Equal((byte)10, objects[0].TypeCode);
+        Assert.Equal(265, objects[0].Offset);
+        Assert.Equal(item, objects[0].Record.ToArray());
+        Assert.Equal([new DrawingLineSegment(new(1, 2), new(3, 4)), new DrawingLineSegment(new(-1, -2), new(-3, -4))],
+            objects[0].Lines);
+        Assert.Equal(265 + item.Length, objects[1].Offset);
+        Assert.Equal(emptyItem, objects[1].Record.ToArray());
+        Assert.Empty(objects[1].Lines);
+    }
+
+    [Fact]
+    public void TruncatedGraphicLineReportsTheMissingCoordinateOffset()
+    {
+        byte[] item = GraphicObject(31, 10, Concat([1], new byte[7], [2], Coordinates(1, 2, 3)));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), item));
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + item.Length, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void UnsupportedGraphicCommandReportsItsTag()
+    {
+        byte[] item = GraphicObject(31, 10, Concat([1], new byte[7], [0xff]));
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), item));
+        var error = Assert.Throws<NotSupportedException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Contains("0xFF", error.Message);
+    }
+
+    [Fact]
+    public void GraphicObjectCountMustEndAtAViewBoundary()
+    {
+        byte[] item = GraphicObject(31, 10, new byte[8]);
+        var snapshot = Open(SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1), item, item));
+        var error = Assert.Throws<InvalidDataException>(() => snapshot.ReadLeadingViewObjects());
+        Assert.Equal(265L + item.Length, error.Data["Offset"]);
+    }
+
+    private static byte[] GraphicObject(int id, byte kind, byte[] run) =>
+        Concat([4], Le32(unchecked((uint)id)), [kind, 1, 0, 0], run);
+
+    private static byte[] Coordinates(params double[] coordinates) =>
+        Concat(coordinates.Select(value => Le64(BitConverter.DoubleToUInt64Bits(value))).ToArray());
+
     private static DrawingSnapshotDocument Open(byte[] bytes) =>
         Assert.IsType<DrawingSnapshotDocument>(TdbFile.Open(new MemoryStream(bytes)));
 

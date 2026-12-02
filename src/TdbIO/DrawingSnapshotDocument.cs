@@ -90,6 +90,18 @@ public sealed class DrawingSnapshotDocument : TdbDocument
         }
     }
 
+    /// <summary>Reads the graphic objects of the first view that declares objects, in file order.</summary>
+    /// <returns>The raw object records and their straight segments. An empty snapshot view sequence yields an empty list.</returns>
+    /// <exception cref="NotSupportedException">The graphic object layout or a graphic command is not supported.</exception>
+    /// <exception cref="InvalidDataException">A record, line coordinate, or object boundary is malformed or cut.</exception>
+    public IReadOnlyList<DrawingSnapshotGraphicObject> ReadLeadingViewObjects()
+    {
+        if (Payload.Span[4] != 0x78)
+            throw new NotSupportedException("Drawing snapshot graphic object reading requires layout 0x78.");
+        DrawingSnapshotViewHeader view = ReadLeadingViewHeaders().Last();
+        return view.StoredObjectCount == 0 ? [] : DrawingSnapshotGraphicsReader.ReadObjects(Payload, view);
+    }
+
     internal static bool HasHeader(ReadOnlySpan<byte> head) =>
         head.Length >= HeaderLength && head.StartsWith("DPM"u8) && head[7] == 0;
 

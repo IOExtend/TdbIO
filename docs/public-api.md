@@ -230,6 +230,11 @@ title decoding. The `tdbio info` command reports the snapshot title, dimensions,
 objects. The supported layouts have marker 0x71, 0x74, 0x76 or 0x78 at byte 4. Each header exposes
 its ID, paper origin, stored scale, stored object count and the offset after the header.
 
+`ReadLeadingViewObjects()` reads the first view with graphic objects in layout 0x78. It follows counted
+primitive runs and returns the straight segments of each object in view-relative paper millimetres.
+Each `Record` also preserves the object's style and other graphic commands as bytes. Further views
+remain available in the original `Content`.
+
 ## Drawing layouts
 
 `DrawingLayoutDocument` exposes `Version`, `HeaderEntryCount`, `GetHeaderEntryId(index)`, `ContentOffset`,
