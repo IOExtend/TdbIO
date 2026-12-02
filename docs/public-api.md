@@ -99,6 +99,10 @@ Each system consists of an origin and two points on its axes, as doubles. An all
 `FirstPlanarBounds` and `SecondPlanarBounds` give the stored X/Y ranges associated with those systems.
 Each all-zero range is null. Bounds with equal edges are preserved.
 `StoredScale` is the positive value from the file. The reader preserves its representation.
+`ModelObjectGuid` contains the optional GUID stored in the view record. Resolve it with
+`TeklaModel.FindObject(Guid)` on the corresponding model. `Field353` and `Field1337` are
+the two stored position pairs, named by their byte offsets in the view record. Their exact roles
+in the placement of the view on the sheet are still being investigated.
 
 `ReadModelObjectReferences()` reads drawing records of type 259 in file order. Each reference has a
 drawing record ID, a view number and a stored model object GUID. Match the view number within the

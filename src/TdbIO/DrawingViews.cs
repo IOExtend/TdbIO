@@ -13,6 +13,11 @@ public readonly record struct DrawingModelObjectReference(long Offset, uint Id, 
 /// <param name="Number">The stored number used by view-local records.</param>
 public readonly record struct DrawingView(long Offset, uint Id, uint Number);
 
+/// <summary>A two-dimensional point stored in a drawing record.</summary>
+/// <param name="X">The stored X coordinate.</param>
+/// <param name="Y">The stored Y coordinate.</param>
+public readonly record struct DrawingPoint2D(double X, double Y);
+
 /// <summary>A three-dimensional point stored in a drawing record.</summary>
 /// <param name="X">The stored X coordinate.</param>
 /// <param name="Y">The stored Y coordinate.</param>
@@ -32,7 +37,7 @@ public readonly record struct DrawingViewCoordinateSystem(DrawingPoint3D Origin,
 /// <param name="MaxY">The upper Y coordinate.</param>
 public readonly record struct DrawingPlanarBounds(double MinX, double MaxX, double MinY, double MaxY);
 
-/// <summary>The coordinate systems and scale stored with a drawing view.</summary>
+/// <summary>The geometry and model object reference stored with a drawing view.</summary>
 /// <param name="View">The view that owns this geometry.</param>
 /// <param name="FirstCoordinateSystem">The first stored coordinate system, or null when all nine coordinates are zero.</param>
 /// <param name="SecondCoordinateSystem">The second stored coordinate system, or null when all nine coordinates are zero.</param>
@@ -46,6 +51,15 @@ public readonly record struct DrawingViewGeometry(
 
     /// <summary>The X and Y bounds stored after the second coordinate system, or null when all four values are zero.</summary>
     public DrawingPlanarBounds? SecondPlanarBounds { get; init; }
+
+    /// <summary>The stored GUID of the associated model object, or null when all GUID bytes are zero.</summary>
+    public Guid? ModelObjectGuid { get; init; }
+
+    /// <summary>The raw coordinate pair starting at offset 353 from the view row flag.</summary>
+    public DrawingPoint2D Field353 { get; init; }
+
+    /// <summary>The raw coordinate pair starting at offset 1337 from the view row flag.</summary>
+    public DrawingPoint2D Field1337 { get; init; }
 }
 
 /// <summary>The name of a stored view property preset and its assignment to a view.</summary>

@@ -66,7 +66,27 @@ public sealed class DrawingViewTests
         Assert.Null(geometry.SecondCoordinateSystem);
         Assert.Null(geometry.FirstPlanarBounds);
         Assert.Null(geometry.SecondPlanarBounds);
+        Assert.Null(geometry.ModelObjectGuid);
+        Assert.Equal(new DrawingPoint2D(0, 0), geometry.Field353);
+        Assert.Equal(new DrawingPoint2D(0, 0), geometry.Field1337);
         Assert.Equal(1, geometry.StoredScale);
+    }
+
+    [Fact]
+    public void ReadsTheModelObjectGuidAndBothStoredPositionPairs()
+    {
+        byte[] payload = WithViewAndMark();
+        Guid guid = Guid.Parse("01234567-89ab-cdef-9012-3456789abcde");
+        guid.ToByteArray(bigEndian: true).CopyTo(payload, ViewRowOffset + 25);
+        WriteViewNumbers(payload, 353, [-7.5, 140]);
+        WriteViewNumbers(payload, 385, [20]);
+        WriteViewNumbers(payload, 1337, [63.25, -4]);
+
+        DrawingViewGeometry geometry = Assert.Single(Open(payload).ReadViewGeometry());
+
+        Assert.Equal(guid, geometry.ModelObjectGuid);
+        Assert.Equal(new DrawingPoint2D(-7.5, 140), geometry.Field353);
+        Assert.Equal(new DrawingPoint2D(63.25, -4), geometry.Field1337);
     }
 
     [Fact]
@@ -88,6 +108,8 @@ public sealed class DrawingViewTests
     [InlineData(121, double.PositiveInfinity)]
     [InlineData(129, -1)]
     [InlineData(265, -1)]
+    [InlineData(361, double.NaN)]
+    [InlineData(1337, double.NegativeInfinity)]
     public void InvalidViewGeometryReportsTheFieldOffset(int field, double value)
     {
         byte[] payload = WithViewAndMark();

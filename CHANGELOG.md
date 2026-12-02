@@ -13,6 +13,7 @@ API between minor releases.
   `ReadTextSection()` joins drawing text chains, including embedded XML.
   `ReadViews()` and `ReadMarkTextLinks()` expose view numbers and stored links to these text chains.
   `ReadViewGeometry()` exposes the two stored view coordinate systems, their planar bounds and the scale value.
+  It also exposes the view's optional model object GUID and stored position pairs.
   `ReadModelObjectReferences()` reads stored links from drawing records to model objects.
   `ReadObjectIndex()` reads the drawing's stored object IDs, types, view numbers and related object IDs.
   `ReadPluginReferences()` exposes the stored links to plug-in names.
