@@ -154,8 +154,11 @@ Write commit messages in the imperative mood, for example,
 ## Releases
 
 Push a tag matching the package version, such as `v0.1.0`, to run `release.yml`.
-The workflow builds and tests the solution, attaches packages, symbols, source and checksums to a GitHub release published at once (not a draft),
-and publishes the NuGet packages through Trusted Publishing. The release notes are the section of `CHANGELOG.md` for the version, so add that section before the tag.
+The workflow builds and tests the solution, publishes the NuGet packages through Trusted Publishing,
+and checks that all three packages are downloadable before publishing the GitHub release with packages,
+symbols, source and checksums. The release notes are the section of `CHANGELOG.md` for the version, so add that section before the tag.
+If publication fails partway through, rerun the failed workflow for the same tag.
+The workflow skips package versions that NuGet.org already accepted and resumes the GitHub release if it exists.
 The NuGet policy must name this repository (`IOExtend/TdbIO`), `release.yml`, the configured NuGet profile and the `TdbIO*` package pattern.
 The repository variable `NUGET_USER` must hold the name of that NuGet profile; the workflow reads it for the Trusted Publishing login.
 

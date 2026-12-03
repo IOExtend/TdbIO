@@ -53,20 +53,48 @@ jobs:
         with:
           name: packages
           path: artifacts/*
-      # The push comes before the GitHub release: a refused first publication of a package id can be fixed and the
-      # job run again, because --skip-duplicate makes the push repeatable and no release exists yet.
       # Trusted publishing: the NuGet policy for this repository and workflow file exchanges the GitHub OIDC token for a short-lived key.
       - uses: NuGet/login@v1
         id: nuget-login
         with:
           user: ${{ vars.NUGET_USER }}
-      - name: Publish NuGet packages
+      - name: Publish and verify NuGet packages
         shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          foreach ($package in Get-ChildItem artifacts -Filter *.nupkg) {
-            dotnet nuget push $package.FullName --api-key '${{ steps.nuget-login.outputs.NUGET_API_KEY }}' --source https://api.nuget.org/v3/index.json --skip-duplicate
+          $source = 'https://api.nuget.org/v3/index.json'
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $packageIds = @('TdbIO', 'TdbIO.Cli', 'TdbIO.Scene')
+          $packages = foreach ($id in $packageIds) { Get-Item -LiteralPath "artifacts/$id.$version.nupkg" }
+
+          foreach ($package in $packages) {
+            dotnet nuget push $package.FullName --api-key $env:NUGET_API_KEY --source $source --skip-duplicate
             if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push failed for $($package.Name) with exit code $LASTEXITCODE" }
           }
+
+          # A successful push can still be pending NuGet.org validation. Wait for the exact versions to be downloadable.
+          $index = Invoke-RestMethod -Uri $source -TimeoutSec 30
+          $baseAddress = $index.resources | Where-Object { $_.'@type' -eq 'PackageBaseAddress/3.0.0' } | Select-Object -First 1
+          if (-not $baseAddress) { throw 'NuGet.org service index has no PackageBaseAddress resource.' }
+          $baseUrl = $baseAddress.'@id'.TrimEnd('/')
+          $version = $version.ToLowerInvariant()
+          $deadline = [DateTimeOffset]::UtcNow.AddMinutes(15)
+          $pending = $packageIds
+          do {
+            $pending = @(foreach ($id in $pending) {
+              $lowerId = $id.ToLowerInvariant()
+              $uri = "$baseUrl/$lowerId/$version/$lowerId.$version.nupkg"
+              $response = Invoke-WebRequest -Uri $uri -Method Head -TimeoutSec 30 -SkipHttpErrorCheck
+              if ($response.StatusCode -eq 404) { $id }
+              elseif ($response.StatusCode -ne 200) { throw "NuGet.org returned HTTP $($response.StatusCode) for $id $version." }
+            })
+            if ($pending.Count -eq 0) { break }
+            if ([DateTimeOffset]::UtcNow -ge $deadline) {
+              throw "NuGet.org has not published version $version of: $($pending -join ', ')."
+            }
+            Start-Sleep -Seconds 15
+          } while ($true)
       # A release left by an earlier run of the same tag is updated, so a re-run does not fail on creating it.
       - name: Create or update release
         shell: pwsh
@@ -80,16 +108,17 @@ jobs:
           if ($tagName.Contains('-')) { $flags += '--prerelease' }
 
           # Only a missing release goes on to create one; any other failure of the lookup (auth, network) stops here.
-          $view = gh release view $tagName 2>&1 | Out-String
+          $view = gh release view $tagName --json isDraft 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0 -and $view -notmatch 'release not found') {
             throw "gh release view failed with exit code ${LASTEXITCODE}: $view"
           }
           if ($LASTEXITCODE -eq 0) {
             Write-Host "Updating existing release $tagName..."
-            gh release edit $tagName --notes-file release-notes.md @flags
-            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
             gh release upload $tagName @files --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
+            if (($view | ConvertFrom-Json).isDraft) { $flags += '--draft=false' }
+            gh release edit $tagName --notes-file release-notes.md @flags
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
           } else {
             Write-Host "Creating release $tagName..."
             gh release create $tagName --verify-tag --title $tagName --notes-file release-notes.md @flags @files
