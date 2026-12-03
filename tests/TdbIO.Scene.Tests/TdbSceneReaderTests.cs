@@ -1017,6 +1017,16 @@ public sealed partial class TdbSceneReaderTests
         var fittings = Assert.IsType<ModelEndFittings>(part.ResolveEndFittings());
         Assert.Same(part.PlaneOperations[0], fittings.Start);
         Assert.Same(part.PlaneOperations[1], fittings.End);
+        var fitted = Assert.IsType<ModelFittedRectangularMemberGeometry>(part.ResolveFittedRectangularMemberGeometry());
+        Assert.Equal(new ModelVector3D(-0.8, 0.6, 0), fitted.StartNormal);
+        Assert.Equal(new ModelVector3D(1, 0, 0), fitted.EndNormal);
+        Assert.All(fitted.StartContour, p => Assert.Equal(-50 + 0.75 * p.Y, p.X, 10));
+        Assert.All(fitted.EndContour, p => Assert.Equal(920, p.X, 10));
+        foreach (var (near, far) in fitted.StartContour.Zip(fitted.EndContour))
+        {
+            Assert.Equal(near.Y, far.Y);
+            Assert.Equal(near.Z, far.Z);
+        }
 
         var result = TdbSceneReader.Read(model);
         var mesh = Assert.Single(result.Document.Geometries);
@@ -1047,6 +1057,9 @@ public sealed partial class TdbSceneReaderTests
         var fittings = Assert.IsType<ModelEndFittings>(part.ResolveEndFittings());
         Assert.Null(fittings.Start);
         Assert.Same(part.PlaneOperations[2], fittings.End);
+        var fitted = Assert.IsType<ModelFittedRectangularMemberGeometry>(part.ResolveFittedRectangularMemberGeometry());
+        Assert.All(fitted.StartContour, p => Assert.Equal(0, p.X));
+        Assert.All(fitted.EndContour, p => Assert.Equal(940, p.X));
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(0, mesh.Vertices.Min(p => p.X), 12);
         Assert.Equal(0.94, mesh.Vertices.Max(p => p.X), 12);
@@ -1061,6 +1074,7 @@ public sealed partial class TdbSceneReaderTests
             (9, new(960, 0, 0), new(1, 0, 0)));
 
         Assert.Null(Assert.Single(model.Parts).ResolveEndFittings());
+        Assert.Null(Assert.Single(model.Parts).ResolveFittedRectangularMemberGeometry());
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(1, mesh.Vertices.Max(p => p.X), 12);
     }
@@ -1072,10 +1086,24 @@ public sealed partial class TdbSceneReaderTests
             (9, new(490, 0, 0), new(0.6, -0.8, 0)),
             (9, new(510, 0, 0), new(1, 0, 0)));
 
+        Assert.Null(Assert.Single(model.Parts).ResolveFittedRectangularMemberGeometry());
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(0, mesh.Vertices.Min(p => p.X), 12);
         Assert.Equal(1, mesh.Vertices.Max(p => p.X), 12);
         Assert.Equal(0.008, AssertClosedAndMeasureCap(mesh, new(1, 0, 0)), 12);
+    }
+
+    [Theory]
+    [InlineData(499.9998, 500.0002, false)]
+    [InlineData(499.9994, 500.0006, true)]
+    public void ResolvesOnlyRectangularFitsWithAMinimumRemainingLength(double start, double end, bool resolved)
+    {
+        var model = SectionWithFittings(shifted: false,
+            (9, new(start, 0, 0), new(1, 0, 0)), (9, new(end, 0, 0), new(1, 0, 0)));
+        var part = Assert.Single(model.Parts);
+        Assert.NotNull(part.ResolveEndFittings()?.Start);
+        Assert.NotNull(part.ResolveEndFittings()?.End);
+        Assert.Equal(resolved, part.ResolveFittedRectangularMemberGeometry().HasValue);
     }
 
     [Fact]

@@ -689,6 +689,11 @@ In supported straight numeric profiles the first dimension is along local Y and 
 `ModelPart.RectangularSectionPlacement` gives the center offsets along Y and Z and the signed end
 offsets along X for supported positioning.
 Native JSON uses the optional `rectangularSection` and `rectangularSectionPlacement` objects.
+`ModelPart.ResolveRectangularMemberGeometry()` returns the placed base prism.
+`ModelPart.ResolveFittedRectangularMemberGeometry()` returns the four corners of each end
+and their outward normals after a supported fitting changes the prism. It checks that the
+end faces remain at least 0.001 mm apart along the axis at each corner. When the method returns
+null, the base prism is available through the original method if the placement is supported.
 Straight PL cutting operands of form 0 or 10 use the same objects. Placement is available
 for supported centered and side-aligned cutters without rotation or offsets.
 `ModelPart.ResolveRectangularCutGeometry()` returns the placed finite prism in model millimetres.
@@ -775,10 +780,10 @@ placement. Without catalog radii the adapter also supports the parametric `L135Ã
 straight rectangular parts from their native dimensions and supported placement.
 The adapter uses `TeklaModel.ResolveRoundExtensions()` to build a single stepped mesh for each
 resolved type-38 relationship.
-For these reconstructed straight profiles the adapter uses the planes from `ModelPart.ResolveEndFittings()`
-and projects the corresponding end rings along the reference axis. The fitted end faces must stay separated
+For straight rectangular parts and tapered I-sections the adapter triangulates the fitted contours from the
+native model. For the other reconstructed straight profiles it projects the corresponding end rings along the
+reference axis to planes from `ModelPart.ResolveEndFittings()`. The fitted end faces must stay separated
 across the section. The fitting updates cap normals while retaining the cross-section and longitudinal wall normals.
-For tapered I-sections the fitted vertices follow the sloping longitudinal edges.
 Other parts with usable axes get rectangular proxies. The adapter subtracts supported straight-edged PL tools
 that span both faces of a straight-edged centered plate. Parallel cuts use a plate-local grid with a spacing of
 0.00001 mm. Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding

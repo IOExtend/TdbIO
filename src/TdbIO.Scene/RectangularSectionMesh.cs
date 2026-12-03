@@ -6,10 +6,18 @@ internal static class RectangularSectionMesh
 {
     internal static SceneGeometry? Create(int id, ModelPart part)
     {
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        if (part.ResolveFittedRectangularMemberGeometry() is { } fitted)
+        {
+            var top = fitted.EndContour.Select(point => Vector(point) * metres).ToArray();
+            var bottom = fitted.StartContour.Select(point => Vector(point) * metres).ToArray();
+            return ExtrusionMesh.Assemble(id, top, bottom, Vector(fitted.Axis), [4], null,
+                upperNormal: Vector(fitted.EndNormal), lowerNormal: Vector(fitted.StartNormal));
+        }
+
         if (part.ResolveRectangularMemberGeometry() is not { } member)
             return null;
 
-        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
         var frame = new SectionExtrusionFrame(Vector(member.StartCenter) * metres, Vector(member.EndCenter) * metres,
             Vector(member.Axis), Vector(member.WidthAxis), Vector(member.HeightAxis));
         double h = member.Section.Height / 2;

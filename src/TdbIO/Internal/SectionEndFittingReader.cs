@@ -4,6 +4,7 @@ internal static class SectionEndFittingReader
 {
     private const double PositionTolerance = 1e-6;
     private const double DirectionTolerance = 1e-8;
+    private const double MinimumLength = 0.001;
 
     internal static ModelEndFittings? Read(ModelPart part)
     {
@@ -27,6 +28,51 @@ internal static class SectionEndFittingReader
         return new(first.Resolved, last.Resolved);
     }
 
+    internal static ModelFittedRectangularMemberGeometry? ReadRectangle(ModelPart part)
+    {
+        if (!part.PlaneOperations.Any(operation => operation.IsFitting) ||
+            Read(part) is not { } fittings || fittings is { Start: null, End: null } ||
+            StraightMemberFrameReader.ReadRectangle(part) is not { } member)
+            return null;
+
+        double width = member.Section.Width / 2, height = member.Section.Height / 2;
+        if (!(width > 0 && height > 0 && double.IsFinite(width) && double.IsFinite(height)))
+            return null;
+
+        var axis = member.Axis;
+        var firstNormal = ForwardNormal(fittings.Start, axis);
+        var lastNormal = ForwardNormal(fittings.End, axis);
+        double stockLength = Difference(member.EndCenter, member.StartCenter).Dot(axis);
+        var near = new ModelVector3D[4];
+        var far = new ModelVector3D[4];
+        ReadOnlySpan<(double X, double Y)> corners = [(-width, -height), (width, -height), (width, height), (-width, height)];
+        bool moved = false;
+        // The separation of the end planes is affine across the section.
+        for (int i = 0; i < corners.Length; i++)
+        {
+            var (x, y) = corners[i];
+            var start = Corner(member.StartCenter, x, y);
+            var end = Corner(member.EndCenter, x, y);
+            double a = Offset(fittings.Start, firstNormal, start, axis);
+            double b = Offset(fittings.End, lastNormal, end, axis);
+            if (!double.IsFinite(a) || !double.IsFinite(b) || !(stockLength + b - a >= MinimumLength))
+                return null;
+
+            near[i] = At(start, axis, a);
+            far[i] = At(end, axis, b);
+            if (!IsFinite(near[i]) || !IsFinite(far[i])) return null;
+            moved |= Math.Max(Math.Abs(a), Math.Abs(b)) > PositionTolerance;
+        }
+
+        return moved ? new(axis, Array.AsReadOnly(near), Array.AsReadOnly(far), Negate(firstNormal), lastNormal) : null;
+
+        ModelVector3D Corner(ModelVector3D center, double x, double y) =>
+            At(At(center, member.WidthAxis, x), member.HeightAxis, y);
+
+        static double Offset(ModelPlaneOperation? fitting, ModelVector3D normal, ModelVector3D point, ModelVector3D axis) =>
+            fitting is null ? 0 : Difference(fitting.Origin, point).Dot(normal) / axis.Dot(normal);
+    }
+
     internal static ModelFittedTaperedSectionGeometry? ReadTaperedI(ModelPart part)
     {
         if (StraightMemberFrameReader.ReadTaperedI(part) is not { } member || Read(part) is not { } fittings)
@@ -42,7 +88,6 @@ internal static class SectionEndFittingReader
 
         var reference = Difference(member.EndReference, member.StartReference);
         double length = double.Hypot(double.Hypot(reference.X, reference.Y), reference.Z);
-        const double minimumLength = 0.001;
         var near = new ModelVector3D[member.StartContour.Count];
         var far = new ModelVector3D[member.EndContour.Count];
         // Extend or trim the original loft along its corresponding edges.
@@ -53,7 +98,7 @@ internal static class SectionEndFittingReader
             var edge = Difference(end, start);
             double a = first is null ? 0 : Intersection(first.Origin, firstNormal, start, edge);
             double b = last is null ? 1 : Intersection(last.Origin, lastNormal, start, edge);
-            if (!double.IsFinite(a) || !double.IsFinite(b) || !((b - a) * length >= minimumLength))
+            if (!double.IsFinite(a) || !double.IsFinite(b) || !((b - a) * length >= MinimumLength))
                 return null;
 
             near[i] = first is null ? start : At(start, edge, a);
@@ -71,20 +116,21 @@ internal static class SectionEndFittingReader
                 ? Difference(origin, start).Dot(normal) / advance
                 : double.NaN;
         }
-
-        static ModelVector3D At(ModelVector3D start, ModelVector3D edge, double t) =>
-            new(start.X + edge.X * t, start.Y + edge.Y * t, start.Z + edge.Z * t);
-
-        static ModelVector3D ForwardNormal(ModelPlaneOperation? fitting, ModelVector3D axis)
-        {
-            if (fitting is null) return axis;
-            return fitting.Normal.Dot(axis) > 0 ? fitting.Normal : Negate(fitting.Normal);
-        }
-
-        static ModelVector3D Negate(ModelVector3D normal) => new(-normal.X, -normal.Y, -normal.Z);
-        static bool IsFinite(ModelVector3D point) =>
-            double.IsFinite(point.X) && double.IsFinite(point.Y) && double.IsFinite(point.Z);
     }
+
+    private static ModelVector3D At(ModelVector3D start, ModelVector3D direction, double t) =>
+        new(start.X + direction.X * t, start.Y + direction.Y * t, start.Z + direction.Z * t);
+
+    private static ModelVector3D ForwardNormal(ModelPlaneOperation? fitting, ModelVector3D axis)
+    {
+        if (fitting is null) return axis;
+        return fitting.Normal.Dot(axis) > 0 ? fitting.Normal : Negate(fitting.Normal);
+    }
+
+    private static ModelVector3D Negate(ModelVector3D normal) => new(-normal.X, -normal.Y, -normal.Z);
+
+    private static bool IsFinite(ModelVector3D point) =>
+        double.IsFinite(point.X) && double.IsFinite(point.Y) && double.IsFinite(point.Z);
 
     private static bool Coincides(ModelPlaneOperation first, ModelPlaneOperation second)
     {

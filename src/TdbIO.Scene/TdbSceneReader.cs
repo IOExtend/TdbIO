@@ -399,7 +399,6 @@ public static class TdbSceneReader
 
             if (RectangularSectionMesh.Create(nextGeomId, part) is { } rectangleMesh)
             {
-                SectionEndFittings.Apply(rectangleMesh, part, start, end);
                 if (AddRectangularGeometry(rectangleMesh)) rectangularSectionCount++;
                 continue;
             }
