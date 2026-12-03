@@ -523,6 +523,38 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal([-0.075, -0.175, -0.425, -0.575], offsets.Select(value => Math.Round(value, 12)));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SweepsAndInstancesElbowsUsingTheirNativeCenterline(bool group)
+    {
+        using var db1 = new MemoryStream(Synthetic.ElbowReinforcementDb1(group));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var file = Assert.IsType<Db1Document>(TdbFile.Open(db1));
+        var result = TdbSceneReader.Read(file.ReadModel(), new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+        });
+
+        Assert.Equal(group ? 0 : 1, result.BentReinforcementCount);
+        Assert.Equal(group ? 1 : 0, result.BentReinforcementGroupCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.All(result.Document.Instances, instance => Assert.Equal(mesh.Id, instance.GeometryId));
+        const double radius = 0.01;
+        double area = 36 * Math.Sin(Math.Tau / 72) * radius * radius;
+        Assert.Equal(area, AssertClosedAndMeasureCap(mesh, group ? new(0, -1, 0) : new(-1, 0, 0)), 12);
+        if (group)
+        {
+            var translations = result.Document.Instances.Select(i => Math.Round(i.Transform!.Value.Translation.Z, 12));
+            Assert.Equal([-0.075, -0.175, -0.425, -0.575], translations);
+        }
+        else
+        {
+            Assert.Null(Assert.Single(result.Document.Instances).Transform);
+        }
+    }
+
     [Fact]
     public void SweepsACappedCircularSectionAlongTheNativeReinforcementBends()
     {

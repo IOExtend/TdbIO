@@ -61,8 +61,12 @@ internal static partial class Synthetic
         double? lastPlacement = null) =>
         ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement));
 
+    public static byte[] ElbowReinforcementDb1(bool isGroup = false, double armLength = 170, bool withHook = false) =>
+        ReinforcementDb1(withHook ? [-90, 18, 30, 0, 0, 0] : null, 15, 6, null,
+            isGroup ? (1, [100d, 250, 150], 75d, null) : null, armLength);
+
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
-        (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement)? group = null)
+        (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement)? group = null, double? elbow = null)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -83,7 +87,8 @@ internal static partial class Synthetic
             BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
         }
-        byte[] points = Body(120, (0, 50), (8, web.HasValue ? 12 : 6));
+        int components = web.HasValue ? 12 : elbow.HasValue ? 9 : 6;
+        byte[] points = Body(120, (0, 50), (8, components));
         byte[] definition = Body(56, (0, 20), (4, 70), (16, 50), (20, 54), (24, group is null ? 0 : 55), (28, 52));
         if (web is double width)
         {
@@ -91,6 +96,10 @@ internal static partial class Synthetic
             BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(32), 1);
             BinaryPrimitives.WriteDoubleLittleEndian(definition.AsSpan(40), 2);
             BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(52), 3);
+        }
+        else if (elbow is double arm)
+        {
+            WriteDoubles(points, 0, 0, 0, 240, 0, 0, 240, arm, 0);
         }
         else
         {

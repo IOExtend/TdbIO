@@ -233,6 +233,38 @@ public sealed class ReinforcementTests
         Assert.Equal(0, json.GetProperty("hooks")[1].GetProperty("angleDegrees").GetDouble());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReconstructsAnElbowFromItsInternalRadiusAndReferenceLegs(bool group)
+    {
+        using var stream = new MemoryStream(Synthetic.ElbowReinforcementDb1(group));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var reinforcement = Assert.Single(model.Reinforcements);
+        var path = Assert.IsType<ModelReinforcementPath>(reinforcement.GetBentPath(20));
+
+        Assert.Equal(reinforcement.ReferencePath[0], path.Vertices[0]);
+        Assert.Equal(reinforcement.ReferencePath[^1], path.Vertices[^1]);
+        var bend = Assert.Single(path.Arcs);
+        Assert.Equal(25, bend.Radius);
+        Assert.Equal(Math.PI / 2, bend.SweepRadians);
+        Assert.Equal(group ? new(-25, 215, 0) : new(215, 25, 0), bend.Center);
+        Assert.Equal(group ? new(0, 215, 0) : new(215, 0, 0), path.Vertices[1]);
+        Assert.Equal(group ? new(-25, 240, 0) : new(240, 25, 0), path.Vertices[2]);
+        Assert.Equal(group ? 4 : 0, reinforcement.ExactSpacingOffsets.Count);
+    }
+
+    [Theory]
+    [InlineData(false, 20, false)]
+    [InlineData(false, 170, true)]
+    [InlineData(true, 170, true)]
+    public void LeavesElbowsWithOverlappingTangenciesOrHooksUnresolved(bool group, double armLength, bool withHook)
+    {
+        using var stream = new MemoryStream(Synthetic.ElbowReinforcementDb1(group, armLength, withHook));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.Null(Assert.Single(model.Reinforcements).GetBentPath(20));
+    }
+
     [Fact]
     public void ReconstructsTheNativeCenterlineOfAnOutwardHookedU()
     {

@@ -27,7 +27,8 @@ public sealed class TdbSceneResult
         int catalogOutlineCount,
         int straightReinforcementCount,
         int bentReinforcementCount,
-        int straightReinforcementGroupCount)
+        int straightReinforcementGroupCount,
+        int bentReinforcementGroupCount)
     {
         Document = document;
         Diagnostics = diagnostics;
@@ -49,6 +50,7 @@ public sealed class TdbSceneResult
         StraightReinforcementCount = straightReinforcementCount;
         BentReinforcementCount = bentReinforcementCount;
         StraightReinforcementGroupCount = straightReinforcementGroupCount;
+        BentReinforcementGroupCount = bentReinforcementGroupCount;
     }
 
     /// <summary>The scene, in metres with Z up.</summary>
@@ -112,12 +114,15 @@ public sealed class TdbSceneResult
     /// <summary>Number of supported straight reinforcement groups drawn using an actual catalog diameter.</summary>
     public int StraightReinforcementGroupCount { get; }
 
+    /// <summary>Number of supported bent reinforcement groups drawn using an actual catalog diameter.</summary>
+    public int BentReinforcementGroupCount { get; }
+
     /// <summary>Number of parts represented by rectangular proxy boxes.</summary>
     public int ProxyBoxCount =>
         ElementsWithGeometry - CenteredPlateCount - CatalogISectionCount - RoundSectionCount
             - RectangularHollowSectionCount - CatalogAngleSectionCount - RectangularSectionCount - CatalogChannelSectionCount
             - TaperedISectionCount - CatalogShapeCount - ParametricAngleSectionCount - CatalogOutlineCount
-            - StraightReinforcementCount - BentReinforcementCount - StraightReinforcementGroupCount;
+            - StraightReinforcementCount - BentReinforcementCount - StraightReinforcementGroupCount - BentReinforcementGroupCount;
 
     /// <summary>Number of converted parts, with or without geometry.</summary>
     public int PartCount { get; }

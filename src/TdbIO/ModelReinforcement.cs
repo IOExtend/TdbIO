@@ -37,7 +37,10 @@ public sealed class ModelReinforcement : ModelObject
 
     internal bool HasRoundEndedUDefinition { get; set; }
 
-    /// <summary>Builds the centerline of a supported bent single bar using the actual diameter in millimetres.</summary>
+    internal bool HasPlainElbowDefinition { get; set; }
+
+    /// <summary>Builds a supported bent centerline using the actual diameter in millimetres.
+    /// For an exact-spacing group, apply <see cref="ExactSpacingOffsets"/> to this reference centerline.</summary>
     /// <returns>The bent path, or <see langword="null"/> when its layout or dimensions are unsupported.</returns>
     public ModelReinforcementPath? GetBentPath(double actualDiameter) =>
         Internal.ReinforcementBendPath.Create(this, actualDiameter);

@@ -753,10 +753,13 @@ public sealed class CliTests : IDisposable
         Assert.Contains("Reinforcing bar SIZE", System.IO.File.ReadAllText(output));
     }
 
-    [Fact]
-    public void Export_ReinforcementGroupIsPreservedAsOneObjectInHtml()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Export_ReinforcementGroupIsPreservedAsOneObjectInHtml(bool elbow)
     {
-        string input = File("group.db1", StraightReinforcementGroupDb1(3, [250, 0, 0]));
+        string input = File("group.db1", elbow ? ElbowReinforcementDb1(isGroup: true)
+            : StraightReinforcementGroupDb1(3, [250, 0, 0]));
         string catalog = File("rebar_database.inp", Ascii("TEST GRADE SIZE U 16 20"));
         string output = Path.Combine(_folder, "group.html");
 

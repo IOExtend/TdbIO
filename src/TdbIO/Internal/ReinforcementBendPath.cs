@@ -7,11 +7,38 @@ internal static class ReinforcementBendPath
 
     internal static ModelReinforcementPath? Create(ModelReinforcement bar, double diameter)
     {
-        if (bar is not { Subtype: 0, HasRoundEndedUDefinition: true, PlaneOperations.Count: 0,
-                ReferencePath: [var a, var b, var c, var d], BendRadii: [var innerRadius],
-                Hooks: [var first, var last] } ||
+        if (bar is not { PlaneOperations.Count: 0, BendRadii: [var innerRadius], Hooks: [var first, var last] } ||
+            !(double.IsFinite(diameter) && diameter > 0 && innerRadius > 0))
+            return null;
+
+        double halfDiameter = diameter / 2;
+        double radius = innerRadius + halfDiameter;
+        if (!(double.IsFinite(radius) && radius > halfDiameter))
+            return null;
+        if ((bar.HasPlainElbowDefinition || bar.ExactSpacingOffsets.Count > 0) &&
+            first == default && last == default && bar.ReferencePath is [var a, var b, var c])
+            return CreateElbow(a, b, c, radius);
+        return CreateRoundEndedU(bar, radius, halfDiameter);
+    }
+
+    private static ModelReinforcementPath? CreateElbow(ModelVector3D a, ModelVector3D b, ModelVector3D c, double radius)
+    {
+        if (UnitSegment(a, b) is not { } incoming || UnitSegment(b, c) is not { } outgoing ||
+            Length(Cross(incoming.Axis, outgoing.Axis)) <= AngleTolerance)
+            return null;
+
+        var bend = Corner(b, incoming.Axis, outgoing.Axis, radius);
+        if (incoming.Length - bend.Setback <= LengthTolerance || outgoing.Length - bend.Setback <= LengthTolerance)
+            return null;
+
+        return new ModelReinforcementPath([a, bend.Start, bend.End, c],
+            [new(1, bend.Center, bend.Normal, radius, bend.Sweep)]);
+    }
+
+    private static ModelReinforcementPath? CreateRoundEndedU(ModelReinforcement bar, double radius, double halfDiameter)
+    {
+        if (bar is not { HasRoundEndedUDefinition: true, ReferencePath: [var a, var b, var c, var d], Hooks: [var first, var last] } ||
             first != last || first is not { AngleDegrees: -180, InnerRadius: > 0, StraightLength: > 0 } ||
-            !(double.IsFinite(diameter) && diameter > 0 && innerRadius > 0) ||
             UnitSegment(a, b) is not { } legA || UnitSegment(b, c) is not { } web || UnitSegment(c, d) is not { } legB)
             return null;
 
@@ -20,9 +47,8 @@ internal static class ReinforcementBendPath
             Length(Add(legA.Axis, legB.Axis)) > AngleTolerance)
             return null;
 
-        double radius = innerRadius + diameter / 2;
-        double hookRadius = first.InnerRadius + diameter / 2;
-        if (!(double.IsFinite(radius) && radius > diameter / 2 && double.IsFinite(hookRadius) && hookRadius > diameter / 2))
+        double hookRadius = first.InnerRadius + halfDiameter;
+        if (!(double.IsFinite(hookRadius) && hookRadius > halfDiameter))
             return null;
 
         var cornerA = Corner(b, legA.Axis, web.Axis, radius);

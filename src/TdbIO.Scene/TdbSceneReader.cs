@@ -117,6 +117,7 @@ public static class TdbSceneReader
         int straightReinforcementCount = 0;
         int bentReinforcementCount = 0;
         int straightReinforcementGroupCount = 0;
+        int bentReinforcementGroupCount = 0;
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? RoundSectionMesh.FindExtensions(model) : [];
         var joinedOperands = roundExtensions.Values.Select(extension => extension.OperandId).ToHashSet();
@@ -590,6 +591,7 @@ public static class TdbSceneReader
                     continue;
 
                 var group = bar.StraightGroup;
+                IReadOnlyList<ModelVector3D>? bentGroupOffsets = null;
                 SceneGeometry mesh;
                 if ((bar.IsStraightBar || group is not null) && bar.ReferencePath is [var start, var end] &&
                     RoundSectionMesh.CreateStraightBar(nextGeomId, start, end, diameter) is { } cylinder)
@@ -601,7 +603,15 @@ public static class TdbSceneReader
                 else if (bar.GetBentPath(diameter) is { } bentPath)
                 {
                     mesh = RoundReinforcementMesh.Create(nextGeomId, bentPath, diameter);
-                    bentReinforcementCount++;
+                    if (bar.ExactSpacingOffsets is { Count: > 0 } offsets)
+                    {
+                        bentGroupOffsets = offsets;
+                        bentReinforcementGroupCount++;
+                    }
+                    else
+                    {
+                        bentReinforcementCount++;
+                    }
                 }
                 else
                 {
@@ -630,13 +640,14 @@ public static class TdbSceneReader
                         },
                     ],
                 };
-                if (group is not null)
+                int? groupCount = group?.BarCount ?? bentGroupOffsets?.Count;
+                if (groupCount is int count)
                 {
                     properties.Properties.Add(new SceneProperty
                     {
                         Name = "Bar Count",
                         Key = "tekla:reinforcement:bar-count",
-                        Value = SceneValue.FromNumber(group.BarCount, null, group.BarCount.ToString(CultureInfo.InvariantCulture)),
+                        Value = SceneValue.FromNumber(count, null, count.ToString(CultureInfo.InvariantCulture)),
                     });
                 }
                 scene.PropertySets.Add(properties);
@@ -646,7 +657,7 @@ public static class TdbSceneReader
                     ModelId = ModelId,
                     Kind = SceneNodeKind.Element,
                     ParentId = parentId,
-                    Name = group is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
+                    Name = groupCount is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
                     Category = "Reinforcement",
                     TypeName = size,
                     SourceId = bar.Guid != Guid.Empty ? bar.Guid.ToString("D") : $"rebar:{bar.Id}",
@@ -654,16 +665,16 @@ public static class TdbSceneReader
                     PropertySetIds = [properties.Id],
                 });
                 scene.Geometries.Add(mesh);
-                if (group is null)
+                if (groupCount is null)
                 {
                     scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
                 }
                 else
                 {
                     const double metres = SectionExtrusionFrame.MetresPerMillimetre;
-                    for (int i = 0; i < group.BarCount; i++)
+                    for (int i = 0; i < groupCount.Value; i++)
                     {
-                        ModelVector3D offset = group.GetOffset(i);
+                        ModelVector3D offset = group is not null ? group.GetOffset(i) : bentGroupOffsets![i];
                         scene.Instances.Add(new SceneInstance
                         {
                             ElementId = elementId,
@@ -683,7 +694,7 @@ public static class TdbSceneReader
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
             catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
-            straightReinforcementGroupCount);
+            straightReinforcementGroupCount, bentReinforcementGroupCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch

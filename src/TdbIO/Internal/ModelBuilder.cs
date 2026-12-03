@@ -626,9 +626,10 @@ internal static class ModelBuilder
                 continue;
 
             ReadOnlySpan<byte> source = definition.Body.Span;
-            reinforcement.IsStraightBar = reinforcement.ReferencePath is [var start, var end] && start != end &&
-                source[32..].IndexOfAnyExcept((byte)0) < 0 &&
+            bool hasPlainEnds = source[32..].IndexOfAnyExcept((byte)0) < 0 &&
                 IsZeroReinforcementBlock(points, Bytes.I32(attributeRow.Body.Span, ReinforcementPathReader.HooksIdOffset), 6);
+            reinforcement.IsStraightBar = hasPlainEnds && reinforcement.ReferencePath is [var start, var end] && start != end;
+            reinforcement.HasPlainElbowDefinition = hasPlainEnds && reinforcement.ReferencePath.Count == 3;
             // The round-ended U has its own definition tail. The nonzero fields have no established meaning.
             reinforcement.HasRoundEndedUDefinition = reinforcement.ReferencePath.Count == 4 &&
                 Bytes.I32(source, 32) != 0 && Bytes.I32(source, 36) == 0 &&
