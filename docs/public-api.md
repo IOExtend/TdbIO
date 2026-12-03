@@ -702,6 +702,11 @@ is the normalized cross product of the two directions in stored order. Native JS
 top-level `planeOperations` array with these links and their geometry. The stored table 3 length appears as
 `coordinateLength` independently of the target's length.
 
+`ModelPart.ResolveEndFittings()` assigns type-9 fitting planes to the nearer end of the stored straight reference
+axis in model millimetres. Coincident planes at one end share the first stored operation, and conflicting planes
+leave that end unassigned. A fitting through the midpoint makes the assignment unresolved. Projection onto the
+section and verification of the separation between end faces depend on the section geometry.
+
 ## Scene adapter
 
 `TdbIO.Scene` (a separate package) turns a `TeklaModel` into an IOScene scene document in metres:
@@ -744,11 +749,9 @@ placement. Without catalog radii the adapter also supports the parametric `L135Ã
 straight rectangular parts from their native dimensions and supported placement.
 The adapter uses `TeklaModel.ResolveRoundExtensions()` to build a single stepped mesh for each
 resolved type-38 relationship.
-For these reconstructed straight profiles the adapter applies `ModelPlaneOperation.IsFitting` operations by
-projecting an end ring along the reference axis onto the fitting plane. The nearer end of the stored reference
-axis selects the ring. Coincident fittings are combined, conflicting fittings leave the end ring at its base
-position, and the fitted end faces must stay separated across the section. The fitting updates cap normals
-while retaining the cross-section and longitudinal wall normals.
+For these reconstructed straight profiles the adapter uses the planes from `ModelPart.ResolveEndFittings()`
+and projects the corresponding end rings along the reference axis. The fitted end faces must stay separated
+across the section. The fitting updates cap normals while retaining the cross-section and longitudinal wall normals.
 For tapered I-sections the fitted vertices follow the sloping longitudinal edges.
 Other parts with usable axes get rectangular proxies. The adapter subtracts supported straight-edged PL tools
 that span both faces of a straight-edged centered plate. Parallel cuts use a plate-local grid with a spacing of

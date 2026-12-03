@@ -133,6 +133,8 @@ internal static class StraightMemberFrameReader
             point.Z + widthAxis.Z * widthOffset - heightAxis.Z * heightOffset + along.Z * alongOffset);
     }
 
-    private readonly record struct PlacedFrame(
+    internal static PlacedFrame? ReadReferenceFrame(ModelPart part) => Read(part, 0, 0, 0, 0);
+
+    internal readonly record struct PlacedFrame(
         ModelVector3D Start, ModelVector3D End, ModelVector3D Axis, ModelVector3D HeightAxis, ModelVector3D WidthAxis);
 }

@@ -501,6 +501,12 @@ public sealed class ModelPart : ModelObject
     public ModelRoundMemberGeometry? ResolveRoundMemberGeometry(ProfileCatalogDocument? profileCatalog = null) =>
         Internal.StraightMemberFrameReader.ReadRound(this, profileCatalog);
 
+    /// <summary>Assigns unambiguous fitting planes to the ends of the saved straight reference axis.</summary>
+    /// <remarks>Coincident planes at an end are represented by the first operation in file order.
+    /// The assignment precedes the section geometry checks needed to apply the fittings.</remarks>
+    /// <returns>The start and end operations, or null when the reference axis or assignment is unresolved.</returns>
+    public ModelEndFittings? ResolveEndFittings() => Internal.SectionEndFittingReader.Read(this);
+
     /// <summary>The nominal dimensions of a supported parametric L section on a straight part.</summary>
     public ModelAngleSection? AngleSection { get; internal init; }
 

@@ -925,6 +925,11 @@ public sealed partial class TdbSceneReaderTests
             (9, new(-50, 0, 0), new(0.8, -0.6, 0)),
             (9, new(920, 0, 0), new(-1, 0, 0)));
 
+        var part = Assert.Single(model.Parts);
+        var fittings = Assert.IsType<ModelEndFittings>(part.ResolveEndFittings());
+        Assert.Same(part.PlaneOperations[0], fittings.Start);
+        Assert.Same(part.PlaneOperations[1], fittings.End);
+
         var result = TdbSceneReader.Read(model);
         var mesh = Assert.Single(result.Document.Geometries);
         Assert.Equal(1, result.RectangularSectionCount);
@@ -950,10 +955,26 @@ public sealed partial class TdbSceneReaderTests
             (9, new(940, 10, 0), new(-1, 0, 0)),
             (9, new(940, -12, 34), new(1, 0, 0)));
 
+        var part = Assert.Single(model.Parts);
+        var fittings = Assert.IsType<ModelEndFittings>(part.ResolveEndFittings());
+        Assert.Null(fittings.Start);
+        Assert.Same(part.PlaneOperations[2], fittings.End);
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(0, mesh.Vertices.Min(p => p.X), 12);
         Assert.Equal(0.94, mesh.Vertices.Max(p => p.X), 12);
         Assert.Equal(0.008, AssertClosedAndMeasureCap(mesh, new(1, 0, 0)), 12);
+    }
+
+    [Fact]
+    public void LeavesAFittingOnTheAxisMidpointUnassigned()
+    {
+        var model = SectionWithFittings(shifted: false,
+            (9, new(500, 0, 0), new(1, 0, 0)),
+            (9, new(960, 0, 0), new(1, 0, 0)));
+
+        Assert.Null(Assert.Single(model.Parts).ResolveEndFittings());
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(1, mesh.Vertices.Max(p => p.X), 12);
     }
 
     [Fact]
