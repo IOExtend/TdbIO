@@ -57,7 +57,8 @@ tdbio history history.db --json
 ```
 
 The JSON output contains `revisions` and `objectActions`. Each action links a revision ID and a history item
-ID to the object's model GUID, type and stored action code. `creationTimeGuid` and `actionTimeGuid` carry
+ID to the object's model GUID, type and stored action code. `actionKind` reports `added`, `modified`, `removed`,
+or `unknown` alongside the raw `actionCode`. `creationTimeGuid` and `actionTimeGuid` carry
 the GUIDs stored for the item's creation and for the action. Revision times are raw stored values. The command
 reads the main SQLite file from a saved model. Journal and write-ahead log contents are outside this snapshot.
 

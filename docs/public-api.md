@@ -605,6 +605,7 @@ main database file. Journal and write-ahead log contents are outside this snapsh
 
 `HistoryChanges.Revisions` lists the revision ID, raw stored time and commit flag. `HistoryChanges.ObjectActions`
 links each action with its revision ID and item ID and exposes the object's model GUID, type and raw action code.
+`Kind` reports `Added`, `Modified`, or `Removed` for codes 1, 2, and 3. Other values and `null` give `Unknown`.
 Use the model GUID to link actions to object records. `CreationTimeGuid` and `ActionTimeGuid` contain the
 identifiers stored on the item and on the action, respectively. The API preserves missing values as `null`. The optional
 `TdbReadOptions.MaxUnpackedLength` caps how many bytes are read.

@@ -20,7 +20,7 @@ API between minor releases.
 - Straight four-corner form-2 `PL` plates support plane code 1 and depth code 2 when both reference points confirm the placed face edge.
 - Scene and HTML resolve depth-2 catalogue item placement when the saved origin agrees with the shape bounds and stored reference point.
 - `HistoryDocument.ReadChanges()` and `tdbio history` read revisions and linked object actions from the main `history.db` file.
-  The actions include the stored creation-time and action-time GUIDs when present.
+  Actions expose the stored GUIDs, numeric code and known kind (added, modified or removed).
 - `Db1Document.ReadPoolSaveStamps()` and `tdbio text --pool-save-stamps` expose save dates and times from the model string pool.
 - `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.

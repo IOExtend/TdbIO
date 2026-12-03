@@ -32,6 +32,20 @@ public sealed class HistoryChangeTests
             history.ObjectActions);
     }
 
+    [Theory]
+    [InlineData(1L, HistoryObjectActionKind.Added)]
+    [InlineData(2L, HistoryObjectActionKind.Modified)]
+    [InlineData(3L, HistoryObjectActionKind.Removed)]
+    [InlineData(null, HistoryObjectActionKind.Unknown)]
+    [InlineData(4294967297L, HistoryObjectActionKind.Unknown)]
+    public void InterpretsKnownCodesAndKeepsTheStoredValue(long? code, HistoryObjectActionKind kind)
+    {
+        var action = new HistoryObjectAction(1, 42, ItemGuid, 14, code);
+
+        Assert.Equal(kind, action.Kind);
+        Assert.Equal(code, action.ActionCode);
+    }
+
     [Fact]
     public void RejectsAnOversizedInputBeforeReading()
     {

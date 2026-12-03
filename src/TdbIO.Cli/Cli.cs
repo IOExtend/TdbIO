@@ -485,11 +485,11 @@ internal static class Cli
     {
         string[] revisionColumns = ["id", "storedTime", "isCommitted"];
         string[] actionColumns = ["revisionId", "itemId", "objectGuid", "objectType", "actionCode",
-            "creationTimeGuid", "actionTimeGuid"];
+            "creationTimeGuid", "actionTimeGuid", "actionKind"];
         var revisions = history.Revisions.Select(r => new object?[] { r.Id, r.StoredTime, r.IsCommitted });
         var actions = history.ObjectActions.Select(a =>
             new object?[] { a.RevisionId, a.ItemId, a.ObjectGuid, a.ObjectType, a.ActionCode,
-                a.CreationTimeGuid, a.ActionTimeGuid });
+                a.CreationTimeGuid, a.ActionTimeGuid, a.Kind.ToString().ToLowerInvariant() });
         if (json)
         {
             Output.WriteJson(w, writer =>

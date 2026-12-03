@@ -31,6 +31,15 @@ public readonly record struct HistoryRevision(long Id, long? StoredTime, bool? I
 public readonly record struct HistoryObjectAction(long RevisionId, long ItemId, Guid ObjectGuid, long? ObjectType,
     long? ActionCode)
 {
+    /// <summary>The kind of action recorded by <see cref="ActionCode"/>.</summary>
+    public HistoryObjectActionKind Kind => ActionCode switch
+    {
+        1 => HistoryObjectActionKind.Added,
+        2 => HistoryObjectActionKind.Modified,
+        3 => HistoryObjectActionKind.Removed,
+        _ => HistoryObjectActionKind.Unknown,
+    };
+
     /// <summary>The stored creation-time GUID of the history item, when present.</summary>
     public Guid? CreationTimeGuid { get; init; }
 
