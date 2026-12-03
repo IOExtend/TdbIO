@@ -618,7 +618,13 @@ internal static class ModelBuilder
                 if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow))
                 {
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
-                    reinforcement.StraightGroupCandidate = ResolveStraightGroup(reinforcement, basis);
+                    reinforcement.GroupPlacementCandidate = reinforcement.ExactSpacingCandidates.Count > 0
+                        ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
+                        : ResolveUniformGroup(reinforcement, basis);
+                    if (reinforcement.GroupPlacementCandidate is { } placement &&
+                        reinforcement.ReferencePath.Count == 2 &&
+                        reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)
+                        reinforcement.StraightGroupCandidate = new ModelStraightReinforcementGroup(placement);
                 }
                 continue;
             }
@@ -649,50 +655,52 @@ internal static class ModelBuilder
             Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0;
     }
 
-    private static ModelStraightReinforcementGroup? ResolveStraightGroup(ModelReinforcement reinforcement, TableRow basis)
+    private static ModelReinforcementGroupPlacement? ResolveUniformGroup(ModelReinforcement reinforcement, TableRow basis)
     {
-        if (reinforcement is not { ReferencePath.Count: 2, Hooks: [var firstHook, var lastHook] } ||
-            firstHook != default || lastHook != default)
-            return null;
-        if (reinforcement.ExactSpacingCandidates.Count > 0)
-            return new ModelStraightReinforcementGroup(reinforcement.ExactSpacingCandidates);
-
         if (reinforcement is not
             {
-                ReferencePath: [var start, var end],
+                ReferencePath.Count: 2 or 3,
+                Hooks: [var firstHook, var lastHook],
                 Distribution:
                 {
                     PlacementPoints: [var first, var last, var third, var fourth],
                     SpacingModeCode: 2 or 3,
                 } distribution,
-            } || third != default || fourth != default)
+            } || firstHook != default || lastHook != default || third != default || fourth != default)
             return null;
 
         var delta = ReinforcementPathReader.TransformVector(basis,
             new ModelVector3D(last.X - first.X, last.Y - first.Y, last.Z - first.Z));
         double span = double.Hypot(double.Hypot(delta.X, delta.Y), delta.Z);
-        var axis = new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z);
-        double length = double.Hypot(double.Hypot(axis.X, axis.Y), axis.Z);
-        if (!(span > 1e-6 && length > 1e-6 && double.IsFinite(span) && double.IsFinite(length)))
-            return null;
-        double projection = (axis.X / length) * delta.X + (axis.Y / length) * delta.Y + (axis.Z / length) * delta.Z;
-        if (!(Math.Abs(projection) <= 1e-6 * span) ||
-            !IsTranslatedPointFinite(start, delta) || !IsTranslatedPointFinite(end, delta))
-            return null;
+        if (!(span > 1e-6 && double.IsFinite(span))) return null;
+
+        var path = reinforcement.ReferencePath;
+        if (!IsTranslatedPointFinite(path[0], delta)) return null;
+        for (int i = 1; i < path.Count; i++)
+        {
+            var a = path[i - 1];
+            var b = path[i];
+            var axis = new ModelVector3D(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
+            double length = double.Hypot(double.Hypot(axis.X, axis.Y), axis.Z);
+            if (!(length > 1e-6 && double.IsFinite(length))) return null;
+            double projection = (axis.X / length) * delta.X + (axis.Y / length) * delta.Y + (axis.Z / length) * delta.Z;
+            if (!(Math.Abs(projection) <= 1e-6 * span) || !IsTranslatedPointFinite(b, delta))
+                return null;
+        }
 
         // The stored pair spans the two outermost bars. For the supported target-spacing
         // layout the first scalar is the target and the remaining gap slots are zero.
         if (distribution.RequestedBarCount == 2)
-            return new ModelStraightReinforcementGroup(2, delta);
+            return new ModelReinforcementGroupPlacement(2, delta);
         var values = distribution.SpacingValues;
-        if (distribution.SpacingModeCode != 3 || values.Count == 0 || values.Count == int.MaxValue)
+        if (path.Count != 2 || distribution.SpacingModeCode != 3 || values.Count == 0 || values.Count == int.MaxValue)
             return null;
         double target = values[0];
         if (!(target > 0 && target * (values.Count - 1) < span - 1e-6 && span - 1e-6 <= target * values.Count))
             return null;
         for (int i = 1; i < values.Count; i++)
             if (values[i] != 0) return null;
-        return new ModelStraightReinforcementGroup(values.Count + 1, delta);
+        return new ModelReinforcementGroupPlacement(values.Count + 1, delta);
 
         static bool IsTranslatedPointFinite(ModelVector3D p, ModelVector3D v) =>
             double.IsFinite(p.X + v.X) && double.IsFinite(p.Y + v.Y) && double.IsFinite(p.Z + v.Z);

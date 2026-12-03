@@ -234,11 +234,12 @@ public sealed class ReinforcementTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ReconstructsAnElbowFromItsInternalRadiusAndReferenceLegs(bool group)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void ReconstructsAnElbowFromItsInternalRadiusAndReferenceLegs(bool group, int mode)
     {
-        using var stream = new MemoryStream(Synthetic.ElbowReinforcementDb1(group));
+        using var stream = new MemoryStream(Synthetic.ElbowReinforcementDb1(group, groupMode: mode));
         var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
         var reinforcement = Assert.Single(model.Reinforcements);
         var path = Assert.IsType<ModelReinforcementPath>(reinforcement.GetBentPath(20));
@@ -251,7 +252,26 @@ public sealed class ReinforcementTests
         Assert.Equal(group ? new(-25, 215, 0) : new(215, 25, 0), bend.Center);
         Assert.Equal(group ? new(0, 215, 0) : new(215, 0, 0), path.Vertices[1]);
         Assert.Equal(group ? new(-25, 240, 0) : new(240, 25, 0), path.Vertices[2]);
-        Assert.Equal(group ? 4 : 0, reinforcement.ExactSpacingOffsets.Count);
+        Assert.Equal(group && mode == 1 ? 4 : 0, reinforcement.ExactSpacingOffsets.Count);
+        Assert.Null(reinforcement.StraightGroup);
+        if (!group)
+        {
+            Assert.Null(reinforcement.GroupPlacement);
+            return;
+        }
+
+        var layout = Assert.IsType<ModelReinforcementGroupPlacement>(reinforcement.GroupPlacement);
+        Assert.Equal(mode == 1 ? 4 : 2, layout.BarCount);
+        Assert.Equal(mode == 1 ? -575 : -600, layout.LastOffset.Z);
+
+        using JsonDocument data = JsonDocument.Parse(model.ToJson());
+        var record = data.RootElement.GetProperty("reinforcements")[0];
+        Assert.Equal(mode == 2, record.TryGetProperty("groupPlacement", out var placement));
+        if (mode == 2)
+        {
+            Assert.Equal(2, placement.GetProperty("barCount").GetInt32());
+            Assert.Equal(-600, placement.GetProperty("lastOffset").GetProperty("z").GetDouble());
+        }
     }
 
     [Theory]

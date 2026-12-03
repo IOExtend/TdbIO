@@ -15,7 +15,7 @@ internal static class ReinforcementBendPath
         double radius = innerRadius + halfDiameter;
         if (!(double.IsFinite(radius) && radius > halfDiameter))
             return null;
-        if ((bar.HasPlainElbowDefinition || bar.ExactSpacingOffsets.Count > 0) &&
+        if ((bar.HasPlainElbowDefinition || bar.GroupPlacement is not null) &&
             first == default && last == default && bar.ReferencePath is [var a, var b, var c])
             return CreateElbow(a, b, c, radius);
         return CreateRoundEndedU(bar, radius, halfDiameter);

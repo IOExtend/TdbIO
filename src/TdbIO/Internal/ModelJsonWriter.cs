@@ -421,11 +421,13 @@ internal static class ModelJsonWriter
                     WriteVector(writer, null, offset);
                 writer.WriteEndArray();
             }
-            if (reinforcement.StraightGroup is { } group)
+            bool isStraightGroup = reinforcement.StraightGroup is not null;
+            if (reinforcement.GroupPlacement is { } placement &&
+                (isStraightGroup || reinforcement.ExactSpacingOffsets.Count == 0))
             {
-                writer.WriteStartObject("straightGroup");
-                writer.WriteNumber("barCount", group.BarCount);
-                WriteVector(writer, "lastOffset", group.LastOffset);
+                writer.WriteStartObject(isStraightGroup ? "straightGroup" : "groupPlacement");
+                writer.WriteNumber("barCount", placement.BarCount);
+                WriteVector(writer, "lastOffset", placement.LastOffset);
                 writer.WriteEndObject();
             }
             WriteAttributes(writer, reinforcement);

@@ -402,8 +402,8 @@ are in millimetres. Native JSON uses `bendRadii` and `hooks` with those values w
 These are shaping inputs for the stored reference path.
 `GetBentPath(actualDiameter)` reconstructs the centerline of supported single bars with one
 plain bend or with a U shape and two identical outward semicircular hooks. It also reconstructs
-the reference centerline of a supported single-bend exact-spacing group. Apply `ExactSpacingOffsets`
-to that centerline for the individual bars. Supply the actual diameter in millimetres.
+the reference centerline of a supported single-bend group. Apply the translations from
+`GroupPlacement` to that centerline for the individual bars. Supply the actual diameter in millimetres.
 `ModelReinforcementPath` gives the ordered segment endpoints and circular segments in model
 coordinates. Each `ModelReinforcementArc` gives the center, centerline radius, unit normal and
 positive sweep angle. Unsupported configurations return `null`.
@@ -416,11 +416,16 @@ For supported exact-spacing groups, `ModelReinforcement.ExactSpacingOffsets` and
 stored reference path. These translations apply to the full reference path.
 The reader accumulates the explicit gaps from the first station, which can be shifted from the
 reference path when the two matching axial placement values are present.
+`ModelReinforcement.GroupPlacement` provides a common API for supported straight and bent
+groups. `BarCount`, `LastOffset` and `GetOffset(index)` give the number of bars and placement
+relative to the reference path in model millimetres. Bent groups with a supported uniform
+layout expose `barCount` and `lastOffset` as `groupPlacement` in JSON.
 For supported straight groups, `ModelReinforcement.StraightGroup` and its `straightGroup`
 JSON counterpart give the bar count and the translation of the last bar from `ReferencePath`.
 `GetOffset(index)` returns the translation of the indexed bar in model millimetres.
 In addition to supported groups with exact intervals, supported layouts include two bars
 with an explicit count and target-spacing groups with a matching stored gap count and perpendicular span.
+The explicit count of two also works for supported single-bend groups.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.

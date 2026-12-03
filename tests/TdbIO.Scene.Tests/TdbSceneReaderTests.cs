@@ -524,11 +524,12 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SweepsAndInstancesElbowsUsingTheirNativeCenterline(bool group)
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void SweepsAndInstancesElbowsUsingTheirNativeCenterline(bool group, int mode)
     {
-        using var db1 = new MemoryStream(Synthetic.ElbowReinforcementDb1(group));
+        using var db1 = new MemoryStream(Synthetic.ElbowReinforcementDb1(group, groupMode: mode));
         using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
         var file = Assert.IsType<Db1Document>(TdbFile.Open(db1));
         var result = TdbSceneReader.Read(file.ReadModel(), new TdbSceneOptions
@@ -547,7 +548,7 @@ public sealed partial class TdbSceneReaderTests
         if (group)
         {
             var translations = result.Document.Instances.Select(i => Math.Round(i.Transform!.Value.Translation.Z, 12));
-            Assert.Equal([-0.075, -0.175, -0.425, -0.575], translations);
+            Assert.Equal(mode == 1 ? [-0.075d, -0.175, -0.425, -0.575] : [0d, -0.6], translations);
         }
         else
         {

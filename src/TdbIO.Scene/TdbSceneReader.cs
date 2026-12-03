@@ -590,28 +590,20 @@ public static class TdbSceneReader
                     !reinforcementCatalog.TryGetActualDiameter(grade, size, out double diameter))
                     continue;
 
-                var group = bar.StraightGroup;
-                IReadOnlyList<ModelVector3D>? bentGroupOffsets = null;
+                var placement = bar.GroupPlacement;
                 SceneGeometry mesh;
-                if ((bar.IsStraightBar || group is not null) && bar.ReferencePath is [var start, var end] &&
+                if ((bar.IsStraightBar || bar.StraightGroup is not null) && bar.ReferencePath is [var start, var end] &&
                     RoundSectionMesh.CreateStraightBar(nextGeomId, start, end, diameter) is { } cylinder)
                 {
                     mesh = cylinder;
-                    if (group is null) straightReinforcementCount++;
+                    if (placement is null) straightReinforcementCount++;
                     else straightReinforcementGroupCount++;
                 }
                 else if (bar.GetBentPath(diameter) is { } bentPath)
                 {
                     mesh = RoundReinforcementMesh.Create(nextGeomId, bentPath, diameter);
-                    if (bar.ExactSpacingOffsets is { Count: > 0 } offsets)
-                    {
-                        bentGroupOffsets = offsets;
-                        bentReinforcementGroupCount++;
-                    }
-                    else
-                    {
-                        bentReinforcementCount++;
-                    }
+                    if (placement is null) bentReinforcementCount++;
+                    else bentReinforcementGroupCount++;
                 }
                 else
                 {
@@ -640,8 +632,7 @@ public static class TdbSceneReader
                         },
                     ],
                 };
-                int? groupCount = group?.BarCount ?? bentGroupOffsets?.Count;
-                if (groupCount is int count)
+                if (placement is { BarCount: var count })
                 {
                     properties.Properties.Add(new SceneProperty
                     {
@@ -657,7 +648,7 @@ public static class TdbSceneReader
                     ModelId = ModelId,
                     Kind = SceneNodeKind.Element,
                     ParentId = parentId,
-                    Name = groupCount is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
+                    Name = placement is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
                     Category = "Reinforcement",
                     TypeName = size,
                     SourceId = bar.Guid != Guid.Empty ? bar.Guid.ToString("D") : $"rebar:{bar.Id}",
@@ -665,16 +656,16 @@ public static class TdbSceneReader
                     PropertySetIds = [properties.Id],
                 });
                 scene.Geometries.Add(mesh);
-                if (groupCount is null)
+                if (placement is null)
                 {
                     scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
                 }
                 else
                 {
                     const double metres = SectionExtrusionFrame.MetresPerMillimetre;
-                    for (int i = 0; i < groupCount.Value; i++)
+                    for (int i = 0; i < placement.BarCount; i++)
                     {
-                        ModelVector3D offset = group is not null ? group.GetOffset(i) : bentGroupOffsets![i];
+                        ModelVector3D offset = placement.GetOffset(i);
                         scene.Instances.Add(new SceneInstance
                         {
                             ElementId = elementId,

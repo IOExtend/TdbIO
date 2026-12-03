@@ -16,6 +16,7 @@ API between minor releases.
 - The native model resolves supported uniform straight reinforcement groups. Scene JSON and HTML instance a shared circular mesh at each bar position when supplied with a reinforcement catalog.
 - The native model resolves bar offsets for supported groups with explicit spacing. The scene and HTML exports draw the supported straight groups.
 - The native model and the scene adapter support hook-free single-bend reinforcement, including supported groups with explicit spacing.
+- A common placement API covers supported reinforcement groups. The scene and HTML exports draw supported single-bend groups with an explicit count of two.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

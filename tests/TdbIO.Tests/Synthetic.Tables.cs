@@ -61,9 +61,11 @@ internal static partial class Synthetic
         double? lastPlacement = null) =>
         ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement));
 
-    public static byte[] ElbowReinforcementDb1(bool isGroup = false, double armLength = 170, bool withHook = false) =>
+    public static byte[] ElbowReinforcementDb1(bool isGroup = false, double armLength = 170, bool withHook = false,
+        int groupMode = 1) =>
         ReinforcementDb1(withHook ? [-90, 18, 30, 0, 0, 0] : null, 15, 6, null,
-            isGroup ? (1, [100d, 250, 150], 75d, null) : null, armLength);
+            isGroup ? (groupMode, groupMode == 2 ? [2d] : [100d, 250, 150], groupMode == 1 ? 75d : 0d, null) : null,
+            armLength);
 
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
         (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement)? group = null, double? elbow = null)
@@ -75,7 +77,7 @@ internal static partial class Synthetic
         {
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 1);
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(24), -1);
-            if (layout.Mode == 1)
+            if (layout.Mode == 1 || elbow.HasValue)
                 WriteDoubles(place, -5, 30, 5, -5, 30 + 1e-8, -595, 0, 0, layout.ExtraPlacement,
                     0, 0, layout.LastPlacement ?? layout.ExtraPlacement);
             else

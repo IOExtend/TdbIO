@@ -40,7 +40,7 @@ public sealed class ModelReinforcement : ModelObject
     internal bool HasPlainElbowDefinition { get; set; }
 
     /// <summary>Builds a supported bent centerline using the actual diameter in millimetres.
-    /// For an exact-spacing group, apply <see cref="ExactSpacingOffsets"/> to this reference centerline.</summary>
+    /// For a group, apply the translations from <see cref="GroupPlacement"/> to this reference centerline.</summary>
     /// <returns>The bent path, or <see langword="null"/> when its layout or dimensions are unsupported.</returns>
     public ModelReinforcementPath? GetBentPath(double actualDiameter) =>
         Internal.ReinforcementBendPath.Create(this, actualDiameter);
@@ -52,6 +52,11 @@ public sealed class ModelReinforcement : ModelObject
     public IReadOnlyList<ModelVector3D> ExactSpacingOffsets => PlaneOperations.Count == 0 ? ExactSpacingCandidates : [];
 
     internal IReadOnlyList<ModelVector3D> ExactSpacingCandidates { get; set; } = [];
+
+    /// <summary>The translations of a supported reinforcement group without plane operations.</summary>
+    public ModelReinforcementGroupPlacement? GroupPlacement => PlaneOperations.Count == 0 ? GroupPlacementCandidate : null;
+
+    internal ModelReinforcementGroupPlacement? GroupPlacementCandidate { get; set; }
 
     /// <summary>The resolved positions of a supported straight group without plane operations.</summary>
     public ModelStraightReinforcementGroup? StraightGroup => PlaneOperations.Count == 0 ? StraightGroupCandidate : null;
