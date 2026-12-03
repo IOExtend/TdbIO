@@ -27,6 +27,10 @@ public sealed class ModelPlateGeometry
 
     /// <summary>The circular edges of both face boundaries, ordered by vertex index.</summary>
     public IReadOnlyList<ModelPlateArc> Arcs { get; }
+
+    /// <summary>Resolves the boundary planes of a straight-edged convex plate or plate tool.</summary>
+    /// <returns>The prism in model millimetres, or null for an unsupported contour.</returns>
+    public ModelCutPrismGeometry? ResolveConvexPrismGeometry() => Internal.CutPrismReader.Read(this);
 }
 
 /// <summary>A circular corner edge of both plate faces.</summary>

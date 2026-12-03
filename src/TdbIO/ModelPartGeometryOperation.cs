@@ -22,6 +22,13 @@ public sealed record ModelPartGeometryOperation(RelationRow Relation, ModelPart 
     public ModelPlateGeometry? ResolveContourCutGeometry(ProfileCatalogDocument? profileCatalog = null) =>
         Relation.Type == 11 ? Operand.GetCenteredPlateGeometry(profileCatalog) : null;
 
+    /// <summary>Resolves the bounded prism of a supported straight rectangular cut or triangular bevel.</summary>
+    /// <returns>Outward planes in model millimetres, or null when the operation is unsupported.</returns>
+    public ModelCutPrismGeometry? ResolveFiniteCutPrismGeometry() =>
+        IsBevelCut ? Operand.CenteredPlateGeometry?.ResolveConvexPrismGeometry() :
+        Relation.Type == 11 && Operand.ResolveRectangularCutGeometry() is { } rectangle
+            ? Internal.CutPrismReader.Read(rectangle) : null;
+
     /// <summary>Intersects a straight-edged contour tool with both face planes of the target plate.</summary>
     /// <param name="plate">The target plate whose face planes are intersected.</param>
     /// <returns>The tool contour and its shift before clipping to the plate perimeter, or null when the

@@ -752,6 +752,11 @@ target plate, in model millimetres. Its in-plane shift describes the offset betw
 positive and negative face contours for a slanted tool. Clip the contours to the plate
 boundary to determine the removed material.
 
+`ModelPlateGeometry.ResolveConvexPrismGeometry()` resolves the lateral and end planes
+of a convex straight-edged contour. `ModelPartGeometryOperation.ResolveFiniteCutPrismGeometry()`
+provides the same plane representation for supported straight rectangular tools and
+triangular bevels. Origins use model millimetres and all normals point outward.
+
 `TeklaModel.PlaneOperations` gives the fittings (type 9) and plane cuts (type 12) in stored relationship order.
 `ModelObject.PlaneOperations` gives the operations targeting that object, including parts, cutting operands and
 other objects represented in the model. Each `ModelPlaneOperation` links the target and the operation object

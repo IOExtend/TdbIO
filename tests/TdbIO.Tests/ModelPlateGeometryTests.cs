@@ -367,6 +367,7 @@ public sealed class ModelPlateGeometryTests
         var link = new ModelPartGeometryOperation(new(1, 39, 99, operand.Id, "", 0), operand);
         Assert.Equal(supported, link.IsBevelCut);
         Assert.Equal(supported, link.IsCut);
+        Assert.Equal(supported, link.ResolveFiniteCutPrismGeometry() is not null);
         if (!supported)
         {
             Assert.Null(operand.CenteredPlateGeometry);
