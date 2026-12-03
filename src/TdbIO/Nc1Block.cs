@@ -29,7 +29,7 @@ public sealed class Nc1Block
     public IReadOnlyList<string> RawLines { get; }
 
     /// <summary>The body lines parsed when a file is opened, for <c>AK</c>, <c>BO</c>, <c>An</c>, <c>Bn</c>
-    /// and <c>En</c>. Interior contours are decoded on request by <see cref="ReadContourEntries"/>.</summary>
+    /// and <c>En</c>. Interior and marking contours are decoded on request.</summary>
     public IReadOnlyList<Nc1Line> Lines { get; }
 
     /// <summary>The definition stored by an <c>En</c> block or in effect for numbered geometry when read.
@@ -40,14 +40,26 @@ public sealed class Nc1Block
     /// including the original notch rows. Missing preparation pairs are represented by zeros.</summary>
     /// <returns>The entries in file order, or an empty sequence for other block codes.</returns>
     /// <exception cref="InvalidDataException">An interior contour has no entries, is malformed or is open.</exception>
-    public IEnumerable<Nc1ContourEntry> ReadContourEntries()
+    public IEnumerable<Nc1ContourEntry> ReadContourEntries() => Code switch
     {
-        var lines = Code switch
-        {
-            "AK" or ['A', >= '0' and <= '9'] => Lines,
-            "IK" or ['I', >= '0' and <= '9'] => Nc1Reader.ReadInternalContour(Code, RawLines, LineNumber, _offset),
-            _ => [],
-        };
+        "AK" or ['A', >= '0' and <= '9'] => ReadEntries(readRaw: false),
+        "IK" or ['I', >= '0' and <= '9'] => ReadEntries(readRaw: true),
+        _ => [],
+    };
+
+    /// <summary>Enumerates a powder <c>PU</c>/<c>Pn</c> or punch <c>KO</c>/<c>Kn</c> marking contour.
+    /// Coordinates and the signed radius are returned as stored. Preparation pairs are zero.</summary>
+    /// <returns>The entries in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">The marking contour has no entries, is malformed or is open.</exception>
+    public IEnumerable<Nc1ContourEntry> ReadMarkingEntries() => Code switch
+    {
+        "PU" or "KO" or ['P' or 'K', >= '0' and <= '9'] => ReadEntries(readRaw: true),
+        _ => [],
+    };
+
+    private IEnumerable<Nc1ContourEntry> ReadEntries(bool readRaw)
+    {
+        var lines = readRaw ? Nc1Reader.ReadClosedContour(Code, RawLines, LineNumber, _offset) : Lines;
         if (lines.Count == 0) yield break;
         var face = DecodeFace(lines[0].Label);
         foreach (var line in lines)

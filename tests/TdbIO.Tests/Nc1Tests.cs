@@ -318,6 +318,67 @@ public class Nc1Tests
     }
 
     [Theory]
+    [InlineData("PU")]
+    [InlineData("KO")]
+    public void ReadsMarkingGeometryWithRepeatedOrOmittedFace(string code)
+    {
+        string[] marking = [code, "  o10u12 0", "  o15 18 -2.5", "  25 12 1.25", "  10 12 0"];
+        var block = Read(Synthetic.Nc1File(marking)).Blocks[1];
+        Assert.Equal(marking.Skip(1), block.RawLines);
+        Assert.Empty(block.Lines);
+        Assert.Empty(block.ReadContourEntries());
+        Assert.Empty(block.ReadHoles());
+
+        var entries = block.ReadMarkingEntries().ToArray();
+        Assert.Equal(4, entries.Length);
+        Assert.All(entries, entry => Assert.Equal(Nc1Face.Top, entry.Face));
+        Assert.Equal(new Nc1ContourEntry(Nc1Face.Top, 10, 12, Nc1DimensionReference.BottomEdge,
+            0, Nc1NotchKind.None, default, default), entries[0]);
+        Assert.Equal((15m, 18m, -2.5m), (entries[1].X, entries[1].Y, entries[1].SignedRadius));
+        Assert.Equal((25m, 12m, 1.25m), (entries[2].X, entries[2].Y, entries[2].SignedRadius));
+        Assert.Equal((entries[0].X, entries[0].Y), (entries[^1].X, entries[^1].Y));
+    }
+
+    [Theory]
+    [InlineData("P4")]
+    [InlineData("K4")]
+    public void ReadsMarkingInAnAdditionalPlane(string code)
+    {
+        byte[] data = Synthetic.Nc1File(
+            ["E4", "  5 10 15", "  105 10 15", "  5 10 115"],
+            [code, "  -10s12.5 0", "  15 -18 1.25", "  20 25 0", "  -10 12.5 0"]);
+        var doc = Read(data);
+        var block = doc.Blocks[2];
+
+        Assert.Same(doc.Blocks[1].Plane, block.Plane);
+        var entries = block.ReadMarkingEntries().ToArray();
+        Assert.Equal(4, entries.Length);
+        Assert.All(entries, entry => Assert.Equal(Nc1Face.Unknown, entry.Face));
+        Assert.Equal((-10m, 12.5m, Nc1DimensionReference.Axis), (entries[0].X, entries[0].Y, entries[0].Reference));
+        Assert.Equal((15m, -18m, 1.25m), (entries[1].X, entries[1].Y, entries[1].SignedRadius));
+        Assert.All(doc.Blocks.Where(current => current != block), current => Assert.Empty(current.ReadMarkingEntries()));
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(current => current.RawLines.Prepend(current.Code)).Select(line => line + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Theory]
+    [InlineData("  h5 6 0", 29)] // The face changes inside the marking.
+    [InlineData("  5 6 0 3 1", 29)] // Welding preparation belongs to cut contours.
+    [InlineData("  5 6 0", 27)] // The contour is open.
+    public void InvalidMarkingIsStillAvailableAsRawText(string row, int errorLine)
+    {
+        string[] raw = ["  v1 2 0", row];
+        string[] lines = [.. Synthetic.Nc1Header(), "PU", .. raw, "EN"];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[1];
+
+        Assert.Equal(raw, block.RawLines);
+        var entries = block.ReadMarkingEntries();
+        var exception = Assert.Throws<InvalidDataException>(() => entries.ToArray());
+        Assert.Equal(LineOffset(lines, errorLine), exception.Offset);
+        Assert.EndsWith($" line {errorLine}", exception.Message);
+    }
+
+    [Theory]
     [InlineData("A9")]
     [InlineData("B9")]
     [InlineData("I9")]

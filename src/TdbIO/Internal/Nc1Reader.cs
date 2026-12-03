@@ -225,7 +225,7 @@ internal static class Nc1Reader
     private static Nc1PlanePoint ReadPlanePoint(Nc1Line line) =>
         new(line.Values[0].Number, line.Values[1].Number, line.Values[2].Number);
 
-    internal static IReadOnlyList<Nc1Line> ReadInternalContour(string code, IReadOnlyList<string> raw, int headLine, long headOffset)
+    internal static IReadOnlyList<Nc1Line> ReadClosedContour(string code, IReadOnlyList<string> raw, int headLine, long headOffset)
     {
         var head = new Line(code, headOffset, headLine);
         if (raw.Count == 0) throw Error($"{code} block has no lines", head);
@@ -265,7 +265,10 @@ internal static class Nc1Reader
         var fields = new List<string>(tokens);
         SplitCompactCoordinate(fields, first, "osu");
         SplitCompactCoordinate(fields, first + 1, "tw");
-        if (fields.Count - first is not (3 or 5 or 7))
+        int count = fields.Count - first;
+        if (code[0] is 'P' or 'K' && count != 3)
+            throw Error($"a {code} line must hold XY and radius", line);
+        if (count is not (3 or 5 or 7))
             throw Error($"a {code} line must hold XY, radius and up to two preparation pairs", line);
         return new Nc1Line(label, Numbers(fields, first, line));
     }

@@ -725,8 +725,15 @@ its number, even when the same number is redefined later. An undefined plane ref
 throws `InvalidDataException` at the block code.
 `ReadContourEntries()` also decodes `An` and `In`, and `ReadHoles()` also decodes `Bn`.
 Their XY coordinates stay relative to the plane, with `Nc1Face.Unknown` because the face
-letter is absent. Numbered marking and powder blocks (`Sn`, `Kn` and `Pn`)
-expose their plane and raw rows. See the [DSTV plane specification](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=16).
+letter is absent. Numbered text blocks (`Sn`) expose their plane and raw rows.
+See the [DSTV plane specification](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=16).
+
+`Nc1Block.ReadMarkingEntries()` decodes powder (`PU`/`Pn`) and punch (`KO`/`Kn`)
+contours as stored XY, dimension reference and signed radius. For a numbered marking,
+use `Plane` for its reference plane. A standard marking gets its face from the first
+row. The reader decodes these contours on request and reports malformed, empty or open
+contours with their source location. The original rows are available through `RawLines`.
+See [DSTV contour marking](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=12).
 
 ## Templates and reports
 
