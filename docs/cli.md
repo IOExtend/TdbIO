@@ -118,7 +118,7 @@ tdbio export model.db1 model.html --rebar-catalog rebar_database.inp
 The same option works with a `.scene.json` output file. The exporter matches the stored grade and size
 exactly and uses the catalog's actual diameter column. It draws supported straight single bars
 and U-shaped single bars with identical outward semicircular hooks. It also draws supported
-uniform straight groups, using one mesh per group and one instance per bar. Other configurations
+straight groups with uniform or explicit spacing, using one mesh per group and one instance per bar. Other configurations
 and the original distribution inputs are available in native JSON.
 
 ## Drawing snapshot export

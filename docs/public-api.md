@@ -409,11 +409,16 @@ positive sweep angle. Unsupported configurations return `null`.
 mode, spacing values and local placement points. For code 2, one positive integral spacing value gives
 `RequestedBarCount`. The placement list keeps the original order and zero entries. It describes the
 stored inputs for a group before distribution of the individual bars.
-For supported uniform straight groups, `ModelReinforcement.StraightGroup` and its `straightGroup`
-JSON counterpart give the bar count and the translation from the first bar to the last.
-The first bar follows `ReferencePath`. `GetOffset(index)` returns the translation of the indexed
-bar in model millimetres, with zero for the first bar. The supported layouts are two bars with an
-explicit count and target-spacing groups with a matching stored gap count and perpendicular span.
+For supported exact-spacing groups, `ModelReinforcement.ExactSpacingOffsets` and
+`exactSpacingOffsets` in JSON give one translation per bar, in model millimetres, from the
+stored reference path. These translations apply to the full reference path.
+The reader accumulates the explicit gaps from the first station, which can be shifted from the
+reference path when the two matching axial placement values are present.
+For supported straight groups, `ModelReinforcement.StraightGroup` and its `straightGroup`
+JSON counterpart give the bar count and the translation of the last bar from `ReferencePath`.
+`GetOffset(index)` returns the translation of the indexed bar in model millimetres.
+In addition to supported groups with exact intervals, supported layouts include two bars
+with an explicit count and target-spacing groups with a matching stored gap count and perpendicular span.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
@@ -551,7 +556,7 @@ requires matching rows to agree on the actual diameter.
 Pass the catalog through `TdbSceneOptions.ReinforcementCatalog` to draw supported straight single
 bars and U-shaped single bars with identical outward semicircular hooks. The adapter uses the
 actual diameter and builds a capped circular mesh. It attaches the bar to its host part when the
-part is present in the scene. The scene supports these paths without plane operations. For a supported uniform straight group,
+part is present in the scene. The scene supports these paths without plane operations. For a supported straight group,
 one scene element owns a circular mesh instanced at the translated locations. Other configurations
 remain available as native model data.
 

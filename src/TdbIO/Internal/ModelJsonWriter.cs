@@ -414,6 +414,13 @@ internal static class ModelJsonWriter
             }
             if (reinforcement.Distribution is { } distribution)
                 WriteReinforcementDistribution(writer, distribution);
+            if (reinforcement.ExactSpacingOffsets.Count > 0)
+            {
+                writer.WriteStartArray("exactSpacingOffsets");
+                foreach (ModelVector3D offset in reinforcement.ExactSpacingOffsets)
+                    WriteVector(writer, null, offset);
+                writer.WriteEndArray();
+            }
             if (reinforcement.StraightGroup is { } group)
             {
                 writer.WriteStartObject("straightGroup");

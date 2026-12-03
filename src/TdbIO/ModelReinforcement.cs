@@ -45,7 +45,12 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The stored distribution inputs, when present for the reinforcement group.</summary>
     public ReinforcementDistribution? Distribution { get; internal set; }
 
-    /// <summary>The resolved positions of a supported uniform straight group without plane operations.</summary>
+    /// <summary>The resolved bar translations for supported groups with explicitly stored intervals.</summary>
+    public IReadOnlyList<ModelVector3D> ExactSpacingOffsets => PlaneOperations.Count == 0 ? ExactSpacingCandidates : [];
+
+    internal IReadOnlyList<ModelVector3D> ExactSpacingCandidates { get; set; } = [];
+
+    /// <summary>The resolved positions of a supported straight group without plane operations.</summary>
     public ModelStraightReinforcementGroup? StraightGroup => PlaneOperations.Count == 0 ? StraightGroupCandidate : null;
 
     internal ModelStraightReinforcementGroup? StraightGroupCandidate { get; set; }

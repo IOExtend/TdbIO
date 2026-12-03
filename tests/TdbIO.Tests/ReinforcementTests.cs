@@ -152,6 +152,40 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ResolvesNonuniformExactIntervalsFromAnAxiallyOffsetStart()
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(1, [100, 250, 150], 75));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var bar = Assert.Single(model.Reinforcements);
+
+        var offsets = bar.ExactSpacingOffsets;
+        Assert.Equal([-75d, -175, -425, -575], offsets.Select(p => p.Z));
+        Assert.All(offsets, p => Assert.Equal(new ModelVector3D(0, 0, p.Z), p));
+        var group = Assert.IsType<ModelStraightReinforcementGroup>(bar.StraightGroup);
+        Assert.Equal(offsets, Enumerable.Range(0, group.BarCount).Select(group.GetOffset));
+        Assert.Equal(offsets[^1], group.LastOffset);
+
+        using JsonDocument data = JsonDocument.Parse(model.ToJson());
+        var record = data.RootElement.GetProperty("reinforcements")[0];
+        Assert.Equal([-75d, -175, -425, -575],
+            record.GetProperty("exactSpacingOffsets").EnumerateArray().Select(p => p.GetProperty("z").GetDouble()));
+        Assert.Equal(-575d, record.GetProperty("straightGroup").GetProperty("lastOffset").GetProperty("z").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(new double[] { 100, 0, 300 }, 75, 75)]
+    [InlineData(new double[] { 100, -1, 300 }, 75, 75)]
+    [InlineData(new double[] { 100, 200, 300 }, 75, 80)]
+    public void LeavesUnconfirmedExactSpacingOffsetsUnresolved(double[] gaps, double first, double last)
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(1, gaps, first, last));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var bar = Assert.Single(model.Reinforcements);
+        Assert.Empty(bar.ExactSpacingOffsets);
+        Assert.Null(bar.StraightGroup);
+    }
+
+    [Fact]
     public void PreservesSpacingValuesAndZeroEntriesAcrossBlocks()
     {
         var model = OpenDistribution(1, 1, [150, 0, 200]).ReadModel();

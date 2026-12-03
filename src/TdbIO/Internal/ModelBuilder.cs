@@ -615,7 +615,11 @@ internal static class ModelBuilder
             if (attribute is not { } attributeRow || setting is not { } settingRow) continue;
             if (reinforcement.Subtype == 1)
             {
-                reinforcement.StraightGroupCandidate = ResolveStraightGroup(reinforcement, definition, attributeRow, settingRow, basis);
+                if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow))
+                {
+                    reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
+                    reinforcement.StraightGroupCandidate = ResolveStraightGroup(reinforcement, basis);
+                }
                 continue;
             }
             if (reinforcement.Subtype != 0 || !HasNeutralSingleBarPlacement(definition, attributeRow, settingRow, points))
@@ -633,28 +637,34 @@ internal static class ModelBuilder
         }
     }
 
-    private static ModelStraightReinforcementGroup? ResolveStraightGroup(ModelReinforcement reinforcement,
-        TableRow definition, TableRow attribute, TableRow settings, TableRow basis)
+    private static bool HasTranslatedGroupDefinition(TableRow definition, TableRow attribute, TableRow settings)
     {
+        ReadOnlySpan<byte> source = definition.Body.Span;
+        ReadOnlySpan<byte> flags = settings.Body.Span;
+        return source[8..16].IndexOfAnyExcept((byte)0) < 0 && source[32..].IndexOfAnyExcept((byte)0) < 0 &&
+            Bytes.I32(attribute.Body.Span, ReinforcementPathReader.AttributeTailOffset) == 0 &&
+            Bytes.I32(flags, 4) == 0 && Bytes.I32(flags, 8) == 7 && Bytes.I32(flags, 16) == 0 &&
+            Bytes.I32(flags, 28) == 1 && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&
+            Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0;
+    }
+
+    private static ModelStraightReinforcementGroup? ResolveStraightGroup(ModelReinforcement reinforcement, TableRow basis)
+    {
+        if (reinforcement is not { ReferencePath.Count: 2, Hooks: [var firstHook, var lastHook] } ||
+            firstHook != default || lastHook != default)
+            return null;
+        if (reinforcement.ExactSpacingCandidates.Count > 0)
+            return new ModelStraightReinforcementGroup(reinforcement.ExactSpacingCandidates);
+
         if (reinforcement is not
             {
                 ReferencePath: [var start, var end],
-                Hooks: [var firstHook, var lastHook],
                 Distribution:
                 {
                     PlacementPoints: [var first, var last, var third, var fourth],
                     SpacingModeCode: 2 or 3,
                 } distribution,
-            } || firstHook != default || lastHook != default || third != default || fourth != default)
-            return null;
-
-        ReadOnlySpan<byte> source = definition.Body.Span;
-        ReadOnlySpan<byte> flags = settings.Body.Span;
-        if (source[8..16].IndexOfAnyExcept((byte)0) >= 0 || source[32..].IndexOfAnyExcept((byte)0) >= 0 ||
-            Bytes.I32(attribute.Body.Span, ReinforcementPathReader.AttributeTailOffset) != 0 ||
-            Bytes.I32(flags, 4) != 0 || Bytes.I32(flags, 8) != 7 || Bytes.I32(flags, 16) != 0 ||
-            Bytes.I32(flags, 28) != 1 || flags[32..44].IndexOfAnyExcept((byte)0) >= 0 ||
-            Bytes.I32(flags, 44) != 1 || flags[48..].IndexOfAnyExcept((byte)0) >= 0)
+            } || third != default || fourth != default)
             return null;
 
         var delta = ReinforcementPathReader.TransformVector(basis,

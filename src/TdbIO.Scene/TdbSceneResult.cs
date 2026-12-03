@@ -109,7 +109,7 @@ public sealed class TdbSceneResult
     /// <summary>Number of supported bent single bars drawn using an actual catalog diameter.</summary>
     public int BentReinforcementCount { get; }
 
-    /// <summary>Number of uniform straight reinforcement groups drawn using an actual catalog diameter.</summary>
+    /// <summary>Number of supported straight reinforcement groups drawn using an actual catalog diameter.</summary>
     public int StraightReinforcementGroupCount { get; }
 
     /// <summary>Number of parts represented by rectangular proxy boxes.</summary>

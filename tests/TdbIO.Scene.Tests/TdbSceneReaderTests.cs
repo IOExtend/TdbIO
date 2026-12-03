@@ -506,6 +506,24 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void InstancesExactSpacingAtItsNonuniformOffsetsIncludingTheFirstBar()
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(1, [100, 250, 150], 75));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var file = Assert.IsType<Db1Document>(TdbFile.Open(db1));
+        var result = TdbSceneReader.Read(file.ReadModel(), new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+        });
+
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(1, result.StraightReinforcementGroupCount);
+        Assert.All(result.Document.Instances, instance => Assert.Equal(mesh.Id, instance.GeometryId));
+        var offsets = result.Document.Instances.Select(i => Assert.IsType<Transform3d>(i.Transform).Translation.Z);
+        Assert.Equal([-0.075, -0.175, -0.425, -0.575], offsets.Select(value => Math.Round(value, 12)));
+    }
+
+    [Fact]
     public void SweepsACappedCircularSectionAlongTheNativeReinforcementBends()
     {
         using var db1 = new MemoryStream(Synthetic.BentReinforcementDb1());

@@ -57,11 +57,12 @@ internal static partial class Synthetic
     public static byte[] BentReinforcementDb1(double web = 100, double endHookAngle = -180) =>
         ReinforcementDb1([-180, 20, 45, endHookAngle, 20, 45], 15, 6, web);
 
-    public static byte[] StraightReinforcementGroupDb1(int mode, double[] spacing, double extraPlacement = 0) =>
-        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement));
+    public static byte[] StraightReinforcementGroupDb1(int mode, double[] spacing, double extraPlacement = 0,
+        double? lastPlacement = null) =>
+        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement));
 
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
-        (int Mode, double[] Spacing, double ExtraPlacement)? group = null)
+        (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement)? group = null)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -70,7 +71,11 @@ internal static partial class Synthetic
         {
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 1);
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(24), -1);
-            WriteDoubles(place, -5, 30, 0, -5, 630, 0, 0, 0, layout.ExtraPlacement, 0, 0, 0);
+            if (layout.Mode == 1)
+                WriteDoubles(place, -5, 30, 5, -5, 30 + 1e-8, -595, 0, 0, layout.ExtraPlacement,
+                    0, 0, layout.LastPlacement ?? layout.ExtraPlacement);
+            else
+                WriteDoubles(place, -5, 30, 0, -5, 630, 0, 0, 0, layout.ExtraPlacement, 0, 0, 0);
             WriteDoubles(spacing, layout.Spacing);
         }
         else

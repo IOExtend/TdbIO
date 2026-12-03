@@ -1,8 +1,16 @@
 namespace TdbIO;
 
-/// <summary>Uniform translations of a straight reinforcing bar from its reference path.</summary>
+/// <summary>Translations of straight reinforcing bars from the group's reference path.</summary>
 public sealed class ModelStraightReinforcementGroup
 {
+    private readonly IReadOnlyList<ModelVector3D>? offsets;
+
+    internal ModelStraightReinforcementGroup(IReadOnlyList<ModelVector3D> offsets)
+        : this(offsets.Count, offsets[^1])
+    {
+        this.offsets = offsets;
+    }
+
     internal ModelStraightReinforcementGroup(int barCount, ModelVector3D lastOffset)
     {
         BarCount = barCount;
@@ -12,7 +20,7 @@ public sealed class ModelStraightReinforcementGroup
     /// <summary>The number of physical bars.</summary>
     public int BarCount { get; }
 
-    /// <summary>The translation from the first to the last bar, in model millimetres.</summary>
+    /// <summary>The translation of the last bar from the reference path, in model millimetres.</summary>
     public ModelVector3D LastOffset { get; }
 
     /// <summary>The translation of a physical bar from the reference path, in model millimetres.</summary>
@@ -21,6 +29,7 @@ public sealed class ModelStraightReinforcementGroup
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, BarCount);
+        if (offsets is not null) return offsets[index];
         double fraction = (double)index / (BarCount - 1);
         return new ModelVector3D(LastOffset.X * fraction, LastOffset.Y * fraction, LastOffset.Z * fraction);
     }
