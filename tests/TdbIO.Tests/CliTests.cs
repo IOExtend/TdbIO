@@ -754,12 +754,19 @@ public sealed class CliTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Export_ReinforcementGroupIsPreservedAsOneObjectInHtml(bool elbow)
+    [InlineData("straight")]
+    [InlineData("elbow")]
+    [InlineData("U")]
+    public void Export_ReinforcementGroupIsPreservedAsOneObjectInHtml(string shape)
     {
-        string input = File("group.db1", elbow ? ElbowReinforcementDb1(isGroup: true)
-            : StraightReinforcementGroupDb1(3, [250, 0, 0]));
+        byte[] data = shape switch
+        {
+            "straight" => StraightReinforcementGroupDb1(3, [250, 0, 0]),
+            "elbow" => ElbowReinforcementDb1(isGroup: true),
+            "U" => CountedUReinforcementGroupDb1(5, inline: false),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+        string input = File("group.db1", data);
         string catalog = File("rebar_database.inp", Ascii("TEST GRADE SIZE U 16 20"));
         string output = Path.Combine(_folder, "group.html");
 

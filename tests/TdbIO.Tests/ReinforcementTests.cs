@@ -126,7 +126,7 @@ public sealed class ReinforcementTests
     [InlineData(3, new double[] { 250, 0, 0 }, 4, null)]
     [InlineData(3, new double[] { 250, 0 }, 0, null)]
     [InlineData(3, new double[] { 250, 0, 9 }, 0, null)]
-    [InlineData(2, new double[] { 1 }, 0, null)]
+    [InlineData(2, new double[] { 1 }, 0, 1)]
     public void ResolvesOnlyConfirmedStraightReinforcementGroups(int mode, double[] spacing, double extraPlacement,
         int? expectedCount)
     {
@@ -142,13 +142,14 @@ public sealed class ReinforcementTests
         if (bar.StraightGroup is not { } group) return;
 
         Assert.Equal(default, group.GetOffset(0));
-        Assert.Equal(-600d / (group.BarCount - 1), group.GetOffset(1).X);
-        Assert.Equal(new ModelVector3D(-600, 0, 0), group.LastOffset);
+        if (group.BarCount > 1)
+            Assert.Equal(-600d / (group.BarCount - 1), group.GetOffset(1).X);
+        Assert.Equal(group.BarCount > 1 ? new ModelVector3D(-600, 0, 0) : default, group.LastOffset);
         Assert.Equal(group.LastOffset, group.GetOffset(group.BarCount - 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => group.GetOffset(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => group.GetOffset(group.BarCount));
         Assert.Equal(group.BarCount, saved.GetProperty("barCount").GetInt32());
-        Assert.Equal(-600, saved.GetProperty("lastOffset").GetProperty("x").GetDouble());
+        Assert.Equal(group.LastOffset.X, saved.GetProperty("lastOffset").GetProperty("x").GetDouble());
     }
 
     [Fact]
@@ -281,6 +282,40 @@ public sealed class ReinforcementTests
     public void LeavesElbowsWithOverlappingTangenciesOrHooksUnresolved(bool group, double armLength, bool withHook)
     {
         using var stream = new MemoryStream(Synthetic.ElbowReinforcementDb1(group, armLength, withHook));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.Null(Assert.Single(model.Reinforcements).GetBentPath(20));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(5, false)]
+    public void ReconstructsPlainUFromEitherCountRepresentation(int count, bool inline)
+    {
+        using var stream = new MemoryStream(Synthetic.CountedUReinforcementGroupDb1(count, inline));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var group = Assert.Single(model.Reinforcements);
+        var distribution = Assert.IsType<ReinforcementDistribution>(group.Distribution);
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(group.GroupPlacement);
+
+        Assert.Equal(inline ? [] : new double[] { count }, distribution.SpacingValues);
+        Assert.Equal(count, distribution.RequestedBarCount);
+        Assert.Equal(count, placement.BarCount);
+        Assert.Equal(default, placement.GetOffset(0));
+        Assert.Equal(count == 1 ? default : new(0, 0, -600), placement.GetOffset(count - 1));
+        Assert.Null(group.StraightGroup);
+
+        var path = Assert.IsType<ModelReinforcementPath>(group.GetBentPath(20));
+        Assert.Equal(group.ReferencePath[0], path.Vertices[0]);
+        Assert.Equal(group.ReferencePath[^1], path.Vertices[^1]);
+        Assert.Equal([1, 3], path.Arcs.Select(a => a.StartVertexIndex));
+        Assert.All(path.Arcs, a => Assert.Equal(25d, a.Radius));
+    }
+
+    [Fact]
+    public void LeavesPlainUWithoutRoomForItsTwoBendsUnresolved()
+    {
+        using var stream = new MemoryStream(Synthetic.CountedUReinforcementGroupDb1(2, true, web: 40));
         var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
         Assert.Null(Assert.Single(model.Reinforcements).GetBentPath(20));
     }

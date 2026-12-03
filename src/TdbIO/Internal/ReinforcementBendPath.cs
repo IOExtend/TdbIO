@@ -15,9 +15,15 @@ internal static class ReinforcementBendPath
         double radius = innerRadius + halfDiameter;
         if (!(double.IsFinite(radius) && radius > halfDiameter))
             return null;
-        if ((bar.HasPlainElbowDefinition || bar.GroupPlacement is not null) &&
-            first == default && last == default && bar.ReferencePath is [var a, var b, var c])
-            return CreateElbow(a, b, c, radius);
+        if ((bar.HasPlainBendDefinition || bar.GroupPlacement is not null) && first == default && last == default)
+        {
+            return bar.ReferencePath switch
+            {
+                [var a, var b, var c] => CreateElbow(a, b, c, radius),
+                [var a, var b, var c, var d] => CreatePlainU(a, b, c, d, radius),
+                _ => null,
+            };
+        }
         return CreateRoundEndedU(bar, radius, halfDiameter);
     }
 
@@ -35,26 +41,31 @@ internal static class ReinforcementBendPath
             [new(1, bend.Center, bend.Normal, radius, bend.Sweep)]);
     }
 
+    private static ModelReinforcementPath? CreatePlainU(ModelVector3D a, ModelVector3D b, ModelVector3D c,
+        ModelVector3D d, double radius)
+    {
+        if (ReadUBody(a, b, c, d, radius) is not { } body) return null;
+        var first = body.FirstBend;
+        var last = body.LastBend;
+        return new ModelReinforcementPath(
+            [a, first.Start, first.End, last.Start, last.End, d],
+            [new(1, first.Center, first.Normal, radius, first.Sweep), new(3, last.Center, last.Normal, radius, last.Sweep)]);
+    }
+
     private static ModelReinforcementPath? CreateRoundEndedU(ModelReinforcement bar, double radius, double halfDiameter)
     {
         if (bar is not { HasRoundEndedUDefinition: true, ReferencePath: [var a, var b, var c, var d], Hooks: [var first, var last] } ||
             first != last || first is not { AngleDegrees: -180, InnerRadius: > 0, StraightLength: > 0 } ||
-            UnitSegment(a, b) is not { } legA || UnitSegment(b, c) is not { } web || UnitSegment(c, d) is not { } legB)
+            ReadUBody(a, b, c, d, radius) is not { } body)
             return null;
 
-        if (Math.Abs(Dot(legA.Axis, web.Axis)) > AngleTolerance ||
-            Math.Abs(Dot(web.Axis, legB.Axis)) > AngleTolerance ||
-            Length(Add(legA.Axis, legB.Axis)) > AngleTolerance)
-            return null;
+        var (legA, web, legB, cornerA, cornerB) = body;
 
         double hookRadius = first.InnerRadius + halfDiameter;
         if (!(double.IsFinite(hookRadius) && hookRadius > halfDiameter))
             return null;
 
-        var cornerA = Corner(b, legA.Axis, web.Axis, radius);
-        var cornerB = Corner(c, web.Axis, legB.Axis, radius);
         if (legA.Length - hookRadius - cornerA.Setback <= LengthTolerance ||
-            web.Length - cornerA.Setback - cornerB.Setback <= LengthTolerance ||
             legB.Length - hookRadius - cornerB.Setback <= LengthTolerance)
             return null;
 
@@ -80,6 +91,23 @@ internal static class ReinforcementBendPath
                 new(5, cornerB.Center, cornerB.Normal, radius, cornerB.Sweep),
                 new(7, centerB, Cross(legB.Axis, outB), hookRadius, Math.PI),
             ]);
+    }
+
+    private static UBody? ReadUBody(ModelVector3D a, ModelVector3D b, ModelVector3D c, ModelVector3D d, double radius)
+    {
+        if (UnitSegment(a, b) is not { } first || UnitSegment(b, c) is not { } web || UnitSegment(c, d) is not { } last ||
+            Math.Abs(Dot(first.Axis, web.Axis)) > AngleTolerance ||
+            Math.Abs(Dot(web.Axis, last.Axis)) > AngleTolerance ||
+            Length(Add(first.Axis, last.Axis)) > AngleTolerance)
+            return null;
+
+        var firstBend = Corner(b, first.Axis, web.Axis, radius);
+        var lastBend = Corner(c, web.Axis, last.Axis, radius);
+        if (first.Length - firstBend.Setback <= LengthTolerance ||
+            last.Length - lastBend.Setback <= LengthTolerance ||
+            web.Length - firstBend.Setback - lastBend.Setback <= LengthTolerance)
+            return null;
+        return new UBody(first, web, last, firstBend, lastBend);
     }
 
     private static Fillet Corner(ModelVector3D vertex, ModelVector3D incoming, ModelVector3D outgoing, double radius)
@@ -108,6 +136,10 @@ internal static class ReinforcementBendPath
     private static double Dot(ModelVector3D a, ModelVector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     private static ModelVector3D Cross(ModelVector3D a, ModelVector3D b) =>
         new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+
+    private readonly record struct UBody((ModelVector3D Axis, double Length) First,
+        (ModelVector3D Axis, double Length) Web, (ModelVector3D Axis, double Length) Last,
+        Fillet FirstBend, Fillet LastBend);
 
     private readonly record struct Fillet(ModelVector3D Start, ModelVector3D End, ModelVector3D Center,
         ModelVector3D Normal, double Setback, double Sweep);

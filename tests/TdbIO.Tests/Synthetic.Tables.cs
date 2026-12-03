@@ -59,16 +59,20 @@ internal static partial class Synthetic
 
     public static byte[] StraightReinforcementGroupDb1(int mode, double[] spacing, double extraPlacement = 0,
         double? lastPlacement = null) =>
-        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement));
+        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement, null));
 
     public static byte[] ElbowReinforcementDb1(bool isGroup = false, double armLength = 170, bool withHook = false,
         int groupMode = 1) =>
         ReinforcementDb1(withHook ? [-90, 18, 30, 0, 0, 0] : null, 15, 6, null,
-            isGroup ? (groupMode, groupMode == 2 ? [2d] : [100d, 250, 150], groupMode == 1 ? 75d : 0d, null) : null,
+            isGroup ? (groupMode, groupMode == 2 ? [2d] : [100d, 250, 150], groupMode == 1 ? 75d : 0d, null, null) : null,
             armLength);
 
+    public static byte[] CountedUReinforcementGroupDb1(int count, bool inline, double web = 100) =>
+        ReinforcementDb1(null, 15, 6, web, (2, inline ? [] : [count], 0, null, inline ? count : null));
+
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
-        (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement)? group = null, double? elbow = null)
+        (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement, int? DefinitionCount)? group = null,
+        double? elbow = null)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -77,8 +81,8 @@ internal static partial class Synthetic
         {
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 1);
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(24), -1);
-            if (layout.Mode == 1 || elbow.HasValue)
-                WriteDoubles(place, -5, 30, 5, -5, 30 + 1e-8, -595, 0, 0, layout.ExtraPlacement,
+            if (layout.Mode == 1 || elbow.HasValue || web.HasValue)
+                WriteDoubles(place, -5, 30, 5, -5, layout.Mode == 1 ? 30 + 1e-8 : 30, -595, 0, 0, layout.ExtraPlacement,
                     0, 0, layout.LastPlacement ?? layout.ExtraPlacement);
             else
                 WriteDoubles(place, -5, 30, 0, -5, 630, 0, 0, 0, layout.ExtraPlacement, 0, 0, 0);
@@ -91,13 +95,18 @@ internal static partial class Synthetic
         }
         int components = web.HasValue ? 12 : elbow.HasValue ? 9 : 6;
         byte[] points = Body(120, (0, 50), (8, components));
-        byte[] definition = Body(56, (0, 20), (4, 70), (16, 50), (20, 54), (24, group is null ? 0 : 55), (28, 52));
+        byte[] definition = Body(56, (0, 20), (4, 70), (16, 50), (20, 54),
+            (24, group is null || group.Value.DefinitionCount is not null ? 0 : 55), (28, 52),
+            (32, group?.DefinitionCount ?? 0));
         if (web is double width)
         {
             WriteDoubles(points, 0, 0, 0, 0, 240, 0, width, 240, 0, width, 0, 0);
-            BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(32), 1);
-            BinaryPrimitives.WriteDoubleLittleEndian(definition.AsSpan(40), 2);
-            BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(52), 3);
+            if (hooks is not null)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(32), 1);
+                BinaryPrimitives.WriteDoubleLittleEndian(definition.AsSpan(40), 2);
+                BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(52), 3);
+            }
         }
         else if (elbow is double arm)
         {

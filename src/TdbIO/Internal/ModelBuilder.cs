@@ -602,7 +602,7 @@ internal static class ModelBuilder
                 }
             }
             if (reinforcement.Subtype == 1)
-                reinforcement.Distribution = ReadReinforcementDistribution(definition, setting, points);
+                reinforcement.Distribution = ReadReinforcementDistribution(definition, attribute, setting, points);
             if (FindUniqueRow(origins, reinforcement.Id) is not { } origin) continue;
             const int idOffset = ReinforcementPathReader.ReferencePathIdOffset;
             int first = Bytes.I32(definition.Body.Span, idOffset);
@@ -615,7 +615,8 @@ internal static class ModelBuilder
             if (attribute is not { } attributeRow || setting is not { } settingRow) continue;
             if (reinforcement.Subtype == 1)
             {
-                if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow))
+                bool countInDefinition = reinforcement.Distribution?.DefinitionBarCount is not null;
+                if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition))
                 {
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
                     reinforcement.GroupPlacementCandidate = reinforcement.ExactSpacingCandidates.Count > 0
@@ -635,7 +636,7 @@ internal static class ModelBuilder
             bool hasPlainEnds = source[32..].IndexOfAnyExcept((byte)0) < 0 &&
                 IsZeroReinforcementBlock(points, Bytes.I32(attributeRow.Body.Span, ReinforcementPathReader.HooksIdOffset), 6);
             reinforcement.IsStraightBar = hasPlainEnds && reinforcement.ReferencePath is [var start, var end] && start != end;
-            reinforcement.HasPlainElbowDefinition = hasPlainEnds && reinforcement.ReferencePath.Count == 3;
+            reinforcement.HasPlainBendDefinition = hasPlainEnds && reinforcement.ReferencePath.Count is 3 or 4;
             // The round-ended U has its own definition tail. The nonzero fields have no established meaning.
             reinforcement.HasRoundEndedUDefinition = reinforcement.ReferencePath.Count == 4 &&
                 Bytes.I32(source, 32) != 0 && Bytes.I32(source, 36) == 0 &&
@@ -644,11 +645,14 @@ internal static class ModelBuilder
         }
     }
 
-    private static bool HasTranslatedGroupDefinition(TableRow definition, TableRow attribute, TableRow settings)
+    private static bool HasTranslatedGroupDefinition(TableRow definition, TableRow attribute, TableRow settings,
+        bool countInDefinition)
     {
         ReadOnlySpan<byte> source = definition.Body.Span;
         ReadOnlySpan<byte> flags = settings.Body.Span;
-        return source[8..16].IndexOfAnyExcept((byte)0) < 0 && source[32..].IndexOfAnyExcept((byte)0) < 0 &&
+        const int countOffset = ReinforcementPathReader.DefinitionBarCountOffset;
+        int tailOffset = countInDefinition ? countOffset + sizeof(int) : countOffset;
+        return source[8..16].IndexOfAnyExcept((byte)0) < 0 && source[tailOffset..].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(attribute.Body.Span, ReinforcementPathReader.AttributeTailOffset) == 0 &&
             Bytes.I32(flags, 4) == 0 && Bytes.I32(flags, 8) == 7 && Bytes.I32(flags, 16) == 0 &&
             Bytes.I32(flags, 28) == 1 && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&
@@ -659,7 +663,7 @@ internal static class ModelBuilder
     {
         if (reinforcement is not
             {
-                ReferencePath.Count: 2 or 3,
+                ReferencePath.Count: 2 or 3 or 4,
                 Hooks: [var firstHook, var lastHook],
                 Distribution:
                 {
@@ -668,6 +672,10 @@ internal static class ModelBuilder
                 } distribution,
             } || firstHook != default || lastHook != default || third != default || fourth != default)
             return null;
+
+        int? requested = distribution.RequestedBarCount;
+        if (requested == 1)
+            return new ModelReinforcementGroupPlacement(1, default);
 
         var delta = ReinforcementPathReader.TransformVector(basis,
             new ModelVector3D(last.X - first.X, last.Y - first.Y, last.Z - first.Z));
@@ -690,8 +698,8 @@ internal static class ModelBuilder
 
         // The stored pair spans the two outermost bars. For the supported target-spacing
         // layout the first scalar is the target and the remaining gap slots are zero.
-        if (distribution.RequestedBarCount == 2)
-            return new ModelReinforcementGroupPlacement(2, delta);
+        if (requested is int count)
+            return span / (count - 1) > 1e-6 ? new ModelReinforcementGroupPlacement(count, delta) : null;
         var values = distribution.SpacingValues;
         if (path.Count != 2 || distribution.SpacingModeCode != 3 || values.Count == 0 || values.Count == int.MaxValue)
             return null;
@@ -728,7 +736,7 @@ internal static class ModelBuilder
         block.Body.Span[ReinforcementPathReader.CoordinatesOffset..].IndexOfAnyExcept((byte)0) < 0;
 
     private static ReinforcementDistribution? ReadReinforcementDistribution(TableRow definition,
-        TableRow? setting, ILookup<int, TableRow> blocks)
+        TableRow? attribute, TableRow? setting, ILookup<int, TableRow> blocks)
     {
         ReadOnlySpan<byte> body = definition.Body.Span;
         long offset = definition.Offset + 1;
@@ -745,9 +753,17 @@ internal static class ModelBuilder
             if (code == Bytes.I32(stored, ReinforcementPathReader.OtherSpacingModeOffset)) mode = code;
         }
 
+        int? definitionCount = null;
+        if (mode == ReinforcementDistribution.ByBarCount && Bytes.I32(body, spacingOffset) == 0 &&
+            placement is [_, _, var third, var fourth] && third == default && fourth == default &&
+            Bytes.I32(body, ReinforcementPathReader.DefinitionBarCountOffset) is > 0 and var count &&
+            attribute is { } attributeRow && setting is { } flags &&
+            HasTranslatedGroupDefinition(definition, attributeRow, flags, countInDefinition: true))
+            definitionCount = count;
+
         return mode is null && values.Count == 0 && placement.Count == 0
             ? null
-            : new ReinforcementDistribution(mode, values, placement);
+            : new ReinforcementDistribution(mode, values, placement, definitionCount);
     }
 
     private static IReadOnlyList<ModelPlaneOperation> LinkPlaneOperations(IReadOnlyList<TableSection> sections,

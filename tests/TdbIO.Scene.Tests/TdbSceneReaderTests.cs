@@ -556,6 +556,29 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(5, false)]
+    public void UsesOneClosedMeshForAllBarsInACountedUGroup(int count, bool inline)
+    {
+        using var db1 = new MemoryStream(Synthetic.CountedUReinforcementGroupDb1(count, inline));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var file = Assert.IsType<Db1Document>(TdbFile.Open(db1));
+        var result = TdbSceneReader.Read(file.ReadModel(), new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+        });
+
+        Assert.Equal(1, result.BentReinforcementGroupCount);
+        Assert.Equal(count, result.Document.Instances.Count);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.All(result.Document.Instances, instance => Assert.Equal(mesh.Id, instance.GeometryId));
+        var last = Assert.IsType<Transform3d>(result.Document.Instances[^1].Transform).Translation;
+        Assert.Equal(count == 1 ? 0 : -0.6, last.Z, 12);
+        double area = 2 * 36 * Math.Sin(Math.Tau / 72) * 0.01 * 0.01;
+        Assert.Equal(area, AssertClosedAndMeasureCap(mesh, new(1, 0, 0)), 12);
+    }
+
     [Fact]
     public void SweepsACappedCircularSectionAlongTheNativeReinforcementBends()
     {

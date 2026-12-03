@@ -10,6 +10,7 @@ internal static class ReinforcementPathReader
     internal const int BendRadiiIdOffset = 20;
     internal const int SpacingValuesIdOffset = 24;
     internal const int PlacementPointsIdOffset = 28;
+    internal const int DefinitionBarCountOffset = 32;
     internal const int AttributeTableKey = 54;
     internal const int AttributeRowSize = 32;
     internal const int SettingsIdOffset = 4;

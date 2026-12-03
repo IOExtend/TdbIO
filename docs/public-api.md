@@ -400,16 +400,16 @@ Native JSON exposes those fields as `grade`, `size` and `isStraightBar` when ava
 Each `ReinforcementHook` gives `AngleDegrees`, `InnerRadius` and `StraightLength`. Both lengths
 are in millimetres. Native JSON uses `bendRadii` and `hooks` with those values when available.
 These are shaping inputs for the stored reference path.
-`GetBentPath(actualDiameter)` reconstructs the centerline of supported single bars with one
-plain bend or with a U shape and two identical outward semicircular hooks. It also reconstructs
-the reference centerline of a supported single-bend group. Apply the translations from
+`GetBentPath(actualDiameter)` reconstructs the centerline of supported bars with one
+plain bend, a hook-free U shape, or a U shape with two identical outward semicircular hooks.
+For supported single-bend or hook-free U-shaped groups, it reconstructs the reference centerline. Apply the translations from
 `GroupPlacement` to that centerline for the individual bars. Supply the actual diameter in millimetres.
 `ModelReinforcementPath` gives the ordered segment endpoints and circular segments in model
 coordinates. Each `ModelReinforcementArc` gives the center, centerline radius, unit normal and
 positive sweep angle. Unsupported configurations return `null`.
 `ModelReinforcement.Distribution` and its JSON counterpart `distribution` expose the stored group spacing
-mode, spacing values and local placement points. For code 2, one positive integral spacing value gives
-`RequestedBarCount`. The placement list keeps the original order and zero entries. It describes the
+mode, spacing values and local placement points. For code 2, `RequestedBarCount` reads the
+positive integral value in the spacing list or the count stored directly in the supported definition layout. The placement list keeps the original order and zero entries. It describes the
 stored inputs for a group before distribution of the individual bars.
 For supported exact-spacing groups, `ModelReinforcement.ExactSpacingOffsets` and
 `exactSpacingOffsets` in JSON give one translation per bar, in model millimetres, from the
@@ -423,9 +423,9 @@ layout expose `barCount` and `lastOffset` as `groupPlacement` in JSON.
 For supported straight groups, `ModelReinforcement.StraightGroup` and its `straightGroup`
 JSON counterpart give the bar count and the translation of the last bar from `ReferencePath`.
 `GetOffset(index)` returns the translation of the indexed bar in model millimetres.
-In addition to supported groups with exact intervals, supported layouts include two bars
-with an explicit count and target-spacing groups with a matching stored gap count and perpendicular span.
-The explicit count of two also works for supported single-bend groups.
+In addition to supported groups with exact intervals, supported layouts include straight,
+single-bend and hook-free U-shaped groups with an explicit count. Target-spacing straight groups
+use a matching stored gap count and perpendicular span.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
@@ -561,9 +561,9 @@ in millimetres. `TryGetActualDiameter(grade, size, out diameter)` matches labels
 requires matching rows to agree on the actual diameter.
 
 Pass the catalog through `TdbSceneOptions.ReinforcementCatalog` to draw supported straight single
-bars, single-bend bars and U-shaped single bars with identical outward semicircular hooks. The adapter uses the
+bars, single-bend bars, hook-free U-shaped bars and U-shaped single bars with identical outward semicircular hooks. The adapter uses the
 actual diameter and builds a capped circular mesh. It attaches the bar to its host part when the
-part is present in the scene. The scene supports these paths without plane operations. For supported straight and single-bend groups,
+part is present in the scene. The scene supports these paths without plane operations. For supported straight, single-bend and hook-free U-shaped groups,
 one scene element owns a mesh instanced at the translated locations. Other configurations
 remain available as native model data.
 

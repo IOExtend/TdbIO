@@ -3,15 +3,18 @@ namespace TdbIO;
 /// <summary>The stored distribution inputs for a reinforcement group.</summary>
 public sealed class ReinforcementDistribution
 {
-    private const int ByBarCount = 2;
+    internal const int ByBarCount = 2;
 
     internal ReinforcementDistribution(int? spacingModeCode, IReadOnlyList<double> spacingValues,
-        IReadOnlyList<ModelVector3D> placementPoints)
+        IReadOnlyList<ModelVector3D> placementPoints, int? definitionBarCount = null)
     {
         SpacingModeCode = spacingModeCode;
         SpacingValues = spacingValues;
         PlacementPoints = placementPoints;
+        DefinitionBarCount = definitionBarCount;
     }
+
+    internal int? DefinitionBarCount { get; }
 
     /// <summary>The spacing mode code, when both stored mode fields agree.</summary>
     public int? SpacingModeCode { get; }
@@ -19,12 +22,14 @@ public sealed class ReinforcementDistribution
     /// <summary>The stored spacing inputs in order. Their meaning depends on the spacing mode.</summary>
     public IReadOnlyList<double> SpacingValues { get; }
 
-    /// <summary>The requested count when the group stores one positive integral value in bar count mode.</summary>
+    /// <summary>The requested count stored in the spacing list or definition in bar count mode.</summary>
     public int? RequestedBarCount
     {
         get
         {
-            if (SpacingModeCode != ByBarCount || SpacingValues.Count != 1) return null;
+            if (SpacingModeCode != ByBarCount) return null;
+            if (SpacingValues.Count == 0) return DefinitionBarCount;
+            if (SpacingValues.Count != 1) return null;
             double value = SpacingValues[0];
             return value is >= 1 and <= int.MaxValue && value == Math.Truncate(value) ? (int)value : null;
         }

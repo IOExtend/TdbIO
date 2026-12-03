@@ -37,7 +37,7 @@ public sealed class ModelReinforcement : ModelObject
 
     internal bool HasRoundEndedUDefinition { get; set; }
 
-    internal bool HasPlainElbowDefinition { get; set; }
+    internal bool HasPlainBendDefinition { get; set; }
 
     /// <summary>Builds a supported bent centerline using the actual diameter in millimetres.
     /// For a group, apply the translations from <see cref="GroupPlacement"/> to this reference centerline.</summary>

@@ -30,6 +30,7 @@ public sealed class ModelReinforcementGroupPlacement
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, BarCount);
         if (offsets is not null) return offsets[index];
+        if (BarCount == 1) return default;
         double fraction = (double)index / (BarCount - 1);
         return new ModelVector3D(LastOffset.X * fraction, LastOffset.Y * fraction, LastOffset.Z * fraction);
     }
