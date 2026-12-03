@@ -8,7 +8,7 @@ API between minor releases.
 
 ### Added
 
-- The native model and JSON expose reinforcement objects with their stored numbering and host relationships.
+- The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

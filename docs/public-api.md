@@ -390,7 +390,9 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
 
-The native JSON adds a `reinforcements` array for models with reinforcement objects.
+`ModelReinforcement.ReferencePath` stores the reference vertices in model millimetres, in their original order.
+For a group, the path describes the stored reference even when the group contains several bars.
+The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
 

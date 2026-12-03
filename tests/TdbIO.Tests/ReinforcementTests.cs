@@ -67,6 +67,66 @@ public sealed class ReinforcementTests
         Assert.Equal(JsonValueKind.Null, items[1].GetProperty("numbering").ValueKind);
     }
 
+    [Fact]
+    public void FollowsReferencePointBlocksInLinkOrderAndTransformsTheirCoordinates()
+    {
+        var model = OpenPath().ReadModel();
+        var reinforcement = Assert.Single(model.Reinforcements);
+        Assert.Equal(
+            [new ModelVector3D(100, 200, 300), new ModelVector3D(100, 210, 300), new ModelVector3D(95, 210, 302)],
+            reinforcement.ReferencePath);
+
+        using JsonDocument data = JsonDocument.Parse(model.ToJson());
+        JsonElement path = data.RootElement.GetProperty("reinforcements")[0].GetProperty("referencePath");
+        Assert.Equal(3, path.GetArrayLength());
+        Assert.Equal(95, path[2].GetProperty("x").GetDouble());
+        Assert.Equal(302, path[2].GetProperty("z").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(50, 3, 10.0, 4, "cycle")]
+    [InlineData(0, 4, 10.0, 8, "component count")]
+    [InlineData(0, 3, double.NaN, 24, "finite")]
+    public void ReportsMalformedReferenceBlocksAtTheStoredField(int next, int count, double lastX,
+        int field, string errorText)
+    {
+        var document = OpenPath(next, count, lastX);
+        TableRow second = document.ReadTables().Single(section => section.Key == 52).Rows[0];
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(second.Offset + 1 + field, error.Offset);
+        Assert.Contains(errorText, error.Message);
+    }
+
+    private static Db1Document OpenPath(int next = 0, int count = 3, double lastX = 10)
+    {
+        byte[] coordinates = Body(40, (0, 20), (4, 60));
+        WriteDoubles(coordinates, 8, 100, 200, 300);
+        byte[] axes = Body(52, (48, 60));
+        WriteDoubles(axes, 0, 0, 2, 0, -4, 0, 0);
+        byte[] first = Body(120, (0, 50), (4, 51), (8, 6));
+        WriteDoubles(first, 24, 0, 0, 0, 10, 0, 0);
+        byte[] second = Body(120, (0, 51), (4, next), (8, count));
+        WriteDoubles(second, 24, lastX, 5, 2);
+        byte[] data = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1], (4, Identity(20, 47), 1, 2)),
+            Synthetic.Db1Section(3, 40, [1], (4, coordinates, 1, 2)),
+            Synthetic.Db1Section(47, 52, [1], (4, axes, 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, second, 1, 2), (4, first, 1, 2)),
+            Synthetic.Db1Section(53, 56, [1], (4, Body(56, (0, 20), (16, 50)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
+    private static void WriteDoubles(byte[] body, int offset, params double[] values)
+    {
+        foreach (double value in values)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), value);
+            offset += sizeof(double);
+        }
+    }
+
     private static byte[] Identity(int id, int kind, int parent = 0, Guid guid = default)
     {
         byte[] row = Body(72, (0, id), (4, parent), (28, kind));

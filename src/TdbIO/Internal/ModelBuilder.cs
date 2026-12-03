@@ -521,6 +521,7 @@ internal static class ModelBuilder
 
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         LinkReinforcementHosts(sections, reinforcements, FindObject);
+        LinkReinforcementPaths(sections, reinforcements, partAxes);
 
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
@@ -561,6 +562,32 @@ internal static class ModelBuilder
             if (hostIds.GetValueOrDefault(reinforcement.Id) is not int hostId || hostId <= 0) continue;
             reinforcement.HostId = hostId;
             reinforcement.Host = findObject(hostId);
+        }
+    }
+
+    private static void LinkReinforcementPaths(IReadOnlyList<TableSection> sections,
+        IReadOnlyList<ModelReinforcement> reinforcements, ILookup<int, TableRow> directions)
+    {
+        if (reinforcements.Count == 0) return;
+        var definitions = IndexActiveRows(sections, ReinforcementPathReader.DefinitionTableKey,
+            ReinforcementPathReader.DefinitionRowSize);
+        if (definitions.Count == 0) return;
+
+        var origins = IndexActiveRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
+        var points = IndexActiveRows(sections, ReinforcementPathReader.PointTableKey, ReinforcementPathReader.PointRowSize);
+        foreach (var reinforcement in reinforcements)
+        {
+            if (FindUniqueRow(definitions, reinforcement.Id) is not { } definition ||
+                FindUniqueRow(origins, reinforcement.Id) is not { } origin)
+                continue;
+            const int idOffset = ReinforcementPathReader.ReferencePathIdOffset;
+            int first = Bytes.I32(definition.Body.Span, idOffset);
+            CoordsysRow frame = origin.AsCoordsys();
+            if (first == 0 || FindUniqueRow(directions, frame.AttrId) is not { } basis)
+                continue;
+
+            reinforcement.ReferencePath = ReinforcementPathReader.Read(first, definition.Offset + 1 + idOffset,
+                frame, origin.Offset + 1, basis, points);
         }
     }
 

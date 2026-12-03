@@ -383,6 +383,13 @@ internal static class ModelJsonWriter
             }
             else writer.WriteNull("numbering");
 
+            if (reinforcement.ReferencePath.Count > 0)
+            {
+                writer.WriteStartArray("referencePath");
+                foreach (ModelVector3D point in reinforcement.ReferencePath) WriteVector(writer, null, point);
+                writer.WriteEndArray();
+            }
+
             WriteAttributes(writer, reinforcement);
             writer.WriteEndObject();
         }

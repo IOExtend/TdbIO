@@ -16,6 +16,10 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The numbering entry linked to this object, when present.</summary>
     public ReinforcementNumberingRow? Numbering { get; }
 
+    /// <summary>The stored reference vertices in model coordinates, in millimetres and in file order.
+    /// A reinforcement group can use this path as the basis for several bars.</summary>
+    public IReadOnlyList<ModelVector3D> ReferencePath { get; internal set; } = [];
+
     /// <summary>The stored host identifier, when an unambiguous host relationship is present.</summary>
     public int? HostId { get; internal set; }
 
