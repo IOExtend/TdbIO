@@ -25,4 +25,18 @@ public sealed class ModelRebarModifier : ModelObject
 
     /// <summary>The endpoints of a supported straight modifier in model millimetres. Empty if unresolved.</summary>
     public IReadOnlyList<ModelVector3D> ModelLine { get; internal set; } = [];
+
+    /// <summary>The table 121 settings identifier recorded by the splitter, when present.</summary>
+    public int? SplitterSettingsId { get; internal set; }
+
+    /// <summary>The settings decoded from the unique active table 121 row, when available.</summary>
+    public RebarSplitterSettings? StoredSplitterSettings { get; internal set; }
 }
+
+/// <summary>The stored lap and stagger fields of a RebarSet splitter.</summary>
+/// <param name="LapLength">The stored lap length in millimetres.</param>
+/// <param name="LapSideCode">The stored code for the side of the split that receives the lap.</param>
+/// <param name="StaggerTypeCode">The stored code for the stagger mode.</param>
+/// <param name="StaggerOffset">The stored stagger distance in millimetres, including when staggering is disabled.</param>
+public readonly record struct RebarSplitterSettings(
+    double LapLength, int LapSideCode, int StaggerTypeCode, double StaggerOffset);

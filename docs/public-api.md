@@ -686,6 +686,10 @@ subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.
 modifier's own origin and axes. For straight two-point paths, `ModelLine`
 gives the endpoints in stored order in model millimetres. Native JSON exposes
 the references and resolved lines under `rebarModifiers`.
+For a splitter, `SplitterSettingsId` preserves the settings reference from table 122.
+`StoredSplitterSettings` reads the lap length, lap side, stagger mode and stagger distance
+from the linked table 121 row. Native JSON includes these as `splitterSettingsId` and
+`splitterSettings` when available.
 
 `TeklaModel.GeneratedReinforcementGroups` exposes the active type-10247, subtype-0
 objects. `FindGeneratedReinforcementGroup(id)` and `FindObject(id)` return the same

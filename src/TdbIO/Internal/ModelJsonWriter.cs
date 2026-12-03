@@ -371,6 +371,17 @@ internal static class ModelJsonWriter
             writer.WriteString("guid", modifier.Guid.ToString("D"));
             writer.WriteNumber("subtype", modifier.Subtype);
             if (modifier.PointListId is int pointListId) writer.WriteNumber("pointListId", pointListId);
+            if (modifier.SplitterSettingsId is int splitterSettingsId)
+                writer.WriteNumber("splitterSettingsId", splitterSettingsId);
+            if (modifier.StoredSplitterSettings is { } settings)
+            {
+                writer.WriteStartObject("splitterSettings");
+                writer.WriteNumber("lapLength", settings.LapLength);
+                writer.WriteNumber("lapSideCode", settings.LapSideCode);
+                writer.WriteNumber("staggerTypeCode", settings.StaggerTypeCode);
+                writer.WriteNumber("staggerOffset", settings.StaggerOffset);
+                writer.WriteEndObject();
+            }
             if (modifier.ModelLine.Count > 0)
             {
                 writer.WriteStartArray("modelLine");

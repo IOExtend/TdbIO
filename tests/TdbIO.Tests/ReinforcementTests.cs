@@ -285,6 +285,81 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsStoredSplitterSettingsWithoutALineAndPreservesUnresolvedIds()
+    {
+        var document = OpenSplitterSettings();
+        var model = document.ReadModel();
+        var splitter = model.FindRebarModifier(30)!;
+        Assert.Equal(50, splitter.SplitterSettingsId);
+        Assert.Equal(new RebarSplitterSettings(312.5, 2, 3, 148.25), splitter.StoredSplitterSettings);
+        Assert.Empty(splitter.ModelLine);
+
+        var disabledStagger = model.FindRebarModifier(31)!;
+        Assert.Equal(new RebarSplitterSettings(250, 1, 0, 60), disabledStagger.StoredSplitterSettings);
+        var endDetail = model.FindRebarModifier(32)!;
+        Assert.Null(endDetail.SplitterSettingsId);
+        Assert.Null(endDetail.StoredSplitterSettings);
+        Assert.Equal(52, model.FindRebarModifier(33)!.SplitterSettingsId);
+        Assert.Null(model.FindRebarModifier(33)!.StoredSplitterSettings);
+        Assert.Equal(53, model.FindRebarModifier(34)!.SplitterSettingsId);
+        Assert.Null(model.FindRebarModifier(34)!.StoredSplitterSettings);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var items = json.RootElement.GetProperty("rebarModifiers");
+        var settings = items[0].GetProperty("splitterSettings");
+        Assert.Equal(50, items[0].GetProperty("splitterSettingsId").GetInt32());
+        Assert.Equal(312.5, settings.GetProperty("lapLength").GetDouble());
+        Assert.Equal(2, settings.GetProperty("lapSideCode").GetInt32());
+        Assert.Equal(3, settings.GetProperty("staggerTypeCode").GetInt32());
+        Assert.Equal(148.25, settings.GetProperty("staggerOffset").GetDouble());
+        Assert.False(items[3].TryGetProperty("splitterSettings", out _));
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(32)]
+    public void ReportsANonFiniteSplitterSettingAtItsStoredOffset(int offset)
+    {
+        var document = OpenSplitterSettings(offset);
+        TableRow row = document.ReadTables().Single(section => section.Key == 121).Rows[0];
+        Assert.Equal(row.Offset + 1 + offset, Assert.Throws<InvalidDataException>(() => document.ReadModel()).Offset);
+    }
+
+    private static Db1Document OpenSplitterSettings(int? invalidOffset = null)
+    {
+        byte[] first = Body(76, (0, 50), (28, 3), (40, 2));
+        WriteDoubles(first, 8, 312.5);
+        WriteDoubles(first, 32, 148.25);
+        if (invalidOffset is int offset) WriteDoubles(first, offset, double.NaN);
+
+        byte[] second = Body(76, (0, 51), (40, 1));
+        WriteDoubles(second, 8, 250);
+        WriteDoubles(second, 32, 60);
+        byte[] content = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(30, 96, subtype: 3), 1, 2),
+                (4, Identity(31, 96, subtype: 3), 1, 2),
+                (4, Identity(32, 96, subtype: 1), 1, 2),
+                (4, Identity(33, 96, subtype: 3), 1, 2),
+                (4, Identity(34, 96, subtype: 3), 1, 2)),
+            Synthetic.Db1Section(120, 72, [1], (4, Body(72, (0, 32), (8, 50)), 1, 2)),
+            Synthetic.Db1Section(121, 76, [1],
+                (4, first, 1, 2),
+                (4, second, 1, 2),
+                (4, Body(76, (0, 52), (40, 1)), 1, 2),
+                (4, Body(76, (0, 52), (40, 2)), 1, 2),
+                (12, Body(76, (0, 53), (40, 1)), 1, 2)),
+            Synthetic.Db1Section(122, 16, [1],
+                (4, Body(16, (0, 30), (8, 50)), 1, 2),
+                (4, Body(16, (0, 31), (8, 51)), 1, 2),
+                (4, Body(16, (0, 33), (8, 52)), 1, 2),
+                (4, Body(16, (0, 34), (8, 53)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(content));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
+    [Fact]
     public void ReadsGeneratedReinforcementGroupsAndPreservesUnresolvedMemberIds()
     {
         var model = OpenGeneratedGroups().ReadModel();
