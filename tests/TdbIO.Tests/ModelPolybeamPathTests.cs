@@ -86,6 +86,62 @@ public sealed class ModelPolybeamPathTests
         Assert.NotNull(part.PolybeamPath);
         Assert.Null(part.RectangularSection);
         Assert.Null(part.PolybeamRectangularPlacement);
+        Assert.Null(part.ResolveRectangularPolybeamGeometry());
+    }
+
+    [Fact]
+    public void ResolvesBothCircularBoundariesAtAnObliqueFitting()
+    {
+        var part = Assert.Single(Open(2, code: 40, radius: 0, farMiddle: true, plane: 1, depth: 1).ReadModel().Parts);
+        var origin = new ModelVector3D(120, 130, 10);
+        var normal = new ModelVector3D(1, -2, 0);
+        part.PlaneOperations = [Fitting(part, 1, origin, normal)];
+
+        var stock = Assert.IsType<ModelRectangularPolybeamGeometry>(part.ResolveRectangularPolybeamGeometry(false));
+        Assert.False(stock.HasEndFitting);
+        Assert.Equal(120, stock.BottomCenter.X, 12);
+        Assert.Equal(30, stock.BottomCenter.Y, 12);
+        Assert.Equal(10, stock.BottomCenter.Z, 12);
+        Assert.Equal(-1, stock.ReferenceRadial.X, 12);
+        Assert.Equal(0, stock.ReferenceRadial.Y, 12);
+        Assert.Equal(0, stock.ReferenceRadial.Z, 12);
+        Assert.Equal(40, stock.Height);
+        Assert.Equal(100, stock.InnerBoundary.Radius, 12);
+        Assert.Equal(120, stock.OuterBoundary.Radius, 12);
+        Assert.Equal(0, stock.InnerBoundary.StartAngleRadians);
+        Assert.Equal(0, stock.OuterBoundary.StartAngleRadians);
+        Assert.Equal(3 * Math.PI / 2, stock.InnerBoundary.EndAngleRadians, 12);
+        Assert.Equal(stock.InnerBoundary.EndAngleRadians, stock.OuterBoundary.EndAngleRadians);
+
+        var fitted = Assert.IsType<ModelRectangularPolybeamGeometry>(part.ResolveRectangularPolybeamGeometry());
+        Assert.True(fitted.HasEndFitting);
+        Assert.Equal(stock.InnerBoundary.EndAngleRadians, fitted.InnerBoundary.EndAngleRadians, 12);
+        Assert.True(fitted.OuterBoundary.EndAngleRadians < stock.OuterBoundary.EndAngleRadians);
+        foreach (var arc in new[] { fitted.InnerBoundary, fitted.OuterBoundary })
+        {
+            var (sin, cos) = Math.SinCos(arc.EndAngleRadians);
+            double x = fitted.BottomCenter.X - arc.Radius * cos;
+            double y = fitted.BottomCenter.Y - arc.Radius * sin;
+            Assert.Equal(0, (x - origin.X) * normal.X + (y - origin.Y) * normal.Y, 10);
+        }
+    }
+
+    [Fact]
+    public void UsesStockBoundariesWhenTwoFittingsClaimTheSameEnd()
+    {
+        var part = Assert.Single(Open(2, code: 40, radius: 0, farMiddle: true, plane: 1, depth: 1).ReadModel().Parts);
+        var origin = new ModelVector3D(120, 130, 10);
+        part.PlaneOperations = [Fitting(part, 1, origin, new(1, -2, 0)), Fitting(part, 2, origin, new(1, -3, 0))];
+
+        var stock = Assert.IsType<ModelRectangularPolybeamGeometry>(part.ResolveRectangularPolybeamGeometry(false));
+        Assert.Equal(stock, part.ResolveRectangularPolybeamGeometry());
+    }
+
+    private static ModelPlaneOperation Fitting(ModelPart part, int id, ModelVector3D origin, ModelVector3D normal)
+    {
+        var operand = new ModelObject(id, Guid.Empty, 9, 0, 0, null, null);
+        return new(new RelationRow(id, 9, part.Id, id, "", 0), part, operand,
+            new CoordsysRow(id, id, origin.X, origin.Y, origin.Z, 100), default, normal);
     }
 
     private static Db1Document Open(int type, int code, float radius, double anchorShift = 0,

@@ -722,6 +722,9 @@ The adapter uses them for cavities whose opening meets the target face.
 For supported horizontal three-point arcs, `ModelPart.PolybeamRectangularPlacement` and the native
 JSON object `polybeamRectangularPlacement` give the center offsets along model Z and radially outward
 from the reference arc. `rectangularSection` gives the vertical height and radial width.
+`ModelPart.ResolveRectangularPolybeamGeometry()` returns the inner and outer circular boundaries
+in model millimetres. A supported vertical fitting sets each arc endpoint where its circle crosses the
+plane. Passing `applyFittings: false` returns the untrimmed boundaries.
 
 For supported straight UPE parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
 local Y as a fraction of the section height. The outside of the web lies at the reference line along

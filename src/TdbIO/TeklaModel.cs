@@ -571,6 +571,13 @@ public sealed class ModelPart : ModelObject
     /// <summary>The center offsets for a supported rectangular section on a horizontal polybeam arc.</summary>
     public ModelPolybeamRectangularPlacement? PolybeamRectangularPlacement { get; internal init; }
 
+    /// <summary>Resolves the two circular boundaries of a supported horizontal rectangular polybeam.</summary>
+    /// <param name="applyFittings">Whether to resolve the stored vertical fittings at the reference endpoints.</param>
+    /// <returns>The geometry in model millimetres, or null when the path or placement is unsupported.
+    /// An unresolved fit leaves the boundaries at their reference angles.</returns>
+    public ModelRectangularPolybeamGeometry? ResolveRectangularPolybeamGeometry(bool applyFittings = true) =>
+        Internal.RectangularPolybeamGeometryReader.Read(this, applyFittings);
+
     /// <summary>The supported placement of a straight UPE channel, or null when unresolved.</summary>
     public ModelChannelSectionPlacement? ChannelSectionPlacement { get; internal init; }
 
