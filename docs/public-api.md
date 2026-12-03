@@ -423,6 +423,9 @@ base plate before other model operations.
 `ModelPart.GetCenteredPlateGeometry(catalog)` also resolves supported numeric slab and plate tool profiles using
 the supplied model catalog. If that catalog has no exact entry or fixed definition with the same name,
 the number gives the thickness in millimetres. Scene and HTML export use the same lookup.
+For a straight-edged form-82 slab with depth code 2 and zero offset, the reader projects local Z
+residuals up to 0.0000001 mm when the K13 reference point confirms the positive face at half a
+thickness from K10. The slab's stored point coordinates remain available in `StoredGeometry`.
 
 A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside

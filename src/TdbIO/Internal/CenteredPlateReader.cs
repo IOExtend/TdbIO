@@ -75,9 +75,28 @@ internal static class CenteredPlateReader
         return double.Hypot(double.Hypot(x, y), z) <= anchorTolerance;
     }
 
-    internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame, IReadOnlyList<GeometryListPoint> contour)
+    internal static ModelPlateGeometry? ReadNumericSlab(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
     {
-        if (ReadPlanarBoundary(contour, out var arcs) is not { } boundary)
+        var plate = Read(thickness, frame, contour);
+        if (plate is not null || start is not { } anchor || !HasOnlyDepthPositioning(positioning) ||
+            Bytes.I32(positioning, DepthModeOffset) != 2 || Bytes.F32(positioning, DepthShiftOffset) != 0 ||
+            contour.Any(point => point.Code != 0 || point.Parameters != default))
+            return plate;
+
+        // The signed offset puts K13 on the positive face even when the contour has local Z roundoff.
+        const double slabPlaneToleranceMm = 1e-7;
+        return Read(thickness, frame, contour, slabPlaneToleranceMm) is { } projected &&
+            MatchesAnchor(frame.Origin, projected.Normal, anchor, -thickness / 2) ? projected : null;
+    }
+
+    internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour) => Read(thickness, frame, contour, planeToleranceMm: 1e-8);
+
+    private static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, double planeToleranceMm)
+    {
+        if (ReadPlanarBoundary(contour, planeToleranceMm, out var arcs) is not { } boundary)
             return null;
         int count = boundary.Count;
 
@@ -136,9 +155,8 @@ internal static class CenteredPlateReader
     }
 
     private static List<ModelVector3D>? ReadPlanarBoundary(IReadOnlyList<GeometryListPoint> points,
-        out List<ModelPlateArc>? arcs)
+        double planeToleranceMm, out List<ModelPlateArc>? arcs)
     {
-        const double planeToleranceMm = 1e-8;
         arcs = null;
         int count = points.Count;
         var first = points[0];

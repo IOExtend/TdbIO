@@ -770,7 +770,12 @@ internal static class ModelBuilder
             (obj.Type == 11 && attributes.FormType == 2 && row.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0);
         if (numericForm && attributes is { Profile: "" } && attributes.ObjType == obj.Type &&
             CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double numericThickness))
-            return (null, CenteredPlateReader.Read(numericThickness, basis, points));
+        {
+            var numericPlate = obj.Type == 2
+                ? CenteredPlateReader.ReadNumericSlab(numericThickness, basis, points, row.Body.Span, start)
+                : CenteredPlateReader.Read(numericThickness, basis, points);
+            return (null, numericPlate);
+        }
 
         if (obj.Type == 11 && (attributes is not { ObjType: 11, FormType: 2 } ||
             !string.Equals(attributes.Profile, "PL", StringComparison.OrdinalIgnoreCase) ||

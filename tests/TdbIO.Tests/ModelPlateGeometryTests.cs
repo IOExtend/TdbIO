@@ -162,6 +162,38 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(2, 0f, 1e-7, -6.25, 0, true)]
+    [InlineData(2, 0f, -6e-8, -6.25, 0, true)]
+    [InlineData(2, 0f, 2e-7, -6.25, 0, false)]
+    [InlineData(2, 0f, 6e-8, 6.25, 0, false)]
+    [InlineData(2, 0f, 6e-8, null, 0, false)]
+    [InlineData(2, 2f, 6e-8, -6.25, 0, false)]
+    [InlineData(1, 0f, 6e-8, -6.25, 0, false)]
+    [InlineData(2, 0f, 6e-8, -6.25, 10, false)]
+    public void ProjectsRoundoffForNumericSlabsWithAConfirmedPositiveFace(
+        int depthMode, float depthOffset, double pointZ, double? referenceOffset, int pointCode, bool resolved)
+    {
+        GeometryListPointParameters corner = pointCode == 0 ? default : new(5, 5, 0, 0);
+        var part = Assert.Single(Open(prefix: "", objType: 2, form: 82, depthMode: depthMode, depthOffset: depthOffset,
+            pointZ: pointZ, pointCode: pointCode, corner: corner, referenceOffset: referenceOffset).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([], [], definitions: [])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.Null(part.GetCenteredPlateGeometry(null));
+        var raw = Assert.IsType<ModelPartGeometry>(part.StoredGeometry);
+        Assert.Equal(pointZ, raw.Points![1].Position.Z);
+        var plate = part.GetCenteredPlateGeometry(catalog);
+        if (!resolved)
+        {
+            Assert.Null(plate);
+            return;
+        }
+        Assert.NotNull(plate);
+        Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+        Assert.All(plate.PositiveFace, point => Assert.Equal(16.25, point.X));
+    }
+
+    [Theory]
     [InlineData("12.5", false, false, 0, 0)]
     [InlineData("12.5", true, true, 0, 0)]
     [InlineData("12.5", true, false, 10, 0)]
