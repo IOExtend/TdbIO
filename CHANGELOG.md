@@ -37,6 +37,7 @@ API between minor releases.
 - Resolve both boundaries of each part penetration on the bolt group's stored local reference axis.
 - Match complete bolt center patterns between model databases and their drawing snapshots.
 - Read saved round hole tolerances, report drawn diameters and match supported shifted bolt patterns.
+- Resolve a bolt group's model-space frame when its stored penetration boundaries select one orientation.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.

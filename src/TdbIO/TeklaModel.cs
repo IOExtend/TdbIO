@@ -597,6 +597,10 @@ public sealed class ModelBolt : ModelObject
     /// <summary>The unique active table 108 attribute record referenced by the bolt group, or null when unavailable.</summary>
     public BoltAttrRow? StoredAttributes { get; internal init; }
 
+    /// <summary>Resolves the stored local frame when the available straight-edged plate faces select one orientation.</summary>
+    /// <returns>A model-space transform including the saved planar shifts, or null when the frame is unresolved.</returns>
+    public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);
+
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
 

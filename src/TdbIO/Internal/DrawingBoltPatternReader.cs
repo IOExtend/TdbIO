@@ -13,12 +13,12 @@ internal static class DrawingBoltPatternReader
             points.Any(point => point.Position.Z != 0 || point.Code != 0))
             return null;
 
-        if (Unit(frame.XAxisPoint.X - frame.Origin.X, frame.XAxisPoint.Y - frame.Origin.Y,
-                frame.XAxisPoint.Z - frame.Origin.Z) is not { } u ||
-            Unit(frame.YAxisPoint.X - frame.Origin.X, frame.YAxisPoint.Y - frame.Origin.Y,
-                frame.YAxisPoint.Z - frame.Origin.Z) is not { } v ||
-            Unit(second.X - first.X, second.Y - first.Y, second.Z - first.Z) is not { } x ||
-            Math.Abs(Dot(u, v)) > 1e-6 || Math.Abs(Dot(x, Cross(u, v))) > 1e-6)
+        if (new ModelVector3D(frame.XAxisPoint.X - frame.Origin.X, frame.XAxisPoint.Y - frame.Origin.Y,
+                frame.XAxisPoint.Z - frame.Origin.Z).Unit() is not { } u ||
+            new ModelVector3D(frame.YAxisPoint.X - frame.Origin.X, frame.YAxisPoint.Y - frame.Origin.Y,
+                frame.YAxisPoint.Z - frame.Origin.Z).Unit() is not { } v ||
+            new ModelVector3D(second.X - first.X, second.Y - first.Y, second.Z - first.Z).Unit() is not { } x ||
+            Math.Abs(u.Dot(v)) > 1e-6 || Math.Abs(x.Dot(u.Cross(v))) > 1e-6)
             return null;
 
         var centers = new List<CircleObservation>();
@@ -33,11 +33,11 @@ internal static class DrawingBoltPatternReader
 
         var origin = new ModelVector3D(first.X - frame.Origin.X, first.Y - frame.Origin.Y, first.Z - frame.Origin.Z);
         double scale = view.StoredScale;
-        var paperOrigin = new DrawingPoint2D(Dot(origin, u) / scale, Dot(origin, v) / scale);
-        var xAxis = new DrawingPoint2D(Dot(x, u) / scale, Dot(x, v) / scale);
+        var paperOrigin = new DrawingPoint2D(origin.Dot(u) / scale, origin.Dot(v) / scale);
+        var xAxis = new DrawingPoint2D(x.Dot(u) / scale, x.Dot(v) / scale);
         if (!MatchesPattern(0, 0) &&
-            (bolt.StoredPositioning is not { Field8: 0, Field12: 0, Field16: 0, Field20: 0, Field24: 0, PlaneCode: 0,
-                Field36: 0, Field40: 0, DepthCode: 0 } placement || !MatchesPattern(placement.Field4, placement.PlaneOffset)))
+            (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true } placement ||
+                !MatchesPattern(placement.Field4, placement.PlaneOffset)))
             return null;
 
         return centers.Select(center => new DrawingBoltCenter(center.Point, view.ToModelPlanePoint(center.Point)!.Value)
@@ -83,17 +83,6 @@ internal static class DrawingBoltPatternReader
     }
 
     private static bool Near(DrawingPoint2D a, DrawingPoint2D b) => double.Hypot(a.X - b.X, a.Y - b.Y) <= CenterTolerance;
-
-    private static ModelVector3D? Unit(double x, double y, double z)
-    {
-        double length = double.Hypot(double.Hypot(x, y), z);
-        return double.IsFinite(length) && length > 0 ? new ModelVector3D(x / length, y / length, z / length) : null;
-    }
-
-    private static double Dot(ModelVector3D a, ModelVector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
-
-    private static ModelVector3D Cross(ModelVector3D a, ModelVector3D b) =>
-        new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 
     private readonly record struct CircleObservation(DrawingPoint2D Point, double? Radius);
 }

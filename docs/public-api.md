@@ -468,6 +468,13 @@ and Y from the first table 36 point when both table 142 endpoints agree within
 `BoltAttrRow.PenetrationSpan` exposes the separately stored
 span in table 108. The value at offset 280 remains available as `Field280`.
 
+`ModelBolt.ResolveLocalFrame()` resolves the frame for supported planar positioning
+when the reference penetration boundaries fit the faces of the available
+straight-edged plates in exactly one orientation. It uses the direction
+between the stored bolt references for X and includes the stored X and Y shifts
+in the transform origin. `ModelBoltFrame.ToModelPoint(localPoint)` then maps a
+stored local point into model coordinates.
+
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
 objects to bolt groups by view and GUID. For a face-on snapshot view, it
 returns the saved circle or arc centers when all of them match the modeled

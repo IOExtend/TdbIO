@@ -25,6 +25,10 @@ public readonly record struct PositioningRow(int Id, float Field4, float Field8,
     /// <summary>The expected row body size in bytes.</summary>
     public const int ExpectedRowSize = 52;
 
+    internal bool SupportsBoltPlanarOffsets => this is
+        { Field8: 0, Field12: 0, Field16: 0, Field20: 0, Field24: 0, PlaneCode: 0, Field36: 0, Field40: 0, DepthCode: 0 } &&
+        float.IsFinite(Field4) && float.IsFinite(PlaneOffset);
+
     /// <summary>Reads the stored fields of a positioning row body.</summary>
     public static PositioningRow Decode(ReadOnlySpan<byte> body)
     {

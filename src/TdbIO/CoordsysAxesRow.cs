@@ -6,7 +6,19 @@ namespace TdbIO;
 /// <param name="X">The X component.</param>
 /// <param name="Y">The Y component.</param>
 /// <param name="Z">The Z component.</param>
-public readonly record struct ModelVector3D(double X, double Y, double Z);
+public readonly record struct ModelVector3D(double X, double Y, double Z)
+{
+    internal ModelVector3D? Unit()
+    {
+        double length = double.Hypot(double.Hypot(X, Y), Z);
+        return double.IsFinite(length) && length > 0 ? new ModelVector3D(X / length, Y / length, Z / length) : null;
+    }
+
+    internal double Dot(ModelVector3D other) => X * other.X + Y * other.Y + Z * other.Z;
+
+    internal ModelVector3D Cross(ModelVector3D other) =>
+        new(Y * other.Z - Z * other.Y, Z * other.X - X * other.Z, X * other.Y - Y * other.X);
+}
 
 /// <summary>Shifts the center of a symmetric I-section relative to the part reference line.</summary>
 /// <param name="HeightFactor">Fraction of the profile height to shift along positive local Y.</param>
