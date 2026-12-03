@@ -27,6 +27,14 @@ public sealed class ModelRebarLegSurface : ModelObject
     /// <summary>The face selector in the parent part's coordinate system, when the selector row resolves.</summary>
     public RebarLegSurfacePick? StoredPick { get; internal set; }
 
+    /// <summary>Resolves the picked planar face of a supported straight rectangular parent, including its cuts.</summary>
+    /// <param name="profileCatalog">An optional catalog used to resolve numerically named cut operand profiles.</param>
+    /// <returns>The boundary in model millimetres, or null if the pick or the face cannot be resolved.</returns>
+    public ModelRebarLegSurfaceContour? ResolvePlanarContour(ProfileCatalogDocument? profileCatalog = null) =>
+        ParentPart is { } part && ResolveModelPick() is { } pick
+            ? Internal.RectangularRebarLegSurfaceReader.Read(part, pick, profileCatalog)
+            : null;
+
     /// <summary>Transforms the face selector to model coordinates using the stored parent frame.</summary>
     /// <returns>The point in model millimetres and the unit normal, or null when the selector or frame is unavailable.</returns>
     public RebarLegSurfacePick? ResolveModelPick()
@@ -51,3 +59,10 @@ public sealed class ModelRebarLegSurface : ModelObject
 /// <param name="Point">The point in millimetres.</param>
 /// <param name="Normal">The normal in the same coordinate system.</param>
 public readonly record struct RebarLegSurfacePick(ModelVector3D Point, ModelVector3D Normal);
+
+/// <summary>The contour of a picked planar face of a RebarSet surface parent.</summary>
+/// <param name="Normal">The outward unit normal in model coordinates.</param>
+/// <param name="OuterBoundary">The vertices of the outer loop, counterclockwise as seen from outside.</param>
+/// <param name="Holes">The clockwise inner loops, when the face has holes.</param>
+public sealed record ModelRebarLegSurfaceContour(ModelVector3D Normal, IReadOnlyList<ModelVector3D> OuterBoundary,
+    IReadOnlyList<IReadOnlyList<ModelVector3D>> Holes);

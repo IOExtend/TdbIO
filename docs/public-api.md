@@ -680,6 +680,12 @@ available. The resulting point and normal identify a picked face plane. The surf
 polygon depends on the parent solid. Native JSON includes `rebarLegSurfaces` when present
 and the `legSurfaceIds` and `modifierIds` arrays on linked reinforcement objects.
 
+For a straight rectangular parent, `ResolvePlanarContour(profileCatalog)` returns the
+picked face after supported end fittings and solid cuts. It gives the outer boundary,
+inner loops and outward normal in model coordinates. It supports convex straight-edged
+cutting prisms and transverse sections through plate-shaped cutters with straight or
+circular edges. Supply the profile catalog when a numeric cutter profile is ambiguous.
+
 `TeklaModel.FindRebarModifier(id)` resolves end detail modifiers (type 96,
 subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.
 `StoredPoints` follows the saved table 36 reference, and `StoredFrame` uses the
