@@ -612,34 +612,42 @@ internal static class ModelBuilder
 
             reinforcement.ReferencePath = ReinforcementPathReader.Read(first, definition.Offset + 1 + idOffset,
                 frame, origin.Offset + 1, basis, points);
-            reinforcement.IsStraightBar = reinforcement.Subtype == 0 &&
-                reinforcement.ReferencePath is [var start, var end] && start != end &&
-                attribute is { } attributeRow && setting is { } settingRow &&
-                HasPlainStraightBarSettings(definition, attributeRow, settingRow, points);
+            if (reinforcement.Subtype != 0 || attribute is not { } attributeRow || setting is not { } settingRow ||
+                !HasNeutralSingleBarPlacement(definition, attributeRow, settingRow, points))
+                continue;
+
+            ReadOnlySpan<byte> source = definition.Body.Span;
+            reinforcement.IsStraightBar = reinforcement.ReferencePath is [var start, var end] && start != end &&
+                source[32..].IndexOfAnyExcept((byte)0) < 0 &&
+                IsZeroReinforcementBlock(points, Bytes.I32(attributeRow.Body.Span, ReinforcementPathReader.HooksIdOffset), 6);
+            // The round-ended U has its own definition tail. The nonzero fields have no established meaning.
+            reinforcement.HasRoundEndedUDefinition = reinforcement.ReferencePath.Count == 4 &&
+                Bytes.I32(source, 32) != 0 && Bytes.I32(source, 36) == 0 &&
+                double.IsFinite(Bytes.F64(source, 40)) && Bytes.F64(source, 40) != 0 &&
+                Bytes.I32(source, 48) == 0 && Bytes.I32(source, 52) != 0;
         }
     }
 
-    private static bool HasPlainStraightBarSettings(TableRow definition, TableRow attribute, TableRow setting,
+    private static bool HasNeutralSingleBarPlacement(TableRow definition, TableRow attribute, TableRow setting,
         ILookup<int, TableRow> blocks)
     {
         ReadOnlySpan<byte> source = definition.Body.Span;
         ReadOnlySpan<byte> bar = attribute.Body.Span;
         ReadOnlySpan<byte> flags = setting.Body.Span;
-        // This layout has a single reference segment, neutral placement and no added end features.
-        return source[8..16].IndexOfAnyExcept((byte)0) < 0 && Bytes.I32(source, 24) == 0 &&
-            source[32..].IndexOfAnyExcept((byte)0) < 0 && Bytes.I32(bar, ReinforcementPathReader.AttributeTailOffset) == 0 &&
+        return source[8..16].IndexOfAnyExcept((byte)0) < 0 &&
+            Bytes.I32(source, ReinforcementPathReader.SpacingValuesIdOffset) == 0 &&
+            Bytes.I32(bar, ReinforcementPathReader.AttributeTailOffset) == 0 &&
             Bytes.I32(flags, 8) == 7 && flags[16..28].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(flags, 28) == 1 && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0 &&
-            IsZeroBlock(Bytes.I32(source, ReinforcementPathReader.PlacementPointsIdOffset), 12) &&
-            IsZeroBlock(Bytes.I32(bar, ReinforcementPathReader.HooksIdOffset), 6);
-
-        bool IsZeroBlock(int id, int size) =>
-            FindUniqueRow(blocks, id) is { } block &&
-            Bytes.I32(block.Body.Span, ReinforcementPathReader.NextBlockIdOffset) == 0 &&
-            Bytes.I32(block.Body.Span, ReinforcementPathReader.ComponentCountOffset) == size &&
-            block.Body.Span[ReinforcementPathReader.CoordinatesOffset..].IndexOfAnyExcept((byte)0) < 0;
+            IsZeroReinforcementBlock(blocks, Bytes.I32(source, ReinforcementPathReader.PlacementPointsIdOffset), 12);
     }
+
+    private static bool IsZeroReinforcementBlock(ILookup<int, TableRow> blocks, int id, int size) =>
+        FindUniqueRow(blocks, id) is { } block &&
+        Bytes.I32(block.Body.Span, ReinforcementPathReader.NextBlockIdOffset) == 0 &&
+        Bytes.I32(block.Body.Span, ReinforcementPathReader.ComponentCountOffset) == size &&
+        block.Body.Span[ReinforcementPathReader.CoordinatesOffset..].IndexOfAnyExcept((byte)0) < 0;
 
     private static ReinforcementDistribution? ReadReinforcementDistribution(TableRow definition,
         TableRow? setting, ILookup<int, TableRow> blocks)

@@ -51,20 +51,32 @@ internal static partial class Synthetic
             FirstSectionLead(), Concat(sections));
 
     public static byte[] StraightReinforcementDb1(bool withHook = false, double bendRadius = 12,
-        double hookAngle = -90, int hookComponents = 6)
+        double hookAngle = -90, int hookComponents = 6) =>
+        ReinforcementDb1(withHook ? [hookAngle, 15, 28, 0, 0, 0] : null, bendRadius, hookComponents, web: null);
+
+    public static byte[] BentReinforcementDb1(double web = 100, double endHookAngle = -180) =>
+        ReinforcementDb1([-180, 20, 45, endHookAngle, 20, 45], 15, 6, web);
+
+    private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web)
     {
         byte[] axes = Body(52, (48, 60));
         BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
         BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
-        byte[] points = Body(120, (0, 50), (8, 6));
-        BinaryPrimitives.WriteDoubleLittleEndian(points.AsSpan(48), 2000);
-        byte[] hook = Body(120, (0, 53), (8, hookComponents));
-        if (withHook)
+        byte[] points = Body(120, (0, 50), (8, web.HasValue ? 12 : 6));
+        byte[] definition = Body(56, (0, 20), (4, 70), (16, 50), (20, 54), (28, 52));
+        if (web is double width)
         {
-            BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(24), hookAngle);
-            BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(32), 15);
-            BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(40), 28);
+            WriteDoubles(points, 0, 0, 0, 0, 240, 0, width, 240, 0, width, 0, 0);
+            BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(32), 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(definition.AsSpan(40), 2);
+            BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(52), 3);
         }
+        else
+        {
+            WriteDoubles(points, 0, 0, 0, 2000, 0, 0);
+        }
+        byte[] hook = Body(120, (0, 53), (8, hookComponents));
+        if (hooks is not null) WriteDoubles(hook, hooks);
         byte[] bend = Body(120, (0, 54), (8, 1));
         BinaryPrimitives.WriteDoubleLittleEndian(bend.AsSpan(24), bendRadius);
         byte[] grade = Body(45, (0, 90));
@@ -83,8 +95,14 @@ internal static partial class Synthetic
             Db1Section(51, 60, [1], (4, Body(60, (0, 80), (8, 7), (28, 1), (44, 1)), 1, 2)),
             Db1Section(52, 120, [1], (4, points, 1, 2), (4, Body(120, (0, 52), (8, 12)), 1, 2),
                 (4, hook, 1, 2), (4, bend, 1, 2)),
-            Db1Section(53, 56, [1], (4, Body(56, (0, 20), (4, 70), (16, 50), (20, 54), (28, 52)), 1, 2)),
+            Db1Section(53, 56, [1], (4, definition, 1, 2)),
             Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2))));
+
+        static void WriteDoubles(byte[] body, params double[] values)
+        {
+            for (int i = 0; i < values.Length; i++)
+                BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(24 + i * sizeof(double)), values[i]);
+        }
 
         static byte[] Body(int size, params (int Offset, int Value)[] words)
         {

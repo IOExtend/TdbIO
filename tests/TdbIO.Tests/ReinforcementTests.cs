@@ -167,6 +167,36 @@ public sealed class ReinforcementTests
         Assert.Equal(0, json.GetProperty("hooks")[1].GetProperty("angleDegrees").GetDouble());
     }
 
+    [Fact]
+    public void ReconstructsTheNativeCenterlineOfAnOutwardHookedU()
+    {
+        using var stream = new MemoryStream(Synthetic.BentReinforcementDb1());
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var bar = Assert.Single(model.Reinforcements);
+        var path = Assert.IsType<ModelReinforcementPath>(bar.GetBentPath(20));
+
+        Assert.False(bar.IsStraightBar);
+        Assert.Equal(new ModelVector3D(-60, 75, 0), path.Vertices[0]);
+        Assert.Equal(new ModelVector3D(160, 75, 0), path.Vertices[^1]);
+        Assert.Equal([1, 3, 5, 7], path.Arcs.Select(arc => arc.StartVertexIndex));
+        Assert.Equal([30d, 25, 25, 30], path.Arcs.Select(arc => arc.Radius));
+        Assert.Equal([Math.PI, Math.PI / 2, Math.PI / 2, Math.PI], path.Arcs.Select(arc => arc.SweepRadians));
+        Assert.Equal(new ModelVector3D(25, 215, 0), path.Arcs[1].Center);
+        Assert.Null(bar.GetBentPath(double.NaN));
+        Assert.Null(bar.GetBentPath(70));
+    }
+
+    [Theory]
+    [InlineData(40, -180)]
+    [InlineData(100, 180)]
+    [InlineData(100, -90)]
+    public void SkipsOverlappingBendsAndUnverifiedHookLayouts(double width, double angle)
+    {
+        using var stream = new MemoryStream(Synthetic.BentReinforcementDb1(width, angle));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.Null(Assert.Single(model.Reinforcements).GetBentPath(20));
+    }
+
     [Theory]
     [InlineData(-1, 90, 6, 54, 24, "bend radius must be nonnegative")]
     [InlineData(double.PositiveInfinity, 90, 6, 54, 24, "finite")]

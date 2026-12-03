@@ -736,11 +736,13 @@ public sealed class CliTests : IDisposable
     }
 
     [Theory]
-    [InlineData("fixture.scene.json")]
-    [InlineData("fixture.html")]
-    public void Export_OptionalCatalogDrawsStraightReinforcement(string filename)
+    [InlineData("fixture.scene.json", false)]
+    [InlineData("fixture.html", false)]
+    [InlineData("fixture.scene.json", true)]
+    [InlineData("fixture.html", true)]
+    public void Export_OptionalCatalogDrawsSupportedReinforcement(string filename, bool bent)
     {
-        string input = File("fixture.db1", StraightReinforcementDb1());
+        string input = File("fixture.db1", bent ? BentReinforcementDb1() : StraightReinforcementDb1());
         string catalog = File("rebar_database.inp", Ascii("TEST GRADE SIZE U 16 20"));
         string output = Path.Combine(_folder, filename);
 

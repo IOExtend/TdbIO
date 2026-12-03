@@ -12,6 +12,7 @@ API between minor releases.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.
 - Reinforcement exposes catalog grade and size. Scene JSON and HTML can draw verified straight single bars from an explicitly supplied `rebar_database.inp`.
 - The native reinforcement model and JSON expose stored internal bend radii and hook dimensions.
+- The native model reconstructs the centerline of supported U-shaped bars with identical outward semicircular hooks. Scene JSON and HTML draw them when supplied with a reinforcement catalog.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

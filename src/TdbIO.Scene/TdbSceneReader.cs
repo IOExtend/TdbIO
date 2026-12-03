@@ -115,6 +115,7 @@ public static class TdbSceneReader
         int catalogShapeCount = 0;
         int catalogOutlineCount = 0;
         int straightReinforcementCount = 0;
+        int bentReinforcementCount = 0;
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? RoundSectionMesh.FindExtensions(model) : [];
         var joinedOperands = roundExtensions.Values.Select(extension => extension.OperandId).ToHashSet();
@@ -583,11 +584,26 @@ public static class TdbSceneReader
         {
             foreach (var bar in model.Reinforcements)
             {
-                if (bar is not { IsStraightBar: true, PlaneOperations.Count: 0, Grade: { } grade, Size: { } size,
-                        ReferencePath: [var start, var end] } ||
-                    !reinforcementCatalog.TryGetActualDiameter(grade, size, out double diameter) ||
-                    RoundSectionMesh.CreateStraightBar(nextGeomId, start, end, diameter) is not { } mesh)
+                if (bar is not { PlaneOperations.Count: 0, Grade: { } grade, Size: { } size } ||
+                    !reinforcementCatalog.TryGetActualDiameter(grade, size, out double diameter))
                     continue;
+
+                SceneGeometry mesh;
+                if (bar is { IsStraightBar: true, ReferencePath: [var start, var end] } &&
+                    RoundSectionMesh.CreateStraightBar(nextGeomId, start, end, diameter) is { } cylinder)
+                {
+                    mesh = cylinder;
+                    straightReinforcementCount++;
+                }
+                else if (bar.GetBentPath(diameter) is { } bentPath)
+                {
+                    mesh = RoundReinforcementMesh.Create(nextGeomId, bentPath, diameter);
+                    bentReinforcementCount++;
+                }
+                else
+                {
+                    continue;
+                }
 
                 long elementId = nextElemId++;
                 long parentId = bar.HostId is int host && partElementMap.TryGetValue(host, out long partElementId)
@@ -630,7 +646,6 @@ public static class TdbSceneReader
                 nextGeomId++;
                 convertedElements++;
                 elementsWithGeometry++;
-                straightReinforcementCount++;
             }
         }
 
@@ -638,7 +653,7 @@ public static class TdbSceneReader
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
-            catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount);
+            catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch
