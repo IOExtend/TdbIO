@@ -721,6 +721,12 @@ leg surfaces with staggered splitters. Both wall sections and the curved
 facets must stay constant across the group's vertical clearance band. The
 saved extent supplies the split-side end and the stations use twice the guide pitch.
 
+`ResolveJoinedSplitLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+resolves individual centerlines where a straight leg joins a circular leg at a
+wall fitting. The straight leg ends at a supported end face or a sloped polygonal
+cut with cover applied to the bar axis. Supply the profile catalog when a numeric
+cutter profile must be resolved.
+
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
 supported U-shaped paths with layer-dependent side cover and a shared bridge
