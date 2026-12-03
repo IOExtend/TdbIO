@@ -1,0 +1,20 @@
+namespace TdbIO;
+
+/// <summary>Two consecutive hole records describing a bolt penetration through one part.</summary>
+/// <param name="First">The first boundary in stored hole-number order.</param>
+/// <param name="Second">The second boundary in stored hole-number order.</param>
+public readonly record struct ModelBoltPenetration(ModelBoltHole First, ModelBoltHole Second)
+{
+    /// <summary>The positive distance between the two stored offsets along the bolt axis.</summary>
+    public double Length => First.PointZ - Second.PointZ;
+}
+
+/// <summary>The two stored intermediate coordinates and count from a table 142 row.</summary>
+/// <param name="First">The first stored intermediate point.</param>
+/// <param name="Second">The second stored intermediate point.</param>
+/// <param name="HoleRecordCount">The stored number of table 140 boundary rows.</param>
+public readonly record struct ModelBoltHoleSpan(ModelPoint First, ModelPoint Second, int HoleRecordCount)
+{
+    /// <summary>The distance between the stored intermediate points.</summary>
+    public double Length => double.Hypot(double.Hypot(First.X - Second.X, First.Y - Second.Y), First.Z - Second.Z);
+}

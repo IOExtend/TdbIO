@@ -274,13 +274,14 @@ internal static class ModelBuilder
             });
         }
 
-        var patternPtsByBolt = new Dictionary<int, List<ModelPoint>>();
+        var holeSpansByBolt = new Dictionary<int, List<ModelBoltHoleSpan>>();
         foreach (var (bp, offset) in boltPtRows)
         {
-            if (!patternPtsByBolt.TryGetValue(bp.BoltId, out var list))
-                patternPtsByBolt[bp.BoltId] = list = new List<ModelPoint>();
-            list.Add(new ModelPoint(0, bp.IntPoint1X, bp.IntPoint1Y, bp.IntPoint1Z) { Offset = offset });
-            list.Add(new ModelPoint(0, bp.IntPoint2X, bp.IntPoint2Y, bp.IntPoint2Z) { Offset = offset + 24 });
+            if (!holeSpansByBolt.TryGetValue(bp.BoltId, out var list))
+                holeSpansByBolt[bp.BoltId] = list = new List<ModelBoltHoleSpan>();
+            var first = new ModelPoint(0, bp.IntPoint1X, bp.IntPoint1Y, bp.IntPoint1Z) { Offset = offset };
+            var second = new ModelPoint(0, bp.IntPoint2X, bp.IntPoint2Y, bp.IntPoint2Z) { Offset = offset + 24 };
+            list.Add(new(first, second, bp.NumHoles));
         }
 
         var bolts = new List<ModelBolt>(boltRows.Count);
@@ -292,7 +293,13 @@ internal static class ModelBuilder
             var pt1 = points.TryGetValue(b.FirstPointId, out var p1) ? p1 : (ModelPoint?)null;
             var pt2 = points.TryGetValue(b.SecondPointId, out var p2) ? p2 : (ModelPoint?)null;
             var holes = holesByBolt.GetValueOrDefault(b.Id) ?? (IReadOnlyList<ModelBoltHole>)Array.Empty<ModelBoltHole>();
-            var positions = patternPtsByBolt.GetValueOrDefault(b.Id) ?? (IReadOnlyList<ModelPoint>)Array.Empty<ModelPoint>();
+            IReadOnlyList<ModelBoltHoleSpan> spans = holeSpansByBolt.TryGetValue(b.Id, out var savedSpans) ? savedSpans.AsReadOnly() : [];
+            ModelPoint[] positions = spans.Count == 0 ? [] : new ModelPoint[checked(spans.Count * 2)];
+            for (int i = 0; i < spans.Count; i++)
+            {
+                positions[2 * i] = spans[i].First;
+                positions[2 * i + 1] = spans[i].Second;
+            }
             var numAttrs = numAttrsByObj.GetValueOrDefault(b.Id);
             var strAttrs = strAttrsByObj.GetValueOrDefault(b.Id);
 
@@ -312,6 +319,8 @@ internal static class ModelBuilder
                 numAttrs)
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
+                HoleSpans = spans,
+                Penetrations = BoltPenetrationReader.Read(holes, spans),
                 StoredAttributes = FindUniqueRow(boltAttributes, b.BoltAttrId)?.AsBoltAttr(),
                 StoredPositioning = FindUniqueRow(positioning, b.PositioningAttrId)?.AsPositioning(),
                 StoredPointList = b.PolygonId > 0

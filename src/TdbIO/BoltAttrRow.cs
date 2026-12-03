@@ -18,6 +18,12 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
     /// <summary>The expected row body size in bytes.</summary>
     public const int ExpectedRowSize = 316;
 
+    /// <summary>The single-precision value stored at body offset 280.</summary>
+    public float Field280 { get; internal init; }
+
+    /// <summary>The stored span of the part penetrations along the axis, at body offset 288.</summary>
+    public float PenetrationSpan { get; internal init; }
+
     /// <summary>Decodes the given body with the default text decoding rules.</summary>
     public static BoltAttrRow Decode(ReadOnlySpan<byte> body) => Decode(body, null);
 
@@ -44,6 +50,10 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
 
         return new(Bytes.I32(body, 0), Bytes.I32(body, 20),
             Bytes.Text(body, 50, 42, encoding, codePage), Bytes.Text(body, 94, 62, encoding, codePage),
-            Bytes.Text(body, 156, 96, encoding, codePage), Bytes.F32(body, 252));
+            Bytes.Text(body, 156, 96, encoding, codePage), Bytes.F32(body, 252))
+        {
+            Field280 = Bytes.F32(body, 280),
+            PenetrationSpan = Bytes.F32(body, 288)
+        };
     }
 }

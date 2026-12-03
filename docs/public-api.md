@@ -455,6 +455,12 @@ Its points are in table 36 block order and use the stored coordinate frame.
 ID with no active blocks has a null `Points` collection.
 `ModelBolt.StoredAttributes` gives the saved standard, nominal diameter and
 point count when the bolt attribute ID resolves to a unique active row.
+`ModelBolt.HoleSpans` preserves the endpoints and the boundary record count from
+table 142. `Penetrations` pairs the table 140 entries in hole-number order when
+one span accounts for all the records and each pair has a matching part and
+axial length. Each pair retains both original hole records. A part can occur in
+more than one pair. `BoltAttrRow.PenetrationSpan` exposes the separately stored
+span in table 108. The value at offset 280 remains available as `Field280`.
 
 `BoltAssemblyCatalog.Read(path/stream)` reads the `BoltAssemblies` and `Bolts`
 arrays of an explicitly supplied JSON `.bass` export. `FindScrews(attributes)`

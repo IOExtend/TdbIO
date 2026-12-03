@@ -954,7 +954,7 @@ public readonly record struct ObjectPhaseRow(int ObjectId, int PhaseNumber)
 /// <param name="IntPoint2X">Second intermediate coordinate X.</param>
 /// <param name="IntPoint2Y">Second intermediate coordinate Y.</param>
 /// <param name="IntPoint2Z">Second intermediate coordinate Z.</param>
-/// <param name="NumHoles">Number of holes in the pattern.</param>
+/// <param name="NumHoles">The count of hole boundary records in table 140.</param>
 public readonly record struct BoltHolePointsRow(
     int BoltId,
     double IntPoint1X,

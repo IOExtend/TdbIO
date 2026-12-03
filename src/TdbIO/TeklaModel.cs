@@ -579,8 +579,14 @@ public sealed class ModelBolt : ModelObject
     /// <summary>The individual holes penetrating the connected parts.</summary>
     public IReadOnlyList<ModelBoltHole> Holes { get; }
 
-    /// <summary>The 3D coordinates of the bolt locations in the pattern.</summary>
+    /// <summary>The intermediate coordinates from table 142, in row and endpoint order.</summary>
     public IReadOnlyList<ModelPoint> Positions { get; }
+
+    /// <summary>The stored intermediate point pairs and row counts, in table 142 order.</summary>
+    public IReadOnlyList<ModelBoltHoleSpan> HoleSpans { get; internal init; } = [];
+
+    /// <summary>The paired boundaries of part penetrations in hole-number order, when the stored rows agree.</summary>
+    public IReadOnlyList<ModelBoltPenetration> Penetrations { get; internal init; } = [];
 
     /// <summary>The saved table 36 point list reference, or null when the bolt row has no positive list identifier.</summary>
     public ModelBoltPointList? StoredPointList { get; internal init; }
