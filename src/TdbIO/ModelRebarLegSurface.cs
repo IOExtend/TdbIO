@@ -32,8 +32,21 @@ public sealed class ModelRebarLegSurface : ModelObject
     /// <returns>The boundary in model millimetres, or null if the pick or the face cannot be resolved.</returns>
     public ModelRebarLegSurfaceContour? ResolvePlanarContour(ProfileCatalogDocument? profileCatalog = null) =>
         ParentPart is { } part && ResolveModelPick() is { } pick
-            ? Internal.RectangularRebarLegSurfaceReader.Read(part, pick, profileCatalog)
+            ? Internal.RebarLegSurfaceGeometryReader.ReadPlanar(part, pick, profileCatalog)
             : null;
+
+    /// <summary>Resolves the picked planar face or the ordered faces of a supported curved side, including their cuts.</summary>
+    /// <param name="profileCatalog">An optional catalog used to resolve numerically named cut operand profiles.</param>
+    /// <returns>The face contours in model millimetres. Empty if the stored pick or supported geometry cannot be resolved.</returns>
+    public IReadOnlyList<ModelRebarLegSurfaceContour> ResolveContours(ProfileCatalogDocument? profileCatalog = null)
+    {
+        if (ParentPart is not { } part || ResolveModelPick() is not { } pick)
+            return [];
+        if (part.PolybeamPath is not null)
+            return Internal.RebarLegSurfaceGeometryReader.ReadCurved(part, pick, profileCatalog);
+        return Internal.RebarLegSurfaceGeometryReader.ReadPlanar(part, pick, profileCatalog) is { } contour
+            ? Array.AsReadOnly(new[] { contour }) : [];
+    }
 
     /// <summary>Transforms the face selector to model coordinates using the stored parent frame.</summary>
     /// <returns>The point in model millimetres and the unit normal, or null when the selector or frame is unavailable.</returns>

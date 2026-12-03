@@ -686,6 +686,12 @@ inner loops and outward normal in model coordinates. It supports convex straight
 cutting prisms and transverse sections through plate-shaped cutters with straight or
 circular edges. Supply the profile catalog when a numeric cutter profile is ambiguous.
 
+`ResolveContours(profileCatalog)` gives the same planar contour as one entry or
+returns the ordered facets of a supported curved side of a horizontal rectangular
+polybeam. For a curved side, the saved pick must identify a unique chord subdivision
+of the stored arc. The method resolves the connected facets after the supported cuts
+and returns an empty list when it cannot resolve that surface.
+
 `TeklaModel.FindRebarModifier(id)` resolves end detail modifiers (type 96,
 subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.
 `StoredPoints` follows the saved table 36 reference, and `StoredFrame` uses the

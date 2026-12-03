@@ -1,11 +1,11 @@
 namespace TdbIO.Internal;
 
-internal static class RectangularRebarLegSurfaceReader
+internal static partial class RebarLegSurfaceGeometryReader
 {
     private const double PlaneTolerance = 1e-5;
     private const double DirectionTolerance = 1e-8;
 
-    internal static ModelRebarLegSurfaceContour? Read(ModelPart part, RebarLegSurfacePick pick,
+    internal static ModelRebarLegSurfaceContour? ReadPlanar(ModelPart part, RebarLegSurfacePick pick,
         ProfileCatalogDocument? profileCatalog)
     {
         if (part.ResolveRectangularMemberGeometry() is not { } stock)
@@ -20,8 +20,33 @@ internal static class RectangularRebarLegSurfaceReader
                 return null;
         }
 
-        if (FindFace(start, end, pick) is not { } face ||
-            Delta(face[1], face[0]).Unit() is not { } x ||
+        return FindFace(start, end, pick) is { } face && ReadCuts(part, profileCatalog) is { } cuts
+            ? ReadFace(face, cuts, pick.Point) : null;
+    }
+
+    private static IReadOnlyList<FaceCut>? ReadCuts(ModelPart part, ProfileCatalogDocument? profileCatalog)
+    {
+        var cuts = new List<FaceCut>(part.GeometryOperations.Count);
+        foreach (var operation in part.GeometryOperations)
+        {
+            var operand = operation.Operand;
+            if (!operation.IsCut || operand.GeometryOperations.Count != 0 ||
+                operand.PlaneOperations.Any(plane => plane.Relation.Type != 12))
+                return null;
+            var trims = operand.PlaneOperations.Select(plane => new ModelCutBoundaryPlane(plane.Origin, plane.Normal)).ToArray();
+            var plate = operation.ResolveContourCutGeometry(profileCatalog);
+            var prism = operation.ResolveFiniteCutPrismGeometry() ?? plate?.ResolveConvexPrismGeometry();
+            if (prism is null && plate is null)
+                return null;
+            cuts.Add(new(prism, plate, trims));
+        }
+        return cuts;
+    }
+
+    private static ModelRebarLegSurfaceContour? ReadFace(IReadOnlyList<ModelVector3D> face,
+        IReadOnlyList<FaceCut> cuts, ModelVector3D? pickedPoint)
+    {
+        if (Delta(face[1], face[0]).Unit() is not { } x ||
             Delta(face[1], face[0]).Cross(Delta(face[^1], face[0])).Unit() is not { } normal)
             return null;
         var plane = new FacePlane(face[0], x, normal.Cross(x), normal);
@@ -30,34 +55,30 @@ internal static class RectangularRebarLegSurfaceReader
             return null;
 
         var tools = new List<FacePoint[]>();
-        foreach (var operation in part.GeometryOperations)
+        foreach (var cut in cuts)
         {
-            var operand = operation.Operand;
-            if (!operation.IsCut || operand.GeometryOperations.Count != 0 ||
-                operand.PlaneOperations.Any(plane => plane.Relation.Type != 12))
-                return null;
-            var trims = operand.PlaneOperations.Select(plane => new ModelCutBoundaryPlane(plane.Origin, plane.Normal));
-            var plate = operation.ResolveContourCutGeometry(profileCatalog);
-            var prism = operation.ResolveFiniteCutPrismGeometry() ?? plate?.ResolveConvexPrismGeometry();
-            if (prism is not null)
+            if (cut.Prism is { } prism)
             {
-                var planes = prism.SidePlanes.Append(prism.StartPlane).Append(prism.EndPlane).Concat(trims);
+                var planes = prism.SidePlanes.Append(prism.StartPlane).Append(prism.EndPlane).Concat(cut.Trims);
                 var contour = ClipToPlanes(boundary, plane, planes);
                 if (contour.Length >= 3 && ConvexFaceDifference.TwiceArea(contour) > 0)
                     tools.Add(contour);
             }
-            else if (plate is null || !AddPlateSections(tools, plane, plate, trims))
+            else if (cut.Plate is not { } plate || !AddPlateSections(tools, plane, plate, cut.Trims))
                 return null;
         }
 
+        FacePoint? point = pickedPoint is { } pick ? plane.Project(pick) : null;
+        if (tools.Count == 0)
+            return point is not { } p || ConvexFaceDifference.Contains(boundary, p)
+                ? new(normal, Array.AsReadOnly(face.ToArray()), []) : null;
         if (ConvexFaceDifference.Read(boundary, tools) is not { } loops)
             return null;
-        var point = plane.Project(pick.Point);
         FacePoint[]? outer = null;
         var holes = new List<IReadOnlyList<FacePoint>>();
         foreach (var loop in loops.Where(loop => ConvexFaceDifference.TwiceArea(loop) > 0))
         {
-            if (!ConvexFaceDifference.Contains(loop, point))
+            if (point is { } p && !ConvexFaceDifference.Contains(loop, p))
                 continue;
             if (outer is not null)
                 return null;
@@ -69,7 +90,7 @@ internal static class RectangularRebarLegSurfaceReader
         {
             if (!ConvexFaceDifference.Contains(outer, loop[0]))
                 continue;
-            if (ConvexFaceDifference.Contains(loop, point))
+            if (point is { } p && ConvexFaceDifference.Contains(loop, p))
                 return null;
             holes.Add(loop);
         }
@@ -268,6 +289,9 @@ internal static class RectangularRebarLegSurfaceReader
 
     private static ModelVector3D Along(ModelVector3D a, ModelVector3D v, double t) =>
         new(a.X + v.X * t, a.Y + v.Y * t, a.Z + v.Z * t);
+
+    private sealed record FaceCut(ModelCutPrismGeometry? Prism, ModelPlateGeometry? Plate,
+        IReadOnlyList<ModelCutBoundaryPlane> Trims);
 
     private readonly record struct FacePlane(ModelVector3D Origin, ModelVector3D X, ModelVector3D Y, ModelVector3D Normal)
     {

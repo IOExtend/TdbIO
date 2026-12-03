@@ -96,6 +96,80 @@ public sealed class RebarLegSurfaceContourTests
         Assert.Null(Surface(part, 15).ResolvePlanarContour());
     }
 
+    [Theory]
+    [InlineData(false, 110.0)]
+    [InlineData(true, 90.0)]
+    public void ResolvesTheOrderedChordFacesOfEitherCurvedSide(bool inner, double radius)
+    {
+        var part = CurvedPart();
+        var surface = CurvedSurface(part, inner);
+        var faces = surface.ResolveContours();
+        Assert.Equal(4, faces.Count);
+        Assert.Null(surface.ResolvePlanarContour());
+        for (int i = 0; i < faces.Count; i++)
+        {
+            var face = faces[i];
+            double start = i * Math.PI / 8;
+            double end = (i + 1) * Math.PI / 8;
+            Assert.Equal(4, face.OuterBoundary.Count);
+            Assert.Empty(face.Holes);
+            CheckVertex(face, start, 0);
+            CheckVertex(face, end, 0);
+            CheckVertex(face, start, 20);
+            CheckVertex(face, end, 20);
+            double normalAngle = (i + 0.5) * Math.PI / 8;
+            Assert.Equal((inner ? -1 : 1) * Math.Cos(normalAngle), face.Normal.X, 10);
+            Assert.Equal((inner ? -1 : 1) * Math.Sin(normalAngle), face.Normal.Y, 10);
+        }
+
+        void CheckVertex(ModelRebarLegSurfaceContour face, double angle, double z) =>
+            Assert.Contains(face.OuterBoundary, p => Math.Abs(p.X - radius * Math.Cos(angle)) < 1e-6 &&
+                Math.Abs(p.Y - radius * Math.Sin(angle)) < 1e-6 && Math.Abs(p.Z - z) < 1e-6);
+    }
+
+    [Fact]
+    public void AppliesTheCutToAllFacetsAndRequiresThePickToSurvive()
+    {
+        var part = CurvedPart();
+        ModelVector3D[] Ring(double z) => [new(-30, -30, z), new(130, -30, z), new(130, 130, z), new(-30, 130, z)];
+        part.GeometryOperations = [PlateCut(1, part, new(13, new(0, 0, 1), Ring(12), Ring(25)))];
+
+        var faces = CurvedSurface(part, inner: false).ResolveContours();
+        Assert.Equal(4, faces.Count);
+        Assert.All(faces, face =>
+        {
+            Assert.Equal(4, face.OuterBoundary.Count);
+            Assert.Equal(12, face.OuterBoundary.Max(p => p.Z), 8);
+        });
+        Assert.Empty(CurvedSurface(part, inner: false, z: 16).ResolveContours());
+    }
+
+    [Fact]
+    public void LeavesTheArcUnresolvedWhenThePickDoesNotIdentifyAChord()
+    {
+        var part = CurvedPart();
+        var surface = CurvedSurface(part, inner: false);
+        var pick = surface.StoredPick!.Value;
+        surface.StoredPick = pick with { Point = pick.Point with { X = pick.Point.X + 0.1 } };
+        Assert.Empty(surface.ResolveContours());
+    }
+
+    [Fact]
+    public void LeavesTheCurvedSideUnresolvedIfAFittingShortensIt()
+    {
+        var part = CurvedPart();
+        var normal = new ModelVector3D(1, -0.2, 0).Unit()!.Value;
+        part.PlaneOperations =
+        [
+            new(new(10, 9, part.Id, 11, "", 0), part, part, new(11, 0, 0, 100, 0, 0), default, normal),
+        ];
+        var fitted = Assert.IsType<ModelRectangularPolybeamGeometry>(part.ResolveRectangularPolybeamGeometry());
+        Assert.True(fitted.HasEndFitting);
+        Assert.True(fitted.OuterBoundary.EndAngleRadians < Math.PI / 2);
+        Assert.Empty(CurvedSurface(part, inner: false).ResolveContours());
+        Assert.Equal(4, CurvedSurface(part, inner: true).ResolveContours().Count);
+    }
+
     private static ModelPart Part() =>
         new(1, Guid.Empty, 2, 0, 0, null, null, "", "", "", "", 1, 0, 0, "",
             new(1, 0, 0, 0), new(2, 100, 0, 0), 100, null)
@@ -111,6 +185,29 @@ public sealed class RebarLegSurfaceContourTests
             ParentPart = part,
             StoredPick = new(new(x, 10, 0), new(0, 1, 0)),
         };
+
+    private static ModelPart CurvedPart() =>
+        new(1, Guid.Empty, 2, 2, 0, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, 100, 0, 0), new(2, 0, 100, 0), 100 * Math.PI / 2, null)
+        {
+            LocalFrame = new(default, new(1, new(1, 0, 0), new(0, 1, 0))),
+            RectangularSection = new(20, 20),
+            PolybeamRectangularPlacement = new(10, 0),
+            PolybeamPath = new([new(100, 0, 0), new(0, 100, 0)], new(0, default, new(0, 0, 1), 100, Math.PI / 2)),
+        };
+
+    private static ModelRebarLegSurface CurvedSurface(ModelPart part, bool inner, double z = 8)
+    {
+        const double middle = 3 * Math.PI / 16;
+        double apothem = (inner ? 90 : 110) * Math.Cos(Math.PI / 16);
+        var normal = new ModelVector3D(Math.Cos(middle), Math.Sin(middle), 0);
+        return new(default, 0, null, null)
+        {
+            ParentPart = part,
+            StoredPick = new(new(apothem * normal.X, apothem * normal.Y, z),
+                inner ? new(-normal.X, -normal.Y, 0) : normal),
+        };
+    }
 
     private static ModelPartGeometryOperation PlateCut(int id, ModelPart part, ModelPlateGeometry geometry)
     {
