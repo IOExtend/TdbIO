@@ -505,6 +505,20 @@ public sealed partial class TdbSceneReaderTests
             double n = double.Hypot(1, k);
             SetPlaneOperations(model, (9, new(station, 0, 0), new(1 / n, 0, k / n)));
         }
+        var fitted = Assert.IsType<ModelFittedTaperedSectionGeometry>(
+            Assert.Single(model.Parts).ResolveFittedTaperedISectionGeometry());
+        double normalLength = double.Hypot(1, tilt);
+        Assert.Equal(new ModelVector3D(-1 / normalLength, 0, -tilt / normalLength), fitted.StartNormal);
+        Assert.Equal(native.Axis, fitted.EndNormal);
+        Assert.Equal(native.EndContour.ToArray(), fitted.EndContour.ToArray());
+        for (int i = 0; i < fitted.StartContour.Count; i++)
+        {
+            var point = fitted.StartContour[i];
+            Assert.Equal(station, point.X + tilt * point.Z, 10);
+            Assert.Equal(native.StartContour[i].Z, point.Z, 10);
+            Assert.Equal(native.StartContour[i].Y + (native.EndContour[i].Y - native.StartContour[i].Y) * point.X / 1000,
+                point.Y, 10);
+        }
         var result = TdbSceneReader.Read(model);
         var mesh = Assert.Single(result.Document.Geometries);
 
@@ -521,6 +535,50 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(0.23 - 0.09 * firstX, mesh.Vertices.Max(p => p.Y), 12);
         Assert.Equal(0.14, mesh.Vertices.Where(p => p.X == 1).Max(p => p.Y), 12);
         Assert.Contains(mesh.Normals!, n => Math.Abs(n.X / n.Y - 0.09) < 1e-12 && n.Y > 0);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 300, 700, true)]
+    [InlineData(-4, 4, 350, 650, false)]
+    [InlineData(0, 0, 500, 700, false)]
+    public void ResolvesTwoTaperedFitsOnlyWhenTheEndsAreAssignedAndDoNotCross(
+        double firstSlope, double lastSlope, double firstStation, double lastStation, bool resolved)
+    {
+        var model = SinglePartModel("PHI", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2,
+            frame: new(new(0, 60, 0), new(3, new(1, 0, 0), new(0, 1, 0))),
+            taperedISection: new(250, 160, 8, 12, 130, -20));
+        SetPlaneOperations(model, (9, new(firstStation, 0, 0), BackwardNormal(firstSlope)),
+            (9, new(lastStation, 0, 0), BackwardNormal(lastSlope)));
+
+        var fitted = Assert.Single(model.Parts).ResolveFittedTaperedISectionGeometry();
+        Assert.Equal(resolved, fitted.HasValue);
+        Assert.Equal(resolved ? 1 : 0, TdbSceneReader.Read(model).TaperedISectionCount);
+        if (fitted is not { } geometry) return;
+        Assert.Equal(new ModelVector3D(-1, 0, 0), geometry.StartNormal);
+        Assert.Equal(new ModelVector3D(1, 0, 0), geometry.EndNormal);
+        Assert.All(geometry.StartContour, point => Assert.Equal(firstStation, point.X, 10));
+        Assert.All(geometry.EndContour, point => Assert.Equal(lastStation, point.X, 10));
+
+        static ModelVector3D BackwardNormal(double slope)
+        {
+            double length = double.Hypot(1, slope);
+            return new(-1 / length, 0, -slope / length);
+        }
+    }
+
+    [Fact]
+    public void RejectsATaperedFitParallelToASlopingEdge()
+    {
+        var model = SinglePartModel("PHI", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2,
+            frame: new(new(0, 60, 0), new(3, new(1, 0, 0), new(0, 1, 0))),
+            taperedISection: new(250, 160, 8, 12, 130, -20));
+        double length = double.Hypot(1, 0.09);
+        SetPlaneOperations(model, (9, new(200, 0, 0), new(0.09 / length, 1 / length, 0)));
+
+        var part = Assert.Single(model.Parts);
+        Assert.NotNull(part.ResolveEndFittings()?.Start);
+        Assert.Null(part.ResolveFittedTaperedISectionGeometry());
+        Assert.Equal(0, TdbSceneReader.Read(model).TaperedISectionCount);
     }
 
     [Theory]

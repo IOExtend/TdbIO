@@ -477,6 +477,10 @@ public sealed class ModelPart : ModelObject
     /// <summary>Resolves the base end contours of a supported straight tapered I-section in model millimetres.</summary>
     public ModelTaperedSectionGeometry? ResolveTaperedISectionGeometry() => Internal.StraightMemberFrameReader.ReadTaperedI(this);
 
+    /// <summary>Resolves the end contours and outward normals after applying supported fittings to a tapered I-section.</summary>
+    public ModelFittedTaperedSectionGeometry? ResolveFittedTaperedISectionGeometry() =>
+        Internal.SectionEndFittingReader.ReadTaperedI(this);
+
     /// <summary>The shape catalog GUID of a supported item, when the model stores one.</summary>
     public Guid? CatalogShapeId { get; internal init; }
 

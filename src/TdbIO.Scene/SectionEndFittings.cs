@@ -59,31 +59,6 @@ internal static class SectionEndFittings
         geometry.Normals = normals;
     }
 
-    internal static bool TryFitTaperedRings(ModelPart part, Vector3d axis, double length, Vector3d[] near, Vector3d[] far,
-        out Vector3d nearNormal, out Vector3d farNormal)
-    {
-        nearNormal = farNormal = axis;
-        if (part.ResolveEndFittings() is not { } fittings) return false;
-        var first = EndPlane.Create(fittings.Start, axis);
-        var last = EndPlane.Create(fittings.End, axis);
-        if (first is null && last is null) return true;
-        nearNormal = first?.Normal ?? axis;
-        farNormal = last?.Normal ?? axis;
-
-        // Follow each sloping edge of the loft to the fitting plane.
-        for (int i = 0; i < near.Length; i++)
-        {
-            Vector3d from = near[i], direction = far[i] - from;
-            double a = first?.AlongEdgeFrom(from, direction) ?? 0;
-            double b = last?.AlongEdgeFrom(from, direction) ?? 1;
-            if (!double.IsFinite(a) || !double.IsFinite(b) || !((b - a) * length >= 1e-6))
-                return false;
-            if (first.HasValue) near[i] = from + direction * a;
-            if (last.HasValue) far[i] = from + direction * b;
-        }
-        return true;
-    }
-
     private readonly record struct EndPlane(Vector3d Origin, Vector3d Normal, double AxisProjection)
     {
         internal static EndPlane? Create(ModelPlaneOperation? operation, Vector3d axis)
@@ -97,13 +72,5 @@ internal static class SectionEndFittings
         }
 
         internal double AlongAxisFrom(Vector3d point) => Vector3d.Dot(Origin - point, Normal) / AxisProjection;
-
-        internal double AlongEdgeFrom(Vector3d point, Vector3d direction)
-        {
-            double advance = Vector3d.Dot(direction, Normal);
-            return advance > DirectionTolerance * direction.Length
-                ? Vector3d.Dot(Origin - point, Normal) / advance
-                : double.NaN;
-        }
     }
 }

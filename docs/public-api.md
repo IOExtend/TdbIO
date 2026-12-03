@@ -664,7 +664,13 @@ points, web and flange sizes, and the lower flange offset along local Y, all in 
 The lower flange runs parallel to the reference axis and the top flange thickness is measured
 perpendicular to the sloping surface.
 `ModelPart.ResolveTaperedISectionGeometry()` returns the two base contours with corresponding
-vertices in model millimetres. The scene adapter uses them to apply fittings and build the final mesh.
+vertices in model millimetres. `ModelPart.ResolveFittedTaperedISectionGeometry()` intersects the
+corresponding longitudinal edges with the assigned fitting planes and returns both end contours
+and their outward normals. A missing or unassigned end fitting keeps that end's base contour.
+The method returns null for an unresolved axis or a midpoint fitting with no clear assignment.
+It also returns null if an edge cannot reach its fitting plane in the forward direction or if the
+fitted ends cross, touch, or leave less than 0.001 mm of axial length at a vertex. The scene adapter
+triangulates the resulting contours.
 
 `ModelPart.PolybeamPath` and native JSON `polybeamPath` expose ordered model-space path vertices in
 millimetres and one circular edge for supported polybeams and polybeam cut operands. The path resolves
