@@ -1,0 +1,26 @@
+namespace TdbIO;
+
+/// <summary>The stored attributes and point-list references of a subtype-9 reinforcement definition.</summary>
+/// <param name="Attributes">The resolved table 114 row, when available.</param>
+/// <param name="Elements8">The table 115 elements reached from byte 8 of the table 113 row, in link order.</param>
+/// <param name="Elements12">The table 117 elements reached from byte 12 of the table 113 row, in link order.</param>
+public sealed record ModelReinforcementSubtype9Definition(
+    ReinforcementSubtype9Attributes? Attributes,
+    IReadOnlyList<ReinforcementSubtype9Element> Elements8,
+    IReadOnlyList<ReinforcementSubtype9Element> Elements12);
+
+/// <summary>The resolved text values and a stored scalar of a table 114 row.</summary>
+/// <param name="Id">The attribute row identifier.</param>
+/// <param name="Text8">The string referenced at byte 8, when resolved.</param>
+/// <param name="Text12">The string referenced at byte 12, when resolved.</param>
+/// <param name="Text16">The string referenced at byte 16, when resolved.</param>
+/// <param name="Text20">The string referenced at byte 20, when resolved.</param>
+/// <param name="Field24">The raw double-precision value stored at byte 24.</param>
+public readonly record struct ReinforcementSubtype9Attributes(
+    int Id, string? Text8, string? Text12, string? Text16, string? Text20, double Field24);
+
+/// <summary>One element of a stored subtype-9 reinforcement definition.</summary>
+/// <param name="Id">The element identifier in table 115 or 117.</param>
+/// <param name="PointListId">The referenced table 36 point-list identifier.</param>
+/// <param name="Points">The points in stored order and in their stored coordinate frame, when resolved.</param>
+public readonly record struct ReinforcementSubtype9Element(int Id, int PointListId, IReadOnlyList<GeometryListPoint>? Points);

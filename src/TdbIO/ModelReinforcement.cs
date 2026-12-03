@@ -91,6 +91,9 @@ public sealed class ModelReinforcement : ModelObject
 
     /// <summary>The host object resolved from <see cref="HostId"/>, when it is in the model.</summary>
     public ModelObject? Host { get; internal set; }
+
+    /// <summary>The stored definition for a supported type-47, subtype-9 layout, when present.</summary>
+    public ModelReinforcementSubtype9Definition? StoredSubtype9Definition { get; internal set; }
 }
 
 /// <summary>The stored dimensions of a reinforcing bar hook.</summary>

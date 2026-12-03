@@ -597,6 +597,13 @@ The native JSON adds a `reinforcements` array for models with reinforcement obje
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
 
+`ModelReinforcement.StoredSubtype9Definition` exposes the stored definition for supported
+type-47, subtype-9 objects. It resolves the table 114 text fields and scalar, and follows the
+two table 102 chains in stored order to the table 115 and 117 elements. Each element exposes
+its referenced table 36 points in their stored coordinate frame. The field names with numeric
+suffixes refer to byte positions in the definition or attribute row. This API exposes the
+stored definition for interoperability. Bar placement and final geometry remain unresolved.
+
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and
 the JSON field `fabricationPositionNumber` contain `StartNumber + FPos - 1`.

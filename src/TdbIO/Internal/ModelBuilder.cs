@@ -540,6 +540,7 @@ internal static class ModelBuilder
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         LinkReinforcementHosts(sections, reinforcements, FindObject);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
+        LinkReinforcementSubtype9(sections, reinforcements, stringPool, geometryPoints);
 
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
@@ -581,6 +582,89 @@ internal static class ModelBuilder
             reinforcement.HostId = hostId;
             reinforcement.Host = findObject(hostId);
         }
+    }
+
+    private static void LinkReinforcementSubtype9(IReadOnlyList<TableSection> sections,
+        IReadOnlyList<ModelReinforcement> reinforcements, IReadOnlyDictionary<int, string> stringPool,
+        ILookup<int, TableRow> geometryPoints)
+    {
+        if (!reinforcements.Any(reinforcement => reinforcement.Subtype == 9)) return;
+        var definitions = IndexActiveRows(sections, 113, 28, alternateRowSize: 36);
+        if (definitions.Count == 0) return;
+
+        var attributes = IndexActiveRows(sections, 114, 58);
+        var blocks = IndexActiveRows(sections, 102, 60);
+        var elements8 = IndexActiveRows(sections, 115, 28, alternateRowSize: 32);
+        var elements12 = IndexActiveRows(sections, 117, 32);
+        foreach (var reinforcement in reinforcements)
+        {
+            if (reinforcement.Subtype != 9 || FindUniqueRow(definitions, reinforcement.Id) is not { } definition)
+                continue;
+
+            const int elements8Offset = 8;
+            const int elements12Offset = 12;
+            var body = definition.Body.Span;
+            if (body[16..].IndexOfAnyExcept((byte)0) >= 0) continue;
+            long offset = definition.Offset + 1;
+            var attribute = ReadReinforcementSubtype9Attributes(FindUniqueRow(attributes, Bytes.I32(body, 4)), stringPool);
+            reinforcement.StoredSubtype9Definition = new ModelReinforcementSubtype9Definition(attribute,
+                ReadReinforcementSubtype9Elements(Bytes.I32(body, elements8Offset), offset + elements8Offset,
+                    blocks, elements8, geometryPoints),
+                ReadReinforcementSubtype9Elements(Bytes.I32(body, elements12Offset), offset + elements12Offset,
+                    blocks, elements12, geometryPoints));
+        }
+    }
+
+    private static ReinforcementSubtype9Attributes? ReadReinforcementSubtype9Attributes(TableRow? row,
+        IReadOnlyDictionary<int, string> stringPool)
+    {
+        if (row is not { } attribute) return null;
+        var body = attribute.Body.Span;
+        double value = Bytes.F64(body, 24);
+        if (!double.IsFinite(value))
+            throw FormatError.At("reinforcement subtype-9 attribute value must be finite", attribute.Offset + 25);
+
+        return new ReinforcementSubtype9Attributes(Bytes.I32(body, 0),
+            stringPool.GetValueOrDefault(Bytes.I32(body, 8)), stringPool.GetValueOrDefault(Bytes.I32(body, 12)),
+            stringPool.GetValueOrDefault(Bytes.I32(body, 16)), stringPool.GetValueOrDefault(Bytes.I32(body, 20)), value);
+    }
+
+    private static IReadOnlyList<ReinforcementSubtype9Element> ReadReinforcementSubtype9Elements(int id, long linkOffset,
+        ILookup<int, TableRow> blocks, ILookup<int, TableRow> elements, ILookup<int, TableRow> geometryPoints)
+    {
+        if (id == 0) return [];
+        const int nextOffset = 4;
+        const int countOffset = 8;
+        const int firstElementOffset = 20;
+        const int pointsOffset = 4;
+        var seen = new HashSet<int>();
+        var result = new List<ReinforcementSubtype9Element>();
+        while (id != 0)
+        {
+            if (!seen.Add(id))
+                throw FormatError.At("cycle in reinforcement subtype-9 list blocks", linkOffset);
+            if (FindUniqueRow(blocks, id) is not { } block)
+                throw FormatError.At("missing or ambiguous reinforcement subtype-9 list block", linkOffset);
+            var body = block.Body.Span;
+            long offset = block.Offset + 1;
+            int count = Bytes.I32(body, countOffset);
+            if (count < 0 || count > (body.Length - firstElementOffset) / sizeof(int))
+                throw FormatError.At("invalid reinforcement subtype-9 list count", offset + countOffset);
+            for (int i = 0; i < count; i++)
+            {
+                int at = firstElementOffset + i * sizeof(int);
+                int elementId = Bytes.I32(body, at);
+                if (FindUniqueRow(elements, elementId) is not { } element)
+                    throw FormatError.At("missing or ambiguous reinforcement subtype-9 element", offset + at);
+
+                int pointListId = Bytes.I32(element.Body.Span, pointsOffset);
+                var points = ReadGeometryPointList(geometryPoints[pointListId], element.Offset + 1 + pointsOffset);
+                result.Add(new ReinforcementSubtype9Element(elementId, pointListId, points));
+            }
+            id = Bytes.I32(body, nextOffset);
+            linkOffset = offset + nextOffset;
+        }
+        return result.AsReadOnly();
     }
 
     private static void LinkReinforcementGeometry(IReadOnlyList<TableSection> sections,
@@ -1004,8 +1088,8 @@ internal static class ModelBuilder
     }
 
     private static ILookup<int, TableRow> IndexActiveRows(IReadOnlyList<TableSection> sections, int key,
-        int rowSize, int idOffset = 0) =>
-        sections.Where(section => section.Key == key && section.RowSize == rowSize)
+        int rowSize, int idOffset = 0, int? alternateRowSize = null) =>
+        sections.Where(section => section.Key == key && (section.RowSize == rowSize || section.RowSize == alternateRowSize))
             .SelectMany(section => section.Rows)
             .Where(row => row.IsActive)
             .ToLookup(row => Bytes.I32(row.Body.Span, idOffset));

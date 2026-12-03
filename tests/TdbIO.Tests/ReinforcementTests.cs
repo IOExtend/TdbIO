@@ -68,6 +68,48 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsSubtype9AttributesAndPointListsInLinkOrder()
+    {
+        var model = OpenSubtype9().ReadModel();
+        var definition = Assert.IsType<ModelReinforcementSubtype9Definition>(
+            model.FindReinforcement(20)?.StoredSubtype9Definition);
+        Assert.Equal(new ReinforcementSubtype9Attributes(70, "bar family", "unknown", "size label", "", 25.5),
+            definition.Attributes);
+        Assert.Equal([42, 41], definition.Elements8.Select(element => element.Id));
+        Assert.Null(definition.Elements8[0].Points);
+        var element = definition.Elements8[1];
+        Assert.Equal(91, element.PointListId);
+        Assert.Equal(new GeometryListPoint(new ModelVector3D(2, 3, 4), 0), Assert.Single(element.Points!));
+        var second = Assert.Single(definition.Elements12);
+        Assert.Equal(43, second.Id);
+        Assert.Equal(92, second.PointListId);
+        Assert.Equal(new GeometryListPoint(new ModelVector3D(5, 6, 7), 40), Assert.Single(second.Points!));
+
+        var withoutFirstList = Assert.IsType<ModelReinforcementSubtype9Definition>(
+            model.FindReinforcement(21)?.StoredSubtype9Definition);
+        Assert.Empty(withoutFirstList.Elements8);
+        Assert.Equal(43, Assert.Single(withoutFirstList.Elements12).Id);
+        Assert.Null(model.FindReinforcement(22)?.StoredSubtype9Definition);
+        Assert.Empty(model.FindReinforcement(20)!.ReferencePath);
+        Assert.Null(model.FindReinforcement(20)!.Size);
+    }
+
+    [Theory]
+    [InlineData(51, 1, 42, 4, "cycle")]
+    [InlineData(99, 1, 42, 4, "list block")]
+    [InlineData(50, 11, 42, 8, "list count")]
+    [InlineData(50, 1, 43, 20, "element")]
+    public void ReportsMalformedSubtype9ListsAtTheStoredField(int next, int count, int elementId, int field,
+        string message)
+    {
+        var document = OpenSubtype9(next, count, elementId);
+        TableRow block = document.ReadTables().Single(section => section.Key == 102).Rows[1];
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(block.Offset + 1 + field, error.Offset);
+        Assert.Contains(message, error.Message);
+    }
+
+    [Fact]
     public void FollowsReferencePointBlocksInLinkOrderAndTransformsTheirCoordinates()
     {
         var model = OpenPath().ReadModel();
@@ -438,6 +480,51 @@ public sealed class ReinforcementTests
         Assert.Contains("line 3", error.Message);
     }
 
+    private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42)
+    {
+        byte[] attributes = Body(58, (0, 70), (8, 71), (12, 72), (16, 73), (20, 74));
+        WriteDoubles(attributes, 24, 25.5);
+        byte[] data = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(20, 47, subtype: 9), 1, 2),
+                (4, Identity(21, 47, subtype: 9), 1, 2),
+                (4, Identity(22, 47), 1, 2)),
+            Synthetic.Db1Section(36, 456, [1],
+                (4, PointList(91, 0, 2, 3, 4), 1, 2),
+                (4, PointList(92, 40, 5, 6, 7), 1, 2)),
+            Synthetic.Db1Section(50, 45, [1],
+                (4, Synthetic.StringPoolChunk(71, 0, "bar family"u8), 1, 2),
+                (4, Synthetic.StringPoolChunk(72, 0, "unknown"u8), 1, 2),
+                (4, Synthetic.StringPoolChunk(73, 0, "size label"u8), 1, 2),
+                (4, Synthetic.StringPoolChunk(74, 0, ""u8), 1, 2)),
+            Synthetic.Db1Section(102, 60, [1],
+                (4, Body(60, (0, 50), (8, 1), (20, 41)), 1, 2),
+                (4, Body(60, (0, 51), (4, next), (8, count), (20, elementId)), 1, 2),
+                (4, Body(60, (0, 52), (8, 1), (20, 43)), 1, 2)),
+            Synthetic.Db1Section(113, 28, [1], (4, Body(28, (0, 20), (4, 70), (8, 51), (12, 52)), 1, 2)),
+            Synthetic.Db1Section(113, 36, [1],
+                (4, Body(36, (0, 21), (4, 70), (12, 52)), 1, 2),
+                (4, Body(36, (0, 22), (12, 99)), 1, 2)),
+            Synthetic.Db1Section(114, 58, [1], (4, attributes, 1, 2)),
+            Synthetic.Db1Section(115, 28, [1], (4, Body(28, (0, 41), (4, 91)), 1, 2)),
+            Synthetic.Db1Section(115, 32, [1],
+                (4, Body(32, (0, 42), (4, 99)), 1, 2),
+                (12, Body(32, (0, 42), (4, 91)), 1, 2)),
+            Synthetic.Db1Section(117, 32, [1], (4, Body(32, (0, 43), (4, 92)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+
+        static byte[] PointList(int id, int code, double x, double y, double z)
+        {
+            byte[] row = Body(456, (0, id), (336, code), (340, int.MaxValue));
+            WriteDoubles(row, 16, x);
+            WriteDoubles(row, 96, y);
+            WriteDoubles(row, 176, z);
+            return row;
+        }
+    }
+
     private static Db1Document OpenDistribution(int firstCode, int secondCode, double[] values)
     {
         byte[] firstSpacing = Body(120, (0, 50), (4, values.Length > 1 ? 51 : 0), (8, 1));
@@ -490,9 +577,9 @@ public sealed class ReinforcementTests
         }
     }
 
-    private static byte[] Identity(int id, int kind, int parent = 0, Guid guid = default)
+    private static byte[] Identity(int id, int kind, int parent = 0, Guid guid = default, int subtype = 0)
     {
-        byte[] row = Body(72, (0, id), (4, parent), (28, kind));
+        byte[] row = Body(72, (0, id), (4, parent), (28, kind), (32, subtype));
         guid.TryWriteBytes(row.AsSpan(12), bigEndian: true, out _);
         return row;
     }
