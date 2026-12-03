@@ -48,7 +48,7 @@ public enum Nc1NotchKind
 /// <param name="Distance">Preparation distance in millimetres.</param>
 public readonly record struct Nc1EdgePreparation(decimal AngleDegrees, decimal Distance);
 
-/// <summary>One stored entry of a DSTV exterior contour, including notch annotations.</summary>
+/// <summary>One stored entry of a DSTV contour, including notch annotations.</summary>
 /// <param name="Face">The face of the contour block.</param>
 /// <param name="X">The X coordinate in millimetres, as stored.</param>
 /// <param name="Y">The Y coordinate in millimetres, as stored.</param>

@@ -30,7 +30,7 @@ internal static class Nc1Reader
         var header = ReadStBlock(ref reader, data.Length);
         var blocks = new List<Nc1Block>
         {
-            new("ST", 1, header.RawLines, []),
+            new("ST", 1, 0, header.RawLines, []),
         };
 
         Line head = reader.ReadLine("DSTV file ends inside the ST block", data.Length);
@@ -59,7 +59,7 @@ internal static class Nc1Reader
                     case "EN":
                         throw Error("data after the EN block", line);
                     case "AK":
-                        lines.Add(ValidateAndParseAkLine(line, lines.Count));
+                        lines.Add(ParseContourLine(line, "AK", lines.Count == 0 ? null : lines[0].Label));
                         break;
                     case "BO":
                         lines.Add(ValidateAndParseBoLine(line));
@@ -72,26 +72,14 @@ internal static class Nc1Reader
             {
                 if (nextHead.Text is not null)
                     throw Error("data after the EN block", nextHead);
-                blocks.Add(new("EN", head.Number, raw.ToArray(), []));
             }
             else if (head.Text == "AK")
             {
                 if (lines.Count == 0) throw Error("AK block has no lines", head);
-                var first = lines[0].Values;
-                var last = lines[^1].Values;
-                if (first[0].Number != last[0].Number || first[1].Number != last[1].Number)
+                if (!IsClosed(lines))
                     warnings.Add($"AK block at line {head.Number}: the last point differs from the first, the contour is open");
-                blocks.Add(new("AK", head.Number, raw.ToArray(), lines.ToArray()));
             }
-            else if (head.Text == "BO")
-            {
-                blocks.Add(new("BO", head.Number, raw.ToArray(), lines.ToArray()));
-            }
-            else
-            {
-                blocks.Add(new(head.Text, head.Number, raw.ToArray(), []));
-            }
-
+            blocks.Add(new(head.Text, head.Number, head.Offset, raw.ToArray(), lines.ToArray()));
             head = nextHead;
         }
 
@@ -216,20 +204,55 @@ internal static class Nc1Reader
         return new StHeader(second.Text[3..], fields, numericFields, secondaryLength, pieceText, rawLines);
     }
 
-    private static Nc1Line ValidateAndParseAkLine(Line line, int index)
+    internal static IReadOnlyList<Nc1Line> ReadInternalContour(IReadOnlyList<string> raw, int headLine, long headOffset)
     {
-        string[] tokens = index == 0 ? FaceTokens(line) : Tokens(line);
-        if (index == 0)
+        var head = new Line("IK", headOffset, headLine);
+        if (raw.Count == 0) throw Error("IK block has no lines", head);
+        long offset = headOffset + head.Text.Length + 2;
+        var lines = new List<Nc1Line>();
+        for (int i = 0; i < raw.Count; i++)
         {
-            if (tokens.Length != 8 || !IsLabel(tokens[0])) throw Error("the first AK line must hold a label letter and 7 numbers", line);
-            return new Nc1Line(tokens[0][0], Numbers(tokens, 1, line));
+            var line = new Line(raw[i], offset, headLine + i + 1);
+            lines.Add(ParseContourLine(line, "IK", i == 0 ? null : lines[0].Label));
+            offset += line.Text.Length + 2;
         }
-        else
-        {
-            if (tokens.Length > 0 && IsLabel(tokens[0])) throw Error("only the first AK line may hold a label letter", line);
-            if (tokens.Length != 7) throw Error("an AK line must hold 7 numbers", line);
-            return new Nc1Line(null, Numbers(tokens, 0, line));
-        }
+        if (lines.Count < 2 || !IsClosed(lines)) throw Error("IK contour is open", head);
+        return lines;
+    }
+
+    private static bool IsClosed(IReadOnlyList<Nc1Line> lines)
+    {
+        var first = lines[0].Values;
+        var last = lines[^1].Values;
+        return first[0].Number == last[0].Number && first[1].Number == last[1].Number;
+    }
+
+    private static Nc1Line ParseContourLine(Line line, string code, char? face)
+    {
+        string[] tokens = FaceTokens(line);
+        char? label = tokens.Length > 0 && IsLabel(tokens[0]) ? tokens[0][0] : null;
+        if (face is null && label is null) throw Error($"the first {code} line must hold a face letter", line);
+        if (face is not null && label is not null && face != label)
+            throw Error($"the {code} face letter differs from the first line", line);
+
+        int first = label is null ? 0 : 1;
+        var fields = new List<string>(tokens);
+        SplitCompactCoordinate(fields, first, "osu");
+        SplitCompactCoordinate(fields, first + 1, "tw");
+        if (fields.Count - first is not (3 or 5 or 7))
+            throw Error($"a {code} line must hold XY, radius and up to two preparation pairs", line);
+        return new Nc1Line(label, Numbers(fields, first, line));
+    }
+
+    private static void SplitCompactCoordinate(List<string> fields, int index, ReadOnlySpan<char> suffixes)
+    {
+        if (index >= fields.Count) return;
+        string field = fields[index];
+        int suffix = field.AsSpan().IndexOfAny(suffixes);
+        if (suffix <= 0 || suffix == field.Length - 1 || !IsDecimal(field.AsSpan(0, suffix))) return;
+        // DSTV allows the next number to begin immediately after a coordinate suffix.
+        fields[index] = field[..(suffix + 1)];
+        fields.Insert(index + 1, field[(suffix + 1)..]);
     }
 
     private static Nc1Line ValidateAndParseBoLine(Line line)
@@ -249,10 +272,10 @@ internal static class Nc1Reader
         return tokens;
     }
 
-    private static Nc1Token[] Numbers(string[] tokens, int from, Line line)
+    private static Nc1Token[] Numbers(IReadOnlyList<string> tokens, int from, Line line)
     {
-        var numbers = new Nc1Token[tokens.Length - from];
-        for (int i = from; i < tokens.Length; i++)
+        var numbers = new Nc1Token[tokens.Count - from];
+        for (int i = from; i < tokens.Count; i++)
         {
             string token = tokens[i];
             char? suffix = token.Length > 0 && char.IsAsciiLetterLower(token[^1]) ? token[^1] : null;

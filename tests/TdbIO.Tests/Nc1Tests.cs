@@ -143,6 +143,82 @@ public class Nc1Tests
     }
 
     [Fact]
+    public void InternalContourUsesTheSameEntriesAndAllowsOptionalPreparationPairs()
+    {
+        string[] ik =
+        [
+            "IK",
+            "  h20u10 0",
+            "  h20 30 0 -15 2",
+            "   40 30 -5 0 0 45 3",
+            "   40 10 0",
+            "   20 10 0",
+        ];
+        byte[] data = Synthetic.Nc1File(Synthetic.Nc1Rectangle(), ik, ["BO", "  v 10s 5 3"]);
+        using var stream = new MemoryStream(data);
+        var doc = Assert.IsType<Nc1Document>(TdbFile.Open(stream));
+        var block = doc.Blocks[2];
+
+        Assert.Equal("IK", block.Code);
+        Assert.Empty(block.Lines);
+        Assert.Equal(ik.Skip(1), block.RawLines);
+        var entries = block.ReadContourEntries().ToArray();
+        Assert.Equal(5, entries.Length);
+        Assert.All(entries, entry => Assert.Equal(Nc1Face.Rear, entry.Face));
+        Assert.Equal((20m, 10m, Nc1DimensionReference.BottomEdge), (entries[0].X, entries[0].Y, entries[0].Reference));
+        Assert.Equal(default, entries[0].FirstPreparation);
+        Assert.Equal(new Nc1EdgePreparation(-15m, 2m), entries[1].FirstPreparation);
+        Assert.Equal(default, entries[1].SecondPreparation);
+        Assert.Equal(-5m, entries[2].SignedRadius);
+        Assert.Equal(new Nc1EdgePreparation(45m, 3m), entries[2].SecondPreparation);
+        Assert.Equal((entries[0].X, entries[0].Y), (entries[^1].X, entries[^1].Y));
+        Assert.Single(doc.Blocks[3].ReadHoles());
+        Assert.Empty(doc.Warnings);
+    }
+
+    [Fact]
+    public void ExteriorContourAcceptsACompactNotchAndKeepsItsCoordinates()
+    {
+        string[] ak = ["AK", "  v0s0 0", "  5 0 0", "  5 0t2", "  5 5 0", "  0 5 0", "  0 0 0"];
+        var block = Read(Synthetic.Nc1File(ak)).Blocks[1];
+        var entries = block.ReadContourEntries().ToArray();
+
+        Assert.Equal(Nc1DimensionReference.Axis, entries[0].Reference);
+        Assert.Equal(Nc1NotchKind.Tangential, entries[2].Notch);
+        Assert.Equal((5m, 0m, 2m), (entries[2].X, entries[2].Y, entries[2].SignedRadius));
+        Assert.Equal(ak.Skip(1), block.RawLines);
+    }
+
+    [Theory]
+    [InlineData("   20 30 0 5")] // incomplete preparation pair
+    [InlineData("  u20 30 0")] // a different face than the first line
+    [InlineData("   20e30 0")] // an unrecognized compact separator
+    public void InvalidInteriorGeometryThrowsOnRequestWithOriginalLineAndOffset(string row)
+    {
+        List<string> input = [.. Synthetic.Nc1Header(), .. Synthetic.Nc1Rectangle(), "IK", "  h20 10 0", row, "EN"];
+        var block = Read(Synthetic.Nc1(input)).Blocks[2];
+
+        Assert.Equal(["  h20 10 0", row], block.RawLines);
+        var exception = Assert.Throws<InvalidDataException>(() => block.ReadContourEntries().ToArray());
+        Assert.Equal(LineOffset(input, 35), exception.Offset);
+        Assert.EndsWith(" line 35", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void EmptyOrOpenInteriorContourIsStillAvailableAsRawText(int entryCount)
+    {
+        string[] ik = ["IK", .. new[] { "  v1 1 0", "  3 3 0" }.Take(entryCount)];
+        var block = Read(Synthetic.Nc1File(ik)).Blocks[1];
+        Assert.Equal(ik.Skip(1), block.RawLines);
+
+        var exception = Assert.Throws<InvalidDataException>(() => block.ReadContourEntries().ToArray());
+        Assert.EndsWith(" line 27", exception.Message);
+    }
+
+    [Fact]
     public void MinusZeroAndSuffixesAreKeptAsWritten()
     {
         string[] ak =

@@ -698,7 +698,7 @@ identifiers stored on the item and on the action, respectively. The API preserve
 | --- | --- |
 | `Nc1Document` | One part. `Comment` is line 2 after `** `. `Fields` keeps the first 20 fields of the `ST` block. `OrderIdentification`, `DrawingIdentification`, `PhaseIdentification`, `Mark`, `Material`, `Quantity`, `Profile` and `ProfileTypeCode` give the first eight slots by their standard names. `Quantity` is null when its field is not an integer. `Length` and `SecondaryLength` give the first and optional second value from field 9 in file order. When the profile type is `B`, `Profile` may hold a short form of the profile name. |
 | `Nc1Block` | `Code` (two upper-case letters), `LineNumber`, `RawLines` (the body as written; joined with the codes and CR LF they give the file back) and `Lines` (parsed for `AK` and `BO`, empty otherwise). |
-| `Nc1Line` | `Label` (the stored face code on the first `AK` line and on every `BO` line) and `Values`. |
+| `Nc1Line` | `Label` (the stored face code, which later contour lines may omit) and `Values`. |
 | `Nc1Token` | `Text` (as written, so `-0` and `0u` stay as they are), `Number` and `Suffix` (a lower-case letter or null). |
 
 Fields 10–14 expose the profile height, flange width, flange thickness, web thickness and radius slots in millimetres.
@@ -706,8 +706,10 @@ Fields 10–14 expose the profile height, flange width, flange thickness, web th
 `WebStartCutAngle`, `WebEndCutAngle`, `FlangeStartCutAngle` and `FlangeEndCutAngle` give fields 17–20 in degrees.
 `PieceText` contains the four trailing text slots with their structural indentation removed, including empty slots.
 
-`Nc1Block.ReadContourEntries()` returns typed `AK` rows with the face, stored XY coordinates,
-dimension reference, signed radius and both edge preparation pairs. A notch annotation identifies
+`Nc1Block.ReadContourEntries()` returns typed `AK` and `IK` rows with the face, stored XY coordinates,
+dimension reference, signed radius and both edge preparation pairs. Omitted preparation pairs read as zero.
+Interior contours are decoded from `RawLines` when requested. An empty, malformed or open interior contour
+throws `InvalidDataException` with its location, while the original text remains readable. A notch annotation identifies
 a corner operation in the sequence of entries. `ReadHoles()` returns the face, stored XY coordinates,
 dimension reference and diameter of basic `BO` rows. An absent dimension-reference suffix is
 `Previous`. The coordinates stay in the original DSTV reference frame. Use `Lines` and `RawLines`
