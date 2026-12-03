@@ -652,6 +652,11 @@ and `roundSection.depthOffset` expose the offset along local Z in millimetres wh
 `ModelPart.ResolveRoundMemberGeometry(profileCatalog)` returns the placed center of each end face,
 the section diameters in millimetres and the unit axes used by the scene adapter. It uses the saved
 section first and can resolve an exact circular hollow section from the supplied catalog.
+`ModelPart.ResolveFittedRoundMemberGeometry(profileCatalog)` also resolves the centers, outward
+normals, and transverse directions on both end planes when a fitting changes the stock.
+The same directions map the inner and outer boundaries of a hollow section. The minimum
+remaining axial length is checked over the entire outside circumference before tessellation.
+If no fitting is applicable, the original method still returns the placed stock.
 
 `TeklaModel.ResolveRoundExtensions()` identifies supported narrower, solid round operands on the same
 axis at the end of a round host. Results are keyed by host part identifier and provide the operand
@@ -780,7 +785,7 @@ placement. Without catalog radii the adapter also supports the parametric `L135Ã
 straight rectangular parts from their native dimensions and supported placement.
 The adapter uses `TeklaModel.ResolveRoundExtensions()` to build a single stepped mesh for each
 resolved type-38 relationship.
-For straight rectangular parts and tapered I-sections the adapter triangulates the fitted contours from the
+For straight round and rectangular parts and tapered I-sections the adapter triangulates the fitted contours from the
 native model. For the other reconstructed straight profiles it projects the corresponding end rings along the
 reference axis to planes from `ModelPart.ResolveEndFittings()`. The fitted end faces must stay separated
 across the section. The fitting updates cap normals while retaining the cross-section and longitudinal wall normals.

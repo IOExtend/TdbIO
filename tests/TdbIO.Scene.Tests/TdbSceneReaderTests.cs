@@ -592,13 +592,7 @@ public sealed partial class TdbSceneReaderTests
             placement: new(0, 0), roundSection: useCatalog ? null : new(80, inner));
         var options = new TdbSceneOptions();
         if (useCatalog)
-        {
-            using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
-                [Synthetic.CatalogName(7, Synthetic.Ascii("SECTION"))],
-                [Synthetic.CatalogProperty(7, 588, 80), Synthetic.CatalogProperty(7, 486, 10), Synthetic.CatalogProperty(7, 7, 2200)],
-                [Synthetic.CatalogDefinition("SECTION", 7, 7001)])));
-            options.ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
-        }
+            options.ProfileCatalog = CircularProfileCatalog();
         var part = Assert.Single(model.Parts);
         if (useCatalog)
             Assert.Null(part.ResolveRoundMemberGeometry());
@@ -1134,6 +1128,76 @@ public sealed partial class TdbSceneReaderTests
         double expectedArea = 36 * Math.Sin(Math.Tau / 72) * (0.04 * 0.04 - 0.03 * 0.03);
         Assert.Equal(0.6, mesh.Vertices.Max(p => p.X), 12);
         Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh, endX: 0.6), 12);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(60, false)]
+    [InlineData(60, true)]
+    public void FitsRoundEndFacesAndKeepsTheSolidOrHollowSection(double inner, bool useCatalog)
+    {
+        var model = RoundPartWithEndFittings(useCatalog ? null : inner);
+        var catalog = useCatalog ? CircularProfileCatalog() : null;
+        double n = double.Hypot(1, 0.5);
+        SetPlaneOperations(model, (9, new(200, 0, 0), new(1 / n, 0.5 / n, 0)),
+            (9, new(900, 0, 0), new(-1, 0, 0)));
+
+        var fitted = Assert.IsType<ModelFittedRoundMemberGeometry>(
+            Assert.Single(model.Parts).ResolveFittedRoundMemberGeometry(catalog));
+        var p = fitted.Start.ToModelPoint(20, 10);
+        Assert.Equal(205, p.X, 12);
+        Assert.Equal(-10, p.Y, 12);
+        Assert.Equal(20, p.Z, 12);
+        Assert.Equal(new ModelVector3D(-1 / n, -0.5 / n, 0), fitted.Start.Normal);
+        Assert.Equal(new ModelVector3D(900, 0, 0), fitted.End.Center);
+
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(1, result.RoundSectionCount);
+        Assert.All(mesh.Vertices, point =>
+        {
+            if (point.X < 0.5) Assert.Equal(0.2, point.X + 0.5 * point.Y, 12);
+            else Assert.Equal(0.9, point.X, 12);
+        });
+        double area = 36 * Math.Sin(Math.Tau / 72) * (0.04 * 0.04 - Math.Pow(inner * 0.0005, 2));
+        Assert.Equal(area * n, AssertClosedAndMeasureCap(mesh, new(-1 / n, -0.5 / n, 0)), 12);
+        Assert.Equal(area * 0.7, ClosedVolume(mesh, Vector3d.UnitX), 12);
+    }
+
+    [Fact]
+    public void RejectsRoundFittingsThatCrossBetweenMeshSamples()
+    {
+        var model = RoundPartWithEndFittings(60);
+        const double radius = 40;
+        const double excess = 0.01;
+        double gradient = (20 + excess) / radius;
+        var (sin, cos) = Math.SinCos(Math.PI / 72);
+        double norm = double.Hypot(1, gradient);
+        SetPlaneOperations(model, (9, new(490, 0, 0), new(1 / norm, gradient * sin / norm, -gradient * cos / norm)),
+            (9, new(510, 0, 0), new(1, 0, 0)));
+
+        Assert.True(20 - gradient * radius * cos > 0.001);
+        var part = Assert.Single(model.Parts);
+        Assert.NotNull(part.ResolveEndFittings()?.Start);
+        Assert.NotNull(part.ResolveEndFittings()?.End);
+        Assert.Null(part.ResolveFittedRoundMemberGeometry());
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0, mesh.Vertices.Min(v => v.X));
+        Assert.Equal(1, mesh.Vertices.Max(v => v.X));
+    }
+
+    private static TeklaModel RoundPartWithEndFittings(double? inner) =>
+        SinglePartModel("SECTION", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2,
+            frame: new(default, new(3, new(1, 0, 0), new(0, 1, 0))),
+            placement: new(0, 0), roundSection: inner is double diameter ? new(80, diameter) : null);
+
+    private static ProfileCatalogDocument CircularProfileCatalog()
+    {
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii("SECTION"))],
+            [Synthetic.CatalogProperty(7, 588, 80), Synthetic.CatalogProperty(7, 486, 10), Synthetic.CatalogProperty(7, 7, 2200)],
+            [Synthetic.CatalogDefinition("SECTION", 7, 7001)])));
+        return Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
     }
 
     [Fact]

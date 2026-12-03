@@ -351,10 +351,11 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (part.ResolveRoundMemberGeometry(options.ProfileCatalog) is { } roundMember &&
-                RoundSectionMesh.Create(nextGeomId, roundMember) is { } roundMesh)
+            var fittedRound = part.ResolveFittedRoundMemberGeometry(options.ProfileCatalog);
+            if ((fittedRound?.Stock ?? part.ResolveRoundMemberGeometry(options.ProfileCatalog)) is { } roundMember &&
+                RoundSectionMesh.Create(nextGeomId, roundMember, fittedRound) is { } roundMesh)
             {
-                if (AddSectionGeometry(roundMesh)) roundSectionCount++;
+                if (AddSolidGeometry(roundMesh)) roundSectionCount++;
                 continue;
             }
 

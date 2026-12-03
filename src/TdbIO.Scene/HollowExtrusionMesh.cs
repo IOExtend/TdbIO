@@ -6,7 +6,7 @@ internal static class HollowExtrusionMesh
 {
     internal static SceneGeometry Create(int id, Vector3d axis,
         Vector3d[] outerStart, Vector3d[] outerEnd, Vector3d[] innerStart, Vector3d[] innerEnd,
-        Vector3d[] outerNormals, Vector3d[] innerNormals)
+        Vector3d[] outerNormals, Vector3d[] innerNormals, Vector3d? startNormal = null, Vector3d? endNormal = null)
     {
         int count = outerStart.Length;
         var vertices = new List<Vector3d>(8 * count);
@@ -14,8 +14,8 @@ internal static class HollowExtrusionMesh
         var indices = new List<int>(24 * count);
         AppendBand(vertices, normals, indices, outerStart, outerEnd, outerNormals);
         AppendBand(vertices, normals, indices, innerEnd, innerStart, innerNormals);
-        AppendBand(vertices, normals, indices, outerEnd, innerEnd, Enumerable.Repeat(axis, count).ToArray());
-        AppendBand(vertices, normals, indices, innerStart, outerStart, Enumerable.Repeat(-axis, count).ToArray());
+        AppendBand(vertices, normals, indices, outerEnd, innerEnd, Enumerable.Repeat(endNormal ?? axis, count).ToArray());
+        AppendBand(vertices, normals, indices, innerStart, outerStart, Enumerable.Repeat(startNormal ?? -axis, count).ToArray());
 
         return new SceneGeometry
         {

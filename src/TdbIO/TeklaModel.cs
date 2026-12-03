@@ -512,6 +512,10 @@ public sealed class ModelPart : ModelObject
     public ModelRoundMemberGeometry? ResolveRoundMemberGeometry(ProfileCatalogDocument? profileCatalog = null) =>
         Internal.StraightMemberFrameReader.ReadRound(this, profileCatalog);
 
+    /// <summary>Resolves both end faces of a straight circular member with effective fittings.</summary>
+    public ModelFittedRoundMemberGeometry? ResolveFittedRoundMemberGeometry(ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.SectionEndFittingReader.ReadRound(this, profileCatalog);
+
     /// <summary>Assigns unambiguous fitting planes to the ends of the saved straight reference axis.</summary>
     /// <remarks>Coincident planes at an end are represented by the first operation in file order.
     /// The assignment precedes the section geometry checks needed to apply the fittings.</remarks>

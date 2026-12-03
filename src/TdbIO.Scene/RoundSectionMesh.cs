@@ -7,7 +7,7 @@ internal static class RoundSectionMesh
     internal const int Segments = 72;
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
 
-    internal static SceneGeometry? Create(int id, ModelRoundMemberGeometry member)
+    internal static SceneGeometry? Create(int id, ModelRoundMemberGeometry member, ModelFittedRoundMemberGeometry? fitted)
     {
         double outer = member.Section.OuterDiameter * (Metres / 2);
         double inner = member.Section.InnerDiameter * (Metres / 2);
@@ -17,16 +17,29 @@ internal static class RoundSectionMesh
             Vector(member.Axis), Vector(member.WidthAxis), Vector(member.HeightAxis));
 
         var radial = Radial(frame);
-        var outerStart = Ring(radial, frame.Start, outer);
-        var outerEnd = Ring(radial, frame.End, outer);
+        var (start, startRadial, startNormal) = Face(fitted?.Start, frame.Start, -frame.Axis);
+        var (end, endRadial, endNormal) = Face(fitted?.End, frame.End, frame.Axis);
+        var outerStart = Ring(startRadial, start, outer);
+        var outerEnd = Ring(endRadial, end, outer);
         if (inner == 0)
-            return ExtrusionMesh.Create(id, outerEnd, outerStart, frame.Axis);
+            return fitted.HasValue
+                ? ExtrusionMesh.Assemble(id, outerEnd, outerStart, frame.Axis, [Segments], null,
+                    upperNormal: endNormal, lowerNormal: startNormal)
+                : ExtrusionMesh.Create(id, outerEnd, outerStart, frame.Axis);
 
-        var innerStart = Ring(radial, frame.Start, inner);
-        var innerEnd = Ring(radial, frame.End, inner);
+        var innerStart = Ring(startRadial, start, inner);
+        var innerEnd = Ring(endRadial, end, inner);
         var inwardNormals = radial.Select(normal => -normal).ToArray();
         return HollowExtrusionMesh.Create(id, frame.Axis, outerStart, outerEnd, innerStart, innerEnd,
-            radial, inwardNormals);
+            radial, inwardNormals, startNormal, endNormal);
+
+        (Vector3d Center, Vector3d[] Radial, Vector3d Normal) Face(
+            ModelRoundEndGeometry? fittedEnd, Vector3d center, Vector3d normal)
+        {
+            if (fittedEnd is not { } face) return (center, radial, normal);
+            var endFrame = frame with { WidthAxis = Vector(face.WidthDirection), HeightAxis = Vector(face.HeightDirection) };
+            return (Vector(face.Center) * Metres, Radial(endFrame), Vector(face.Normal));
+        }
     }
 
     internal static SceneGeometry? CreateStraightBar(int id, ModelVector3D start, ModelVector3D end, double diameter)

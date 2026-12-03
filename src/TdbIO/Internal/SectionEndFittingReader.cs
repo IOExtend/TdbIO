@@ -118,6 +118,45 @@ internal static class SectionEndFittingReader
         }
     }
 
+    internal static ModelFittedRoundMemberGeometry? ReadRound(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        if (!part.PlaneOperations.Any(operation => operation.IsFitting) ||
+            Read(part) is not { } fittings || fittings is { Start: null, End: null } ||
+            StraightMemberFrameReader.ReadRound(part, catalog) is not { } member)
+            return null;
+
+        var axis = member.Axis;
+        var first = End(fittings.Start, member.StartCenter, atStart: true);
+        var last = End(fittings.End, member.EndCenter, atStart: false);
+        double radius = member.Section.OuterDiameter / 2;
+        double centerLength = Difference(last.Geometry.Center, first.Geometry.Center).Dot(axis);
+        // The least separation on a circle is the center separation minus the radius times the slope difference.
+        double spread = radius * double.Hypot(last.WidthSlope - first.WidthSlope, last.HeightSlope - first.HeightSlope);
+        if (!(centerLength - spread >= MinimumLength) || !IsFinite(first.Geometry.Center) || !IsFinite(last.Geometry.Center))
+            return null;
+
+        double startMove = Math.Abs(first.Shift) + radius * double.Hypot(first.WidthSlope, first.HeightSlope);
+        double endMove = Math.Abs(last.Shift) + radius * double.Hypot(last.WidthSlope, last.HeightSlope);
+        if (!double.IsFinite(startMove) || !double.IsFinite(endMove)) return null;
+        return Math.Max(startMove, endMove) > PositionTolerance ? new(member, first.Geometry, last.Geometry) : null;
+
+        (ModelRoundEndGeometry Geometry, double Shift, double WidthSlope, double HeightSlope)
+            End(ModelPlaneOperation? fitting, ModelVector3D center, bool atStart)
+        {
+            var width = member.WidthAxis;
+            var height = member.HeightAxis;
+            var normal = ForwardNormal(fitting, axis);
+            var outward = atStart ? Negate(normal) : normal;
+            if (fitting is null) return (new(center, width, height, outward), 0, 0, 0);
+
+            double projection = normal.Dot(axis);
+            double shift = Difference(fitting.Origin, center).Dot(normal) / projection;
+            double w = -normal.Dot(width) / projection;
+            double h = -normal.Dot(height) / projection;
+            return (new(At(center, axis, shift), At(width, axis, w), At(height, axis, h), outward), shift, w, h);
+        }
+    }
+
     private static ModelVector3D At(ModelVector3D start, ModelVector3D direction, double t) =>
         new(start.X + direction.X * t, start.Y + direction.Y * t, start.Z + direction.Z * t);
 
