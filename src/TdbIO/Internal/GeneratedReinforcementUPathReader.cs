@@ -108,7 +108,7 @@ internal static class GeneratedReinforcementUPathReader
         return new(grade, size, diameter, path, new(count, default, step, step, last));
     }
 
-    private static Section? ReadSection(IReadOnlyList<GeometryListPoint> points, double minX, double maxX, bool sortByHeight)
+    internal static Section? ReadSection(IReadOnlyList<GeometryListPoint> points, double minX, double maxX, bool sortByHeight)
     {
         Span<ModelVector3D> first = stackalloc ModelVector3D[2];
         Span<ModelVector3D> last = stackalloc ModelVector3D[2];
@@ -139,6 +139,6 @@ internal static class GeneratedReinforcementUPathReader
     private static bool Near(double a, double b) => Math.Abs(a - b) <= Tolerance;
     private static bool Finite(ModelVector3D v) => double.IsFinite(v.X) && double.IsFinite(v.Y) && double.IsFinite(v.Z);
 
-    private readonly record struct Section(ModelVector3D LowerFirst, ModelVector3D LowerLast,
+    internal readonly record struct Section(ModelVector3D LowerFirst, ModelVector3D LowerLast,
         ModelVector3D UpperFirst, ModelVector3D UpperLast);
 }

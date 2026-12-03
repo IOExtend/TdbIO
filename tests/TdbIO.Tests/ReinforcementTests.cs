@@ -331,10 +331,12 @@ public sealed class ReinforcementTests
         var model = OpenEndDetailHookSettings().ReadModel();
         var detail = model.FindRebarModifier(30)!;
         Assert.Equal(50, detail.EndDetailHookSettingsId);
+        Assert.True(detail.HasSupportedHookLayout);
         Assert.Equal(new RebarEndDetailHookSettings(-95.5, 18.25, 50.75, null), detail.StoredEndDetailHookSettings);
         Assert.Empty(detail.ModelLine);
 
         Assert.Equal(new RebarEndDetailHookSettings(null, 0, 0, 10), model.FindRebarModifier(31)!.StoredEndDetailHookSettings);
+        Assert.False(model.FindRebarModifier(31)!.HasSupportedHookLayout);
         Assert.Equal(52, model.FindRebarModifier(32)!.EndDetailHookSettingsId);
         Assert.Null(model.FindRebarModifier(32)!.StoredEndDetailHookSettings);
         Assert.Equal(53, model.FindRebarModifier(33)!.EndDetailHookSettingsId);
@@ -387,7 +389,7 @@ public sealed class ReinforcementTests
                 (4, second, 1, 2),
                 (4, Body(120, (0, 53), (8, 3)), 1, 2)),
             Synthetic.Db1Section(120, 72, [1],
-                (4, Body(72, (0, 30), (16, 50)), 1, 2),
+                (4, Body(72, (0, 30), (12, 2), (16, 50), (28, 2), (60, 1), (68, 0x3FC0F)), 1, 2),
                 (4, Body(72, (0, 31), (16, 51)), 1, 2),
                 (4, Body(72, (0, 32), (16, 52)), 1, 2),
                 (4, Body(72, (0, 33), (16, 53)), 1, 2)),

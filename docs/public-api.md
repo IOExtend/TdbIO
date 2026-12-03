@@ -728,6 +728,12 @@ hook angle, inner bend radius, straight length and the raw scalar at byte 48
 of the value block. Individual values
 can be unset. Native JSON includes the reference as `endDetailHookSettingsId`
 and the resolved values as `endDetailHookSettings`.
+`ResolveHookedStirrupGeometry(reinforcementCatalog, profileCatalog)` on a
+generated group restores a rectangular stirrup with supported 135° end
+hooks. It requires four stored leg faces across the group, an end detail
+modifier along the selected straight guide segment, and matching saved
+bounds. The result gives one path with the overlap bends and the translations
+of all bars. The scene uses this path through the public API.
 For a splitter, `SplitterSettingsId` preserves the settings reference from table 122.
 `StoredSplitterSettings` reads the lap length, lap side, stagger mode and stagger distance
 from the linked table 121 row. Native JSON includes these as `splitterSettingsId` and

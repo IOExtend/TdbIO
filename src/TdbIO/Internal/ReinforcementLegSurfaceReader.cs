@@ -52,7 +52,11 @@ internal static class ReinforcementLegSurfaceReader
                 reinforcement.LegSurfaceIds = surfaceIds.AsReadOnly();
                 reinforcement.LegSurfaces = surfaceIds.Select(findObject).OfType<ModelRebarLegSurface>().ToList().AsReadOnly();
             }
-            if (modifierIds.Count > 0) reinforcement.ModifierIds = modifierIds.AsReadOnly();
+            if (modifierIds.Count > 0)
+            {
+                reinforcement.ModifierIds = modifierIds.AsReadOnly();
+                reinforcement.RebarModifiers = modifierIds.Select(findObject).OfType<ModelRebarModifier>().ToList().AsReadOnly();
+            }
         }
     }
 

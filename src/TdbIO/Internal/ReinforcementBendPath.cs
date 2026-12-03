@@ -149,6 +149,27 @@ internal static class ReinforcementBendPath
     internal static ModelReinforcementPath? CreatePlainPolyline(IReadOnlyList<ModelVector3D> path, double radius) =>
         CreateFilletedPath(path.ToArray(), radius, radius, radius, hookCorners: 0);
 
+    internal static ModelReinforcementPath? CreateHookedStirrup(ModelVector3D[] corners,
+        ModelVector3D plane, double radius, double hookRadius, double hookLength, bool hasStartHook)
+    {
+        if (Subtract(corners[1], corners[0]).Unit() is not { } side)
+            return null;
+        var fromHook = Subtract(corners[^2], corners[^1]);
+        if (Subtract(fromHook, Scale(plane, Dot(plane, fromHook))).Unit() is not { } inward)
+            return null;
+        var (tip, knee) = Hook135(corners[^1], side, inward, hookRadius, hookLength);
+        ModelVector3D[] points;
+        if (hasStartHook)
+        {
+            var (startTip, startKnee) = Hook135(corners[0], inward, side, hookRadius, hookLength);
+            points = [startTip, startKnee, ..corners, knee, tip];
+        }
+        else
+            points = [..corners, knee, tip];
+        return CreateFilletedPath(points, radius, hasStartHook ? hookRadius : radius, hookRadius, hookCorners: 2,
+            overlapPlane: plane, hasStartHook: hasStartHook, bothOverlapCorners: true);
+    }
+
     private static bool EndSegmentsOverlap(ModelVector3D[] points)
     {
         if (UnitSegment(points[0], points[1]) is not { } first || UnitSegment(points[^2], points[^1]) is not { } last ||
@@ -166,7 +187,8 @@ internal static class ReinforcementBendPath
     }
 
     private static ModelReinforcementPath? CreateFilletedPath(ModelVector3D[] points, double radius,
-        double firstRadius, double lastRadius, int hookCorners = 1, ModelVector3D? overlapPlane = null)
+        double firstRadius, double lastRadius, int hookCorners = 1, ModelVector3D? overlapPlane = null,
+        bool hasStartHook = true, bool bothOverlapCorners = false)
     {
         var vertices = new List<ModelVector3D> { points[0] };
         var arcs = new List<ModelReinforcementArc>();
@@ -179,12 +201,21 @@ internal static class ReinforcementBendPath
                 return null;
 
             double bendRadius = i <= hookCorners ? firstRadius : i >= points.Length - 1 - hookCorners ? lastRadius : radius;
-            Fillet? fillet = overlapPlane is { } plane && i == points.Length - 4
-                ? CornerAtPlaneTransition(points[i], incoming.Axis, outgoing.Axis, plane, bendRadius)
-                : Corner(points[i], incoming.Axis, outgoing.Axis, bendRadius);
+            Fillet? fillet;
+            if (overlapPlane is { } plane && i == points.Length - 4)
+                fillet = CornerAtPlaneTransition(points[i], incoming.Axis, outgoing.Axis, plane, bendRadius);
+            else if (bothOverlapCorners && overlapPlane is { } hookPlane && i == points.Length - 3)
+            {
+                if (CornerAtPlaneTransition(points[i], Scale(outgoing.Axis, -1), Scale(incoming.Axis, -1),
+                    hookPlane, bendRadius) is not { } reversed)
+                    return null;
+                fillet = reversed with { Start = reversed.End, End = reversed.Start, Normal = Scale(reversed.Normal, -1) };
+            }
+            else
+                fillet = Corner(points[i], incoming.Axis, outgoing.Axis, bendRadius);
             if (fillet is not { } bend) return null;
             double straight = incoming.Length - previousSetback - bend.Setback;
-            bool contiguous = hookCorners == 2 && (i == 2 || i == points.Length - 2);
+            bool contiguous = hookCorners == 2 && (hasStartHook && i == 2 || i == points.Length - 2);
             if ((contiguous ? !(Math.Abs(straight) <= LengthTolerance) : !(straight > LengthTolerance)) ||
                 !(outgoing.Length - bend.Setback > LengthTolerance))
                 return null;

@@ -159,6 +159,7 @@ public sealed class ModelReinforcement : ModelObject
 
     /// <summary>The targets of active RebarSet modifier relationships, in relation row order.</summary>
     public IReadOnlyList<int> ModifierIds { get; internal set; } = [];
+    internal IReadOnlyList<ModelRebarModifier> RebarModifiers { get; set; } = [];
 }
 
 /// <summary>The stored dimensions of a reinforcing bar hook.</summary>

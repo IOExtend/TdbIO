@@ -744,6 +744,10 @@ public static class TdbSceneReader
             foreach (var group in model.GeneratedReinforcementGroups)
                 if (group.ResolveCurvedLegFaceBarGeometry(reinforcementCatalog) is { } geometry)
                     AddIndividualReinforcementPaths(group, geometry);
+
+            foreach (var group in model.GeneratedReinforcementGroups)
+                if (group.ResolveHookedStirrupGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
+                    AddReinforcementBar(group, group.Source?.HostId, geometry);
         }
 
         void AddIndividualReinforcementPaths(ModelGeneratedReinforcementGroup group, ModelGeneratedReinforcementPaths geometry)

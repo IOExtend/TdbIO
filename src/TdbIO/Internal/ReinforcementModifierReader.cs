@@ -26,10 +26,16 @@ internal static class ReinforcementModifierReader
             }
             else
             {
-                int settingsId = Bytes.I32(row.Body.Span, 16);
+                var body = row.Body.Span;
+                int settingsId = Bytes.I32(body, 16);
                 modifier.EndDetailHookSettingsId = settingsId > 0 ? settingsId : null;
                 if (TableRowIndex.FindUnique(valueBlocks, settingsId) is { } block)
                     modifier.StoredEndDetailHookSettings = ReadEndDetailHookSettings(block);
+
+                // Limit reconstruction to the confirmed selector and option pattern.
+                modifier.HasSupportedHookLayout = Bytes.I32(body, 8) == 0 && Bytes.I32(body, 12) == 2 &&
+                    Bytes.I32(body, 28) == 2 && Bytes.I32(body, 52) == 0 && Bytes.I32(body, 56) == 0 &&
+                    Bytes.I32(body, 60) == 1 && Bytes.I32(body, 64) == 0 && Bytes.I32(body, 68) == 0x3FC0F;
             }
 
             int pointListId = Bytes.I32(row.Body.Span, listOffset);

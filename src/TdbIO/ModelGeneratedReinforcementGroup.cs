@@ -67,6 +67,14 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     public ModelGeneratedReinforcementPaths? ResolveCurvedLegFaceBarGeometry(ReinforcementCatalog? catalog) =>
         Internal.GeneratedReinforcementFacetedGuideReader.ReadCurvedFace(this, catalog);
 
+    /// <summary>Resolves a translated rectangular stirrup with supported end-detail hooks.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <param name="profileCatalog">The optional catalog for numeric cutter profiles on related surfaces.</param>
+    /// <returns>The shared path and translations in model millimetres, or null for an unsupported layout.</returns>
+    public ModelReinforcementBarGeometry? ResolveHookedStirrupGeometry(ReinforcementCatalog? catalog,
+        ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.GeneratedReinforcementHookedStirrupReader.Read(this, catalog, profileCatalog);
+
     /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
     /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
     /// <param name="actualDiameter">The actual bar diameter in millimetres.</param>

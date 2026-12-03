@@ -31,6 +31,7 @@ public sealed class ModelRebarModifier : ModelObject
 
     /// <summary>The stored hook values of an end detail modifier, when the value block is resolved.</summary>
     public RebarEndDetailHookSettings? StoredEndDetailHookSettings { get; internal set; }
+    internal bool HasSupportedHookLayout { get; set; }
 
     /// <summary>The table 121 settings identifier recorded by the splitter, when present.</summary>
     public int? SplitterSettingsId { get; internal set; }
