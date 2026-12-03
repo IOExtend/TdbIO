@@ -111,6 +111,15 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
         ProfileCatalogDocument? profileCatalog = null) =>
         Internal.GeneratedReinforcementLegSurfaceReader.ReadSplitEndLoops(this, catalog, profileCatalog);
 
+    /// <summary>Resolves supported hooked stirrups at radial stations along a circular guide.</summary>
+    /// <remarks>Paths omit stations where the closing side meets the transition to the straight continuation.</remarks>
+    /// <param name="catalog">The catalog that supplies the actual bar diameter in millimetres.</param>
+    /// <param name="profileCatalog">The optional profile catalog for numeric cutter profiles.</param>
+    /// <returns>The supported centerlines in guide order and model millimetres, or null for an unsupported group.</returns>
+    public ModelGeneratedReinforcementPaths? ResolveCurvedHookedStirrupGeometry(ReinforcementCatalog? catalog,
+        ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.GeneratedReinforcementLegSurfaceReader.ReadCurvedStirrups(this, catalog, profileCatalog);
+
     /// <summary>Resolves individual bar paths along a supported circular guide through stored RebarSet leg faces.</summary>
     /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
     /// <returns>Bar paths in increasing guide station and model millimetres, or null for an unsupported layout.</returns>

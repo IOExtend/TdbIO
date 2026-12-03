@@ -744,6 +744,12 @@ resolves U-shaped axes at a supported split end face. The two neighboring
 straight groups identify the spacing phase change. Each leg projects its
 lap length on the corresponding side direction below the curved wall cutoff.
 
+`ResolveCurvedHookedStirrupGeometry(reinforcementCatalog, profileCatalog)`
+sections supported circular layouts through the picked inner and outer facets.
+Each contour receives its face-normal cover and two end hooks. The method
+returns the supported paths in guide order. A station on the closing facet
+at the transition to the straight continuation is omitted.
+
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
 supported U-shaped paths with layer-dependent side cover and a shared bridge

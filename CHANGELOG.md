@@ -58,6 +58,7 @@ API between minor releases.
 - The native model, scene JSON and HTML resolve supported long circular bars whose straight leg ends at a staggered lap or a sloped cut.
 - The native model, scene JSON and HTML resolve the paired short straight axes ending at a sloped wall cut.
 - The native model, scene JSON and HTML resolve supported U-shaped bar groups at split wall ends.
+- The native model, scene JSON and HTML resolve supported radial stirrups with end hooks along a circular guide.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

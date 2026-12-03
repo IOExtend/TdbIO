@@ -80,7 +80,7 @@ internal static partial class GeneratedReinforcementFacetedGuideReader
         return Near(min, bounds.Min) && Near(max, bounds.Max) ? new(grade, size, diameter, Array.AsReadOnly(paths)) : null;
     }
 
-    private static ArcGuide? ReadGuide(ModelVector3D a, ModelVector3D b, ModelVector3D c)
+    internal static ArcGuide? ReadGuide(ModelVector3D a, ModelVector3D b, ModelVector3D c)
     {
         if (!Finite(a) || !Finite(b) || !Finite(c)) return null;
         double bx = b.X - a.X, bz = b.Z - a.Z;
@@ -207,7 +207,7 @@ internal static partial class GeneratedReinforcementFacetedGuideReader
     private static ModelVector3D Subtract(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
     private static ModelVector3D Scale(ModelVector3D a, double factor) => new(a.X * factor, a.Y * factor, a.Z * factor);
 
-    private readonly record struct ArcGuide(ModelVector3D Center, ModelVector3D Start, ModelVector3D Tangent, double Radius, double Length);
+    internal readonly record struct ArcGuide(ModelVector3D Center, ModelVector3D Start, ModelVector3D Tangent, double Radius, double Length);
     private readonly record struct Side(ModelVector3D Start, ModelVector3D End, ModelVector3D Normal, double TipY, int Layer);
     private readonly record struct Shell(double CapY, double TipY, int Direction, double Offset, IReadOnlyList<Side> Sides);
 }
