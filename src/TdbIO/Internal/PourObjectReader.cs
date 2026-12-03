@@ -10,7 +10,7 @@ internal static class PourObjectReader
     private const int PourUnitTableKey = 135;
     private const int PourUnitRowSize = 70;
     private const int UnitPourIdOffset = 4;
-    private const int PourMemberRelationType = 99;
+    internal const int PourMemberRelationType = 99;
 
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelPourObject> pours,
         IReadOnlyList<ModelPourUnit> units)

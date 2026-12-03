@@ -803,7 +803,13 @@ relationship of type 60005. `ModelReinforcement.GeneratedGroups` lists the group
 linked to that source. Groups without a resolved source remain available on the model.
 `Members` follows active table 16 relationships of type 60003 in file order. It
 exposes the referenced identifiers, with GUIDs from table 131 and numbering from
-tables 105 and 96 where available. `StoredBounds` exposes the saved minimum and maximum
+tables 105 and 96 where available. Use `FindGeneratedReinforcementMember(id/guid)`
+to look up a member across the model. A GUID shared by multiple member identifiers is
+ambiguous. `StoredPourObjectId` gives the destination when active type-99 relationships agree.
+Zero means the member is explicitly unassigned. A missing value means the assignment is
+missing or ambiguous. Resolve a positive value with `FindPourObject(id)`, then follow
+`ModelPourObject.PourUnit` when available. Native JSON includes `generatedReinforcementGroups`
+with members and the same saved assignment values. `StoredBounds` exposes the saved minimum and maximum
 triples linked from table 136 to table 52. For a resolved source the triples use its
 local coordinate frame. These bounds describe the saved group extent.
 `ResolveStraightAxes()` reconstructs the axes of supported groups on a single

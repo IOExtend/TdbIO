@@ -14,6 +14,8 @@ public sealed partial class TeklaModel
     private readonly Dictionary<int, ModelBolt> _boltsById;
     private readonly Dictionary<int, ModelWeld> _weldsById;
     private readonly Lazy<ILookup<int, Db1AttributeReference>> _attributeReferences;
+    private readonly Lazy<Dictionary<int, ModelGeneratedReinforcementMember>> _generatedMembersById;
+    private readonly Lazy<ILookup<Guid, ModelGeneratedReinforcementMember>> _generatedMembersByGuid;
 
     internal TeklaModel(
         Db1Document document,
@@ -32,6 +34,11 @@ public sealed partial class TeklaModel
         Welds = welds ?? Array.Empty<ModelWeld>();
         Objects = objects ?? Array.Empty<ModelObject>();
         _attributeReferences = new(() => Document.ReadAttributeReferences().ToLookup(reference => reference.ObjectId));
+        _generatedMembersById = new(() => GeneratedReinforcementGroups.SelectMany(group => group.Members)
+            .DistinctBy(member => member.Id).ToDictionary(member => member.Id));
+        _generatedMembersByGuid = new(() => _generatedMembersById.Value.Values
+            .Where(member => member.Guid is Guid guid && guid != Guid.Empty)
+            .ToLookup(member => member.Guid.GetValueOrDefault()));
 
         _objectsById = new(Objects.Count);
         _objectsByGuid = new(Objects.Count);
@@ -142,6 +149,19 @@ public sealed partial class TeklaModel
     /// <summary>Finds a generated reinforcement group by its integer identifier, when present.</summary>
     public ModelGeneratedReinforcementGroup? FindGeneratedReinforcementGroup(int id) =>
         FindObject(id) as ModelGeneratedReinforcementGroup;
+
+    /// <summary>Finds a generated reinforcement member by its stored identifier, when present.</summary>
+    public ModelGeneratedReinforcementMember? FindGeneratedReinforcementMember(int id) =>
+        _generatedMembersById.Value.TryGetValue(id, out var member) ? member : null;
+
+    /// <summary>Finds a generated reinforcement member by its unique stored GUID, when present.</summary>
+    public ModelGeneratedReinforcementMember? FindGeneratedReinforcementMember(Guid guid)
+    {
+        using var matches = _generatedMembersByGuid.Value[guid].GetEnumerator();
+        if (!matches.MoveNext()) return null;
+        var member = matches.Current;
+        return matches.MoveNext() ? null : member;
+    }
 
     /// <summary>Gets the active attribute references whose stored object identifier matches <paramref name="objectId"/>.</summary>
     /// <param name="objectId">The stored identifier of the object holding the attributes.</param>

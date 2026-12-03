@@ -39,6 +39,8 @@ internal static class ModelJsonWriter
         writer.WriteNumber("welds", model.Welds.Count);
         if (model.Reinforcements.Count > 0) writer.WriteNumber("reinforcements", model.Reinforcements.Count);
         if (model.ReinforcementSplices.Count > 0) writer.WriteNumber("reinforcementSplices", model.ReinforcementSplices.Count);
+        if (model.GeneratedReinforcementGroups.Count > 0)
+            writer.WriteNumber("generatedReinforcementGroups", model.GeneratedReinforcementGroups.Count);
         if (model.RebarLegSurfaces.Count > 0) writer.WriteNumber("rebarLegSurfaces", model.RebarLegSurfaces.Count);
         if (model.RebarModifiers.Count > 0) writer.WriteNumber("rebarModifiers", model.RebarModifiers.Count);
         if (model.PourObjects.Count > 0) writer.WriteNumber("pourObjects", model.PourObjects.Count);
@@ -357,6 +359,7 @@ internal static class ModelJsonWriter
 
         WriteReinforcements(writer, model.Reinforcements);
         WriteReinforcementSplices(writer, model.ReinforcementSplices);
+        WriteGeneratedReinforcementGroups(writer, model.GeneratedReinforcementGroups);
         WriteRebarLegSurfaces(writer, model.RebarLegSurfaces);
         WriteRebarModifiers(writer, model.RebarModifiers);
         WritePourObjects(writer, model.PourObjects);
@@ -527,17 +530,7 @@ internal static class ModelJsonWriter
             WriteAttachmentIds(writer, "legSurfaceIds", reinforcement.LegSurfaceIds);
             WriteAttachmentIds(writer, "modifierIds", reinforcement.ModifierIds);
 
-            if (reinforcement.Numbering is { } numbering)
-            {
-                writer.WriteStartObject("numbering");
-                writer.WriteNumber("id", numbering.Id);
-                writer.WriteNumber("field4", numbering.Field4);
-                writer.WriteNumber("positionNumber", numbering.PositionNumber);
-                writer.WriteNumber("startNumber", numbering.StartNumber);
-                writer.WriteString("prefix", numbering.Prefix);
-                writer.WriteEndObject();
-            }
-            else writer.WriteNull("numbering");
+            WriteReinforcementNumbering(writer, reinforcement.Numbering);
 
             if (reinforcement.ReferencePath.Count > 0)
             {
@@ -616,6 +609,59 @@ internal static class ModelJsonWriter
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
+    }
+
+    private static void WriteGeneratedReinforcementGroups(Utf8JsonWriter writer,
+        IReadOnlyList<ModelGeneratedReinforcementGroup> groups)
+    {
+        if (groups.Count == 0) return;
+        writer.WriteStartArray("generatedReinforcementGroups");
+        foreach (var group in groups)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("id", group.Id);
+            writer.WriteString("guid", group.Guid);
+            if (group.Source is { } source) writer.WriteNumber("sourceId", source.Id);
+            if (group.StoredBounds is { } bounds)
+            {
+                writer.WriteStartObject("storedBounds");
+                WriteVector(writer, "min", bounds.Min);
+                WriteVector(writer, "max", bounds.Max);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteStartArray("members");
+            foreach (var member in group.Members)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("id", member.Id);
+                if (member.Guid is Guid guid) writer.WriteString("guid", guid);
+                if (member.StoredPourObjectId is int pourId) writer.WriteNumber("storedPourObjectId", pourId);
+                WriteReinforcementNumbering(writer, member.Numbering);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            WriteAttributes(writer, group);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+    }
+
+    private static void WriteReinforcementNumbering(Utf8JsonWriter writer, ReinforcementNumberingRow? row)
+    {
+        if (row is not { } numbering)
+        {
+            writer.WriteNull("numbering");
+            return;
+        }
+
+        writer.WriteStartObject("numbering");
+        writer.WriteNumber("id", numbering.Id);
+        writer.WriteNumber("field4", numbering.Field4);
+        writer.WriteNumber("positionNumber", numbering.PositionNumber);
+        writer.WriteNumber("startNumber", numbering.StartNumber);
+        writer.WriteString("prefix", numbering.Prefix);
+        writer.WriteEndObject();
     }
 
     private static void WriteReinforcementDistribution(Utf8JsonWriter writer, ReinforcementDistribution distribution)

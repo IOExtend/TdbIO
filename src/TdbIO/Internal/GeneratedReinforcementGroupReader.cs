@@ -12,14 +12,18 @@ internal static class GeneratedReinforcementGroupReader
         IReadOnlyDictionary<int, ReinforcementNumberingRow> numbering, ILookup<int, TableRow> points)
     {
         if (groups.Count == 0) return;
-        var docRelations = sections
+        var activeRelations = sections
             .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
             .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is SourceRelationType or MemberRelationType)
-            .Select(row => row.AsRelation())
-            .ToList();
+            .Where(row => row.IsActive);
+        var docRelations = activeRelations
+            .Where(row => Bytes.I32(row.Body.Span, 4) is SourceRelationType or MemberRelationType)
+            .Select(row => row.AsRelation()).ToList();
         var bySourceLink = docRelations.Where(row => row.Type == SourceRelationType).ToLookup(row => row.Id2, row => row.Id1);
         var byMemberLink = docRelations.Where(row => row.Type == MemberRelationType).ToLookup(row => row.Id1, row => row.Id2);
+        var pourLinks = activeRelations
+            .Where(row => Bytes.I32(row.Body.Span, 4) == PourObjectReader.PourMemberRelationType)
+            .ToLookup(row => Bytes.I32(row.Body.Span, 8), row => Bytes.I32(row.Body.Span, 12));
         var members = TableRowIndex.Create(sections, 131, 20);
         var bounds = TableRowIndex.Create(sections, 136, 48);
 
@@ -45,13 +49,27 @@ internal static class GeneratedReinforcementGroupReader
                 Guid? guid = member is { } row ? Bytes.Guid(row.Body.Span, 4) : null;
                 ReinforcementNumberingRow? number = numberingIds.TryGetValue(id, out int entry) &&
                     numbering.TryGetValue(entry, out var stored) ? stored : null;
-                linkedMembers.Add(new ModelGeneratedReinforcementMember(id, guid, number));
+                linkedMembers.Add(new ModelGeneratedReinforcementMember(id, guid, number)
+                {
+                    StoredPourObjectId = FindStoredPourObjectId(pourLinks[id]),
+                });
             }
             group.Members = linkedMembers.AsReadOnly();
         }
 
         foreach (var (source, linked) in groupsBySource)
             source.GeneratedGroups = linked.AsReadOnly();
+    }
+
+    private static int? FindStoredPourObjectId(IEnumerable<int> ids)
+    {
+        int? result = null;
+        foreach (int id in ids)
+        {
+            if (id < 0 || result.HasValue && result.Value != id) return null;
+            result = id;
+        }
+        return result;
     }
 
     private static ModelReinforcement? FindSource(IEnumerable<int> ids, Func<int, ModelObject?> findObject)

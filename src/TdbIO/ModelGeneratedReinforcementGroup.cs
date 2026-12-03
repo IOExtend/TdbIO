@@ -201,4 +201,9 @@ public readonly record struct ReinforcementGroupBounds(ModelVector3D Min, ModelV
 /// <param name="Id">The member identifier in the table 16 relationship.</param>
 /// <param name="Guid">The GUID from an active table 131 row, when resolved.</param>
 /// <param name="Numbering">The numbering entry referenced from table 105, when resolved.</param>
-public readonly record struct ModelGeneratedReinforcementMember(int Id, Guid? Guid, ReinforcementNumberingRow? Numbering);
+public readonly record struct ModelGeneratedReinforcementMember(int Id, Guid? Guid, ReinforcementNumberingRow? Numbering)
+{
+    /// <summary>The saved destination identifier of a type-99 relationship, when unambiguous.</summary>
+    /// <remarks>Zero records an unassigned member. A null value means the assignment could not be read.</remarks>
+    public int? StoredPourObjectId { get; internal init; }
+}

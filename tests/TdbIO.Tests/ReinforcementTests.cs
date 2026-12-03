@@ -447,16 +447,39 @@ public sealed class ReinforcementTests
             group.StoredBounds);
 
         Assert.Equal([62, 61], group.Members.Select(member => member.Id));
-        Assert.Equal(new ModelGeneratedReinforcementMember(62, null, null), group.Members[0]);
-        Assert.Equal(new ModelGeneratedReinforcementMember(61, new Guid("d43f510e-b462-4998-8366-9222914c86c3"),
-            new ReinforcementNumberingRow(80, 2, 52, 17, "R")), group.Members[1]);
+        var unassigned = new ModelGeneratedReinforcementMember(62, null, null) { StoredPourObjectId = 0 };
+        var assigned = new ModelGeneratedReinforcementMember(61, new Guid("d43f510e-b462-4998-8366-9222914c86c3"),
+            new ReinforcementNumberingRow(80, 2, 52, 17, "R")) { StoredPourObjectId = 51 };
+        Assert.Equal(unassigned, group.Members[0]);
+        Assert.Equal(assigned, group.Members[1]);
+        Assert.Equal(assigned, model.FindGeneratedReinforcementMember(61));
+        Assert.Equal(assigned, model.FindGeneratedReinforcementMember(assigned.Guid!.Value));
+        Assert.Equal(unassigned, model.FindGeneratedReinforcementMember(62));
+        Assert.Null(model.FindGeneratedReinforcementMember(63));
+        Assert.Null(model.FindGeneratedReinforcementMember(Guid.Empty));
+        Assert.Equal(51, model.FindPourObject(assigned.StoredPourObjectId!.Value)!.Id);
 
         var orphan = model.FindGeneratedReinforcementGroup(31)!;
         Assert.Null(orphan.Source);
         Assert.Null(orphan.StoredBounds);
+        Assert.All(orphan.Members, member => Assert.Null(member.StoredPourObjectId));
+        Assert.Equal(orphan.Members[0], model.FindGeneratedReinforcementMember(64));
+        Assert.Null(model.FindGeneratedReinforcementMember(orphan.Members[0].Guid!.Value));
         Assert.Null(model.FindGeneratedReinforcementGroup(32)!.Source);
         Assert.Null(model.FindGeneratedReinforcementGroup(33));
         Assert.IsType<ModelObject>(model.FindObject(34));
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var root = json.RootElement;
+        Assert.Equal(3, root.GetProperty("counts").GetProperty("generatedReinforcementGroups").GetInt32());
+        var groups = root.GetProperty("generatedReinforcementGroups");
+        Assert.Equal(20, groups[0].GetProperty("sourceId").GetInt32());
+        var exported = groups[0].GetProperty("members");
+        Assert.Equal(0, exported[0].GetProperty("storedPourObjectId").GetInt32());
+        Assert.Equal(51, exported[1].GetProperty("storedPourObjectId").GetInt32());
+        Assert.Equal(assigned.Guid, exported[1].GetProperty("guid").GetGuid());
+        Assert.Equal(52, exported[1].GetProperty("numbering").GetProperty("positionNumber").GetInt32());
+        Assert.False(groups[1].GetProperty("members")[0].TryGetProperty("storedPourObjectId", out _));
     }
 
     [Fact]
@@ -1233,6 +1256,11 @@ public sealed class ReinforcementTests
         Guid memberGuid = new("d43f510e-b462-4998-8366-9222914c86c3");
         byte[] member = Body(20, (0, 61));
         memberGuid.TryWriteBytes(member.AsSpan(4), bigEndian: true, out _);
+        byte[] duplicateGuid1 = Body(20, (0, 64));
+        Guid.Parse("46d53250-8c0d-4135-8721-13b88aa2aedb").TryWriteBytes(duplicateGuid1.AsSpan(4),
+            bigEndian: true, out _);
+        byte[] duplicateGuid2 = (byte[])duplicateGuid1.Clone();
+        BinaryPrimitives.WriteInt32LittleEndian(duplicateGuid2, 65);
         byte[] points = Body(120, (0, 90), (8, 6));
         WriteDoubles(points, 24, minimumX, 0, 2, 8, 10, 12);
         byte[] bounds = Body(48, (0, 30), (44, 90));
@@ -1250,7 +1278,8 @@ public sealed class ReinforcementTests
                 (4, Identity(31, 10247, guid: memberGuid), 1, 2),
                 (4, Identity(32, 10247), 1, 2),
                 (12, Identity(33, 10247), 1, 2),
-                (4, Identity(34, 10247, subtype: 1), 1, 2)),
+                (4, Identity(34, 10247, subtype: 1), 1, 2),
+                (4, Identity(51, 90), 1, 2)),
             Synthetic.Db1Section(16, 60, [1],
                 (4, Relation(100, 60005, 20, 30), 1, 2),
                 (4, Relation(101, 60005, 20, 30), 1, 2),
@@ -1261,11 +1290,20 @@ public sealed class ReinforcementTests
                 (4, Relation(106, 60003, 30, 62), 1, 2),
                 (12, Relation(107, 60003, 30, 63), 1, 2),
                 (4, Relation(108, 60003, 30, 61), 1, 2),
-                (4, Relation(109, 60003, 30, 62), 1, 2)),
+                (4, Relation(109, 60003, 30, 62), 1, 2),
+                (4, Relation(110, 60003, 31, 64), 1, 2),
+                (4, Relation(111, 60003, 31, 65), 1, 2),
+                (4, Relation(112, 99, 61, 51), 1, 2),
+                (4, Relation(113, 99, 61, 51), 1, 2),
+                (12, Relation(114, 99, 61, 52), 1, 2),
+                (4, Relation(115, 99, 62, 0), 1, 2),
+                (4, Relation(116, 99, 65, 0), 1, 2),
+                (4, Relation(117, 99, 65, 51), 1, 2)),
             Synthetic.Db1Section(52, 120, [1], (4, points, 1, 2)),
             Synthetic.Db1Section(96, 44, [1], (4, Numbering(80, "R"), 1, 2)),
             Synthetic.Db1Section(105, 12, [1], (4, Body(12, (0, 61), (4, 77), (8, 80)), 1, 2)),
-            Synthetic.Db1Section(131, 20, [1], (4, member, 1, 2)),
+            Synthetic.Db1Section(131, 20, [1],
+                (4, member, 1, 2), (4, duplicateGuid1, 1, 2), (4, duplicateGuid2, 1, 2)),
             Synthetic.Db1Section(136, 48, [1], (4, bounds, 1, 2), (4, mismatchedBounds, 1, 2)));
         using var stream = new MemoryStream(Synthetic.Gzip(data));
         return Assert.IsType<Db1Document>(TdbFile.Open(stream));
