@@ -1283,6 +1283,56 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(6, false)]
+    [InlineData(7, false)]
+    [InlineData(8, false)]
+    [InlineData(9, false)]
+    [InlineData(10, false)]
+    [InlineData(11, false)]
+    [InlineData(12, false)]
+    [InlineData(13, false)]
+    [InlineData(14, false)]
+    [InlineData(15, false)]
+    [InlineData(16, false)]
+    [InlineData(17, false)]
+    [InlineData(18, false)]
+    [InlineData(19, false)]
+    [InlineData(20, false)]
+    [InlineData(7, true)]
+    [InlineData(18, true)]
+    public void PairsCutLayerEdgesAfterRotatedIntersections(double angleDegrees, bool cutBelowInterface)
+    {
+        double angle = angleDegrees * Math.PI / 180;
+        double cos = Math.Cos(angle), sin = Math.Sin(angle);
+        var frame = new ModelPartFrame(default, new(9, new(cos, sin, 0), new(0, 0, 1)));
+        var model = SinglePartModel("100*400", new(1, 0, 0, 0), new(2, 1000 * cos, 1000 * sin, 0),
+            type: 2, frame: frame, rectangularSection: new(100, 400), rectangularPlacement: new(0, 0, 50, 0));
+        var through = Operation(1, -10, 110, [(800, -250), (900, -250), (900, -150), (800, -150)]);
+        var partial = Operation(2, cutBelowInterface ? -10 : 60, cutBelowInterface ? 40 : 110,
+            [(-40, 100), (200, 100), (237, 248), (-40, 248)]);
+        var part = Assert.Single(model.Parts);
+        part.GeometryOperations = [through, partial];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0.04 - (100 * 50 * 100 + 21250 * 40) / 1e9, ClosedVolume(mesh), 8);
+
+        ModelPartGeometryOperation Operation(int id, double bottom, double top, (double X, double Y)[] loop)
+        {
+            ModelVector3D[] points = loop.Select(p =>
+                new ModelVector3D(p.X * cos - p.Y * sin, p.X * sin + p.Y * cos, bottom)).ToArray();
+            var tool = new ModelPlateGeometry(top - bottom, new(0, 0, 1), points,
+                points.Select(p => p with { Z = top }).ToArray());
+            var operand = SinglePartModel("BL", null, null, type: 11, plate: tool).Parts[0];
+            return new(new(id, 11, 0, 0, "", 0), operand);
+        }
+    }
+
+    [Theory]
     [InlineData(200, 50, 20, 650, true, 2)]
     [InlineData(-200, 50, 20, 650, true, 2)]
     [InlineData(200.00005, 50, 20, 650, true, 2)]

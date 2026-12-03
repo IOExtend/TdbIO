@@ -90,6 +90,10 @@ API between minor releases.
   Hatch placement exposes the stored scale, origin and rotation, with projection for uniform scales.
   Native snapshot JSON is available through `ToJson()`, `WriteJson()` and `tdbio export sheet.dg.dpm`.
 
+### Fixed
+
+- Scene JSON and HTML preserve horizontal contour cuts when rounding between nested layers shifts their shared edges.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

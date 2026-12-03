@@ -57,7 +57,7 @@ internal static class ParallelPrismCuts
         for (int i = 0; i < sections.Length; i++)
         {
             double height = (levels[i] + levels[i + 1]) / 2;
-            var active = new Paths64(tools.Where(tool => height > tool.Lower && height < tool.Upper)
+            var active = new Paths64(tools.Where(tool => tool.ContainsHeight(height))
                 .Select(tool => tool.Footprint));
             if (active.Count == 0)
             {
@@ -78,33 +78,64 @@ internal static class ParallelPrismCuts
         }
         if (!changed) return false;
 
-        var caps = new List<LayerCap> { new(bottom, sections[0], Up: false) };
+        var caps = new List<LayerCap> { new(0, sections[0], Up: false) };
         for (int i = 1; i < levels.Count - 1; i++)
         {
             Paths64 below = sections[i - 1], above = sections[i];
             if (ReferenceEquals(below, above)) continue;
             if (Difference(below, above) is not { } upperCap || Difference(above, below) is not { } lowerCap)
                 return false;
-            caps.Add(new(levels[i], upperCap, Up: true));
-            caps.Add(new(levels[i], lowerCap, Up: false));
+            caps.Add(new(i, upperCap, Up: true));
+            caps.Add(new(i, lowerCap, Up: false));
         }
-        caps.Add(new(top, sections[^1], Up: true));
+        caps.Add(new(levels.Count - 1, sections[^1], Up: true));
 
-        // Match wall and cap subdivisions even if clipping left collinear nodes on only one side of an interface.
-        Point64[] nodes = sections.Concat(caps.Select(cap => cap.Paths))
-            .SelectMany(paths => paths).SelectMany(path => path).Distinct().ToArray();
-        var mesh = new LayerMesh(grid);
-        for (int i = 0; i < sections.Length; i++)
-            mesh.Walls(Subdivide(sections[i], nodes), levels[i], levels[i + 1]);
-        foreach (var cap in caps)
-            if (!mesh.Cap(Subdivide(cap.Paths, nodes), cap.Height, cap.Up)) return false;
-        if (!mesh.HasPairedEdges()) return false;
-        result = mesh.Build(source.Id);
-        return true;
+        var nestedInterfaces = new bool?[levels.Count];
+        if (TryBuild(false, out result)) return true;
+        for (int i = 1; i < levels.Count - 1; i++)
+        {
+            double below = (levels[i - 1] + levels[i]) / 2, above = (levels[i] + levels[i + 1]) / 2;
+            bool starts = tools.Any(tool => tool.ContainsHeight(above) && !tool.ContainsHeight(below));
+            bool ends = tools.Any(tool => tool.ContainsHeight(below) && !tool.ContainsHeight(above));
+            if (starts != ends) nestedInterfaces[i] = starts;
+        }
+        return nestedInterfaces.Any(up => up.HasValue) && TryBuild(true, out result);
+
+        bool TryBuild(bool repair, out SceneGeometry? geometry)
+        {
+            geometry = null;
+            var boundaries = caps.Where(cap => !nestedInterfaces[cap.Level].HasValue).ToArray();
+            // A wall and each adjacent cap must use the same subdivisions of their shared edges.
+            Point64[] nodes = sections.Concat(boundaries.Select(cap => cap.Paths))
+                .SelectMany(paths => paths).SelectMany(path => path).Distinct().ToArray();
+            Edge[][] walls = sections.Select(paths => Subdivide(paths, nodes, repair ? 1 : 0).ToArray()).ToArray();
+            var mesh = new LayerMesh(grid);
+            for (int i = 0; i < sections.Length; i++)
+                mesh.Walls(walls[i], levels[i], levels[i + 1]);
+            foreach (var cap in boundaries)
+                if (!mesh.Cap(Subdivide(cap.Paths, nodes, repair ? 1 : 0), levels[cap.Level], cap.Up)) return false;
+            // A second clipping pass can round a shared intersection differently. Nested layers need
+            // a cap only where their wall edges do not cancel, so build that cap from the wall edges.
+            for (int i = 1; i < levels.Count - 1; i++)
+            {
+                if (nestedInterfaces[i] is not { } up) continue;
+                Edge[] outside = up ? walls[i - 1] : walls[i];
+                Edge[] inside = up ? walls[i] : walls[i - 1];
+                var edges = outside.Except(inside).Concat(inside.Except(outside).Select(edge => edge.Reverse));
+                if (!mesh.Cap(edges, levels[i], up)) return false;
+            }
+            if (!mesh.HasPairedEdges()) return false;
+            geometry = mesh.Build(source.Id);
+            return true;
+        }
     }
 
-    private readonly record struct Tool(Path64 Footprint, double Lower, double Upper);
-    private readonly record struct LayerCap(double Height, Paths64 Paths, bool Up);
+    private readonly record struct Tool(Path64 Footprint, double Lower, double Upper)
+    {
+        internal bool ContainsHeight(double height) => height > Lower && height < Upper;
+    }
+
+    private readonly record struct LayerCap(int Level, Paths64 Paths, bool Up);
 
     private static Paths64? Difference(Paths64 left, Paths64 right) =>
         left.Count == 0 || right.Count == 0 ? left : Clip(left, right, ClipType.Difference);
@@ -118,7 +149,7 @@ internal static class ParallelPrismCuts
         return clipper.Execute(type, FillRule.NonZero, result) ? result : null;
     }
 
-    private static IEnumerable<Edge> Subdivide(Paths64 paths, IReadOnlyList<Point64> nodes)
+    private static IEnumerable<Edge> Subdivide(Paths64 paths, IReadOnlyList<Point64> nodes, int roundingAllowance)
     {
         foreach (var path in paths)
         {
@@ -126,12 +157,16 @@ internal static class ParallelPrismCuts
             {
                 Point64 a = path[i], b = path[(i + 1) % path.Count], direction = b - a;
                 Int128 length = Dot(direction, direction);
+                Int128 crossLimit = roundingAllowance * (Math.Abs(direction.X) + Math.Abs(direction.Y));
                 var between = new List<(Point64 Point, Int128 Distance)>();
                 foreach (Point64 p in nodes)
                 {
                     Point64 offset = p - a;
                     Int128 distance = Dot(direction, offset);
-                    if (distance > 0 && distance < length && Cross(direction, offset) == 0)
+                    if (distance <= 0 || distance >= length) continue;
+                    Int128 cross = Int128.Abs(Cross(direction, offset));
+                    // A corner already on this ring can be close to an adjacent edge after rounding.
+                    if (cross == 0 || (cross <= crossLimit && !path.Contains(p)))
                         between.Add((p, distance));
                 }
                 Point64 previous = a;
