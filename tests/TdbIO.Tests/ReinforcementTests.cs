@@ -571,6 +571,48 @@ public sealed class ReinforcementTests
     }
 
     [Theory]
+    [InlineData(20, 6)]
+    [InlineData(45, 5)]
+    [InlineData(295, 1)]
+    [InlineData(300, 0)]
+    public void ReconstructsCoveredElbowsAndDistributesThemAcrossTheInsetSpan(double sideCover, int count)
+    {
+        using var stream = new MemoryStream(Synthetic.CoveredElbowReinforcementGroupDb1(sideCover));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var reinforcement = Assert.Single(model.Reinforcements);
+        var path = reinforcement.GetBentPath(20);
+        if (count == 0)
+        {
+            Assert.Null(reinforcement.GroupPlacement);
+            Assert.Null(path);
+            return;
+        }
+
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(reinforcement.GroupPlacement);
+        Assert.Equal(count, placement.BarCount);
+        Assert.Equal(new ModelVector3D(0, 0, -sideCover), placement.GetOffset(0));
+        Assert.Equal(new ModelVector3D(0, 0, count == 1 ? -sideCover : -600 + sideCover), placement.LastOffset);
+        if (count > 2)
+            Assert.Equal(-sideCover - (600 - 2 * sideCover) / (count - 1), placement.GetOffset(1).Z, 9);
+
+        var covered = Assert.IsType<ModelReinforcementPath>(path);
+        Assert.Equal([new(-25, 10, 0), new(-25, 180, 0), new(-50, 205, 0), new(-155, 205, 0)], covered.Vertices);
+        var arc = Assert.Single(covered.Arcs);
+        Assert.Equal(new ModelVector3D(-50, 180, 0), arc.Center);
+        Assert.Equal(25, arc.Radius);
+        Assert.Equal(default, reinforcement.ReferencePath[0]);
+
+        using JsonDocument data = JsonDocument.Parse(model.ToJson());
+        var json = data.RootElement.GetProperty("reinforcements")[0].GetProperty("groupPlacement");
+        Assert.Equal(-sideCover, json.GetProperty("firstOffset").GetProperty("z").GetDouble());
+        if (count > 2)
+        {
+            var firstInterior = json.GetProperty("firstInteriorOffset").GetProperty("z").GetDouble();
+            Assert.Equal(placement.GetOffset(1).Z, firstInterior);
+        }
+    }
+
+    [Theory]
     [InlineData(false, 20, false)]
     [InlineData(false, 170, true)]
     [InlineData(true, 170, true)]

@@ -459,7 +459,7 @@ internal static class ModelJsonWriter
                 writer.WriteStartObject(isStraightGroup ? "straightGroup" : "groupPlacement");
                 writer.WriteNumber("barCount", placement.BarCount);
                 WriteVector(writer, "lastOffset", placement.LastOffset);
-                if (reinforcement.Distribution?.SpacingModeCode == ReinforcementDistribution.FlexibleEnds)
+                if (placement.HasFirstOffset)
                 {
                     WriteVector(writer, "firstOffset", placement.GetOffset(0));
                     if (placement.BarCount > 2)

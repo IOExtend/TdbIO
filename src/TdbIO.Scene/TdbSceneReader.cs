@@ -583,7 +583,7 @@ public static class TdbSceneReader
         }
 
         var additionalStraightGroups = new List<ModelReinforcement>();
-        var flexibleGroups = new List<ModelReinforcement>();
+        var additionalBentGroups = new List<ModelReinforcement>();
         if (reinforcementCatalog != null && partElementMap != null)
         {
             foreach (var bar in model.Reinforcements)
@@ -594,9 +594,10 @@ public static class TdbSceneReader
                     additionalStraightGroups.Add(bar);
                     continue;
                 }
-                if (bar is { Distribution.SpacingModeCode: 6, GroupPlacement: not null })
+                if (bar.GroupPlacement is not null &&
+                    (bar.Distribution?.SpacingModeCode == 6 || bar is { Distribution.SpacingModeCode: 3, ReferencePath.Count: 3 }))
                 {
-                    flexibleGroups.Add(bar);
+                    additionalBentGroups.Add(bar);
                     continue;
                 }
                 AddReinforcementBar(bar);
@@ -683,8 +684,9 @@ public static class TdbSceneReader
         }
         foreach (var group in additionalStraightGroups)
             AddReinforcementBar(group);
-        // Append the new reference path layouts after the earlier flexible groups.
-        foreach (var group in flexibleGroups.OrderBy(group => group.ReferencePath.Count))
+        // Keep the established order for flexible groups before appending covered elbows.
+        foreach (var group in additionalBentGroups.OrderBy(group => group.Distribution?.SpacingModeCode == 3)
+                     .ThenBy(group => group.ReferencePath.Count))
             AddReinforcementBar(group);
 
         void AddReinforcementBar(ModelReinforcement bar)

@@ -34,6 +34,8 @@ public sealed class ModelReinforcementGroupPlacement
     /// <summary>The translation of the last bar from the reference path, in model millimetres.</summary>
     public ModelVector3D LastOffset { get; }
 
+    internal bool HasFirstOffset => firstOffset.HasValue;
+
     /// <summary>The translation of a physical bar from the reference path, in model millimetres.</summary>
     /// <param name="index">The zero-based index of the bar in distribution order.</param>
     public ModelVector3D GetOffset(int index)

@@ -18,6 +18,8 @@ internal static class ReinforcementBendPath
 
         if (bar is { CoveredStirrup: { } stirrup, GroupPlacement: not null })
             return CreateCoveredStirrup(stirrup, radius, halfDiameter, first, last);
+        if (bar.CoveredElbow is { } elbow)
+            return bar.GroupPlacement is not null ? CreateElbow(elbow.Start, elbow.Corner, elbow.End, radius) : null;
         if ((bar.HasPlainBendDefinition || bar.GroupPlacement is not null) && first == default && last == default)
         {
             return bar.ReferencePath switch
@@ -28,6 +30,18 @@ internal static class ReinforcementBendPath
             };
         }
         return CreateRoundEndedU(bar, radius, halfDiameter);
+    }
+
+    internal static ModelVector3D OffsetCorner(ModelVector3D point, ModelVector3D a, ModelVector3D b,
+        double firstCover, double lastCover)
+    {
+        double dot = a.Dot(b);
+        double divisor = 1 - dot * dot;
+        double alongA = (firstCover - lastCover * dot) / divisor;
+        double alongB = (lastCover - firstCover * dot) / divisor;
+        return new(point.X + a.X * alongA + b.X * alongB,
+            point.Y + a.Y * alongA + b.Y * alongB,
+            point.Z + a.Z * alongA + b.Z * alongB);
     }
 
     private static ModelReinforcementPath? CreateElbow(ModelVector3D a, ModelVector3D b, ModelVector3D c, double radius)

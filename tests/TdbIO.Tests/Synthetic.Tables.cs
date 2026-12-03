@@ -71,9 +71,12 @@ internal static partial class Synthetic
     public static byte[] CountedUReinforcementGroupDb1(int count, bool inline, double web = 100) =>
         ReinforcementDb1(null, 15, 6, web, (2, inline ? [] : [count], 0, null, inline ? count : null));
 
+    public static byte[] CoveredElbowReinforcementGroupDb1(double sideCover) =>
+        ReinforcementDb1(null, 15, 6, null, (3, [125], 0, null, null), elbow: 170, elbowSideCover: sideCover);
+
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
         (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement, int? DefinitionCount)? group = null,
-        double? elbow = null, double uniformSpan = 600, double axialShift = 0)
+        double? elbow = null, double uniformSpan = 600, double axialShift = 0, double? elbowSideCover = null)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -125,6 +128,16 @@ internal static partial class Synthetic
         Ascii("GRADE").CopyTo(grade, 16);
         byte[] size = Body(45, (0, 91));
         Ascii("SIZE").CopyTo(size, 16);
+        (byte Marker, byte[] Body, int A, int B)[] values =
+            [(4, points, 1, 2), (4, place, 1, 2), (4, hook, 1, 2), (4, bend, 1, 2), (4, spacing, 1, 2)];
+        if (elbowSideCover is { } side)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(place.AsSpan(4), 56);
+            WriteDoubles(place, -5, 30, 5, -5, 30, -595, 25, 25, side, 35, 35, side);
+            var endCover = Body(120, (0, 56), (8, 3));
+            WriteDoubles(endCover, 10, 15, side);
+            values = [.. values, (4, endCover, 1, 2)];
+        }
 
         return Gzip(Db1TablesPayload(
             Db1Section(null, 4, [1]),
@@ -137,8 +150,7 @@ internal static partial class Synthetic
             Db1Section(50, 45, [1], (4, grade, 1, 2), (4, size, 1, 2)),
             Db1Section(51, 60, [1],
                 (4, Body(60, (0, 80), (8, 7), (20, group?.Mode ?? 0), (24, group?.Mode ?? 0), (28, 1), (44, 1)), 1, 2)),
-            Db1Section(52, 120, [1], (4, points, 1, 2), (4, place, 1, 2),
-                (4, hook, 1, 2), (4, bend, 1, 2), (4, spacing, 1, 2)),
+            Db1Section(52, 120, [1], values),
             Db1Section(53, 56, [1], (4, definition, 1, 2)),
             Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2))));
 

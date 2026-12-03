@@ -53,7 +53,8 @@ internal sealed record ReinforcementCoveredStirrup(ModelVector3D PlaneNormal, IR
             int previous = (i + 3) % 4;
             double turn = directions[previous].Cross(directions[i]).Dot(frame.AxisZ);
             if (!(turn >= (overlaps ? 1e-6 : 1 - 1e-6))) return null;
-            corners[i] = OffsetCorner(bar.ReferencePath[i], normals[previous], normals[i], cover[previous], cover[i]);
+            corners[i] = ReinforcementBendPath.OffsetCorner(bar.ReferencePath[i], normals[previous], normals[i],
+                cover[previous], cover[i]);
             if (Difference(corners[i], bar.ReferencePath[i]).Dot(frame.AxisZ) is not (>= -Tolerance and <= Tolerance))
                 return null;
         }
@@ -68,24 +69,12 @@ internal sealed record ReinforcementCoveredStirrup(ModelVector3D PlaneNormal, IR
                 Difference(bar.ReferencePath[1], start).Dot(directions[0]) <= overlapVector.Dot(axis))
                 return null;
             var endNormal = frame.AxisZ.Cross(axis);
-            corners[0] = OffsetCorner(corner, normals[3], endNormal, cover[3], cover[0]);
-            overlap = (OffsetCorner(start, normals[0], directions[0], cover[0], cover[0]),
-                OffsetCorner(end, endNormal, new(-axis.X, -axis.Y, -axis.Z), cover[0], cover[0]));
+            corners[0] = ReinforcementBendPath.OffsetCorner(corner, normals[3], endNormal, cover[3], cover[0]);
+            overlap = (ReinforcementBendPath.OffsetCorner(start, normals[0], directions[0], cover[0], cover[0]),
+                ReinforcementBendPath.OffsetCorner(end, endNormal, new(-axis.X, -axis.Y, -axis.Z), cover[0], cover[0]));
         }
 
         return new(frame.AxisZ, corners, sideCover, cover[^1] - endCover.X, cover[0] - endCover.Y, family == 4, overlap);
-    }
-
-    private static ModelVector3D OffsetCorner(ModelVector3D point, ModelVector3D a, ModelVector3D b,
-        double firstCover, double lastCover)
-    {
-        double dot = a.Dot(b);
-        double divisor = 1 - dot * dot;
-        double alongA = (firstCover - lastCover * dot) / divisor;
-        double alongB = (lastCover - firstCover * dot) / divisor;
-        return new(point.X + a.X * alongA + b.X * alongB,
-            point.Y + a.Y * alongA + b.Y * alongB,
-            point.Z + a.Z * alongA + b.Z * alongB);
     }
 
     private static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);

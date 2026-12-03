@@ -698,10 +698,13 @@ internal static class ModelBuilder
                 if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition, family, overlapSpacing))
                 {
                     reinforcement.CoveredStirrup = ReinforcementCoveredStirrup.Read(reinforcement, localFrame, family);
+                    var coveredElbow = ReinforcementCoveredElbow.Read(reinforcement, basis);
+                    reinforcement.CoveredElbow = coveredElbow?.Shape;
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
                     reinforcement.GroupPlacementCandidate = reinforcement.ExactSpacingCandidates.Count > 0
                         ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
-                        : ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ?? ResolveUniformGroup(reinforcement, basis);
+                        : coveredElbow?.Placement ?? ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ??
+                            ResolveUniformGroup(reinforcement, basis);
                     if (reinforcement.GroupPlacementCandidate is { } placement &&
                         reinforcement.ReferencePath.Count == 2 &&
                         reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)
@@ -801,12 +804,9 @@ internal static class ModelBuilder
             return target * (values.Count - 1) < span - 1e-6 && span - 1e-6 <= target * values.Count
                 ? new ModelReinforcementGroupPlacement(values.Count + 1, delta) : null;
 
-        // An extra interval is needed once the remainder reaches a tenth of the target.
-        double ratio = span / target;
-        double whole = Math.Floor(ratio);
-        double intervals = ratio >= whole + 0.1 ? whole + 1 : whole;
-        if (!(intervals <= values.Count)) return null;
-        return new ModelReinforcementGroupPlacement((int)intervals + 1, intervals == 0 ? default : delta);
+        if (ReinforcementTargetSpacing.GetBarCount(span, target) is not int countByTarget || countByTarget - 1 > values.Count)
+            return null;
+        return new ModelReinforcementGroupPlacement(countByTarget, countByTarget == 1 ? default : delta);
 
         static bool IsTranslatedPointFinite(ModelVector3D p, ModelVector3D v) =>
             double.IsFinite(p.X + v.X) && double.IsFinite(p.Y + v.Y) && double.IsFinite(p.Z + v.Z);

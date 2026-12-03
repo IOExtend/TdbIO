@@ -595,12 +595,16 @@ single-bend and hook-free U-shaped groups with an explicit count. For supported 
 without splices, target spacing divides the full translation between the stored end positions
 into equal intervals. A remainder of at least one tenth of the target adds an interval. The
 stored scalar list bounds the interval count, and a short span can yield a single bar.
+For supported single-bend groups with target spacing, the native reader also uses the
+stored cover values to offset the legs and end points and inset the first and last
+stations. The same interval rule applies to the resulting span.
 For the supported U-shaped bars and covered stirrups with two flexible end spaces
 (code 6), the placement gives the centred, fixed-spacing interior stations and any
 included outer stations. The native bend path uses the saved concrete cover, separates
 the 90-degree hooks of rectangular stirrups and reconstructs the tangent arcs of the
 supported overlapping 135-degree hooks for 10 mm bars.
-Use `GetOffset(index)` for each bar. The `groupPlacement` JSON adds `firstOffset`,
+Use `GetOffset(index)` for each bar. For flexible groups and covered single-bend groups,
+the `groupPlacement` JSON adds `firstOffset`,
 `firstInteriorOffset` when there are interior bars, and `interiorStep` when there are at
 least two interior bars. All offsets are relative to the stored reference path in model millimetres.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
