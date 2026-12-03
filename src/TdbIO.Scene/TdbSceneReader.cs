@@ -386,13 +386,15 @@ public static class TdbSceneReader
                     if (trimmed is null) return false;
                     geometry = trimmed;
                 }
-                return AddSolidGeometry(geometry);
+                return AddSolidGeometry(geometry, applyTaperedCuts: part.Subtype == 0);
             }
 
-            bool AddSolidGeometry(SceneGeometry geometry)
+            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false)
             {
                 if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
                     return false;
+                if (applyTaperedCuts)
+                    cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
                 AddGeometry(cut);
                 return true;
             }

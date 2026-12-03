@@ -1282,6 +1282,41 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(0.04 - 800 * 0.0015 * 30 / 1e9, ClosedVolume(mesh), 12);
     }
 
+    [Theory]
+    [InlineData(200, 50, 20, 650, true, 2)]
+    [InlineData(-200, 50, 20, 650, true, 2)]
+    [InlineData(200.00005, 50, 20, 650, true, 2)]
+    [InlineData(195, 50, 20, 650, true, 0)]
+    [InlineData(200, 5, 20, 650, true, 0)]
+    [InlineData(200, 50, 430, 650, true, 0)]
+    [InlineData(200, 50, 20, 306, true, 0)]
+    [InlineData(200, 50, 20, 650, false, 0)]
+    public void SubtractsOnlyDisjointTaperedPocketsOpeningOnOneFace(
+        double endY, double centerZ, double depth, double secondX, bool defaultPosition, int applied)
+    {
+        var frame = new ModelPartFrame(default, new(9, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("100*400", new(1, 0, 0, 0), new(2, 1000, 0, 0),
+            type: 2, frame: frame, rectangularSection: new(100, 400), rectangularPlacement: new(0, 0, 50, 0));
+        var part = Assert.Single(model.Parts);
+        part.GeometryOperations = [Tool(300, 1), Tool(secondX, 2)];
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        double contactDepth = depth + 200 - Math.Abs(endY);
+        double cavityVolume = contactDepth * (2 * 12 * 18 + 12 * 30 + 20 * 18 + 2 * 20 * 30) / 6 / 1e9;
+        Assert.Equal(0.04 - applied * cavityVolume, ClosedVolume(mesh), 12);
+
+        ModelPartGeometryOperation Tool(double x, int id)
+        {
+            int sign = Math.Sign(endY);
+            double startY = endY - sign * depth;
+            var toolFrame = new ModelPartFrame(new(x, startY, centerZ), new(7, new(0, sign, 0), new(0, 0, 1)));
+            var operand = SinglePartModel("PRMD12*18-20*30", new(1, x, startY, centerZ), new(2, x, endY, centerZ),
+                type: 11, frame: toolFrame, taperedSection: new(new(12, 18), new(20, 30)),
+                defaultPosition: defaultPosition).Parts[0];
+            return new(new(id, 11, 0, 0, "", 0), operand);
+        }
+    }
+
     [Fact]
     public void AppliesAShallowLayerAfterAThroughCutOnAPlate()
     {
@@ -1391,7 +1426,8 @@ public sealed class TdbSceneReaderTests
         ModelAngleSection? angleSection = null, ModelAngleSectionPlacement? anglePlacement = null,
         ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null,
         ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null,
-        ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null)
+        ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
+        ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false)
     {
         var part = new ModelPart(
             id: 101,
@@ -1415,6 +1451,7 @@ public sealed class TdbSceneReaderTests
             coordinateSystem: null)
         {
             CenteredPlateGeometry = plate,
+            HasDefaultPositioning = defaultPosition,
             NumericPlateGeometry = numericPlate,
             LocalFrame = frame,
             ISectionPlacement = placement,
@@ -1424,6 +1461,7 @@ public sealed class TdbSceneReaderTests
             AngleSection = angleSection,
             AngleSectionPlacement = anglePlacement,
             RectangularSection = rectangularSection,
+            TaperedRectangularSection = taperedSection,
             RectangularSectionPlacement = rectangularPlacement,
             ChannelSectionPlacement = channelPlacement,
         };

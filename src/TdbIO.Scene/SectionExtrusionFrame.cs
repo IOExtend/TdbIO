@@ -22,7 +22,11 @@ internal readonly record struct SectionExtrusionFrame(
     {
         if (part is not { Type: 2, Subtype: 0, LocalFrame: { } frame })
             return null;
+        return Create(frame, start, end);
+    }
 
+    internal static SectionExtrusionFrame? Create(ModelPartFrame frame, ModelPoint start, ModelPoint end)
+    {
         const double metres = MetresPerMillimetre;
         var origin = new Vector3d(start.X * metres, start.Y * metres, start.Z * metres);
         var finish = new Vector3d(end.X * metres, end.Y * metres, end.Z * metres);
