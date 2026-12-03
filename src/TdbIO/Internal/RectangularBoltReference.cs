@@ -10,14 +10,7 @@ internal sealed record RectangularBoltReference(
             part.ResolveRectangularMemberGeometry() is not { } member)
             return null;
 
-        double length = RelativeTo(member.EndCenter, member.StartCenter).Dot(member.Axis);
-        double halfHeight = member.Section.Height / 2, halfWidth = member.Section.Width / 2;
-        return new(member.StartCenter, first, second,
-        [
-            new(member.Axis, 0, length),
-            new(member.HeightAxis, -halfHeight, halfHeight),
-            new(member.WidthAxis, -halfWidth, halfWidth)
-        ]);
+        return new(member.StartCenter, first, second, FacesOf(member));
     }
 
     internal bool Matches(ModelBoltFrame frame, double faceTolerance, double axisTolerance)
@@ -40,10 +33,30 @@ internal sealed record RectangularBoltReference(
     }
 
     internal (ModelVector3D First, ModelVector3D Second)? Intersect(ModelBoltFrame frame, ModelVector3D point, double tolerance)
+        => Intersect(Origin, Faces, frame, point, tolerance);
+
+    internal static (ModelVector3D First, ModelVector3D Second)? Intersect(ModelRectangularMemberGeometry member,
+        ModelBoltFrame frame, ModelVector3D point, double tolerance)
+        => Intersect(member.StartCenter, FacesOf(member), frame, point, tolerance);
+
+    private static FacePair[] FacesOf(ModelRectangularMemberGeometry member)
     {
-        var localOrigin = RelativeTo(frame.ToModelPoint(point), Origin);
+        double length = RelativeTo(member.EndCenter, member.StartCenter).Dot(member.Axis);
+        double halfHeight = member.Section.Height / 2, halfWidth = member.Section.Width / 2;
+        return
+        [
+            new(member.Axis, 0, length),
+            new(member.HeightAxis, -halfHeight, halfHeight),
+            new(member.WidthAxis, -halfWidth, halfWidth)
+        ];
+    }
+
+    private static (ModelVector3D First, ModelVector3D Second)? Intersect(ModelVector3D origin, FacePair[] faces,
+        ModelBoltFrame frame, ModelVector3D point, double tolerance)
+    {
+        var localOrigin = RelativeTo(frame.ToModelPoint(point), origin);
         var interval = BoltAxisInterval.Unbounded;
-        foreach (var face in Faces)
+        foreach (var face in faces)
         {
             double offset = localOrigin.Dot(face.Normal);
             double rate = frame.AxisZ.Dot(face.Normal);
@@ -57,8 +70,8 @@ internal sealed record RectangularBoltReference(
         var (low, high) = interval;
 
         // A line that only touches an edge or runs along a face does not pass through the prism.
-        var middle = RelativeTo(frame.ToModelPoint(point with { Z = low + (high - low) / 2 }), Origin);
-        foreach (var face in Faces)
+        var middle = RelativeTo(frame.ToModelPoint(point with { Z = low + (high - low) / 2 }), origin);
+        foreach (var face in faces)
         {
             double offset = middle.Dot(face.Normal);
             if (!(offset > face.Minimum + tolerance && offset < face.Maximum - tolerance))

@@ -431,6 +431,64 @@ public class ModelBoltFrameTests
         Assert.All(bolt.ResolvePlatePassages(), passage => Assert.Same(plate.First.Part, passage.Part));
     }
 
+    [Theory]
+    [InlineData(0, 25, 2, true)]
+    [InlineData(1, 25, 2, false)]
+    [InlineData(0, 24, 2, false)]
+    [InlineData(0, 25, 12, false)]
+    public void ResolvesOnlyCommonMaterialIntervalsOfMirroredSplitPlateFrames(
+        double patternY, double neighbourHalfThickness, double patternX, bool resolved)
+    {
+        var stock = new ModelPart(14, Guid.Empty, 2, 1, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            null, null, 0, null)
+        {
+            CenteredPlateGeometry = new(30, new(0, 0, 1), Face(-15), Face(15), [new(1, new(18, -8, 0), 2, Math.PI / 2)])
+        };
+        var cutter = new ModelPart(15, Guid.Empty, 11, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, -10, 0, 0), new(2, 10, 0, 0), 0, null)
+        {
+            IsCuttingOperand = true,
+            LocalFrame = new(new(-10, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            RectangularSection = new(16, 14),
+            RectangularSectionPlacement = default(ModelRectangularSectionPlacement)
+        };
+        stock.GeometryOperations = [new(new(1, 11, stock.Id, cutter.Id, "", 0), cutter)];
+        var neighbour = new ModelPart(16, Guid.Empty, 2, 1, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            null, null, 0, null)
+        {
+            CenteredPlateGeometry = new(2 * neighbourHalfThickness, new(0, 0, 1),
+                Face(-neighbourHalfThickness), Face(neighbourHalfThickness))
+        };
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(patternX, patternY, 0), 0)]),
+            Penetrations =
+            [
+                Bolt(stock, default, -15, -7, 2, 0).Penetrations[0],
+                Bolt(neighbour, default, -25, 25, 2, 0).Penetrations[0],
+                Bolt(stock, default, 7, 15, 2, 0).Penetrations[0],
+            ]
+        };
+        Assert.Null(bolt.ResolveLocalFrame());
+        Assert.Empty(bolt.ResolveBasePassages());
+        var passages = bolt.ResolveSplitPlatePassages();
+        if (!resolved)
+        {
+            Assert.Empty(passages);
+            return;
+        }
+        Assert.Equal(
+        [
+            new ModelBoltSplitPlatePassage(0, stock, new(2, 0, -15), new(2, 0, -7)),
+            new ModelBoltSplitPlatePassage(0, stock, new(2, 0, 7), new(2, 0, 15)),
+            new ModelBoltSplitPlatePassage(0, neighbour, new(2, 0, -25), new(2, 0, 25)),
+        ], passages);
+
+        static ModelVector3D[] Face(double z) =>
+            [new(-20, -10, z), new(18, -10, z), new(20, -8, z), new(20, 10, z), new(-20, 10, z)];
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
         double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {

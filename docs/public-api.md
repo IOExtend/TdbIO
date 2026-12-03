@@ -513,6 +513,12 @@ circular root and toe curves of its catalog angles. The scene adapter gets the
 same positioned I-section geometry from `ModelPart.ResolveISectionMemberGeometry(profileCatalog)`.
 Passages resolved using a K10 angle center use that same anchored placement for their endpoints.
 
+`ModelBolt.ResolveSplitPlatePassages()` handles a supported curved plate with a finite rectangular
+cut that divides the stored bolt passage, together with its linked straight plate. It returns
+material intervals only when both mirrored frames match all three stored reference passages
+and the modeled bolt point gives the same world-space intervals in both frames. The endpoints
+are ordered along the split plate normal.
+
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
 The root radius is known for the square-toed parametric variant. The scene
@@ -759,11 +765,11 @@ of axial separation at any vertex.
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `BentReinforcementGroupCount`, `BoltPassageGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
-When `IncludeBolts` and `GenerateGeometry` are enabled, a resolved bolt group
-draws its confirmed axis passages as individual line segments in metres. It
-uses `ModelBolt.ResolveBasePassages()` with the supplied profile catalog when
-available. The segments describe passages through base geometry before cuts and
-fittings. A group with no confirmed passages still appears in the hierarchy.
+When `IncludeBolts` and `GenerateGeometry` are enabled, the adapter draws confirmed axis passages
+as individual line segments in metres. It first tries `ModelBolt.ResolveBasePassages()` using the
+supplied profile catalog. If that yields no passages, it tries `ModelBolt.ResolveSplitPlatePassages()`
+to draw material intervals on the split plates and their neighbours. A group with no confirmed
+passages still appears in the hierarchy.
 
 `ReinforcementCatalog.Read(path)` and `Read(stream)` read the grade, size, nominal diameter and
 actual diameter from `rebar_database.inp`. `Entries` preserves file order and reports diameters

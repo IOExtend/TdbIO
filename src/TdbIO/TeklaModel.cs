@@ -698,6 +698,11 @@ public sealed class ModelBolt : ModelObject
     public IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages(ProfileCatalogDocument? profileCatalog) =>
         Internal.BoltReferenceFrameReader.ResolveBasePassages(this, profileCatalog);
 
+    /// <summary>Resolves material intervals through a split plate and its linked neighbour when both mirror
+    /// solutions agree on the world-space bolt axis and the stored reference penetrations.</summary>
+    public IReadOnlyList<ModelBoltSplitPlatePassage> ResolveSplitPlatePassages() =>
+        Internal.BoltReferenceFrameReader.ResolveSplitPlatePassages(this);
+
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
 

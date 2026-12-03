@@ -247,12 +247,12 @@ internal static partial class BoltReferenceFrameReader
         return inside;
     }
 
-    private static bool IsNearEdge(double x1, double y1, double x2, double y2)
+    private static bool IsNearEdge(double x1, double y1, double x2, double y2, double tolerance = FaceTolerance)
     {
         double dx = x2 - x1, dy = y2 - y1;
         double lengthSquared = dx * dx + dy * dy;
         double t = lengthSquared > 0 ? Math.Clamp(-(x1 * dx + y1 * dy) / lengthSquared, 0, 1) : 0;
-        return double.Hypot(x1 + t * dx, y1 + t * dy) <= FaceTolerance;
+        return double.Hypot(x1 + t * dx, y1 + t * dy) <= tolerance;
     }
 
     private static ModelVector3D RelativeTo(ModelVector3D point, ModelVector3D origin) =>

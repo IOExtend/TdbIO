@@ -681,11 +681,16 @@ public static class TdbSceneReader
         }
 
         // Append bolt passages so existing part and reinforcement geometry keeps its IDs.
+        var splitBoltPassages = new List<(long ElementId, IReadOnlyList<ModelBoltSplitPlatePassage> Passages)>();
         foreach (var (elementId, bolt) in boltElements)
         {
             var passages = bolt.ResolveBasePassages(options.ProfileCatalog);
             if (passages.Count == 0)
+            {
+                var split = bolt.ResolveSplitPlatePassages();
+                if (split.Count > 0) splitBoltPassages.Add((elementId, split));
                 continue;
+            }
 
             var vertices = new List<Vector3d>(passages.Count * 2);
             foreach (var passage in passages)
@@ -693,6 +698,22 @@ public static class TdbSceneReader
                 vertices.Add(ToMetres(passage.First));
                 vertices.Add(ToMetres(passage.Second));
             }
+            AddBoltGeometry(elementId, vertices);
+        }
+
+        foreach (var (elementId, passages) in splitBoltPassages)
+        {
+            var vertices = new List<Vector3d>(passages.Count * 2);
+            foreach (var passage in passages)
+            {
+                vertices.Add(ToMetres(passage.Start));
+                vertices.Add(ToMetres(passage.End));
+            }
+            AddBoltGeometry(elementId, vertices);
+        }
+
+        void AddBoltGeometry(long elementId, List<Vector3d> vertices)
+        {
             int geometryId = nextGeomId++;
             scene.Geometries.Add(new SceneGeometry
             {
