@@ -71,7 +71,10 @@ public sealed partial class TeklaModel
     /// <summary>All welds in the model.</summary>
     public IReadOnlyList<ModelWeld> Welds { get; }
 
-    /// <summary>All model objects, including parts, assemblies, bolts, welds and connections.</summary>
+    /// <summary>All active reinforcement objects in the model.</summary>
+    public IReadOnlyList<ModelReinforcement> Reinforcements { get; internal init; } = [];
+
+    /// <summary>All model objects, including parts, assemblies, bolts, welds, reinforcement and connections.</summary>
     public IReadOnlyList<ModelObject> Objects { get; }
 
     /// <summary>Resolved fittings and plane cuts in relationship row order.</summary>
@@ -94,6 +97,9 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds a weld by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelWeld? FindWeld(int id) => _weldsById.GetValueOrDefault(id);
+
+    /// <summary>Finds reinforcement by its integer identifier, or returns <c>null</c> if not found.</summary>
+    public ModelReinforcement? FindReinforcement(int id) => FindObject(id) as ModelReinforcement;
 
     /// <summary>Serializes the decoded model to a JSON string.</summary>
     /// <param name="indented">Whether to format the JSON with indentation.</param>
@@ -183,6 +189,11 @@ public sealed partial class TeklaModel
         {
             CheckAttributes(w);
         }
+
+        foreach (var reinforcement in Reinforcements)
+        {
+            CheckAttributes(reinforcement);
+        }
     }
 }
 
@@ -223,7 +234,8 @@ public class ModelObject
     /// <summary>The 22-character buildingSMART IFC GlobalId corresponding to <see cref="Guid"/>, or derived from <see cref="Id"/>.</summary>
     public string IfcGuid => Guid != Guid.Empty
         ? Internal.IfcGuid.ToIfcGuid(Guid)
-        : Internal.IfcGuid.FromElementId(Id, GetType().Name);
+        // Keep the derived ID stable for reinforcement that used to be represented by ModelObject.
+        : Internal.IfcGuid.FromElementId(Id, this is ModelReinforcement ? nameof(ModelObject) : GetType().Name);
 
     /// <summary>The stored database object type code (e.g. 2 for part, 9 for fitting or 12 for plane cut).</summary>
     public int Type { get; }

@@ -31,8 +31,8 @@ public sealed class ModelPlaneOperationTests
         Assert.Equal([21, 22, 23], model.PlaneOperations.Select(operation => operation.Relation.Id));
         var part = Assert.Single(model.Parts);
         Assert.Equal([model.PlaneOperations[0], model.PlaneOperations[2]], part.PlaneOperations);
-        var generic = Assert.IsType<ModelObject>(model.FindObject(2));
-        Assert.Same(model.PlaneOperations[1], Assert.Single(generic.PlaneOperations));
+        var reinforcement = Assert.IsType<ModelReinforcement>(model.FindObject(2));
+        Assert.Same(model.PlaneOperations[1], Assert.Single(reinforcement.PlaneOperations));
 
         var fitting = model.PlaneOperations[0];
         Assert.True(fitting.IsFitting);

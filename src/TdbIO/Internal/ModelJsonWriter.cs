@@ -37,6 +37,7 @@ internal static class ModelJsonWriter
         writer.WriteNumber("parts", model.Parts.Count);
         writer.WriteNumber("bolts", model.Bolts.Count);
         writer.WriteNumber("welds", model.Welds.Count);
+        if (model.Reinforcements.Count > 0) writer.WriteNumber("reinforcements", model.Reinforcements.Count);
         writer.WriteNumber("objects", model.Objects.Count);
         writer.WriteEndObject();
 
@@ -347,7 +348,45 @@ internal static class ModelJsonWriter
         }
         writer.WriteEndArray();
 
+        WriteReinforcements(writer, model.Reinforcements);
         writer.WriteEndObject();
+    }
+
+    private static void WriteReinforcements(Utf8JsonWriter writer, IReadOnlyList<ModelReinforcement> reinforcements)
+    {
+        if (reinforcements.Count == 0) return;
+        writer.WriteStartArray("reinforcements");
+        foreach (var reinforcement in reinforcements)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("id", reinforcement.Id);
+            writer.WriteString("guid", reinforcement.Guid.ToString("D"));
+            writer.WriteNumber("type", reinforcement.Type);
+            writer.WriteNumber("subtype", reinforcement.Subtype);
+            writer.WriteNumber("phase", reinforcement.Phase);
+            if (reinforcement.ParentId is int parentId) writer.WriteNumber("parentId", parentId);
+            else writer.WriteNull("parentId");
+            if (reinforcement.AssemblyId is int assemblyId) writer.WriteNumber("assemblyId", assemblyId);
+            else writer.WriteNull("assemblyId");
+            if (reinforcement.HostId is int hostId) writer.WriteNumber("hostId", hostId);
+            else writer.WriteNull("hostId");
+
+            if (reinforcement.Numbering is { } numbering)
+            {
+                writer.WriteStartObject("numbering");
+                writer.WriteNumber("id", numbering.Id);
+                writer.WriteNumber("field4", numbering.Field4);
+                writer.WriteNumber("positionNumber", numbering.PositionNumber);
+                writer.WriteNumber("startNumber", numbering.StartNumber);
+                writer.WriteString("prefix", numbering.Prefix);
+                writer.WriteEndObject();
+            }
+            else writer.WriteNull("numbering");
+
+            WriteAttributes(writer, reinforcement);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static void WritePlaneOperations(Utf8JsonWriter writer, IReadOnlyList<ModelPlaneOperation> operations)

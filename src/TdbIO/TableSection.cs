@@ -125,6 +125,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="AssemblyNumberingRow"/> (size 76).</summary>
     public IReadOnlyList<AssemblyNumberingRow> AsAssemblyNumberings() => DecodeRows(AssemblyNumberingRow.ExpectedRowSize, r => r.AsAssemblyNumbering());
 
+    /// <summary>Decodes all rows of this section as <see cref="ReinforcementNumberingRow"/> (size 44).</summary>
+    public IReadOnlyList<ReinforcementNumberingRow> AsReinforcementNumberings() =>
+        DecodeRows(ReinforcementNumberingRow.ExpectedRowSize, r => r.AsReinforcementNumbering());
+
     /// <summary>Decodes all rows of this section as <see cref="ObjectNumberingRow"/> (size 12).</summary>
     public IReadOnlyList<ObjectNumberingRow> AsObjectNumberings() => DecodeRows(ObjectNumberingRow.ExpectedRowSize, r => r.AsObjectNumbering());
 

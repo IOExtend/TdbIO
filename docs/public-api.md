@@ -356,6 +356,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `StringPoolRow` | 50 | 45 | `Id`, `NextId`, `HashId`, `RefCount`, `Text`. |
 | `PartNumberingRow` | 94 | 68 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `MultiFPos`, `Prefix`. |
 | `AssemblyNumberingRow` | 95 | 76 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `FamilyFPos`, `QualifierFPos`, `MultiFPos`, `Prefix`. |
+| `ReinforcementNumberingRow` | 96 | 44 | `Id`, `PositionNumber`, `StartNumber`, `Prefix`, and `Field4` (raw). |
 | `ObjectNumberingRow` | 105 | 12 | `Id`, `Field4` (raw), `NumberingEntryId` (offset 8). `NumberId` and `NumberingGroup` retain their positional values. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
 | `PartGeometryNodeRow` | 127 | 24 | `Id`, `KindCode` and `Field16`. For codes 1 and 3, `PointListId` resolves the field as a table 36 reference. |
@@ -371,22 +372,27 @@ tables. A byte the chosen page does not define is an `InvalidDataException` at i
 record struct with text also has `Decode(ReadOnlySpan<byte>, Encoding)` to read the values in a given encoding; given a
 body alone, without its file, it chooses the page from the bytes of each value.
 
-## Object model: parts, assemblies, bolts and welds
+## Object model
 
 High-level connected object model produced by `Db1Document.ReadModel()`:
 
 | Type | Use |
 | --- | --- |
-| `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
+| `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Reinforcements`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`, `FindReinforcement(id)`. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
 | `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
+| `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
 | `ModelPoint` | 3D coordinate point in millimeters: `Id`, `X`, `Y`, `Z`. |
 | `ModelCoordsys` | Local coordinate system origin and scale: `Id`, `X`, `Y`, `Z`, `Length`. |
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
+
+The native JSON adds a `reinforcements` array for models with reinforcement objects.
+It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
+along with the host identifier when present. The model's parent identifier remains a separate relationship.
 
 Use `ModelPart.LocalFrame` for the part's stored coordinate frame. It resolves the direction ID
 in table 10 against active rows of table 47. Native JSON includes `localFrame` with the origin,

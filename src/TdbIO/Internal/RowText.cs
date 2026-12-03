@@ -21,6 +21,7 @@ internal sealed class RowText(Encoding? encoding)
         (StringPoolRow.TableKey, StringPoolRow.ExpectedRowSize, [(16, 29)]),
         (PartNumberingRow.TableKey, PartNumberingRow.ExpectedRowSize, [(20, 48)]),
         (AssemblyNumberingRow.TableKey, AssemblyNumberingRow.ExpectedRowSize, [(28, 48)]),
+        (ReinforcementNumberingRow.TableKey, ReinforcementNumberingRow.ExpectedRowSize, [(16, 28)]),
     ];
 
     /// <summary>The encoding the values are read in, used as given; null to choose it from the bytes.</summary>

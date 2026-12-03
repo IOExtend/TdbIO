@@ -1,0 +1,24 @@
+namespace TdbIO;
+
+/// <summary>A reinforcement object, including single bars, groups, meshes and strands.</summary>
+public sealed class ModelReinforcement : ModelObject
+{
+    internal const int TypeCode = 47;
+
+    internal ModelReinforcement(ObjectRow row, int phase, ReinforcementNumberingRow? numbering,
+        IReadOnlyDictionary<string, string>? stringAttributes, IReadOnlyDictionary<string, double>? numericAttributes)
+        : base(row.Id, row.Guid, row.Type, row.Subtype, phase, row.ParentId > 0 ? row.ParentId : null,
+            row.AssemblyId > 0 ? row.AssemblyId : null, stringAttributes, numericAttributes)
+    {
+        Numbering = numbering;
+    }
+
+    /// <summary>The numbering entry linked to this object, when present.</summary>
+    public ReinforcementNumberingRow? Numbering { get; }
+
+    /// <summary>The stored host identifier, when an unambiguous host relationship is present.</summary>
+    public int? HostId { get; internal set; }
+
+    /// <summary>The host object resolved from <see cref="HostId"/>, when it is in the model.</summary>
+    public ModelObject? Host { get; internal set; }
+}

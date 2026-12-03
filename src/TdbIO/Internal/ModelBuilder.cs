@@ -421,8 +421,15 @@ internal static class ModelBuilder
         foreach (var ass in assemblies)
             ass.Bolts = boltsByAssembly.GetValueOrDefault(ass.Id) ?? (IReadOnlyList<ModelBolt>)Array.Empty<ModelBolt>();
 
-        // Generic objects (Table 1 rows that are not assembly, part, bolt, or weld)
-        var genericObjectsById = new Dictionary<int, ModelObject>();
+        var reinforcementNumbering = new Dictionary<int, ReinforcementNumberingRow>();
+        foreach (var row in GetActiveRows(FindSection(sections, ReinforcementNumberingRow.TableKey,
+                     ReinforcementNumberingRow.ExpectedRowSize), ReinforcementNumberingRow.ExpectedRowSize,
+                     r => r.AsReinforcementNumbering()))
+        {
+            reinforcementNumbering[row.Id] = row;
+        }
+
+        var remainingObjectsById = new Dictionary<int, ModelObject>();
         foreach (var o in objRows)
         {
             if (!assembliesById.ContainsKey(o.Id) &&
@@ -433,20 +440,25 @@ internal static class ModelBuilder
                 int phase = phases.GetValueOrDefault(o.Id);
                 var numAttrs = numAttrsByObj.GetValueOrDefault(o.Id);
                 var strAttrs = strAttrsByObj.GetValueOrDefault(o.Id);
-                var genObj = new ModelObject(
-                    o.Id,
-                    o.Guid,
-                    o.Type,
-                    o.Subtype,
-                    phase,
-                    o.ParentId > 0 ? o.ParentId : null,
-                    o.AssemblyId > 0 ? o.AssemblyId : null,
-                    strAttrs,
-                    numAttrs)
+                var numericOffsets = numAttrOffsetsByObj.GetValueOrDefault(o.Id);
+                if (o.Type == ModelReinforcement.TypeCode)
                 {
-                    NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(o.Id)
-                };
-                genericObjectsById[o.Id] = genObj;
+                    ReinforcementNumberingRow? numbering = objNumberIds.TryGetValue(o.Id, out int entry)
+                        && reinforcementNumbering.TryGetValue(entry, out var stored) ? stored : null;
+                    remainingObjectsById[o.Id] = new ModelReinforcement(o, phase, numbering, strAttrs, numAttrs)
+                    {
+                        NumericAttributeOffsets = numericOffsets,
+                    };
+                }
+                else
+                {
+                    remainingObjectsById[o.Id] = new ModelObject(
+                        o.Id, o.Guid, o.Type, o.Subtype, phase,
+                        o.ParentId > 0 ? o.ParentId : null, o.AssemblyId > 0 ? o.AssemblyId : null, strAttrs, numAttrs)
+                    {
+                        NumericAttributeOffsets = numericOffsets,
+                    };
+                }
             }
         }
 
@@ -456,7 +468,7 @@ internal static class ModelBuilder
             if (partsById.TryGetValue(id, out var p)) return p;
             if (boltsById.TryGetValue(id, out var b)) return b;
             if (weldsById.TryGetValue(id, out var w)) return w;
-            if (genericObjectsById.TryGetValue(id, out var g)) return g;
+            if (remainingObjectsById.TryGetValue(id, out var g)) return g;
             return null;
         }
 
@@ -507,18 +519,49 @@ internal static class ModelBuilder
         foreach (var ass in assemblies)
             ass.Welds = weldsByAssembly.GetValueOrDefault(ass.Id) ?? (IReadOnlyList<ModelWeld>)Array.Empty<ModelWeld>();
 
+        var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
+        LinkReinforcementHosts(sections, reinforcements, FindObject);
+
         // 9. All objects list
-        var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + genericObjectsById.Count);
+        var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
         allObjects.AddRange(assemblies);
         allObjects.AddRange(parts);
         allObjects.AddRange(bolts);
         allObjects.AddRange(welds);
-        allObjects.AddRange(genericObjectsById.Values);
+        allObjects.AddRange(remainingObjectsById.Values);
 
         return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects)
         {
-            PlaneOperations = LinkPlaneOperations(sections, partAxes, FindObject)
+            PlaneOperations = LinkPlaneOperations(sections, partAxes, FindObject),
+            Reinforcements = reinforcements.AsReadOnly(),
         };
+    }
+
+    private static void LinkReinforcementHosts(IReadOnlyList<TableSection> sections,
+        List<ModelReinforcement> reinforcements, Func<int, ModelObject?> findObject)
+    {
+        if (reinforcements.Count == 0 ||
+            FindSection(sections, RelationRow.TableKey, RelationRow.ExpectedRowSize) is not { } section)
+            return;
+
+        var hostIds = new Dictionary<int, int?>();
+        foreach (var row in section.Rows)
+        {
+            if (row.Marker != 4) continue;
+            ReadOnlySpan<byte> body = row.Body.Span;
+            if (Bytes.I32(body, 4) != ModelReinforcement.TypeCode) continue;
+            int hostId = Bytes.I32(body, 8);
+            int reinforcementId = Bytes.I32(body, 12);
+            if (!hostIds.TryAdd(reinforcementId, hostId) && hostIds[reinforcementId] != hostId)
+                hostIds[reinforcementId] = null;
+        }
+
+        foreach (var reinforcement in reinforcements)
+        {
+            if (hostIds.GetValueOrDefault(reinforcement.Id) is not int hostId || hostId <= 0) continue;
+            reinforcement.HostId = hostId;
+            reinforcement.Host = findObject(hostId);
+        }
     }
 
     private static IReadOnlyList<ModelPlaneOperation> LinkPlaneOperations(IReadOnlyList<TableSection> sections,

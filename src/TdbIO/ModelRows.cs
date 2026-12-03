@@ -745,6 +745,40 @@ public readonly record struct AssemblyNumberingRow(
     public static AssemblyNumberingRow Decode(TableRow row) => Decode(row.Body.Span, row.Text?.Encoding, row.Text?.CodePage);
 }
 
+/// <summary>Decoded row of table 96 (size 44): reinforcement numbering.</summary>
+/// <param name="Id">The numbering entry identifier.</param>
+/// <param name="Field4">The stored value at offset 4.</param>
+/// <param name="PositionNumber">The position number within the series.</param>
+/// <param name="StartNumber">The start number of the series.</param>
+/// <param name="Prefix">The stored numbering prefix.</param>
+public readonly record struct ReinforcementNumberingRow(int Id, int Field4, int PositionNumber, int StartNumber, string Prefix)
+{
+    /// <summary>The expected size of the row body, in bytes.</summary>
+    public const int ExpectedRowSize = 44;
+
+    /// <summary>The table key in model database sections.</summary>
+    public const int TableKey = 96;
+
+    /// <summary>Decodes a row body, optionally using the given text encoding.</summary>
+    public static ReinforcementNumberingRow Decode(ReadOnlySpan<byte> body, Encoding? textEncoding = null) =>
+        Decode(body, textEncoding, null);
+
+    private static ReinforcementNumberingRow Decode(ReadOnlySpan<byte> body, Encoding? textEncoding, int? codePage)
+    {
+        if (body.Length < ExpectedRowSize)
+            throw new ArgumentException($"Row body length {body.Length} is smaller than expected size {ExpectedRowSize}.", nameof(body));
+        return new(
+            Bytes.I32(body, 0),
+            Bytes.I32(body, 4),
+            Bytes.I32(body, 8),
+            Bytes.I32(body, 12),
+            Bytes.Text(body, 16, 28, textEncoding, codePage));
+    }
+
+    /// <summary>Decodes a row using the text encoding of the source document.</summary>
+    public static ReinforcementNumberingRow Decode(TableRow row) => Decode(row.Body.Span, row.Text?.Encoding, row.Text?.CodePage);
+}
+
 /// <summary>Decoded row of table 105 (<c>object_numbering</c>, size 12): object numbering association.</summary>
 /// <param name="Id">The object identifier (primary key).</param>
 /// <param name="NumberId">The raw value at offset 4, exposed as <see cref="Field4"/>.</param>
