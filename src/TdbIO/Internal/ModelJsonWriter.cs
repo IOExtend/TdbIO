@@ -40,6 +40,7 @@ internal static class ModelJsonWriter
         if (model.Reinforcements.Count > 0) writer.WriteNumber("reinforcements", model.Reinforcements.Count);
         if (model.ReinforcementSplices.Count > 0) writer.WriteNumber("reinforcementSplices", model.ReinforcementSplices.Count);
         if (model.RebarLegSurfaces.Count > 0) writer.WriteNumber("rebarLegSurfaces", model.RebarLegSurfaces.Count);
+        if (model.RebarModifiers.Count > 0) writer.WriteNumber("rebarModifiers", model.RebarModifiers.Count);
         writer.WriteNumber("objects", model.Objects.Count);
         writer.WriteEndObject();
 
@@ -355,7 +356,31 @@ internal static class ModelJsonWriter
         WriteReinforcements(writer, model.Reinforcements);
         WriteReinforcementSplices(writer, model.ReinforcementSplices);
         WriteRebarLegSurfaces(writer, model.RebarLegSurfaces);
+        WriteRebarModifiers(writer, model.RebarModifiers);
         writer.WriteEndObject();
+    }
+
+    private static void WriteRebarModifiers(Utf8JsonWriter writer, IReadOnlyList<ModelRebarModifier> modifiers)
+    {
+        if (modifiers.Count == 0) return;
+        writer.WriteStartArray("rebarModifiers");
+        foreach (var modifier in modifiers)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("id", modifier.Id);
+            writer.WriteString("guid", modifier.Guid.ToString("D"));
+            writer.WriteNumber("subtype", modifier.Subtype);
+            if (modifier.PointListId is int pointListId) writer.WriteNumber("pointListId", pointListId);
+            if (modifier.ModelLine.Count > 0)
+            {
+                writer.WriteStartArray("modelLine");
+                foreach (var point in modifier.ModelLine) WriteVector(writer, null, point);
+                writer.WriteEndArray();
+            }
+            WriteAttributes(writer, modifier);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static void WriteRebarLegSurfaces(Utf8JsonWriter writer, IReadOnlyList<ModelRebarLegSurface> surfaces)

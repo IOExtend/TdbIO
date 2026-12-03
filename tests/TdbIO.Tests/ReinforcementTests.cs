@@ -239,6 +239,52 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsModifierLinesInTheirOwnFramesAndKeepsUnresolvedReferences()
+    {
+        byte[] points = Body(456, (0, 40), (344, int.MaxValue));
+        WriteDoubles(points, 16, 1, 2);
+        WriteDoubles(points, 96, 3, 4);
+        WriteDoubles(points, 176, 5, 6);
+        byte[] origin = Body(40, (0, 30), (4, 50));
+        WriteDoubles(origin, 8, 100, 200, 300);
+        byte[] axes = Body(52, (48, 50));
+        WriteDoubles(axes, 0, 0, 2, 0, 0, 0, 3);
+        byte[] content = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(30, 96, subtype: 1), 1, 2),
+                (4, Identity(31, 96, subtype: 3), 1, 2),
+                (4, Identity(32, 96, subtype: 3), 1, 2),
+                (4, Identity(33, 96, subtype: 2), 1, 2)),
+            Synthetic.Db1Section(3, 40, [1], (4, origin, 1, 2)),
+            Synthetic.Db1Section(36, 456, [1], (4, points, 1, 2)),
+            Synthetic.Db1Section(47, 52, [1], (4, axes, 1, 2)),
+            Synthetic.Db1Section(120, 72, [1], (4, Body(72, (0, 30), (4, 40)), 1, 2)),
+            Synthetic.Db1Section(122, 16, [1],
+                (4, Body(16, (0, 31), (4, 40)), 1, 2),
+                (4, Body(16, (0, 32), (4, 41)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(content));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.Equal([30, 31, 32], model.RebarModifiers.Select(modifier => modifier.Id));
+        var endDetail = model.FindRebarModifier(30)!;
+        Assert.Equal(40, endDetail.PointListId);
+        Assert.Equal(new ModelVector3D(1, 3, 5), endDetail.StoredPoints[0].Position);
+        Assert.Equal([new(105, 201, 303), new(106, 202, 304)], endDetail.ModelLine);
+        Assert.Equal(2, model.FindRebarModifier(31)!.StoredPoints.Count);
+        Assert.Null(model.FindRebarModifier(31)!.StoredFrame);
+        Assert.Empty(model.FindRebarModifier(31)!.ModelLine);
+        Assert.Equal(41, model.FindRebarModifier(32)!.PointListId);
+        Assert.Empty(model.FindRebarModifier(32)!.StoredPoints);
+        Assert.Null(model.FindRebarModifier(33));
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var modifiers = json.RootElement.GetProperty("rebarModifiers");
+        Assert.Equal(3, json.RootElement.GetProperty("counts").GetProperty("rebarModifiers").GetInt32());
+        Assert.Equal(105, modifiers[0].GetProperty("modelLine")[0].GetProperty("x").GetDouble());
+        Assert.False(modifiers[1].TryGetProperty("modelLine", out _));
+    }
+
+    [Fact]
     public void ReadsGeneratedReinforcementGroupsAndPreservesUnresolvedMemberIds()
     {
         var model = OpenGeneratedGroups().ReadModel();

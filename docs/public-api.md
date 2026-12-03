@@ -680,6 +680,13 @@ available. The resulting point and normal identify a picked face plane. The surf
 polygon depends on the parent solid. Native JSON includes `rebarLegSurfaces` when present
 and the `legSurfaceIds` and `modifierIds` arrays on linked reinforcement objects.
 
+`TeklaModel.FindRebarModifier(id)` resolves end detail modifiers (type 96,
+subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.
+`StoredPoints` follows the saved table 36 reference, and `StoredFrame` uses the
+modifier's own origin and axes. For straight two-point paths, `ModelLine`
+gives the endpoints in stored order in model millimetres. Native JSON exposes
+the references and resolved lines under `rebarModifiers`.
+
 `TeklaModel.GeneratedReinforcementGroups` exposes the active type-10247, subtype-0
 objects. `FindGeneratedReinforcementGroup(id)` and `FindObject(id)` return the same
 group. Its `Source` is the subtype-9 reinforcement linked by a unique active table 16
