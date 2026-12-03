@@ -606,6 +606,10 @@ supported overlapping 135-degree hooks for 10 mm bars.
 Supported closed rectangular stirrups with explicit intervals (code 1) use the saved
 offsets and reconstruct 90-degree hooks with or without cover and 135-degree hooks
 for the layout without cover.
+For supported six- and eight-vertex bars with explicit intervals, the stored placement
+vector gives the direction of the intervals and the side inset. The stored starting
+elevation shifts the path along the local Z axis. The bend path also separates
+overlapping terminal segments of the supported hook-free bars.
 Use `GetOffset(index)` for each bar. For flexible groups and covered single-bend groups,
 the `groupPlacement` JSON adds `firstOffset`,
 `firstInteriorOffset` when there are interior bars, and `interiorStep` when there are at

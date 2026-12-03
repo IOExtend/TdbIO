@@ -658,6 +658,40 @@ public sealed class ReinforcementTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvesAnExactPolylineWithItsStoredElevationAndTerminalGeometry(bool spatial)
+    {
+        double rise = spatial ? 10 : 0;
+        var first = spatial ? new ModelVector3D(0, 0, 15) : default;
+        var last = spatial ? new ModelVector3D(0, 60, 95) : new(0, 0, 300);
+        var bar = new ModelReinforcement(default(ObjectRow) with { Id = 1, Type = 47, Subtype = 1 }, 0, null, null, null)
+        {
+            BendRadii = [16],
+            Hooks = [default, default],
+            ReferencePath =
+            [
+                default, new(-300, 0, 0), new(-300, 130, 0), new(-450, 130, rise), new(-450, 0, rise), new(-100, 0, rise),
+            ],
+            Distribution = new(1, [100, 150], [first, last, new(0, 0, 20), new(0, 0, 20)]),
+        };
+        byte[] axes = new byte[52];
+        BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
+        bar.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(bar, new(0, 4, axes, 1, 1));
+        Assert.Equal(3, bar.ExactSpacingOffsets.Count);
+        Assert.Equal(spatial ? new(0, 12, 31) : new(0, 0, 20), bar.ExactSpacingOffsets[0]);
+        Assert.Equal(spatial ? new(0, 162, 231) : new(0, 0, 270), bar.ExactSpacingOffsets[^1]);
+        bar.PolylineReferenceNormal = new(0, 0, 1);
+        bar.GroupPlacementCandidate = new ModelReinforcementGroupPlacement(bar.ExactSpacingCandidates);
+        var path = Assert.IsType<ModelReinforcementPath>(bar.GetBentPath(10));
+        Assert.Equal(4, path.Arcs.Count);
+        Assert.Equal(default, path.Vertices[0]);
+        Assert.Equal(new(-100, 0, spatial ? 10 : -11), path.Vertices[^1]);
+        Assert.Equal(rise, bar.ReferencePath[^1].Z);
+    }
+
+    [Theory]
     [InlineData(false, 20, false)]
     [InlineData(false, 170, true)]
     [InlineData(true, 170, true)]

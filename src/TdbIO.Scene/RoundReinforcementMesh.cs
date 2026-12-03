@@ -16,6 +16,7 @@ internal static class RoundReinforcementMesh
         var vertices = new List<Vector3d>();
         var normals = new List<Vector3d>();
         var indices = new List<int>();
+        Vector3d? previousSide = null;
 
         AddStation(Point(path.Vertices[0]), startTangent);
         int previousEnd = 0;
@@ -53,7 +54,13 @@ internal static class RoundReinforcementMesh
 
         void AddStation(Vector3d point, Vector3d tangent)
         {
-            Vector3d side = Vector3d.Cross(plane, tangent).Normalized();
+            Vector3d side = Vector3d.Cross(plane, tangent);
+            if (previousSide is { } prior && Vector3d.Dot(side, side) < 1e-12)
+                side = prior - tangent * Vector3d.Dot(prior, tangent);
+            side = side.Normalized();
+            if (previousSide is { } last && Vector3d.Dot(side, last) < 0)
+                side = -side;
+            previousSide = side;
             Vector3d up = Vector3d.Cross(tangent, side).Normalized();
             int offset = vertices.Count;
             for (int i = 0; i < Segments; i++)

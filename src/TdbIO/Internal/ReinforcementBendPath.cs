@@ -20,6 +20,8 @@ internal static class ReinforcementBendPath
             return CreateStirrup(stirrup, radius, halfDiameter, first, last);
         if (bar.CoveredElbow is { } elbow)
             return bar.GroupPlacement is not null ? CreateElbow(elbow.Start, elbow.Corner, elbow.End, radius) : null;
+        if (bar is { PolylineReferenceNormal: { } planeNormal, GroupPlacement: not null })
+            return CreateExactPolyline(bar.ReferencePath, planeNormal, radius, diameter);
         if ((bar.HasPlainBendDefinition || bar.GroupPlacement is not null) && first == default && last == default)
         {
             return bar.ReferencePath switch
@@ -127,6 +129,35 @@ internal static class ReinforcementBendPath
         var knee = Add(joint, Scale(side, diagonal * radius));
         var tip = Add(knee, Scale(Add(side, tailAxis), (length + (diagonal - 1) * radius) / diagonal));
         return (tip, knee);
+    }
+
+    private static ModelReinforcementPath? CreateExactPolyline(IReadOnlyList<ModelVector3D> path,
+        ModelVector3D planeNormal, double radius, double diameter)
+    {
+        var points = path.ToArray();
+        if (EndSegmentsOverlap(points))
+        {
+            var shift = Scale(planeNormal, -(diameter + 1));
+            points[^2] = Add(points[^2], shift);
+            points[^1] = Add(points[^1], shift);
+        }
+        return CreateFilletedPath(points, radius, radius, radius, hookCorners: 0);
+    }
+
+    private static bool EndSegmentsOverlap(ModelVector3D[] points)
+    {
+        if (UnitSegment(points[0], points[1]) is not { } first || UnitSegment(points[^2], points[^1]) is not { } last ||
+            Dot(first.Axis, last.Axis) > -1 + AngleTolerance)
+            return false;
+
+        var lastStart = Subtract(points[^2], points[0]);
+        var lastEnd = Subtract(points[^1], points[0]);
+        if (Length(Cross(lastStart, first.Axis)) > 0.0001 || Length(Cross(lastEnd, first.Axis)) > 0.0001)
+            return false;
+
+        double start = Math.Max(0, Dot(lastEnd, first.Axis));
+        double end = Math.Min(first.Length, Dot(lastStart, first.Axis));
+        return end - start > LengthTolerance;
     }
 
     private static ModelReinforcementPath? CreateFilletedPath(ModelVector3D[] points, double radius,

@@ -17,7 +17,8 @@ internal static class ReinforcementExactSpacing
         var last = points[1];
         double span = last.Z - first.Z;
         double transverse = double.Hypot(last.X - first.X, last.Y - first.Y);
-        if (!(transverse <= LengthTolerance) || !double.IsFinite(span) || Math.Abs(span) <= LengthTolerance)
+        bool polyline = SupportsPolyline(reinforcement);
+        if ((!polyline && !(transverse <= LengthTolerance)) || !double.IsFinite(span) || Math.Abs(span) <= LengthTolerance)
             return [];
 
         double initial;
@@ -38,7 +39,20 @@ internal static class ReinforcementExactSpacing
             return [];
         }
 
-        var axis = ReinforcementPathReader.TransformVector(basis, new ModelVector3D(0, 0, Math.Sign(span)));
+        double sign = Math.Sign(span);
+        var axis = ReinforcementPathReader.TransformVector(basis, new ModelVector3D(0, 0, sign));
+        ModelVector3D startOffset = default;
+        if (polyline)
+        {
+            if (transverse > LengthTolerance)
+            {
+                var spread = ReinforcementPathReader.TransformVector(basis, new(last.X - first.X, last.Y - first.Y, span));
+                if (spread.Unit() is not { } direction) return [];
+                axis = direction;
+            }
+            // The stored elevation remains on the reference Z axis even when the interval direction is skewed.
+            startOffset = ReinforcementPathReader.TransformVector(basis, new ModelVector3D(0, 0, first.Z));
+        }
         ModelVector3D origin = reinforcement.ReferencePath[0];
         bool hasLength = false;
         foreach (var point in reinforcement.ReferencePath)
@@ -46,20 +60,22 @@ internal static class ReinforcementExactSpacing
             var delta = new ModelVector3D(point.X - origin.X, point.Y - origin.Y, point.Z - origin.Z);
             double length = double.Hypot(double.Hypot(delta.X, delta.Y), delta.Z);
             double axial = delta.X * axis.X + delta.Y * axis.Y + delta.Z * axis.Z;
-            if (!double.IsFinite(length) || !(Math.Abs(axial) <= LengthTolerance * Math.Max(1, length))) return [];
+            if (!double.IsFinite(length) || !polyline && !(Math.Abs(axial) <= LengthTolerance * Math.Max(1, length)))
+                return [];
             hasLength |= length > LengthTolerance;
         }
         if (!hasLength || distribution.SpacingValues.Count == int.MaxValue) return [];
 
         var offsets = new ModelVector3D[distribution.SpacingValues.Count + 1];
         double position = initial;
-        offsets[0] = Offset(axis, position);
+        if (!double.IsFinite(position)) return [];
+        offsets[0] = At(position);
         for (int i = 0; i < distribution.SpacingValues.Count; i++)
         {
             double next = position + distribution.SpacingValues[i];
             if (!(double.IsFinite(next) && next > position)) return [];
             position = next;
-            offsets[i + 1] = Offset(axis, position);
+            offsets[i + 1] = At(position);
         }
 
         foreach (var point in reinforcement.ReferencePath)
@@ -68,7 +84,22 @@ internal static class ReinforcementExactSpacing
                 return [];
         }
         return Array.AsReadOnly(offsets);
+
+        ModelVector3D At(double distance)
+        {
+            var offset = Offset(axis, distance);
+            return polyline ? new(startOffset.X + offset.X, startOffset.Y + offset.Y, startOffset.Z + offset.Z) : offset;
+        }
     }
+
+    internal static bool SupportsPolyline(ModelReinforcement reinforcement) => reinforcement is
+    {
+        ReferencePath.Count: 6 or 8,
+        Distribution.SpacingModeCode: ReinforcementDistribution.ByExactSpacing,
+        Hooks: [var firstHook, var lastHook],
+        BendRadii: [> 0],
+        Splices.Count: 0,
+    } && firstHook == default && lastHook == default;
 
     private static ModelVector3D Offset(ModelVector3D axis, double position) =>
         new(axis.X * position, axis.Y * position, axis.Z * position);

@@ -701,6 +701,8 @@ internal static class ModelBuilder
                     var coveredElbow = ReinforcementCoveredElbow.Read(reinforcement, basis);
                     reinforcement.CoveredElbow = coveredElbow?.Shape;
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
+                    if (reinforcement.ExactSpacingCandidates.Count > 0 && ReinforcementExactSpacing.SupportsPolyline(reinforcement))
+                        reinforcement.PolylineReferenceNormal = localFrame.AxisZ;
                     reinforcement.GroupPlacementCandidate = reinforcement.ExactSpacingCandidates.Count > 0
                         ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
                         : coveredElbow?.Placement ?? ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ??

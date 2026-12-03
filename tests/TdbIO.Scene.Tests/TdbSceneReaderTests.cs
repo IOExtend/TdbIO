@@ -727,6 +727,36 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
+    [Fact]
+    public void PreservesTheCircularSectionThroughAThreeDimensionalTurn()
+    {
+        var group = new ModelReinforcement(default(ObjectRow) with { Id = 1, Type = 47, Subtype = 1 }, 0, null, null, null)
+        {
+            Grade = "GRADE",
+            Size = "SIZE",
+            Hooks = [default, default],
+            BendRadii = [16],
+            ReferencePath = [default, new(200, 0, 0), new(200, 200, 0), new(200, 200, 200), new(400, 200, 200), new(400, 400, 200)],
+            Distribution = new(1, [100], [default, new(0, 0, 100), default, default]),
+            PolylineReferenceNormal = new(0, 0, 1),
+            GroupPlacementCandidate = new(2, new ModelVector3D(0, 0, 100)),
+        };
+        using var input = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(Synthetic.Db1Section(null, 4, [1]))));
+        var model = new TeklaModel(Assert.IsType<Db1Document>(TdbFile.Open(input)), Guid.Empty, [], [], [], [], [group])
+        {
+            Reinforcements = [group],
+        };
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 8 10"u8.ToArray());
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+        });
+
+        var mesh = Assert.Single(result.Document.Geometries);
+        var ring = Assert.Single(mesh.Vertices.Chunk(72), r => r.All(p => Math.Abs(p.Z - 0.021) < 1e-10));
+        Assert.All(ring, p => Assert.Equal(0.005, double.Hypot(p.X - 0.2, p.Y - 0.2), 10));
+    }
+
     [Theory]
     [InlineData(1, true)]
     [InlineData(5, false)]

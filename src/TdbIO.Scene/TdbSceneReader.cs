@@ -596,7 +596,7 @@ public static class TdbSceneReader
                 }
                 if (bar.GroupPlacement is not null && bar is
                     ({ Distribution.SpacingModeCode: 6 } or { Distribution.SpacingModeCode: 3, ReferencePath.Count: 3 } or
-                     { Distribution.SpacingModeCode: 1, ReferencePath.Count: 5 }))
+                     { Distribution.SpacingModeCode: 1, ReferencePath.Count: 5 or 6 or 8 }))
                 {
                     additionalBentGroups.Add(bar);
                     continue;
