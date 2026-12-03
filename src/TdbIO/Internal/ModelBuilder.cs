@@ -555,6 +555,7 @@ internal static class ModelBuilder
         LinkReinforcementHosts(sections, reinforcements, FindObject);
         var reinforcementSplices = remainingObjectsById.Values.OfType<ModelReinforcementSplice>().ToList();
         LinkReinforcementSplices(sections, reinforcementSplices, FindObject);
+        var planeOperations = LinkPlaneOperations(sections, partAxes, FindObject);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
         ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
         var generatedGroups = remainingObjectsById.Values.OfType<ModelGeneratedReinforcementGroup>().ToList();
@@ -570,7 +571,7 @@ internal static class ModelBuilder
 
         return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects)
         {
-            PlaneOperations = LinkPlaneOperations(sections, partAxes, FindObject),
+            PlaneOperations = planeOperations,
             Reinforcements = reinforcements.AsReadOnly(),
             ReinforcementSplices = reinforcementSplices.AsReadOnly(),
             GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),
@@ -687,7 +688,15 @@ internal static class ModelBuilder
             if (reinforcement.Subtype == 1)
             {
                 bool countInDefinition = reinforcement.Distribution?.DefinitionBarCount is not null;
-                int family = reinforcement.ReferencePath.Count == 5 &&
+                // For the confirmed straight layout, setting 2 omits the station before the first interval.
+                bool omitFirst = reinforcement is
+                    {
+                        ReferencePath.Count: 2,
+                        Distribution.SpacingModeCode: ReinforcementDistribution.ByExactSpacing,
+                        Splices.Count: 0,
+                        StoredPlaneOperationCount: 0,
+                    } && Bytes.I32(settingRow.Body.Span, 28) == 2;
+                int family = omitFirst ? 2 : reinforcement.ReferencePath.Count == 5 &&
                     reinforcement.Distribution?.SpacingModeCode == ReinforcementDistribution.FlexibleEnds &&
                     Bytes.I32(settingRow.Body.Span, 28) == 4 ? 4 : 1;
                 double? overlapSpacing = reinforcement is
@@ -700,13 +709,13 @@ internal static class ModelBuilder
                     reinforcement.Stirrup = ReinforcementStirrup.Read(reinforcement, localFrame, family);
                     var coveredElbow = ReinforcementCoveredElbow.Read(reinforcement, basis);
                     reinforcement.CoveredElbow = coveredElbow?.Shape;
-                    reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
+                    reinforcement.ExactSpacingCandidates = coveredElbow?.ExactOffsets ??
+                        ReinforcementExactSpacing.Resolve(reinforcement, basis, omitFirst);
                     if (reinforcement.ExactSpacingCandidates.Count > 0 && ReinforcementExactSpacing.SupportsPolyline(reinforcement))
                         reinforcement.PolylineReferenceNormal = localFrame.AxisZ;
-                    reinforcement.GroupPlacementCandidate = reinforcement.ExactSpacingCandidates.Count > 0
+                    reinforcement.GroupPlacementCandidate = coveredElbow?.Placement ?? (reinforcement.ExactSpacingCandidates.Count > 0
                         ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
-                        : coveredElbow?.Placement ?? ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ??
-                            ResolveUniformGroup(reinforcement, basis);
+                        : ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ?? ResolveUniformGroup(reinforcement, basis));
                     if (reinforcement.GroupPlacementCandidate is { } placement &&
                         reinforcement.ReferencePath.Count == 2 &&
                         reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)
@@ -780,6 +789,8 @@ internal static class ModelBuilder
         var path = reinforcement.ReferencePath;
         bool targetSpacing = path.Count == 2 && distribution.SpacingModeCode == 3;
         bool unsplicedTarget = targetSpacing && reinforcement.Splices.Count == 0;
+        bool usePlacementDirection = unsplicedTarget || requested.HasValue && reinforcement.Splices.Count == 0 &&
+            reinforcement.StoredPlaneOperationCount == 0;
         if (!IsTranslatedPointFinite(path[0], delta)) return null;
         for (int i = 1; i < path.Count; i++)
         {
@@ -789,7 +800,7 @@ internal static class ModelBuilder
             double length = double.Hypot(double.Hypot(axis.X, axis.Y), axis.Z);
             if (!(length > 1e-6 && double.IsFinite(length))) return null;
             double projection = (axis.X / length) * delta.X + (axis.Y / length) * delta.Y + (axis.Z / length) * delta.Z;
-            if ((!unsplicedTarget && !(Math.Abs(projection) <= 1e-6 * span)) || !IsTranslatedPointFinite(b, delta))
+            if ((!usePlacementDirection && !(Math.Abs(projection) <= 1e-6 * span)) || !IsTranslatedPointFinite(b, delta))
                 return null;
         }
 

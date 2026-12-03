@@ -582,26 +582,38 @@ public static class TdbSceneReader
             }
         }
 
-        var additionalStraightGroups = new List<ModelReinforcement>();
-        var additionalBentGroups = new List<ModelReinforcement>();
+        var additionalStraightGroups = new List<(ModelReinforcement Bar, ModelReinforcementBarGeometry Geometry)>();
+        var additionalBentGroups = new List<(ModelReinforcement Bar, ModelReinforcementBarGeometry Geometry)>();
+        var additionalTranslatedGroups = new List<(ModelReinforcement Bar, ModelReinforcementBarGeometry Geometry)>();
         if (reinforcementCatalog != null && partElementMap != null)
         {
             foreach (var bar in model.Reinforcements)
             {
+                if (bar.ResolveBarGeometry(reinforcementCatalog) is not { } geometry)
+                    continue;
                 // Append newly supported groups without renumbering existing scene elements.
                 if (bar is { Subtype: 1, Splices.Count: > 0, ReferencePath.Count: 2, GroupPlacement: null })
                 {
-                    additionalStraightGroups.Add(bar);
+                    additionalStraightGroups.Add((bar, geometry));
+                    continue;
+                }
+                if (geometry.Placement is not null && (bar is
+                    { Distribution.SpacingModeCode: 1, ReferencePath.Count: 2, ExactSpacingOffsets.Count: > 0 } &&
+                    bar.ExactSpacingOffsets.Count == bar.Distribution.SpacingValues.Count ||
+                    bar is { Distribution.SpacingModeCode: 1, ReferencePath.Count: 3, Distribution.PlacementPoints.Count: 5 } ||
+                    bar.Distribution?.SpacingModeCode == 2 && UsesExtendedCountGeometry(bar.ReferencePath, geometry)))
+                {
+                    additionalTranslatedGroups.Add((bar, geometry));
                     continue;
                 }
                 if (bar.GroupPlacement is not null && bar is
                     ({ Distribution.SpacingModeCode: 6 } or { Distribution.SpacingModeCode: 3, ReferencePath.Count: 3 } or
                      { Distribution.SpacingModeCode: 1, ReferencePath.Count: 5 or 6 or 8 }))
                 {
-                    additionalBentGroups.Add(bar);
+                    additionalBentGroups.Add((bar, geometry));
                     continue;
                 }
-                AddReinforcementBar(bar);
+                AddReinforcementBar(bar, geometry);
             }
         }
 
@@ -683,22 +695,20 @@ public static class TdbSceneReader
                     straightReinforcementGroupCount++;
             }
         }
-        foreach (var group in additionalStraightGroups)
-            AddReinforcementBar(group);
-        // Keep the established order before appending the stirrups with exact spacing.
-        foreach (var group in additionalBentGroups.OrderBy(group => group.Distribution?.SpacingModeCode switch
+        foreach (var (bar, geometry) in additionalStraightGroups)
+            AddReinforcementBar(bar, geometry);
+        foreach (var (bar, geometry) in additionalBentGroups.OrderBy(group => group.Bar.Distribution?.SpacingModeCode switch
                  {
                      6 => 0,
                      3 => 1,
                      _ => 2,
-                 }).ThenBy(group => group.ReferencePath.Count))
-            AddReinforcementBar(group);
+                 }).ThenBy(group => group.Bar.ReferencePath.Count))
+            AddReinforcementBar(bar, geometry);
+        foreach (var (bar, geometry) in additionalTranslatedGroups)
+            AddReinforcementBar(bar, geometry);
 
-        void AddReinforcementBar(ModelReinforcement bar)
+        void AddReinforcementBar(ModelReinforcement bar, ModelReinforcementBarGeometry geometry)
         {
-            if (bar.ResolveBarGeometry(reinforcementCatalog) is not { } geometry)
-                return;
-
             var (grade, size, diameter, centerline, placement) = geometry;
             SceneGeometry mesh;
             if (centerline.Arcs.Count == 0)
@@ -815,6 +825,31 @@ public static class TdbSceneReader
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
             catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
             straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount);
+    }
+
+    private static bool UsesExtendedCountGeometry(IReadOnlyList<ModelVector3D> reference, ModelReinforcementBarGeometry geometry)
+    {
+        // The original scene supported perpendicular translations and right-angle U profiles.
+        if (geometry.Path.Arcs is [var first, var last] &&
+            (Math.Abs(Math.Cos(first.SweepRadians)) > 1e-6 || Math.Abs(Math.Cos(last.SweepRadians)) > 1e-6 ||
+                Length(first.Normal.X - last.Normal.X, first.Normal.Y - last.Normal.Y, first.Normal.Z - last.Normal.Z) > 1e-6))
+            return true;
+        if (geometry.Placement is not { BarCount: > 1, LastOffset: var translation })
+            return false;
+        double span = Length(translation.X, translation.Y, translation.Z);
+        for (int i = 1; i < reference.Count; i++)
+        {
+            var a = reference[i - 1];
+            var b = reference[i];
+            double x = b.X - a.X, y = b.Y - a.Y, z = b.Z - a.Z;
+            double length = Length(x, y, z);
+            double projection = x / length * translation.X + y / length * translation.Y + z / length * translation.Z;
+            if (Math.Abs(projection) > 1e-6 * span)
+                return true;
+        }
+        return false;
+
+        static double Length(double x, double y, double z) => double.Hypot(double.Hypot(x, y), z);
     }
 
     private static Vector3d ToMetres(ModelVector3D coordinate)

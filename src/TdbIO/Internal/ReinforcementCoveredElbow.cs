@@ -2,7 +2,8 @@ namespace TdbIO.Internal;
 
 internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVector3D Corner, ModelVector3D End)
 {
-    internal static (ReinforcementCoveredElbow Shape, ModelReinforcementGroupPlacement Placement)? Read(
+    internal static (ReinforcementCoveredElbow Shape, ModelReinforcementGroupPlacement Placement,
+        IReadOnlyList<ModelVector3D> ExactOffsets)? Read(
         ModelReinforcement bar, TableRow basis)
     {
         if (bar is not
@@ -12,10 +13,9 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
                 Splices.Count: 0,
                 Distribution:
                 {
-                    SpacingModeCode: 3,
-                    SpacingValues: [var target],
+                    SpacingModeCode: ReinforcementDistribution.ByExactSpacing or 3,
                     PlacementPoints: [var first, var last, var firstCover, var lastCover, var endCover],
-                },
+                } distribution,
             } || firstHook != default || lastHook != default || firstCover is not { X: >= 0, Z: >= 0 } ||
             lastCover.X < 0 || firstCover.X != firstCover.Y || lastCover.X != lastCover.Y ||
             firstCover.Z != lastCover.Z || firstCover.Z != endCover.Z || endCover.X < 0 || endCover.Y < 0)
@@ -30,8 +30,7 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
         var spread = ReinforcementPathReader.TransformVector(basis, Difference(last, first));
         double length = double.Hypot(double.Hypot(spread.X, spread.Y), spread.Z);
         double span = length - 2 * firstCover.Z;
-        if (spread.Unit() is not { } direction || !(Math.Abs(direction.Dot(normal)) > 1e-6) ||
-            ReinforcementTargetSpacing.GetBarCount(span, target) is not int count)
+        if (spread.Unit() is not { } direction || !(Math.Abs(direction.Dot(normal)) > 1e-6))
             return null;
 
         var normalAtStart = normal.Cross(incoming);
@@ -42,6 +41,17 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
         if (!(Difference(b, a).Dot(incoming) > 1e-6 && Difference(c, b).Dot(outgoing) > 1e-6))
             return null;
 
+        if (distribution.SpacingModeCode == ReinforcementDistribution.ByExactSpacing)
+        {
+            var offsets = ReinforcementExactSpacing.BuildOffsets(distribution.SpacingValues, direction, default,
+                firstCover.Z, [a, b, c]);
+            return offsets.Count > 0 ? (new(a, b, c), new(offsets), offsets) : null;
+        }
+
+        if (distribution.SpacingValues is not [var target] ||
+            ReinforcementTargetSpacing.GetBarCount(span, target) is not int count)
+            return null;
+
         double step = count == 1 ? 0 : span / (count - 1);
         var firstOffset = Along(firstCover.Z);
         var lastOffset = count == 1 ? firstOffset : Along(length - firstCover.Z);
@@ -49,7 +59,7 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
             !FiniteAt(a, lastOffset) || !FiniteAt(b, lastOffset) || !FiniteAt(c, lastOffset))
             return null;
 
-        return (new(a, b, c), new(count, firstOffset, Along(firstCover.Z + step), Along(step), lastOffset));
+        return (new(a, b, c), new(count, firstOffset, Along(firstCover.Z + step), Along(step), lastOffset), []);
 
         ModelVector3D Along(double distance) => new(direction.X * distance, direction.Y * distance, direction.Z * distance);
     }

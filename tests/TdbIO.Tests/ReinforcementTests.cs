@@ -613,6 +613,58 @@ public sealed class ReinforcementTests
         }
     }
 
+    [Fact]
+    public void ResolvesCoveredElbowWithNonuniformExplicitIntervals()
+    {
+        using var stream = new MemoryStream(Synthetic.CoveredElbowReinforcementGroupDb1(25, [100, 180, 270]));
+        var bar = Assert.Single(Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel().Reinforcements);
+        Assert.Equal([new(0, 0, -25), new(0, 0, -125), new(0, 0, -305), new(0, 0, -575)], bar.ExactSpacingOffsets);
+        var geometry = Assert.IsType<ModelReinforcementPath>(bar.GetBentPath(20));
+        Assert.Equal([new(-25, 10, 0), new(-25, 180, 0), new(-50, 205, 0), new(-155, 205, 0)], geometry.Vertices);
+        Assert.Equal(bar.ExactSpacingOffsets[^1], bar.GroupPlacement!.LastOffset);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OmitsTheFirstExactStation(bool empty)
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(1, empty ? [] : [70, 200], omitFirst: true));
+        var bar = Assert.Single(Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel().Reinforcements);
+        if (empty)
+        {
+            Assert.Empty(bar.ExactSpacingOffsets);
+            Assert.Null(bar.GroupPlacement);
+            return;
+        }
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(bar.GroupPlacement);
+        Assert.Equal([new(0, 0, -70), new(0, 0, -270)], bar.ExactSpacingOffsets);
+        Assert.Equal(2, placement.BarCount);
+        Assert.Equal(bar.ExactSpacingOffsets[0], placement.GetOffset(0));
+    }
+
+    [Fact]
+    public void KeepsTheFullTranslationForASkewedCountedGroup()
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(2, [3], axialShift: 30));
+        var bar = Assert.Single(Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel().Reinforcements);
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(bar.GroupPlacement);
+        Assert.Equal(new ModelVector3D(-300, 15, 0), placement.GetOffset(1));
+        Assert.Equal(new ModelVector3D(-600, 30, 0), placement.LastOffset);
+    }
+
+    [Fact]
+    public void ReconstructsNonRightAngleBendsInACountedGroup()
+    {
+        using var stream = new MemoryStream(Synthetic.CountedUReinforcementGroupDb1(2, true, lastLegShift: 120));
+        var bar = Assert.Single(Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel().Reinforcements);
+        var path = Assert.IsType<ModelReinforcementPath>(bar.GetBentPath(20));
+        Assert.Equal(2, path.Arcs.Count);
+        Assert.Equal(Math.PI / 2, path.Arcs[0].SweepRadians, 12);
+        Assert.Equal(Math.Acos(1 / Math.Sqrt(5)), path.Arcs[1].SweepRadians, 12);
+        Assert.Equal(bar.ReferencePath[^1], path.Vertices[^1]);
+    }
+
     [Theory]
     [InlineData(90, false)]
     [InlineData(90, true)]

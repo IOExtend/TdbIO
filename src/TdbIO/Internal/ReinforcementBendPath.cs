@@ -27,7 +27,9 @@ internal static class ReinforcementBendPath
             return bar.ReferencePath switch
             {
                 [var a, var b, var c] => CreateElbow(a, b, c, radius),
-                [var a, var b, var c, var d] => CreatePlainU(a, b, c, d, radius),
+                [var a, var b, var c, var d] => CreatePlainU(a, b, c, d, radius) ??
+                    (bar is { Distribution.SpacingModeCode: ReinforcementDistribution.ByBarCount, Splices.Count: 0,
+                        StoredPlaneOperationCount: 0 } ? CreateFilletedPath([a, b, c, d], radius, radius, radius, hookCorners: 0) : null),
                 _ => null,
             };
         }

@@ -4,7 +4,7 @@ internal static class ReinforcementExactSpacing
 {
     private const double LengthTolerance = 1e-6;
 
-    internal static IReadOnlyList<ModelVector3D> Resolve(ModelReinforcement reinforcement, TableRow basis)
+    internal static IReadOnlyList<ModelVector3D> Resolve(ModelReinforcement reinforcement, TableRow basis, bool omitFirst = false)
     {
         if (reinforcement.Distribution is not { SpacingModeCode: ReinforcementDistribution.ByExactSpacing } distribution ||
             reinforcement.ReferencePath.Count < 2 || distribution.SpacingValues.Count == 0)
@@ -64,21 +64,27 @@ internal static class ReinforcementExactSpacing
                 return [];
             hasLength |= length > LengthTolerance;
         }
-        if (!hasLength || distribution.SpacingValues.Count == int.MaxValue) return [];
+        return hasLength ? BuildOffsets(distribution.SpacingValues, axis, startOffset, initial,
+            reinforcement.ReferencePath, omitFirst) : [];
+    }
 
-        var offsets = new ModelVector3D[distribution.SpacingValues.Count + 1];
+    internal static IReadOnlyList<ModelVector3D> BuildOffsets(IReadOnlyList<double> intervals, ModelVector3D axis,
+        ModelVector3D startOffset, double initial, IReadOnlyList<ModelVector3D> path, bool omitFirst = false)
+    {
+        if (intervals.Count is 0 or int.MaxValue || !double.IsFinite(initial)) return [];
+        int firstIntervalIndex = omitFirst ? 0 : 1;
+        var offsets = new ModelVector3D[intervals.Count + firstIntervalIndex];
         double position = initial;
-        if (!double.IsFinite(position)) return [];
-        offsets[0] = At(position);
-        for (int i = 0; i < distribution.SpacingValues.Count; i++)
+        if (!omitFirst) offsets[0] = At(position);
+        for (int i = 0; i < intervals.Count; i++)
         {
-            double next = position + distribution.SpacingValues[i];
+            double next = position + intervals[i];
             if (!(double.IsFinite(next) && next > position)) return [];
             position = next;
-            offsets[i + 1] = At(position);
+            offsets[i + firstIntervalIndex] = At(position);
         }
 
-        foreach (var point in reinforcement.ReferencePath)
+        foreach (var point in path)
         {
             if (!IsFiniteAfterTranslation(point, offsets[0]) || !IsFiniteAfterTranslation(point, offsets[^1]))
                 return [];
@@ -88,7 +94,7 @@ internal static class ReinforcementExactSpacing
         ModelVector3D At(double distance)
         {
             var offset = Offset(axis, distance);
-            return polyline ? new(startOffset.X + offset.X, startOffset.Y + offset.Y, startOffset.Z + offset.Z) : offset;
+            return startOffset == default ? offset : new(startOffset.X + offset.X, startOffset.Y + offset.Y, startOffset.Z + offset.Z);
         }
     }
 
