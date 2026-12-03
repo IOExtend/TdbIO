@@ -475,6 +475,13 @@ between the stored bolt references for X and includes the stored X and Y shifts
 in the transform origin. `ModelBoltFrame.ToModelPoint(localPoint)` then maps a
 stored local point into model coordinates.
 
+`ModelBolt.ResolvePlatePassages()` intersects each supported point's bolt axis
+with the two faces of each straight-edged base plate confirmed by the reference
+penetration. Each `ModelBoltPlatePassage` identifies the stored point index and
+the plate and gives the two model-space intersections in descending local Z.
+Axes outside or touching the contour are omitted. The result describes the
+base plate geometry before any cuts and gives no hole diameter.
+
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
 objects to bolt groups by view and GUID. For a face-on snapshot view, it
 returns the saved circle or arc centers when all of them match the modeled

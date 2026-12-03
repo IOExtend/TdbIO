@@ -601,6 +601,14 @@ public sealed class ModelBolt : ModelObject
     /// <returns>A model-space transform including the saved planar shifts, or null when the frame is unresolved.</returns>
     public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);
 
+    /// <summary>Intersects the individual stored bolt axes with the linked, straight-edged base plates
+    /// whose faces match the stored reference penetration.</summary>
+    /// <remarks>The intersections describe the base plate contours before cuts and do not include hole diameters.
+    /// Unresolved axes, unsupported points and contacts at the contour boundary are omitted.</remarks>
+    /// <returns>The intersections in stored point order, then in first reference order within each point.</returns>
+    public IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages() =>
+        Internal.BoltReferenceFrameReader.ResolvePlatePassages(this);
+
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
 

@@ -30,19 +30,56 @@ public class ModelBoltFrameTests
 
         Assert.Equal(new ModelVector3D(0, 0, -1), frame.AxisZ);
         Assert.Equal(new ModelVector3D(2, -1, -2), frame.ToModelPoint(new(2, 1, 2)));
+        var passage = Assert.Single(bolt.ResolvePlatePassages());
+        Assert.Equal(new ModelVector3D(2, -1, -2), passage.First);
+        Assert.Equal(new ModelVector3D(2, -1, 2), passage.Second);
     }
 
     [Fact]
     public void LeavesAmbiguousUnsupportedAndOutsidePlacementsUnresolved()
     {
-        Assert.Null(Bolt(default, -2, 2, -5, 5, -5, 5, 0, 0).ResolveLocalFrame());
+        var ambiguous = Bolt(default, -2, 2, -5, 5, -5, 5, 0, 0);
+        Assert.Null(ambiguous.ResolveLocalFrame());
+        Assert.Empty(ambiguous.ResolvePlatePassages());
         Assert.Null(Bolt(default, -6, -2, 10, 20, -5, 5, 0, 0).ResolveLocalFrame());
         var depthShift = default(PositioningRow) with { DepthOffset = 1 };
         Assert.Null(Bolt(depthShift, -6, -2, -5, 5, -5, 5, 0, 0).ResolveLocalFrame());
     }
 
+    [Fact]
+    public void ExcludesPlateShapedCuttingOperands()
+    {
+        var bolt = Bolt(default, -6, -2, -5, 5, -5, 5, 0, 0);
+        bolt.Penetrations[0].First.Part!.IsCuttingOperand = true;
+
+        Assert.Empty(bolt.ResolvePlatePassages());
+    }
+
+    [Fact]
+    public void IntersectsEachSupportedPointWithThePlateContourInStoredOrder()
+    {
+        var position = default(PositioningRow) with { Field4 = 4, PlaneOffset = -2 };
+        var bolt = Bolt(position, -6, -2, left: 5, right: 8, bottom: -2, top: 0, localX: 2, localY: 1,
+            extraPoints: [new(new(6, 1, 0), 0), new(new(3, 2, 0), 0), new(new(3, 1, 0), 1),
+                new(new(3, 1, 1), 0), new(new(double.NaN, 1, 0), 0), new(new(3, 1, 0), 0)]);
+
+        var passages = bolt.ResolvePlatePassages();
+
+        Assert.Collection(passages,
+            reference => Check(reference, 0, 6),
+            additional => Check(additional, 6, 7));
+
+        void Check(ModelBoltPlatePassage passage, int index, double modelX)
+        {
+            Assert.Equal(index, passage.PatternPointIndex);
+            Assert.Same(bolt.Penetrations[0].First.Part, passage.Part);
+            Assert.Equal(new ModelVector3D(modelX, -1, -2), passage.First);
+            Assert.Equal(new ModelVector3D(modelX, -1, -6), passage.Second);
+        }
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
-        double bottom, double top, double localX, double localY)
+        double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {
         var plate = new ModelPart(14, Guid.Empty, 2, 1, 1, null, null, "", "", "", "", 1, 0, 0, "",
             null, null, 0, null)
@@ -53,6 +90,7 @@ public class ModelBoltFrameTests
         var second = new ModelBoltHole(2, 14, plate, low, low - high, 0, 0, 0);
         return new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [first, second], [])
         {
+            StoredPointList = new ModelBoltPointList(30, [new(new(localX, localY, 0), 0), .. (extraPoints ?? [])]),
             StoredPositioning = position,
             Penetrations =
             [
