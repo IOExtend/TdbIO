@@ -48,6 +48,59 @@ public sealed class GeneratedReinforcementHookedStirrupTests
         Assert.Equal(89, path.Vertices[^1].X, 8);
     }
 
+    [Theory]
+    [InlineData(310, true)]
+    [InlineData(284, false)]
+    public void ResolvesObliqueBoundsAndChecksTheClippedNeighbouringFace(double neighbourY, bool supported)
+    {
+        var group = CreateGroup(paired: true);
+        var source = group.Source!;
+        var definition = source.StoredSubtype9Definition!;
+        var stored = group.StoredBounds!.Value;
+        var (min, max) = stored;
+        var transformedCorners = new[]
+        {
+            Transform(min), Transform(min with { X = max.X }), Transform(min with { Y = max.Y }), Transform(max),
+        };
+        group.StoredBounds = new(
+            new(transformedCorners.Min(p => p.X), transformedCorners.Min(p => p.Y), Transform(min).Z),
+            new(transformedCorners.Max(p => p.X), transformedCorners.Max(p => p.Y), Transform(max).Z));
+
+        var neighbour = new ReinforcementSubtype9Element(30, 0,
+            [new(new(640, neighbourY, 210), 0), new(new(750, neighbourY, 210), 0),
+                new(new(1000, 0, 210), 0), new(new(970, 0, 210), 0)])
+        {
+            LegFacePlacement = new(1, 0, false),
+        };
+        source.StoredSubtype9Definition = definition with
+        {
+            Elements8 = [..definition.Elements8.Append(neighbour).Select(TransformElement)],
+            Elements12 = [..definition.Elements12.Select(TransformElement)],
+        };
+        source.RebarModifiers[0].ModelLine = [Transform(default), Transform(new(1000, 0, 0))];
+
+        using var input = new MemoryStream("TEST GRADE SIZE U 8 10"u8.ToArray());
+        var result = group.ResolveHookedStirrupGeometry(ReinforcementCatalog.Read(input));
+        if (!supported)
+        {
+            Assert.Null(result);
+            return;
+        }
+
+        var geometry = Assert.IsType<ModelReinforcementBarGeometry>(result);
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(geometry.Placement);
+        Assert.Equal(7, geometry.Path.Arcs.Count);
+        Assert.Equal(320, placement.GetOffset(2).X, 8);
+        Assert.Equal(-240, placement.GetOffset(2).Y, 8);
+        Assert.Equal(440, placement.LastOffset.X, 8);
+        Assert.Equal(-330, placement.LastOffset.Y, 8);
+
+        static ModelVector3D Transform(ModelVector3D p) => new(
+            42 + 0.8 * p.X + 0.6 * p.Y, -109 - 0.6 * p.X + 0.8 * p.Y, 18 + p.Z);
+        static ReinforcementSubtype9Element TransformElement(ReinforcementSubtype9Element element) =>
+            element with { Points = element.Points!.Select(p => p with { Position = Transform(p.Position) }).ToArray() };
+    }
+
     [Fact]
     public void RejectsAConflictingModifierOrABreakInTheStoredContour()
     {

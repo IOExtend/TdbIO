@@ -745,8 +745,12 @@ public static class TdbSceneReader
                 if (group.ResolveCurvedLegFaceBarGeometry(reinforcementCatalog) is { } geometry)
                     AddIndividualReinforcementPaths(group, geometry);
 
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveHookedStirrupGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
+            // Keep element and geometry IDs stable for groups on the source axis.
+            var hookedStirrups = model.GeneratedReinforcementGroups
+                .Select(group => (Group: group, Geometry: group.ResolveHookedStirrupGeometry(reinforcementCatalog, options.ProfileCatalog)))
+                .OrderBy(item => IsObliqueHookedGuide(item.Group, item.Geometry));
+            foreach (var (group, geometry) in hookedStirrups)
+                if (geometry is not null)
                     AddReinforcementBar(group, group.Source?.HostId, geometry);
         }
 
@@ -951,6 +955,14 @@ public static class TdbSceneReader
         return false;
 
         static double Length(double x, double y, double z) => double.Hypot(double.Hypot(x, y), z);
+    }
+
+    private static bool IsObliqueHookedGuide(ModelGeneratedReinforcementGroup group, ModelReinforcementBarGeometry? geometry)
+    {
+        if (geometry?.Placement is not { } positions || group.Source?.StoredSubtype9Definition?.StoredFrame is not { } frame)
+            return false;
+        var cross = Vector3d.Cross(ToMetres(positions.LastOffset).Normalized(), ToMetres(frame.AxisX).Normalized());
+        return Vector3d.Dot(cross, cross) > 1e-12;
     }
 
     private static Vector3d ToMetres(ModelVector3D coordinate)
