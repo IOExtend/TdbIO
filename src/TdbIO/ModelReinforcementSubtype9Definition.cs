@@ -11,7 +11,21 @@ public sealed record ModelReinforcementSubtype9Definition(
 {
     /// <summary>The object's coordinate system from tables 3 and 47, when both rows are resolved.</summary>
     public ModelReinforcementFrame? StoredFrame { get; internal init; }
+
+    /// <summary>Intersects the stored table 115 contours with a plane perpendicular to a single straight table 117 guide.</summary>
+    /// <param name="fraction">The position from zero at the first guide point to one at the last.</param>
+    /// <returns>Segments in the stored coordinate frame and contour order, or null for unsupported geometry.
+    /// An empty result means the plane meets no contour in a segment.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> is outside the range zero to one.</exception>
+    public IReadOnlyList<ReinforcementContourSectionSegment>? ResolveContourSection(double fraction) =>
+        Internal.ReinforcementContourSectionReader.Read(this, fraction);
 }
+
+/// <summary>The section of one stored table 115 contour, in that contour's coordinate frame.</summary>
+/// <param name="ElementId">The table 115 element identifier.</param>
+/// <param name="First">The first endpoint in boundary order.</param>
+/// <param name="Second">The second endpoint in boundary order.</param>
+public readonly record struct ReinforcementContourSectionSegment(int ElementId, ModelVector3D First, ModelVector3D Second);
 
 /// <summary>The resolved text values and a stored scalar of a table 114 row.</summary>
 /// <param name="Id">The attribute row identifier.</param>

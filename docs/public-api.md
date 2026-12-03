@@ -609,6 +609,11 @@ table 52 scalars in their original order, including zero entries and linked cont
 `StoredFrame` exposes the object's origin from table 3 and its normalized axes from table 47.
 `StoredFrame.Value.ToModelPoint(point)` applies this frame to an explicitly supplied local point.
 Element point lists still expose the coordinates as stored.
+`ResolveContourSection(fraction)` intersects the stored table 115 contours with a plane
+perpendicular to a single straight table 117 guide. The fraction runs from the first guide
+point to the last. Supported contours are planar convex quadrilaterals with straight edges.
+The resulting segments use stored coordinates. They describe sections through the saved
+contours before cover, bends or bar distribution.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and
