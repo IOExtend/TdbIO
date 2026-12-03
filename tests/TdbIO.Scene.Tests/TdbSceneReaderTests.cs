@@ -391,7 +391,9 @@ public sealed class TdbSceneReaderTests
 
     [Theory]
     [InlineData(2)]
+    [InlineData(3)]
     [InlineData(16)]
+    [InlineData(186)]
     public void ClosesStraightPlCutsThroughAnObliqueISectionCap(int orientation)
     {
         const string name = "SECTION";
@@ -407,7 +409,8 @@ public sealed class TdbSceneReaderTests
         var frame = new ModelPartFrame(origin, new(3, new(1, 0, 0), yAxis));
         var model = SinglePartModel(name, Point(1, origin), Point(2, At(4000, 0)), type: 2, frame: frame,
             placement: new(0, 0));
-        double before = ClosedVolume(Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries), Vector3d.UnitX);
+        var stock = Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries);
+        double before = ClosedVolume(stock, Vector3d.UnitX);
         double station = 200 + orientation * 0.37;
         ModelVector3D start = At(station, 95);
         var tool = SinglePartModel("PL", Point(1, start), Point(2, At(station, 110)), type: 11,
@@ -416,7 +419,17 @@ public sealed class TdbSceneReaderTests
         Assert.Single(model.Parts).GeometryOperations = [new(new(1, 11, 0, 0, "", 0), Assert.Single(tool.Parts))];
 
         double after = ClosedVolume(Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries), Vector3d.UnitX);
-        Assert.InRange(Math.Abs(before - after - 40 * 25 * 5 / 1e9), 0, 1e-10);
+        // Welding can move exterior vertices by one grid step, changing the measured stock volume too.
+        const double gridStepMetres = 1e-9;
+        double area = 0;
+        for (int i = 0; i < stock.Indices.Count; i += 3)
+        {
+            var a = stock.Vertices[stock.Indices[i]];
+            var b = stock.Vertices[stock.Indices[i + 1]];
+            var c = stock.Vertices[stock.Indices[i + 2]];
+            area += Vector3d.Cross(b - a, c - a).Length / 2;
+        }
+        Assert.InRange(Math.Abs(before - after - 40 * 25 * 5 / 1e9), 0, area * gridStepMetres);
 
         ModelVector3D At(double x, double y) => new(origin.X + x, origin.Y + y * cos, origin.Z + y * sin);
         static ModelPoint Point(int id, ModelVector3D p) => new(id, p.X, p.Y, p.Z);
@@ -1550,10 +1563,11 @@ public sealed class TdbSceneReaderTests
     {
         Assert.True(AssertClosedAndMeasureCap(mesh, capNormal ?? Vector3d.UnitZ) > 0);
         double volume = 0;
+        Vector3d origin = mesh.Vertices[0];
         for (int i = 0; i < mesh.Indices.Count; i += 3)
         {
-            Vector3d a = mesh.Vertices[mesh.Indices[i]], b = mesh.Vertices[mesh.Indices[i + 1]],
-                c = mesh.Vertices[mesh.Indices[i + 2]];
+            Vector3d a = mesh.Vertices[mesh.Indices[i]] - origin, b = mesh.Vertices[mesh.Indices[i + 1]] - origin,
+                c = mesh.Vertices[mesh.Indices[i + 2]] - origin;
             volume += Vector3d.Dot(a, Vector3d.Cross(b, c)) / 6;
         }
         return volume;
