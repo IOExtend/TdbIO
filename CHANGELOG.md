@@ -9,6 +9,7 @@ API between minor releases.
 ### Added
 
 - `Db1Document.ReadTransactionIndex()` reads model TimeId counter steps and their id-map sequence references.
+- `DbvDocument.ReadTransactionSteps()` reads TimeId counter steps and their GUID record indices in DBV@ files.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.

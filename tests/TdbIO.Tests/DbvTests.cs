@@ -69,6 +69,57 @@ public class DbvTests
         Assert.Equal((0x403L, 0x403L), (row.A, row.B));
     }
 
+    [Fact]
+    public void TransactionStepsUseSignedAdjustmentsAndUnsignedCounter()
+    {
+        var parts = new DbvParts
+        {
+            B = 0xF0000000,
+            L1 = [1, 2, 1],
+            L2 = [32, -64, 32],
+            Sections = [DbvSection(4, [1], (1, Counting(4), 0xF0000001, 0xF000005F))],
+        };
+        using var stream = new MemoryStream(Gzip(parts.Build()));
+        var doc = Assert.IsType<DbvDocument>(TdbFile.Open(stream));
+        var steps = doc.ReadTransactionSteps();
+
+        Assert.Equal(
+            [
+                new DbvTransactionStep(1, 0xF0000000, 0xF0000000),
+                new DbvTransactionStep(2, 0xF0000000, 0xF0000060),
+                new DbvTransactionStep(1, 0xF0000060, 0xF0000060),
+            ],
+            steps);
+        var row = Assert.Single(Assert.Single(doc.Sections).Rows);
+        var step = Assert.Single(steps, step => step.StartTimeId <= row.A && row.B < step.NextTimeId);
+        Assert.Equal(2u, step.GuidRecordIndex);
+        Assert.Equal(doc.GuidRecords[1].Index, step.GuidRecordIndex);
+    }
+
+    [Fact]
+    public void EmptyTransactionStepListsAreReadable()
+    {
+        var doc = DbvDocument.Create(new DbvParts { Records = [], L1 = [], L2 = [] }.Build());
+        Assert.Empty(doc.ReadTransactionSteps());
+    }
+
+    [Theory]
+    [InlineData(1, 6u, 1)] // C denotes an unknown layout
+    [InlineData(3, 0u, 3)] // 1-based GUID index
+    [InlineData(3, 3u, 3)] // no such GUID record
+    [InlineData(5, 31u, 5)] // adjustment must be divisible by 32
+    [InlineData(5, 0u, 8)] // the steps no longer reach T[1]
+    [InlineData(8, 0x460u, 8)] // T[1] changed by a full nominal step
+    public void InvalidTransactionStepListsFailOnlyWhenRequested(int word, uint value, int errorWord)
+    {
+        var parts = new DbvParts { Sections = [DbvSection(4, [1])] };
+        var doc = DbvDocument.Create(Patch(parts.Build(), parts.BOffset + word * 4, value));
+
+        Assert.Single(doc.Sections);
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadTransactionSteps());
+        Assert.Equal(parts.BOffset + errorWord * 4, error.Offset);
+    }
+
     [Theory]
     [InlineData("A")]
     [InlineData("Ab")]

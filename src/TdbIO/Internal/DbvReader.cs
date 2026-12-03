@@ -64,20 +64,21 @@ internal static class DbvReader
         }
 
         Bytes.Need(p, 12, length, "DBV@ list lengths");
+        long transactionHeaderOffset = p;
         uint b = Bytes.U32(d, p), c = Bytes.U32(d, p + 4), k32 = Bytes.U32(d, p + 8);
         Expect(warnings, c == 5, "word C", p + 4);
         long listLength = k32;
         Bytes.Need(p, 12 + 8 * listLength + 24, length, "DBV@ lists");
-        // L1 and L2 are skipped: the reader does not use or check them, and the payload keeps their bytes.
+        // The step lists are read on request so callers of the table reader retain its permissive behaviour.
         p += 12 + 8 * listLength;
 
         var t = ReadU32s(d, p, 6);
         if (t[0] != listHeader[3])
             throw FormatError.At(Invariant($"DBV@ word T[0] = {t[0]} differs from the record count word A[3] = {listHeader[3]}"), p);
-        Expect(warnings, t[1] == b + 32L * listLength, "word T[1]", p + 4);
+        Expect(warnings, t[1] == b + (long)TransactionStepReader.CounterUnit * listLength, "word T[1]", p + 4);
         Expect(warnings, t[2] == 0, "word T[2]", p + 8);
         Expect(warnings, t[3] == 0, "word T[3]", p + 12);
-        Expect(warnings, t[4] == t[1] - 32L, "word T[4]", p + 16);
+        Expect(warnings, t[4] == t[1] - (long)TransactionStepReader.CounterUnit, "word T[4]", p + 16);
         p += 24;
 
         if (t[5] > (length - p) / C9Length)
@@ -92,7 +93,20 @@ internal static class DbvReader
 
         var sections = SectionWalker.Walk(payload, (int)p, 0, SectionMode.Dbv, warnings, textEncoding);
         return new DbvDocument(warnings.AsReadOnly(), name, Array.AsReadOnly(prologue), Array.AsReadOnly(listHeader),
-            Array.AsReadOnly(records), b, t[1], t[4], Array.AsReadOnly(c9), sections, payload);
+            Array.AsReadOnly(records), b, t[1], t[4], Array.AsReadOnly(c9), sections, payload, transactionHeaderOffset);
+    }
+
+    internal static IReadOnlyList<DbvTransactionStep> ReadTransactionSteps(ReadOnlySpan<byte> payload,
+        long offset, uint first, uint limit, int recordCount)
+    {
+        if (Bytes.U32(payload, offset + 4) != 5)
+            throw FormatError.At("unknown DBV@ transaction index layout", offset + 4);
+        uint count = Bytes.U32(payload, offset + 8);
+        long sequences = offset + 12;
+        if (limit != first + (long)TransactionStepReader.CounterUnit * count)
+            throw FormatError.At("DBV@ transaction index has an inconsistent final counter", sequences + 8L * count + 4);
+        return TransactionStepReader.Read(payload, sequences, count, first, limit,
+            minimumSequence: 1, recordCount, static (sequence, start, next) => new DbvTransactionStep(sequence, start, next));
     }
 
     private static uint[] ReadU32s(ReadOnlySpan<byte> d, long at, int count)
