@@ -273,11 +273,36 @@ public sealed class ModelPlateGeometryTests
         Assert.All(cutter.PositiveFace, p => Assert.Equal(16.25, p.X));
     }
 
+    [Theory]
+    [InlineData(true, 2, 0, true)]
+    [InlineData(false, 2, 0, false)]
+    [InlineData(true, 82, 0, false)]
+    [InlineData(true, 2, 2, false)]
+    public void ReadsOnlyTheConfirmedTriangularBevelSignature(bool triangular, int form, int depth, bool supported)
+    {
+        var model = Open(objType: 39, form: form, identityType: 39, depthMode: depth, triangular: triangular).ReadModel();
+        var operand = Assert.Single(model.Parts);
+        var link = new ModelPartGeometryOperation(new(1, 39, 99, operand.Id, "", 0), operand);
+        Assert.Equal(supported, link.IsBevelCut);
+        Assert.Equal(supported, link.IsCut);
+        if (!supported)
+        {
+            Assert.Null(operand.CenteredPlateGeometry);
+            return;
+        }
+        var bevel = Assert.IsType<ModelPlateGeometry>(operand.CenteredPlateGeometry);
+        Assert.Equal(3, bevel.NegativeFace.Count);
+        Assert.Equal(12.5, bevel.Thickness);
+        Assert.Equal(new ModelVector3D(1, 0, 0), bevel.Normal);
+        Assert.All(bevel.NegativeFace, p => Assert.Equal(3.75, p.X));
+        Assert.All(bevel.PositiveFace, p => Assert.Equal(16.25, p.X));
+    }
+
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
         int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
         GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null,
         string prefix = "PL", int objType = 0, int form = 0, int identityType = 2, double? referenceOffset = null,
-        int nextCornerCode = 10, double contourHeight = 30)
+        int nextCornerCode = 10, double contourHeight = 30, bool triangular = false)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -316,7 +341,7 @@ public sealed class ModelPlateGeometryTests
             if (nextCornerCode == 10)
                 BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(304), nextChamferDistance);
         }
-        int endOffset = 352;
+        int endOffset = triangular ? 348 : 352;
         if (closingPointZ is { } closingZ)
         {
             Double(closingZ).CopyTo(points, 208);

@@ -26,7 +26,7 @@ internal static partial class PlanarPlateCuts
         var footprints = new List<Footprint>();
         foreach (var operation in operations)
         {
-            if (operation.IsCut && operation.Operand.CenteredPlateGeometry is { Arcs.Count: 0 } cutter &&
+            if (operation.Relation.Type == 11 && operation.Operand.CenteredPlateGeometry is { Arcs.Count: 0 } cutter &&
                 IntersectBothFaces(cutter, origin, normal, bottomDepth) is { } footprint)
                 footprints.Add(footprint);
         }

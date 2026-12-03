@@ -14,7 +14,7 @@ internal static class ConvexPrismCuts
         var cutters = new List<CutPlane[]>();
         foreach (var operation in operations)
         {
-            if (!operation.IsCut || operation.Operand.GetCenteredPlateGeometry(catalog) is not { Arcs.Count: 0 } tool ||
+            if (operation.Relation.Type != 11 || operation.Operand.GetCenteredPlateGeometry(catalog) is not { Arcs.Count: 0 } tool ||
                 Math.Abs(tool.Normal.Z) > 1e-10 || ReadPlanes(mesh, tool) is not { } planes ||
                 planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
                 continue;
@@ -23,14 +23,17 @@ internal static class ConvexPrismCuts
         return Apply(mesh, cutters, bounded: false);
     }
 
-    internal static SceneGeometry? ApplyStraightRectangles(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations)
+    internal static SceneGeometry? ApplyFiniteTools(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations)
     {
         if (operations.Count == 0) return mesh;
         var cutters = new List<CutPlane[]>();
         foreach (var operation in operations)
         {
-            if (operation.IsCut && ReadRectanglePlanes(operation.Operand) is { } planes &&
-                !planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
+            if (!operation.IsCut) continue;
+            var planes = operation.IsBevelCut && operation.Operand.CenteredPlateGeometry is { } bevel
+                ? ReadPlanes(mesh, bevel, bounded: true)
+                : ReadRectanglePlanes(operation.Operand);
+            if (planes is not null && !planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
                 cutters.Add(planes);
         }
         return Apply(mesh, cutters, bounded: true);
@@ -68,7 +71,7 @@ internal static class ConvexPrismCuts
             new(frame.Start, -frame.Axis), new(frame.End, frame.Axis)];
     }
 
-    private static CutPlane[]? ReadPlanes(SceneGeometry mesh, ModelPlateGeometry tool)
+    private static CutPlane[]? ReadPlanes(SceneGeometry mesh, ModelPlateGeometry tool, bool bounded = false)
     {
         Vector3d depth = new(tool.Normal.X, tool.Normal.Y, tool.Normal.Z);
         Vector3d[] loop = tool.NegativeFace.Select(ToMetres).ToArray();
@@ -76,15 +79,15 @@ internal static class ConvexPrismCuts
             return null;
         Vector3d origin = loop[0];
         double thickness = Vector3d.Dot(ToMetres(tool.PositiveFace[0]) - origin, depth);
-        if (!(thickness > 0) || mesh.Vertices.Any(point =>
+        if (!(thickness > 0) || (!bounded && mesh.Vertices.Any(point =>
         {
             double station = Vector3d.Dot(point - origin, depth);
             return station < -PlaneTolerance || station > thickness + PlaneTolerance;
-        }))
+        })))
             return null;
 
         Vector3d center = loop.Aggregate(Vector3d.Zero, (sum, p) => sum + (p - origin)) * (1.0 / loop.Length) + origin;
-        var planes = new CutPlane[loop.Length];
+        var planes = new CutPlane[loop.Length + (bounded ? 2 : 0)];
         for (int i = 0; i < loop.Length; i++)
         {
             var next = loop[(i + 1) % loop.Length];
@@ -96,6 +99,11 @@ internal static class ConvexPrismCuts
             if (plane.Distance(center) >= 0 || loop.Any(p => plane.Distance(p) > 0))
                 return null;
             planes[i] = plane;
+        }
+        if (bounded)
+        {
+            planes[^2] = new(origin, -depth);
+            planes[^1] = new(ToMetres(tool.PositiveFace[0]), depth);
         }
         return planes;
     }

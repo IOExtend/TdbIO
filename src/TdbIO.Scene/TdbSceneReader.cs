@@ -442,7 +442,7 @@ public static class TdbSceneReader
             {
                 if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
                     return false;
-                if (ConvexPrismCuts.ApplyStraightRectangles(cut, part.GeometryOperations) is not { } clipped)
+                if (ConvexPrismCuts.ApplyFiniteTools(cut, part.GeometryOperations) is not { } clipped)
                     return false;
                 cut = clipped;
                 if (applyTaperedCuts)

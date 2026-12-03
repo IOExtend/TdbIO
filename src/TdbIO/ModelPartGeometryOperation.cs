@@ -6,5 +6,9 @@ namespace TdbIO;
 public sealed record ModelPartGeometryOperation(RelationRow Relation, ModelPart Operand)
 {
     /// <summary>Whether the relationship represents a part cut.</summary>
-    public bool IsCut => Relation.Type == 11;
+    public bool IsCut => Relation.Type == 11 || IsBevelCut;
+
+    /// <summary>Whether this relationship uses a decoded triangular prismatic bevel cutter.</summary>
+    public bool IsBevelCut => Relation.Type == 39 &&
+        Operand is { Type: 39, Subtype: 1, CenteredPlateGeometry: { Arcs.Count: 0, NegativeFace.Count: 3 } };
 }

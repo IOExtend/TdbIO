@@ -134,6 +134,7 @@ the scene element with no mesh. IFC still exports its
 proxy boxes. On straight rectangular sections, convex vertical BL and PL tools can cut through the full depth
 after fittings and horizontal cuts.
 Plane cuts on reconstructed plates, straight profiles and swept polybeams keep the side opposite the stored normal.
+The scene subtracts supported triangular type-39 bevel tools and draws the resulting sloped faces.
 They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
 Straight PL tools then subtract their finite rectangular solids from reconstructed meshes, including catalog I-sections.
 On straight rectangular parts, the exporter then applies centered PRMD tools whose end sections open entirely

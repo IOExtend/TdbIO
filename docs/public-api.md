@@ -463,6 +463,7 @@ Z and the flanges open in the positive Z direction. Native JSON uses `channelSec
 
 `ModelPart.GeometryOperations` links a target part to its stored operands through active table 16
 rows. Each operation exposes its `Relation` and `Operand` from the model's part records.
+`IsBevelCut` identifies a decoded triangular type-39 bevel tool. Such a tool is also reported by `IsCut`.
 Native JSON includes `geometryOperations` with the relation ID, stored type code and operand ID,
 and tags linked part-cut operands with `isCuttingOperand`. For supported PL and BL cutting operands,
 `CenteredPlateGeometry` gives the two face contours. A BL tool's stored contour frame already
@@ -512,6 +513,7 @@ that span both faces of a straight-edged centered plate. Parallel cuts use a pla
 0.00001 mm. Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding
 wall edges when the inclined tools have disjoint swept bounds and the cut boundaries keep the same edge
 intersections through the thickness. If it cannot verify the correspondence, it applies the supported parallel cuts.
+The adapter uses the five planes of a supported triangular bevel tool to subtract its finite prism.
 The mesh can contain holes and separate pieces. A fully consumed plate remains as an element with no mesh.
 Blind cuts and other model operations remain available as native data.
 After fitting a reconstructed straight section or building a reconstructed plate, the adapter applies the linked

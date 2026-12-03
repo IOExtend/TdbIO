@@ -738,10 +738,20 @@ internal static class ModelBuilder
         ObjectRow obj, PartAttrRow attributes, string profile, string parameters, ModelPartFrame? frame,
         ModelPartGeometry? geometry, TableRow? positioning, ModelPoint? start)
     {
-        if (obj.Subtype != 1 || obj.Type is not (2 or 11) || frame is not { } basis ||
+        if (obj.Subtype != 1 || obj.Type is not (2 or 11 or 39) || frame is not { } basis ||
             geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
             positioning is not { } row)
             return default;
+
+        if (obj.Type == 39)
+        {
+            if (attributes is not { ObjType: 39, FormType: 2, Profile: "PL" } ||
+                points.Count != 3 || points.Any(p => p.Code != 0) ||
+                !ParametricSectionReader.HasUnshiftedSectionPosition(positioning) ||
+                !CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double bevelDepth))
+                return default;
+            return (CenteredPlateReader.Read(bevelDepth, basis, points), null);
+        }
 
         if (obj.Type == 11 && attributes is { ObjType: 11, FormType: 2 or 62 } &&
             string.Equals(attributes.Profile, "BL", StringComparison.OrdinalIgnoreCase))

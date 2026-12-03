@@ -22,7 +22,7 @@ internal static class ParallelPrismCuts
         var tools = new List<Tool>();
         foreach (var operation in operations)
         {
-            if (!operation.IsCut || operation.Operand.GetCenteredPlateGeometry(catalog) is not { } cutter ||
+            if (operation.Relation.Type != 11 || operation.Operand.GetCenteredPlateGeometry(catalog) is not { } cutter ||
                 Math.Abs(cutter.Normal.X) > 1e-10 || Math.Abs(cutter.Normal.Y) > 1e-10)
                 continue;
             double a = cutter.NegativeFace[0].Z * SectionExtrusionFrame.MetresPerMillimetre;
