@@ -635,8 +635,7 @@ public sealed class ModelBolt : ModelObject
     /// <summary>The unique active table 108 attribute record referenced by the bolt group, or null when unavailable.</summary>
     public BoltAttrRow? StoredAttributes { get; internal init; }
 
-    /// <summary>Resolves the stored local frame when part faces select one orientation.
-    /// Uses straight-edged plates, straight rectangular members or the straight legs of the confirmed parametric angle.</summary>
+    /// <summary>Resolves the stored local frame when reference passages through supported part sections select one orientation.</summary>
     /// <returns>A model-space transform including the saved shifts, or null when the frame is unresolved.</returns>
     public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);
 

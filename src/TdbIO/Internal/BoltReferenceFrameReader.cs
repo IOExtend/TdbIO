@@ -1,12 +1,12 @@
 namespace TdbIO.Internal;
 
-internal static class BoltReferenceFrameReader
+internal static partial class BoltReferenceFrameReader
 {
     private const double FaceTolerance = 1e-5;
     private const double AxisTolerance = 1e-6;
 
     public static ModelBoltFrame? Resolve(ModelBolt bolt, ProfileCatalogDocument? catalog = null) =>
-        Resolve(bolt, allowSectionMembers: true, catalog);
+        Resolve(bolt, allowSectionMembers: true, catalog, out _);
 
     public static IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages(ModelBolt bolt) =>
         EnumeratePassages(bolt, includeSectionMembers: false, catalog: null)
@@ -20,17 +20,17 @@ internal static class BoltReferenceFrameReader
         ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog)
     {
         if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
-            Resolve(bolt, includeSectionMembers, catalog) is not { } frame)
+            Resolve(bolt, includeSectionMembers, catalog, out var obliqueParts) is not { } frame)
             yield break;
 
-        var parts = ReadPassageParts(bolt, frame, includeSectionMembers, catalog);
+        var parts = obliqueParts ?? ReadPassageParts(bolt, frame, includeSectionMembers, catalog);
         for (int index = 0; index < points.Count; index++)
         {
             var point = points[index];
             if (point is not { Code: 0, Position.Z: 0 } || point.Parameters != default)
                 continue;
 
-            foreach (var (part, plate, member, angle, iSection) in parts)
+            foreach (var (part, plate, member, angle, iSection, allowTiltedPlate) in parts)
             {
                 if (angle is not null)
                 {
@@ -47,7 +47,7 @@ internal static class BoltReferenceFrameReader
                 }
 
                 var segment = plate is null ? member?.Intersect(frame, point.Position, FaceTolerance) :
-                    IntersectPlate(frame, point.Position, plate);
+                    IntersectPlate(frame, point.Position, plate, allowTiltedPlate);
                 if (segment is { } ends)
                     yield return new(index, part, ends.First, ends.Second);
             }
@@ -85,14 +85,17 @@ internal static class BoltReferenceFrameReader
     }
 
     private readonly record struct PassagePart(ModelPart Part, ModelPlateGeometry? Plate = null,
-        RectangularBoltReference? Member = null, AngleBoltReference? Angle = null, ISectionBoltReference? ISection = null);
+        RectangularBoltReference? Member = null, AngleBoltReference? Angle = null, ISectionBoltReference? ISection = null,
+        bool AllowTiltedPlate = false);
 
     private static bool IsPlateReference(ModelBoltPenetration passage) =>
         passage.FirstLocalPoint.HasValue && passage.SecondLocalPoint.HasValue &&
         passage.First.Part?.CenteredPlateGeometry is { Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 };
 
-    private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowSectionMembers, ProfileCatalogDocument? catalog)
+    private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowSectionMembers, ProfileCatalogDocument? catalog,
+        out List<PassagePart>? obliqueParts)
     {
+        obliqueParts = null;
         if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true } position ||
             !float.IsFinite(position.DepthOffset) ||
             bolt.FirstPoint is not { } first || bolt.SecondPoint is not { } second ||
@@ -101,8 +104,11 @@ internal static class BoltReferenceFrameReader
 
         var plates = bolt.Penetrations.Where(IsPlateReference).ToArray();
         var origin = new ModelVector3D(first.X, first.Y, first.Z);
-        var frame = ResolveWithoutCatalog(bolt, plates, origin, x, position, allowSectionMembers);
-        return frame ?? (catalog is null ? null : ResolveWithCatalog(bolt, plates, origin, x, position, catalog));
+        var frame = ResolveWithoutCatalog(bolt, plates, origin, x, position, allowSectionMembers) ??
+            (catalog is null ? null : ResolveWithCatalog(bolt, plates, origin, x, position, catalog));
+        return frame.HasValue || !allowSectionMembers
+            ? frame
+            : ResolveFromFaceSpacing(bolt, origin, x, position, catalog, out obliqueParts);
     }
 
     private static ModelBoltFrame? ResolveWithoutCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,
@@ -192,17 +198,19 @@ internal static class BoltReferenceFrameReader
     }
 
     private static (ModelVector3D First, ModelVector3D Second)? IntersectPlate(
-        ModelBoltFrame frame, ModelVector3D point, ModelPlateGeometry plate)
+        ModelBoltFrame frame, ModelVector3D point, ModelPlateGeometry plate, bool allowTilted = false)
     {
         var normal = plate.Normal;
         // The projected boundary moves by at most this amount between the two faces.
         // Keep the entire axis segment inside the plate, including for a concave contour.
         double lateralShift = plate.Thickness * double.Hypot(normal.Dot(frame.AxisX), normal.Dot(frame.AxisY));
-        if (!(lateralShift <= FaceTolerance))
+        if (!allowTilted && !(lateralShift <= FaceTolerance))
             return null;
 
         var origin = frame.ToModelPoint(point);
         double alignment = frame.AxisZ.Dot(normal);
+        if (Math.Abs(alignment) <= AxisTolerance)
+            return null;
         double negativeZ = RelativeTo(plate.NegativeFace[0], origin).Dot(normal) / alignment;
         double positiveZ = RelativeTo(plate.PositiveFace[0], origin).Dot(normal) / alignment;
         var negative = frame.ToModelPoint(point with { Z = negativeZ });

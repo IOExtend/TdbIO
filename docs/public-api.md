@@ -475,8 +475,7 @@ straight-edged plates in exactly one orientation. When there are no such
 plates in the reference penetration, it checks the opposite faces of the
 available straight rectangular members using their decoded section sizes and
 placements. When those references are unavailable, it checks straight portions
-of the legs of the confirmed square-toed parametric angle. Rounded roots and
-toe contacts do not resolve the bolt frame. The frame uses the direction
+of the legs of the confirmed square-toed parametric angle. The frame uses the direction
 between the stored bolt references for X and applies the saved X, Y and depth offsets
 along the resolved local axes. The shifted reference passage must still agree with
 the linked part faces.
@@ -487,6 +486,9 @@ model coordinates.
 flat faces of exact parallel-flange I-sections and equal-thickness angles in
 the supplied catalog. A catalog angle must agree with the stored leg dimensions.
 Other available linked-part references must agree with a new catalog-based frame.
+If the face-normal candidates fail, the reader can derive the axis from the distance between
+parallel material faces and the saved axial span. A single orientation must reproduce the saved
+endpoints on every linked reference. Oblique plate passages require a convex prismatic contour.
 
 `ModelBolt.ResolvePlatePassages()` intersects each supported point's bolt axis
 with the two faces of each straight-edged base plate confirmed by the reference

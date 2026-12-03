@@ -73,6 +73,61 @@ public class ModelBoltFrameTests
     }
 
     [Theory]
+    [InlineData(2, true)]
+    [InlineData(-12, false)]
+    public void ResolvesASlantedAxisOnlyWhenAllLinkedFacesSelectOneOrientation(double plateBottom, bool resolved)
+    {
+        var plate = new ModelPart(14, Guid.Empty, 2, 1, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            null, null, 0, null)
+        {
+            CenteredPlateGeometry = new ModelPlateGeometry(4, new(0, 0, 1), Face(4), Face(8))
+        };
+        var member = new ModelPart(15, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
+        {
+            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            RectangularSection = new(30, 4),
+            RectangularSectionPlacement = new(0, 0, 0, 12)
+        };
+        var platePassage = Bolt(plate, default, 5, 10, 2, 0).Penetrations[0];
+        var memberPassage = Bolt(member, default, 12.5, 17.5, 2, 0).Penetrations[0];
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(2, 0, 0), 0)]),
+            Penetrations = [platePassage, memberPassage]
+        };
+
+        if (!resolved)
+        {
+            Assert.Null(bolt.ResolveLocalFrame());
+            Assert.Empty(bolt.ResolveBasePassages());
+            return;
+        }
+
+        var frame = Assert.IsType<ModelBoltFrame>(bolt.ResolveLocalFrame());
+        Assert.Equal(0.6, frame.AxisZ.Y, 12);
+        Assert.Equal(0.8, frame.AxisZ.Z, 12);
+        Assert.Collection(bolt.ResolveBasePassages(),
+            passage => Check(passage, plate, 6, 8, 3, 4),
+            passage => Check(passage, member, 10.5, 14, 7.5, 10));
+
+        ModelVector3D[] Face(double z) => [new(1, plateBottom, z), new(8, plateBottom, z),
+            new(8, 12, z), new(1, 12, z)];
+
+        static void Check(ModelBoltBasePassage passage, ModelPart part, double y1, double z1, double y2, double z2)
+        {
+            Assert.Same(part, passage.Part);
+            Assert.Equal(2, passage.First.X, 12);
+            Assert.Equal(y1, passage.First.Y, 12);
+            Assert.Equal(z1, passage.First.Z, 12);
+            Assert.Equal(2, passage.Second.X, 12);
+            Assert.Equal(y2, passage.Second.Y, 12);
+            Assert.Equal(z2, passage.Second.Z, 12);
+        }
+    }
+
+    [Theory]
     [InlineData(3)]
     [InlineData(-3)]
     public void AppliesSignedDepthOnlyWhenTheShiftedReferenceStillMatches(float depth)
