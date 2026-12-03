@@ -20,10 +20,10 @@ internal static partial class BoltReferenceFrameReader
         ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog)
     {
         if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
-            Resolve(bolt, includeSectionMembers, catalog, out var obliqueParts) is not { } frame)
+            Resolve(bolt, includeSectionMembers, catalog, out var verifiedParts) is not { } frame)
             yield break;
 
-        var parts = obliqueParts ?? ReadPassageParts(bolt, frame, includeSectionMembers, catalog);
+        var parts = verifiedParts ?? ReadPassageParts(bolt, frame, includeSectionMembers, catalog);
         for (int index = 0; index < points.Count; index++)
         {
             var point = points[index];
@@ -93,9 +93,9 @@ internal static partial class BoltReferenceFrameReader
         passage.First.Part?.CenteredPlateGeometry is { Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 };
 
     private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowSectionMembers, ProfileCatalogDocument? catalog,
-        out List<PassagePart>? obliqueParts)
+        out List<PassagePart>? verifiedParts)
     {
-        obliqueParts = null;
+        verifiedParts = null;
         if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true } position ||
             !float.IsFinite(position.DepthOffset) ||
             bolt.FirstPoint is not { } first || bolt.SecondPoint is not { } second ||
@@ -106,9 +106,10 @@ internal static partial class BoltReferenceFrameReader
         var origin = new ModelVector3D(first.X, first.Y, first.Z);
         var frame = ResolveWithoutCatalog(bolt, plates, origin, x, position, allowSectionMembers) ??
             (catalog is null ? null : ResolveWithCatalog(bolt, plates, origin, x, position, catalog));
-        return frame.HasValue || !allowSectionMembers
-            ? frame
-            : ResolveFromFaceSpacing(bolt, origin, x, position, catalog, out obliqueParts);
+        if (frame.HasValue || !allowSectionMembers)
+            return frame;
+        return ResolveFromFaceSpacing(bolt, origin, x, position, catalog, out verifiedParts) ??
+            ResolveFromStoredAngleCenters(bolt, origin, x, position, catalog, out verifiedParts);
     }
 
     private static ModelBoltFrame? ResolveWithoutCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,

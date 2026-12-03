@@ -54,7 +54,7 @@ internal static partial class BoltReferenceFrameReader
     }
 
     private static PassageReference? ReadPassageReference(ModelBoltPenetration penetration, ProfileCatalogDocument? catalog,
-        List<FaceSpacing> spacings)
+        List<FaceSpacing>? spacings = null, bool useStoredAngleCenter = false)
     {
         if (penetration.FirstLocalPoint is not { } first || penetration.SecondLocalPoint is not { } second ||
             penetration.First.Part is not { IsCuttingOperand: false } part ||
@@ -65,24 +65,25 @@ internal static partial class BoltReferenceFrameReader
         if (IsPlateReference(penetration))
         {
             var plate = part.CenteredPlateGeometry!;
-            spacings.Add(new(plate.Normal, plate.Thickness, span));
+            spacings?.Add(new(plate.Normal, plate.Thickness, span));
             return new(new(part, Plate: plate, AllowTiltedPlate: IsConvexPrism(plate)), first, second);
         }
         if (RectangularBoltReference.Read(penetration) is { } rectangle)
         {
-            spacings.AddRange(rectangle.Faces.Select(face => new FaceSpacing(face.Normal, face.Maximum - face.Minimum, span)));
+            spacings?.AddRange(rectangle.Faces.Select(face => new FaceSpacing(face.Normal, face.Maximum - face.Minimum, span)));
             return new(new(part, Member: rectangle), first, second);
         }
         if (AngleBoltReference.Read(penetration, catalog) is { } angle)
         {
-            spacings.Add(new(angle.Member.HeightAxis, angle.Member.Section.Thickness, span));
-            spacings.Add(new(angle.Member.WidthAxis, angle.Member.Section.Thickness, span));
-            return new(new(part, Angle: angle), first, second);
+            var placed = useStoredAngleCenter ? angle.WithStoredWidthCenter(part, FaceTolerance) : angle;
+            spacings?.Add(new(angle.Member.HeightAxis, angle.Member.Section.Thickness, span));
+            spacings?.Add(new(angle.Member.WidthAxis, angle.Member.Section.Thickness, span));
+            return new(new(part, Angle: placed), first, second, !Close(angle.Member.StartCorner, placed.Member.StartCorner));
         }
         if (catalog is not null && ISectionBoltReference.Read(penetration, catalog) is { } section)
         {
-            spacings.Add(new(section.Member.HeightAxis, section.Member.Section.FlangeThickness, span));
-            spacings.Add(new(section.Member.WidthAxis, section.Member.Section.WebThickness, span));
+            spacings?.Add(new(section.Member.HeightAxis, section.Member.Section.FlangeThickness, span));
+            spacings?.Add(new(section.Member.WidthAxis, section.Member.Section.WebThickness, span));
             return new(new(part, ISection: section), first, second);
         }
         return null;
@@ -121,7 +122,8 @@ internal static partial class BoltReferenceFrameReader
 
     private readonly record struct FaceSpacing(ModelVector3D Normal, double Thickness, double Span);
 
-    private readonly record struct PassageReference(PassagePart Geometry, ModelVector3D FirstPoint, ModelVector3D SecondPoint)
+    private readonly record struct PassageReference(PassagePart Geometry, ModelVector3D FirstPoint, ModelVector3D SecondPoint,
+        bool HasCenterShift = false)
     {
         internal bool Matches(ModelBoltFrame frame)
         {

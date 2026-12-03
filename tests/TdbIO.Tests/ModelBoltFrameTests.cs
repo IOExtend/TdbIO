@@ -302,6 +302,48 @@ public class ModelBoltFrameTests
         }
     }
 
+    [Theory]
+    [InlineData(0.001, 0, 0, true)]
+    [InlineData(0.001, 0.02, 0, false)]
+    [InlineData(0.002, 0, 0, false)]
+    [InlineData(0.001, 0, 1, false)]
+    public void UsesTheStoredAngleCenterOnlyWhenAllPartReferencesAgree(
+        double widthShift, double webShift, double heightError, bool resolved)
+    {
+        var angle = AngleMember(storedOrigin: new(1.5, 68.5 + heightError, 38.5 + widthShift));
+        var iSection = CatalogMember();
+        var corner = angle.ResolveAngleMemberGeometry()!.Value.StartCorner;
+        Assert.Equal(new ModelVector3D(1.5, 1, -4), corner);
+
+        var anglePassage = Bolt(angle, default, -4 + widthShift, 6 + widthShift, 5, 50).Penetrations[0];
+        var webPassage = Bolt(iSection, default, 47 + webShift, 53 + webShift, 5, 50).Penetrations[0];
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 50, 0), 0)]),
+            Penetrations = [anglePassage, webPassage]
+        };
+        Assert.Null(bolt.ResolveLocalFrame());
+        var catalog = ISectionCatalog();
+        if (!resolved)
+        {
+            Assert.Null(bolt.ResolveLocalFrame(catalog));
+            Assert.Empty(bolt.ResolveBasePassages(catalog));
+            return;
+        }
+
+        var frame = Assert.IsType<ModelBoltFrame>(bolt.ResolveLocalFrame(catalog));
+        Assert.Equal(new ModelVector3D(0, 0, 1), frame.AxisZ);
+        Assert.Collection(bolt.ResolveBasePassages(catalog),
+            passage =>
+            {
+                Assert.Same(angle, passage.Part);
+                Assert.Equal(6 + widthShift, passage.First.Z, 12);
+                Assert.Equal(-4 + widthShift, passage.Second.Z, 12);
+            },
+            passage => Assert.Equal(new ModelBoltBasePassage(0, iSection, new(5, 50, 53), new(5, 50, 47)), passage));
+    }
+
     [Fact]
     public void PreservesTheGapBetweenTheFlangesOfACatalogSection()
     {
@@ -412,11 +454,11 @@ public class ModelBoltFrameTests
             RectangularSectionPlacement = new(0.5, -0.5, 1, widthOffset)
         };
 
-    private static ModelPart AngleMember(ModelAngleSection? section = null, string profile = "") =>
+    private static ModelPart AngleMember(ModelAngleSection? section = null, string profile = "", ModelVector3D? storedOrigin = null) =>
         new(14, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
             new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
         {
-            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            LocalFrame = new(storedOrigin ?? new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
             AngleSection = section ?? new(135, 85, 10),
             AngleSectionPlacement = new(0.5, -0.5, 1, -4)
         };

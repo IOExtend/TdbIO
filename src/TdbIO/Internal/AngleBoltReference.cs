@@ -18,6 +18,38 @@ internal sealed record AngleBoltReference(ModelAngleMemberGeometry Member, doubl
         return member.ParametricRootRadius is { } root ? new(member, root, 0, first, second) : null;
     }
 
+    internal AngleBoltReference WithStoredWidthCenter(ModelPart part, double faceTolerance)
+    {
+        if (part.LocalFrame is not { } local)
+            return this;
+
+        const double placementTolerance = 0.001;
+        var displacement = RelativeTo(local.Origin);
+        double station = displacement.Dot(Member.Axis);
+        double heightError = displacement.Dot(Member.HeightAxis) + Member.Section.Height / 2;
+        double widthError = displacement.Dot(Member.WidthAxis) - Member.Section.Width / 2;
+
+        // Use K10 only when its saved origin agrees with the section's envelope center.
+        // The width coordinate can retain a shift omitted from the nominal placement.
+        if (!(Math.Abs(station) <= placementTolerance && Math.Abs(heightError) <= placementTolerance &&
+            Math.Abs(widthError) <= placementTolerance + faceTolerance) || widthError == 0)
+            return this;
+
+        return this with
+        {
+            Member = Member with
+            {
+                StartCorner = Shift(Member.StartCorner),
+                EndCorner = Shift(Member.EndCorner)
+            }
+        };
+
+        ModelVector3D Shift(ModelVector3D point) => new(
+            point.X + Member.WidthAxis.X * widthError,
+            point.Y + Member.WidthAxis.Y * widthError,
+            point.Z + Member.WidthAxis.Z * widthError);
+    }
+
     internal bool Matches(ModelBoltFrame frame, double faceTolerance, double axisTolerance)
     {
         var first = RelativeTo(frame.ToModelPoint(FirstPoint));

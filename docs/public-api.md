@@ -489,6 +489,9 @@ Other available linked-part references must agree with a new catalog-based frame
 If the face-normal candidates fail, the reader can derive the axis from the distance between
 parallel material faces and the saved axial span. A single orientation must reproduce the saved
 endpoints on every linked reference. Oblique plate passages require a convex prismatic contour.
+When the nominal angle placement does not resolve the frame, the reader can use the width
+coordinate of the saved K10 center. The center must be close to the profile envelope center,
+and the resulting orientation must reproduce every linked reference, including catalog sections.
 
 `ModelBolt.ResolvePlatePassages()` intersects each supported point's bolt axis
 with the two faces of each straight-edged base plate confirmed by the reference
@@ -508,6 +511,7 @@ point index. Member geometry is in model millimetres, before cuts and end fittin
 and catalog angles. It preserves gaps between the flanges and includes the
 circular root and toe curves of its catalog angles. The scene adapter gets the
 same positioned I-section geometry from `ModelPart.ResolveISectionMemberGeometry(profileCatalog)`.
+Passages resolved using a K10 angle center use that same anchored placement for their endpoints.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
