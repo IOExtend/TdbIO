@@ -241,6 +241,80 @@ internal static class Nc1Reader
         return lines;
     }
 
+    internal static Nc1TextMark ReadTextMark(string row, int number, long offset, bool hasStandardFace)
+    {
+        var line = new Line(row, offset, number);
+        var remaining = row.AsSpan().TrimStart(' ');
+        char? face = null;
+        if (hasStandardFace)
+        {
+            if (remaining.IsEmpty || !char.IsAsciiLetterLower(remaining[0]))
+                throw Error("an SI row must start with a face letter", line);
+            face = remaining[0];
+            remaining = remaining[1..].TrimStart(' ');
+        }
+
+        decimal x = ReadTextMarkDecimal(ref remaining, line);
+        bool hasSpace = remaining.StartsWith(" ");
+        remaining = remaining.TrimStart(' ');
+        char? reference = null;
+        if (!remaining.IsEmpty && remaining[0] is 'o' or 's' or 'u')
+        {
+            reference = remaining[0];
+            remaining = remaining[1..].TrimStart(' ');
+        }
+        else if (!hasSpace)
+        {
+            throw Error("a text mark needs a space or dimension reference between X and Y", line);
+        }
+
+        decimal y = ReadTextMarkDecimal(ref remaining, line);
+        SkipTextMarkSeparator(ref remaining, line);
+        decimal angle = ReadTextMarkDecimal(ref remaining, line);
+        SkipTextMarkSeparator(ref remaining, line);
+        var heightField = TakeTextMarkNumber(ref remaining);
+        if (!int.TryParse(heightField, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int height))
+            throw Error("the text mark height must be an integer", line);
+
+        if (remaining.StartsWith(" "))
+            remaining = remaining[1..];
+        else if (remaining.IsEmpty || remaining[0] is not ('r' or 'z'))
+            throw Error("a text mark needs a separator before its text", line);
+
+        // The mode occupies one position after the separator. A blank position allows text that starts with r or z.
+        char? mode = null;
+        if (!remaining.IsEmpty)
+        {
+            if (remaining[0] is 'r' or 'z') mode = remaining[0];
+            if (mode.HasValue || remaining[0] == ' ') remaining = remaining[1..];
+        }
+        if (remaining.IsWhiteSpace()) throw Error("a text mark must contain text", line);
+        return new Nc1TextMark(DecodeFace(face), x, y, DecodeReference(reference), angle, height, mode, remaining.ToString());
+    }
+
+    private static void SkipTextMarkSeparator(ref ReadOnlySpan<char> remaining, Line line)
+    {
+        if (!remaining.StartsWith(" ")) throw Error("expected a space between text mark numeric fields", line);
+        remaining = remaining.TrimStart(' ');
+    }
+
+    private static decimal ReadTextMarkDecimal(ref ReadOnlySpan<char> remaining, Line line)
+    {
+        var field = TakeTextMarkNumber(ref remaining);
+        if (!IsDecimal(field)) throw Error("expected a text mark coordinate or angle", line);
+        return ParseDecimal(field, line);
+    }
+
+    private static ReadOnlySpan<char> TakeTextMarkNumber(ref ReadOnlySpan<char> remaining)
+    {
+        int length = remaining.StartsWith("-") ? 1 : 0;
+        while (length < remaining.Length && (char.IsAsciiDigit(remaining[length]) || remaining[length] == '.'))
+            length++;
+        var field = remaining[..length];
+        remaining = remaining[length..];
+        return field;
+    }
+
     private static bool IsClosed(IReadOnlyList<Nc1Line> lines)
     {
         var first = lines[0].Values;
@@ -372,7 +446,25 @@ internal static class Nc1Reader
         return i == s.Length;
     }
 
-    private static decimal ParseDecimal(string text, Line line) =>
+    internal static Nc1Face DecodeFace(char? code) => code switch
+    {
+        'v' => Nc1Face.Front,
+        'o' => Nc1Face.Top,
+        'u' => Nc1Face.Bottom,
+        'h' => Nc1Face.Rear,
+        _ => Nc1Face.Unknown,
+    };
+
+    internal static Nc1DimensionReference DecodeReference(char? code) => code switch
+    {
+        null => Nc1DimensionReference.Previous,
+        'o' => Nc1DimensionReference.TopEdge,
+        's' => Nc1DimensionReference.Axis,
+        'u' => Nc1DimensionReference.BottomEdge,
+        _ => Nc1DimensionReference.Unknown,
+    };
+
+    private static decimal ParseDecimal(ReadOnlySpan<char> text, Line line) =>
         decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value)
             ? value
             : throw Error("number is out of range", line);

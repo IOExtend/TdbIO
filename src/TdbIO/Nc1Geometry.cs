@@ -73,6 +73,18 @@ public readonly record struct Nc1EdgePreparation(decimal AngleDegrees, decimal D
 public readonly record struct Nc1ContourEntry(Nc1Face Face, decimal X, decimal Y, Nc1DimensionReference Reference,
     decimal SignedRadius, Nc1NotchKind Notch, Nc1EdgePreparation FirstPreparation, Nc1EdgePreparation SecondPreparation);
 
+/// <summary>One stored DSTV text mark.</summary>
+/// <param name="Face">The standard face, or <see cref="Nc1Face.Unknown"/> for an additional plane.</param>
+/// <param name="X">The stored X coordinate in millimetres.</param>
+/// <param name="Y">The stored Y coordinate in millimetres.</param>
+/// <param name="Reference">The dimension reference on the row.</param>
+/// <param name="AngleDegrees">The stored angle in degrees.</param>
+/// <param name="Height">The stored text height in millimetres.</param>
+/// <param name="ModeCode"><c>r</c> follows the piece when turned, <c>z</c> requires all parameters, and null keeps the text position.</param>
+/// <param name="Text">The text after the structural separator and mode slot, including any remaining spaces.</param>
+public readonly record struct Nc1TextMark(Nc1Face Face, decimal X, decimal Y, Nc1DimensionReference Reference,
+    decimal AngleDegrees, int Height, char? ModeCode, string Text);
+
 /// <summary>The operation indicated by the code before a DSTV hole diameter.</summary>
 public enum Nc1HoleOperation
 {

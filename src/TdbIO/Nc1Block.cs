@@ -57,11 +57,26 @@ public sealed class Nc1Block
         _ => [],
     };
 
+    /// <summary>Enumerates the text marks of a standard <c>SI</c> or numbered <c>Sn</c> block.</summary>
+    /// <returns>The text marks in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">A text mark row is malformed.</exception>
+    public IEnumerable<Nc1TextMark> ReadTextMarks()
+    {
+        if (Code is not ("SI" or ['S', >= '0' and <= '9'])) yield break;
+        long offset = _offset + Code.Length + 2;
+        for (int i = 0; i < RawLines.Count; i++)
+        {
+            string row = RawLines[i];
+            yield return Nc1Reader.ReadTextMark(row, LineNumber + i + 1, offset, Code == "SI");
+            offset += row.Length + 2;
+        }
+    }
+
     private IEnumerable<Nc1ContourEntry> ReadEntries(bool readRaw)
     {
         var lines = readRaw ? Nc1Reader.ReadClosedContour(Code, RawLines, LineNumber, _offset) : Lines;
         if (lines.Count == 0) yield break;
-        var face = DecodeFace(lines[0].Label);
+        var face = Nc1Reader.DecodeFace(lines[0].Label);
         foreach (var line in lines)
         {
             var values = line.Values;
@@ -72,7 +87,7 @@ public sealed class Nc1Block
                 'w' => Nc1NotchKind.Round,
                 _ => Nc1NotchKind.Unknown,
             };
-            yield return new Nc1ContourEntry(face, values[0].Number, values[1].Number, DecodeReference(values[0].Suffix),
+            yield return new Nc1ContourEntry(face, values[0].Number, values[1].Number, Nc1Reader.DecodeReference(values[0].Suffix),
                 values[2].Number, notch, ReadPreparation(values, 3), ReadPreparation(values, 5));
         }
     }
@@ -88,8 +103,8 @@ public sealed class Nc1Block
         foreach (var line in Lines)
         {
             var values = line.Values;
-            yield return new Nc1Hole(DecodeFace(line.Label), values[0].Number, values[1].Number,
-                DecodeReference(values[0].Suffix ?? values[1].Prefix), values[2].Number)
+            yield return new Nc1Hole(Nc1Reader.DecodeFace(line.Label), values[0].Number, values[1].Number,
+                Nc1Reader.DecodeReference(values[0].Suffix ?? values[1].Prefix), values[2].Number)
             {
                 OperationCode = values[2].Prefix,
                 Depth = values.Count > 3 ? values[3].Number : null,
@@ -100,21 +115,4 @@ public sealed class Nc1Block
         }
     }
 
-    private static Nc1Face DecodeFace(char? code) => code switch
-    {
-        'v' => Nc1Face.Front,
-        'o' => Nc1Face.Top,
-        'u' => Nc1Face.Bottom,
-        'h' => Nc1Face.Rear,
-        _ => Nc1Face.Unknown,
-    };
-
-    private static Nc1DimensionReference DecodeReference(char? code) => code switch
-    {
-        null => Nc1DimensionReference.Previous,
-        'o' => Nc1DimensionReference.TopEdge,
-        's' => Nc1DimensionReference.Axis,
-        'u' => Nc1DimensionReference.BottomEdge,
-        _ => Nc1DimensionReference.Unknown,
-    };
 }

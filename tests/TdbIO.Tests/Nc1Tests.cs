@@ -378,6 +378,71 @@ public class Nc1Tests
         Assert.EndsWith($" line {errorLine}", exception.Message);
     }
 
+    [Fact]
+    public void ReadsTextMarksWithoutChangingOriginalSpacing()
+    {
+        string[] si =
+        [
+            "SI",
+            "  h 11.50s  84.25  -15.00  008  2 NX  B  ",
+            "  v19o7 90 12 rTurn  Me",
+            "  u 14 u20 0 6zForce ALL",
+            "  o 7 2 0 005  red  zone",
+            "  h 10 8 0 5   zoom",
+        ];
+        byte[] data = Synthetic.Nc1File(si);
+        var doc = Read(data);
+        var block = doc.Blocks[1];
+
+        Assert.Empty(block.Lines);
+        Assert.Empty(block.ReadMarkingEntries());
+        Assert.Equal(si.Skip(1), block.RawLines);
+        Assert.Equal(
+            [
+                new Nc1TextMark(Nc1Face.Rear, 11.5m, 84.25m, Nc1DimensionReference.Axis, -15, 8, null, "2 NX  B  "),
+                new Nc1TextMark(Nc1Face.Front, 19, 7, Nc1DimensionReference.TopEdge, 90, 12, 'r', "Turn  Me"),
+                new Nc1TextMark(Nc1Face.Bottom, 14, 20, Nc1DimensionReference.BottomEdge, 0, 6, 'z', "Force ALL"),
+                new Nc1TextMark(Nc1Face.Top, 7, 2, Nc1DimensionReference.Previous, 0, 5, null, "red  zone"),
+                new Nc1TextMark(Nc1Face.Rear, 10, 8, Nc1DimensionReference.Previous, 0, 5, null, " zoom"),
+            ],
+            block.ReadTextMarks());
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(current => current.RawLines.Prepend(current.Code)).Select(line => line + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Fact]
+    public void ReadsTextMarkInAnAdditionalPlaneWithoutAFaceLetter()
+    {
+        var doc = Read(Synthetic.Nc1File(
+            ["E3", "  0 0 5", "  100 0 5", "  0 0 105"],
+            ["S3", "  15.0u 24.00 000.00 9 2/H-3"]));
+        var block = doc.Blocks[2];
+
+        Assert.Same(doc.Blocks[1].Plane, block.Plane);
+        Assert.Equal(new Nc1TextMark(Nc1Face.Unknown, 15, 24, Nc1DimensionReference.BottomEdge, 0, 9, null, "2/H-3"),
+            Assert.Single(block.ReadTextMarks()));
+        Assert.All(doc.Blocks.Where(current => current != block), current => Assert.Empty(current.ReadTextMarks()));
+    }
+
+    [Theory]
+    [InlineData("  10 5 0 8 Mark")] // Missing face.
+    [InlineData("  v10-5 0 8 Mark")] // Missing X/Y separator.
+    [InlineData("  v10 5 3. 8 Mark")] // Malformed angle.
+    [InlineData("  v10 5 0 8.5 Mark")] // Non-integer height.
+    [InlineData("  v10 5 0 2147483648 Mark")] // Height exceeds the supported integer range.
+    [InlineData("  v10 5 0 8r")] // Missing text.
+    public void BadTextMarkStaysRawAndReportsItsSourceLine(string row)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), "SI", "  v1 2 0 3  First", row, "EN"];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[1];
+
+        Assert.Equal(row, block.RawLines[1]);
+        var marks = block.ReadTextMarks();
+        var exception = Assert.Throws<InvalidDataException>(() => marks.ToArray());
+        Assert.Equal(LineOffset(lines, 29), exception.Offset);
+        Assert.EndsWith(" line 29", exception.Message);
+    }
+
     [Theory]
     [InlineData("A9")]
     [InlineData("B9")]
