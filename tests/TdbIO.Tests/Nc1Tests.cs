@@ -628,6 +628,90 @@ public class Nc1Tests
         Assert.EndsWith(" line 29", exception.Message);
     }
 
+    [Fact]
+    public void CommentsKeepTheirPhysicalPositionsAcrossHeaderAndGeometry()
+    {
+        var header = Synthetic.Nc1Header();
+        header[1] = "**part.nc1";
+        header.Insert(2, "** header comment");
+        header.Insert(11, "**numeric fields start below");
+        header.Add("** between blocks");
+        string[] geometry = Synthetic.Nc1Rectangle();
+        string[] input =
+        [
+            "** preliminary", "**", .. header,
+            .. geometry.Take(2), "** inside AK", .. geometry.Skip(2),
+            "BO", "** before hole", "  v10u11 6",
+            "E2", "  0 0 10", "** inside frame", "  100 0 10", "  0 100 10",
+            "I2", "** before first point", "  1u2 0", "  2 2 0", "** inside I2", "  1 3 0", "  1 2 0",
+            "IN", "  Drawing : d:5", "** between information entries", "  Drawing : ",
+            "EN", "** trailing comment",
+        ];
+        byte[] data = Synthetic.Nc1(input);
+        using var stream = new MemoryStream(data);
+        Assert.Equal(TdbFileKind.Nc1, TdbFile.DetectKind(stream));
+        var doc = Assert.IsType<Nc1Document>(TdbFile.Open(stream));
+
+        Assert.Equal(["** preliminary", "**"], doc.LeadingComments);
+        Assert.Equal("part.nc1", doc.Comment);
+        Assert.Equal(Synthetic.Nc1Fields, doc.Fields);
+        Assert.Equal(3, doc.Blocks[0].LineNumber);
+        Assert.Equal("** between blocks", doc.Blocks[0].RawLines[^1]);
+        Assert.Equal(["ST", "AK", "BO", "E2", "I2", "IN", "EN"], doc.Blocks.Select(block => block.Code));
+        Assert.Equal(5, doc.Blocks[1].ReadContourEntries().Count());
+        Assert.Equal(6m, Assert.Single(doc.Blocks[2].ReadHoles()).Diameter);
+        Assert.Equal(new Nc1PlanePoint(0, 100, 10), doc.Blocks[3].Plane!.YAxisPoint);
+        Assert.Equal(4, doc.Blocks[4].ReadContourEntries().Count());
+        Assert.Equal(
+            [new Nc1InformationEntry("Drawing", "d:5"), new Nc1InformationEntry("Drawing", "")],
+            doc.Blocks[5].ReadInformation());
+        Assert.Equal(["** trailing comment"], doc.Blocks[^1].RawLines);
+        Assert.Empty(doc.Warnings);
+
+        var fileLines = doc.LeadingComments.Concat(doc.Blocks.SelectMany(block => block.RawLines.Prepend(block.Code)));
+        string rebuilt = string.Concat(fileLines.Select(line => line + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Theory]
+    [InlineData("  Area without a separator")]
+    [InlineData("  : missing description")]
+    public void InvalidInformationAfterACommentReportsItsPhysicalLocation(string row)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), "IN", "  Finish : Coat  A", "** comment", row, "EN"];
+        var doc = Read(Synthetic.Nc1(lines));
+        var block = doc.Blocks[1];
+        using var entries = block.ReadInformation().GetEnumerator();
+
+        Assert.True(entries.MoveNext());
+        Assert.Equal(new Nc1InformationEntry("Finish", "Coat  A"), entries.Current);
+        var exception = Assert.Throws<InvalidDataException>(() => entries.MoveNext());
+        Assert.Equal(LineOffset(lines, 30), exception.Offset);
+        Assert.EndsWith(" line 30", exception.Message);
+        Assert.Equal(row, block.RawLines[2]);
+        Assert.Empty(doc.Blocks[0].ReadInformation());
+    }
+
+    [Fact]
+    public void CommentsDoNotHideInvalidInteriorGeometryOrDataAfterEn()
+    {
+        string[] interior = [.. Synthetic.Nc1Header(), "IK", "** skipped", "  v1 0 0", "** also skipped", "  u2 2 0", "EN"];
+        var block = Read(Synthetic.Nc1(interior)).Blocks[1];
+        var exception = Assert.Throws<InvalidDataException>(() => block.ReadContourEntries().ToArray());
+        Assert.Equal(LineOffset(interior, 31), exception.Offset);
+        Assert.EndsWith(" line 31", exception.Message);
+
+        string[] trailing = [.. Synthetic.Nc1Header(), "EN", "** legal comment", "  invalid data"];
+        Throws(Synthetic.Nc1(trailing), LineOffset(trailing, 29), 29);
+    }
+
+    [Fact]
+    public void ACommentWithoutAnStBlockIsNotDetectedAsNc1()
+    {
+        using var stream = new MemoryStream(Synthetic.Nc1(["** heading", "not ST", "ST"]));
+        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(stream));
+    }
+
     [Theory]
     [InlineData("A9")]
     [InlineData("B9")]
@@ -800,7 +884,7 @@ public class Nc1Tests
     }
 
     [Fact]
-    public void LineOneMustBeSt()
+    public void FirstNonCommentLineMustBeSt()
     {
         var lines = Synthetic.Nc1Header();
         lines[0] = "SX";
@@ -835,7 +919,7 @@ public class Nc1Tests
     }
 
     [Theory]
-    [InlineData(1, "*  part.nc1")] // line 2 must start with "** "
+    [InlineData(1, "*  part.nc1")] // the ST comment must start with "**"
     [InlineData(2, "")] // field 1 empty
     [InlineData(4, "x")] // field 3 without the two spaces
     [InlineData(10, "          ")] // field 9 blank

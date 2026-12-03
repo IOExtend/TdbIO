@@ -4,38 +4,47 @@ using System.Text;
 namespace TdbIO.Internal;
 
 /// <summary>Reads a DSTV NC file: ASCII lines ended by CR LF, an <c>ST</c> header block of fixed layout, then blocks that
-/// each start with a two-character code line, ending with an empty <c>EN</c> block.</summary>
+/// each start with a two-character code line, ending with an <c>EN</c> block. Comments can appear throughout the file.</summary>
 internal static class Nc1Reader
 {
     public const int MaxLineLength = 4096;
 
-    // Lines 1 to 26: the code ST, the comment, 20 fields and 4 piece text fields. Line 27 is the next block code.
-    private const int StLines = 26;
+    private const int PieceTextFields = 4;
     private const int FieldCount = 20;
     private const int TextFields = 8;
 
-    private readonly record struct Line(string Text, long Offset, int Number);
+    internal readonly record struct Line(string Text, long Offset, int Number);
     private readonly record struct StHeader(string Comment, string[] Fields, decimal[] Numbers,
-        decimal? SecondaryLength, string[] PieceText, string[] RawLines);
+        decimal? SecondaryLength, string[] PieceText, List<string> RawLines);
 
     public static Nc1Document Read(ReadOnlySpan<byte> data, List<string> warnings)
     {
         if (data.Length > TdbFile.TextMaxLength)
             throw FormatError.At("DSTV file is larger than the 16 MiB limit", TdbFile.TextMaxLength);
-        if (!FirstLineIsSt(data)) throw FormatError.At("not a DSTV file: line 1 is not ST", 0, 1);
-
         var reader = new LineReader(data);
-        reader.ReadLine("DSTV file ends inside the ST block", data.Length);
+        var leadingComments = new List<string>();
+        Line start;
+        while (reader.TryReadLine(out start) && IsComment(start.Text))
+            leadingComments.Add(start.Text);
+        if (start.Text is null)
+            throw FormatError.At("not a DSTV file: missing ST", data.Length, reader.LineNumber + 1);
+        if (start.Text != "ST")
+            throw Error("not a DSTV file: expected ST", start);
 
         var header = ReadStBlock(ref reader, data.Length);
-        var blocks = new List<Nc1Block>
-        {
-            new("ST", 1, 0, header.RawLines, []),
-        };
-
         Line head = reader.ReadLine("DSTV file ends inside the ST block", data.Length);
+        while (IsComment(head.Text))
+        {
+            header.RawLines.Add(head.Text);
+            head = reader.ReadLine("DSTV file ends inside the ST block", data.Length);
+        }
         if (!IsCode(head.Text))
             throw Error("the ST block is not followed by a block code", head);
+
+        var blocks = new List<Nc1Block>
+        {
+            new("ST", start.Number, start.Offset, header.RawLines.ToArray(), []),
+        };
 
         var planes = new Nc1PlaneDefinition?[10];
         while (head.Text is not null)
@@ -64,6 +73,8 @@ internal static class Nc1Reader
                     break;
                 }
 
+                raw.Add(line.Text);
+                if (IsComment(line.Text)) continue;
                 if (code == "EN")
                     throw Error("data after the EN block", line);
                 if (isExteriorContour)
@@ -72,7 +83,6 @@ internal static class Nc1Reader
                     lines.Add(ParseHoleLine(line, code));
                 else if (definesPlane)
                     lines.Add(ParsePlaneLine(line, code, lines.Count));
-                raw.Add(line.Text);
             }
 
             if (code == "EN" && nextHead.Text is not null)
@@ -98,14 +108,21 @@ internal static class Nc1Reader
 
         int? quantity = int.TryParse(header.Fields[5], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int q) ? q : null;
         return new Nc1Document(header.Comment, header.Fields, quantity, header.Numbers, header.SecondaryLength,
-            Array.AsReadOnly(header.PieceText), blocks, warnings);
+            Array.AsReadOnly(header.PieceText), blocks, leadingComments.AsReadOnly(), warnings);
     }
 
-    private static bool FirstLineIsSt(ReadOnlySpan<byte> data)
+    internal static bool HasHeader(ReadOnlySpan<byte> head)
     {
-        int end = data.IndexOfAny((byte)'\r', (byte)'\n');
-        return (end < 0 ? data : data[..end]).SequenceEqual("ST"u8);
+        while (head.StartsWith("**"u8))
+        {
+            int end = head.IndexOf("\r\n"u8);
+            if (end < 0) return false;
+            head = head[(end + 2)..];
+        }
+        return head.StartsWith("ST\r\n"u8);
     }
+
+    private static bool IsComment(string text) => text.StartsWith("**", StringComparison.Ordinal);
 
     private ref struct LineReader
     {
@@ -164,19 +181,19 @@ internal static class Nc1Reader
 
     private static StHeader ReadStBlock(ref LineReader reader, long length)
     {
-        var rawLines = new string[StLines - 1];
+        var rawLines = new List<string>(1 + FieldCount + PieceTextFields);
 
-        Line second = reader.ReadLine("DSTV file ends inside the ST block", length);
-        if (!second.Text.StartsWith("** ", StringComparison.Ordinal)) throw Error("line 2 does not start with '** '", second);
-        rawLines[0] = second.Text;
+        Line commentLine = reader.ReadLine("DSTV file ends inside the ST block", length);
+        if (!IsComment(commentLine.Text)) throw Error("expected the ST comment after the block code", commentLine);
+        rawLines.Add(commentLine.Text);
+        string comment = commentLine.Text.StartsWith("** ", StringComparison.Ordinal) ? commentLine.Text[3..] : commentLine.Text[2..];
 
         var fields = new string[FieldCount];
         var numericFields = new decimal[FieldCount - TextFields];
         decimal? secondaryLength = null;
         for (int n = 1; n <= FieldCount; n++)
         {
-            Line line = reader.ReadLine("DSTV file ends inside the ST block", length);
-            rawLines[n] = line.Text;
+            Line line = ReadStDataLine(ref reader, length, rawLines);
             if (line.Text.Length == 0) throw Error($"ST field {n} is empty", line);
             if (n <= TextFields)
             {
@@ -202,16 +219,27 @@ internal static class Nc1Reader
                 }
             }
         }
-        var pieceText = new string[StLines - FieldCount - 2];
-        for (int i = FieldCount + 1; i < StLines - 1; i++)
+        var pieceText = new string[PieceTextFields];
+        for (int i = 0; i < pieceText.Length; i++)
         {
-            Line line = reader.ReadLine("DSTV file ends inside the ST block", length);
-            rawLines[i] = line.Text;
+            Line line = ReadStDataLine(ref reader, length, rawLines);
             if (line.Text.Length != 0 && !line.Text.StartsWith("  ", StringComparison.Ordinal))
                 throw Error("ST piece text does not start with two spaces", line);
-            pieceText[i - FieldCount - 1] = line.Text.Length == 0 ? string.Empty : line.Text[2..];
+            pieceText[i] = line.Text.Length == 0 ? string.Empty : line.Text[2..];
         }
-        return new StHeader(second.Text[3..], fields, numericFields, secondaryLength, pieceText, rawLines);
+        return new StHeader(comment, fields, numericFields, secondaryLength, pieceText, rawLines);
+    }
+
+    private static Line ReadStDataLine(ref LineReader reader, long length, List<string> raw)
+    {
+        Line line;
+        do
+        {
+            line = reader.ReadLine("DSTV file ends inside the ST block", length);
+            raw.Add(line.Text);
+        }
+        while (IsComment(line.Text));
+        return line;
     }
 
     private static Nc1Line ParsePlaneLine(Line line, string code, int precedingRows)
@@ -225,18 +253,25 @@ internal static class Nc1Reader
     private static Nc1PlanePoint ReadPlanePoint(Nc1Line line) =>
         new(line.Values[0].Number, line.Values[1].Number, line.Values[2].Number);
 
+    internal static IEnumerable<Line> ReadBodyLines(IReadOnlyList<string> raw, int headLine, long headOffset)
+    {
+        long offset = headOffset + 4; // Two-character block code and CR LF.
+        for (int i = 0; i < raw.Count; i++)
+        {
+            string row = raw[i];
+            if (!IsComment(row))
+                yield return new Line(row, offset, headLine + i + 1);
+            offset += row.Length + 2;
+        }
+    }
+
     internal static IReadOnlyList<Nc1Line> ReadClosedContour(string code, IReadOnlyList<string> raw, int headLine, long headOffset)
     {
         var head = new Line(code, headOffset, headLine);
-        if (raw.Count == 0) throw Error($"{code} block has no lines", head);
-        long offset = headOffset + head.Text.Length + 2;
         var lines = new List<Nc1Line>();
-        for (int i = 0; i < raw.Count; i++)
-        {
-            var line = new Line(raw[i], offset, headLine + i + 1);
-            lines.Add(ParseContourLine(line, code, i == 0 ? null : lines[0].Label));
-            offset += line.Text.Length + 2;
-        }
+        foreach (Line line in ReadBodyLines(raw, headLine, headOffset))
+            lines.Add(ParseContourLine(line, code, lines.Count == 0 ? null : lines[0].Label));
+        if (lines.Count == 0) throw Error($"{code} block has no lines", head);
         if (lines.Count < 2 || !IsClosed(lines)) throw Error($"{code} contour is open", head);
         return lines;
     }
@@ -244,18 +279,13 @@ internal static class Nc1Reader
     internal static IEnumerable<Nc1ProfileContour> ReadProfileContours(IReadOnlyList<string> raw, int headLine, long headOffset)
     {
         var head = new Line("PR", headOffset, headLine);
-        if (raw.Count == 0) throw Error("PR block has no lines", head);
-
-        long offset = headOffset + head.Text.Length + 2;
         var vertices = new List<Nc1ProfileVertex>();
         Line contourStart = default;
         char sign = default;
 
-        for (int i = 0; i < raw.Count; i++)
+        foreach (Line line in ReadBodyLines(raw, headLine, headOffset))
         {
-            var line = new Line(raw[i], offset, headLine + i + 1);
             var (rowSign, vertex) = ParseProfileVertex(line);
-            offset += line.Text.Length + 2;
 
             if (vertices.Count == 0)
             {
@@ -275,6 +305,7 @@ internal static class Nc1Reader
             }
         }
 
+        if (contourStart.Text is null) throw Error("PR block has no lines", head);
         if (vertices.Count != 0) throw Error("PR contour is open", contourStart);
     }
 
@@ -292,9 +323,20 @@ internal static class Nc1Reader
             ParseDecimal(fields[2], line)));
     }
 
-    internal static Nc1CutPlane ReadCutPlane(string row, int number, long offset)
+    internal static Nc1InformationEntry ReadInformation(Line line)
     {
-        var line = new Line(row, offset, number);
+        int separator = line.Text.IndexOf(':');
+        if (separator < 0)
+            throw Error("an IN row must contain a colon separator", line);
+
+        string description = line.Text[..separator].Trim(' ');
+        if (description.Length == 0)
+            throw Error("an IN row must contain a description", line);
+        return new Nc1InformationEntry(description, line.Text[(separator + 1)..].Trim(' '));
+    }
+
+    internal static Nc1CutPlane ReadCutPlane(Line line)
+    {
         var fields = Tokens(line);
         if (fields.Length != 6 || !fields.All(static token => IsDecimal(token)))
             throw Error("an SC row must hold an XYZ point and three normal components", line);
@@ -309,9 +351,8 @@ internal static class Nc1Reader
         return new Nc1CutPlane(point, normalX, normalY, normalZ);
     }
 
-    internal static Nc1LengthTolerance ReadLengthTolerance(string row, int number, long offset)
+    internal static Nc1LengthTolerance ReadLengthTolerance(Line line)
     {
-        var line = new Line(row, offset, number);
         var fields = Tokens(line);
         if (fields.Length != 2 || !fields.All(static token => IsDecimal(token)))
             throw Error("a TO row must hold a minimum and maximum tolerance", line);
@@ -324,9 +365,8 @@ internal static class Nc1Reader
         return new Nc1LengthTolerance(minimum, maximum);
     }
 
-    internal static Nc1CamberPoint ReadCamberPoint(string row, int number, long offset)
+    internal static Nc1CamberPoint ReadCamberPoint(Line line)
     {
-        var line = new Line(row, offset, number);
         var fields = FaceTokens(line);
         if (fields.Length != 3 || !IsLabel(fields[0]) || !IsDecimal(fields[1]) || !IsDecimal(fields[2]))
             throw Error("a UE row must hold a face letter and two camber coordinates", line);
@@ -337,9 +377,8 @@ internal static class Nc1Reader
         return new Nc1CamberPoint(face, ParseDecimal(fields[1], line), ParseDecimal(fields[2], line));
     }
 
-    internal static Nc1Bend ReadBend(string row, int number, long offset)
+    internal static Nc1Bend ReadBend(Line line)
     {
-        var line = new Line(row, offset, number);
         string[] fields = Tokens(line);
         if (fields.Length is not (5 or 6) || !fields.All(static token => IsDecimal(token)))
             throw Error("a KA row must hold two XY points, an angle and an optional radius", line);
@@ -356,10 +395,9 @@ internal static class Nc1Reader
         return new Nc1Bend(startX, startY, endX, endY, angle, radius);
     }
 
-    internal static Nc1TextMark ReadTextMark(string row, int number, long offset, bool hasStandardFace)
+    internal static Nc1TextMark ReadTextMark(Line line, bool hasStandardFace)
     {
-        var line = new Line(row, offset, number);
-        var remaining = row.AsSpan().TrimStart(' ');
+        var remaining = line.Text.AsSpan().TrimStart(' ');
         char? face = null;
         if (hasStandardFace)
         {

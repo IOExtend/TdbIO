@@ -24,8 +24,9 @@ public sealed class Nc1Block
     /// <summary>The 1-based line number of the code line.</summary>
     public int LineNumber { get; }
 
-    /// <summary>The body lines as written, without line breaks. Joining the code and these lines of every block with
-    /// CR LF, plus a final CR LF, gives the file back.</summary>
+    /// <summary>The body lines as written, including comments, without line breaks. Joining
+    /// <see cref="Nc1Document.LeadingComments"/> and each block's code and body lines with CR LF,
+    /// plus a final CR LF, gives the file back.</summary>
     public IReadOnlyList<string> RawLines { get; }
 
     /// <summary>The body lines parsed when a file is opened, for <c>AK</c>, <c>BO</c>, <c>An</c>, <c>Bn</c>
@@ -62,7 +63,7 @@ public sealed class Nc1Block
     /// <exception cref="InvalidDataException">A text mark row is malformed.</exception>
     public IEnumerable<Nc1TextMark> ReadTextMarks() => Code switch
     {
-        "SI" or ['S', >= '0' and <= '9'] => ReadRawRows((row, line, offset) => Nc1Reader.ReadTextMark(row, line, offset, Code == "SI")),
+        "SI" or ['S', >= '0' and <= '9'] => ReadRawRows(line => Nc1Reader.ReadTextMark(line, Code == "SI")),
         _ => [],
     };
 
@@ -92,15 +93,15 @@ public sealed class Nc1Block
     /// <exception cref="InvalidDataException">A row does not contain a standard face and two coordinates.</exception>
     public IEnumerable<Nc1CamberPoint> ReadCamberPoints() => Code == "UE" ? ReadRawRows(Nc1Reader.ReadCamberPoint) : [];
 
-    private IEnumerable<T> ReadRawRows<T>(Func<string, int, long, T> readRow)
+    /// <summary>Enumerates the description and content pairs of an <c>IN</c> block.</summary>
+    /// <returns>The entries in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">An information row lacks a description or colon separator.</exception>
+    public IEnumerable<Nc1InformationEntry> ReadInformation() => Code == "IN" ? ReadRawRows(Nc1Reader.ReadInformation) : [];
+
+    private IEnumerable<T> ReadRawRows<T>(Func<Nc1Reader.Line, T> readRow)
     {
-        long offset = _offset + Code.Length + 2;
-        for (int i = 0; i < RawLines.Count; i++)
-        {
-            string row = RawLines[i];
-            yield return readRow(row, LineNumber + i + 1, offset);
-            offset += row.Length + 2;
-        }
+        foreach (var line in Nc1Reader.ReadBodyLines(RawLines, LineNumber, _offset))
+            yield return readRow(line);
     }
 
     private IEnumerable<Nc1ContourEntry> ReadEntries(bool readRaw)

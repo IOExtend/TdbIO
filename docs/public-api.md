@@ -34,7 +34,7 @@ The kind of each document:
 | `GuidMapper` | `GuidMapperDocument` | gzip data that unpacks to `!Guid mapping for ` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
-| `Nc1` | `Nc1Document` | uncompressed text whose first line is `ST` |
+| `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
 | `Template` | `TemplateDocument` | uncompressed text whose first word is `template`, after an optional UTF-8 byte order mark and blank lines |
 | `Report` | `ReportDocument` | no signature: content that is not recognised, in a file whose name ends with `.xsr` |
 
@@ -696,8 +696,8 @@ identifiers stored on the item and on the action, respectively. The API preserve
 
 | Type | Use |
 | --- | --- |
-| `Nc1Document` | One part. `Comment` is line 2 after `** `. `Fields` keeps the first 20 fields of the `ST` block. `OrderIdentification`, `DrawingIdentification`, `PhaseIdentification`, `Mark`, `Material`, `Quantity`, `Profile` and `ProfileTypeCode` give the first eight slots by their standard names. `Quantity` is null when its field is not an integer. `Length` and `SecondaryLength` give the first and optional second value from field 9 in file order. When the profile type is `B`, `Profile` may hold a short form of the profile name. |
-| `Nc1Block` | `Code` (two characters), `LineNumber`, `RawLines` (the body as written; joined with the codes and CR LF they give the file back) and `Lines` (parsed for exterior contours, hole blocks and plane definitions). |
+| `Nc1Document` | One part. `Comment` is the first comment after `ST`. `Fields` keeps the first 20 fields of the `ST` block. `OrderIdentification`, `DrawingIdentification`, `PhaseIdentification`, `Mark`, `Material`, `Quantity`, `Profile` and `ProfileTypeCode` give the first eight slots by their standard names. `Quantity` is null when its field is not an integer. `Length` and `SecondaryLength` give the first and optional second value from field 9 in file order. When the profile type is `B`, `Profile` may hold a short form of the profile name. |
+| `Nc1Block` | `Code` (two characters), `LineNumber`, `RawLines` (the body as written, including comment lines) and `Lines` (parsed for exterior contours, hole blocks and plane definitions). |
 | `Nc1Line` | `Label` (the stored face code, absent for numbered geometry and optional on later rows of standard contours) and `Values`. |
 | `Nc1Token` | `Text` (with any letter codes, so `-0` and `0u` stay as they are), `Number`, `Prefix` and `Suffix` (lower-case codes or null). |
 
@@ -764,6 +764,19 @@ and maximum tolerance of each `TO` row. `ReadCamberPoints()` returns the face an
 XY dimensions of each `UE` row. The methods decode on enumeration, report invalid rows
 with their source locations and preserve the source text in `RawLines`. See the
 [DSTV cut, tolerance and camber blocks](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=15).
+
+`ReadInformation()` returns the descriptions and contents from the `IN` block in
+file order, including repeated descriptions and empty contents. The first colon
+separates the two fields. Later colons stay in the content. Surrounding spaces are
+trimmed, with original padding and punctuation available in `RawLines`. An invalid
+row reports its source location. See the [DSTV information block](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=20).
+
+Lines starting with `**` at column one are comments. They are kept in
+`Nc1Document.LeadingComments` before `ST`, or in the preceding block's `RawLines`,
+including trailing comments in `EN`. Typed readers skip these comment lines.
+Prepend `LeadingComments` to each block's code and raw body in file order, then join
+with CR LF and add a final CR LF to recover the original bytes.
+See the [DSTV comment rule](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=5).
 
 ## Templates and reports
 

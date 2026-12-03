@@ -212,7 +212,7 @@ file name.
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
 | `history.db` | `History` | Header, revisions and linked object actions | Stored times, action codes and time GUIDs |
-| `.nc1` (DSTV NC) | `Nc1` | Header fields, blocks, `AK` and `BO` lines | Lines of other blocks, the meaning of number suffixes |
+| `.nc1` (DSTV NC) | `Nc1` | Header fields, geometry, manufacturing data, information entries and comments | Original lines for all blocks, including unrecognized codes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |

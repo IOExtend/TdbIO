@@ -2,14 +2,15 @@ using TdbIO.Internal;
 
 namespace TdbIO;
 
-/// <summary>A DSTV NC file (<c>.nc1</c>): one part, its <c>ST</c> header block, its <c>AK</c> blocks and its
-/// <c>BO</c> blocks. Only ASCII text with CR LF line breaks is read.</summary>
+/// <summary>A DSTV NC file (<c>.nc1</c>): one part, its header and the subsequent blocks.
+/// Only ASCII text with CR LF line breaks is read.</summary>
 public sealed class Nc1Document : TdbDocument
 {
     private readonly decimal[] _numericFields;
 
     internal Nc1Document(string comment, IReadOnlyList<string> fields, int? quantity, decimal[] numericFields,
-        decimal? secondaryLength, IReadOnlyList<string> pieceText, IReadOnlyList<Nc1Block> blocks, IReadOnlyList<string> warnings)
+        decimal? secondaryLength, IReadOnlyList<string> pieceText, IReadOnlyList<Nc1Block> blocks,
+        IReadOnlyList<string> leadingComments, IReadOnlyList<string> warnings)
         : base(TdbFileKind.Nc1, warnings)
     {
         Comment = comment;
@@ -19,12 +20,13 @@ public sealed class Nc1Document : TdbDocument
         SecondaryLength = secondaryLength;
         PieceText = pieceText;
         Blocks = blocks;
+        LeadingComments = leadingComments;
     }
 
-    /// <summary>Line 2 of the file after <c>** </c>; usually the file name.</summary>
+    /// <summary>The comment immediately after <c>ST</c>, with <c>**</c> and one optional space removed.</summary>
     public string Comment { get; }
 
-    /// <summary>The 20 header fields of the <c>ST</c> block, lines 3 to 22: fields 1 to 8 without their two leading
+    /// <summary>The 20 header fields of the <c>ST</c> block: fields 1 to 8 without their two leading
     /// spaces, fields 9 to 20 (numbers) without padding.</summary>
     public IReadOnlyList<string> Fields { get; }
 
@@ -94,6 +96,9 @@ public sealed class Nc1Document : TdbDocument
 
     /// <summary>The four piece text fields in order, including empty fields and excluding their structural indentation.</summary>
     public IReadOnlyList<string> PieceText { get; }
+
+    /// <summary>Comment lines before <c>ST</c>, including their <c>**</c> prefixes.</summary>
+    public IReadOnlyList<string> LeadingComments { get; }
 
     /// <summary>All blocks in file order, from <c>ST</c> to <c>EN</c>.</summary>
     public IReadOnlyList<Nc1Block> Blocks { get; }

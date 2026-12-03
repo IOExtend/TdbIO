@@ -112,6 +112,11 @@ public readonly record struct Nc1CamberPoint(Nc1Face Face, decimal X, decimal Y)
 public readonly record struct Nc1Bend(decimal StartX, decimal StartY, decimal EndX, decimal EndY,
     decimal AngleDegrees, decimal? Radius);
 
+/// <summary>One stored information entry in a DSTV <c>IN</c> block.</summary>
+/// <param name="Description">The text before the first colon, without surrounding spaces.</param>
+/// <param name="Content">The text after the first colon, without surrounding spaces.</param>
+public readonly record struct Nc1InformationEntry(string Description, string Content);
+
 /// <summary>One stored DSTV text mark.</summary>
 /// <param name="Face">The standard face, or <see cref="Nc1Face.Unknown"/> for an additional plane.</param>
 /// <param name="X">The stored X coordinate in millimetres.</param>
