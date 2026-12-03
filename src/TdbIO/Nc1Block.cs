@@ -2,21 +2,23 @@ using TdbIO.Internal;
 
 namespace TdbIO;
 
-/// <summary>One block of a DSTV NC file: a line with a two-letter code and the lines up to the next code.</summary>
+/// <summary>One block of a DSTV NC file: a line with a two-character code and the lines up to the next code.</summary>
 public sealed class Nc1Block
 {
     private readonly long _offset;
 
-    internal Nc1Block(string code, int lineNumber, long offset, IReadOnlyList<string> rawLines, IReadOnlyList<Nc1Line> lines)
+    internal Nc1Block(string code, int lineNumber, long offset, IReadOnlyList<string> rawLines,
+        IReadOnlyList<Nc1Line> lines, Nc1PlaneDefinition? plane = null)
     {
         Code = code;
         LineNumber = lineNumber;
         _offset = offset;
         RawLines = rawLines;
         Lines = lines;
+        Plane = plane;
     }
 
-    /// <summary>The block code, two upper-case letters such as <c>ST</c>, <c>AK</c>, <c>BO</c> or <c>EN</c>.</summary>
+    /// <summary>The two-character block code, such as <c>ST</c>, <c>AK</c>, <c>E1</c> or <c>B1</c>.</summary>
     public string Code { get; }
 
     /// <summary>The 1-based line number of the code line.</summary>
@@ -26,11 +28,15 @@ public sealed class Nc1Block
     /// CR LF, plus a final CR LF, gives the file back.</summary>
     public IReadOnlyList<string> RawLines { get; }
 
-    /// <summary>The body lines parsed when a file is opened, for <c>AK</c> and <c>BO</c>. For <c>IK</c> call
-    /// <see cref="ReadContourEntries"/> to decode its <see cref="RawLines"/> on request.</summary>
+    /// <summary>The body lines parsed when a file is opened, for <c>AK</c>, <c>BO</c>, <c>An</c>, <c>Bn</c>
+    /// and <c>En</c>. Interior contours are decoded on request by <see cref="ReadContourEntries"/>.</summary>
     public IReadOnlyList<Nc1Line> Lines { get; }
 
-    /// <summary>Enumerates typed entries of an exterior <c>AK</c> or interior <c>IK</c> contour,
+    /// <summary>The definition stored by an <c>En</c> block or in effect for numbered geometry when read.
+    /// Null for blocks without an additional reference plane.</summary>
+    public Nc1PlaneDefinition? Plane { get; }
+
+    /// <summary>Enumerates typed entries of an exterior <c>AK</c>/<c>An</c> or interior <c>IK</c>/<c>In</c> contour,
     /// including the original notch rows. Missing preparation pairs are represented by zeros.</summary>
     /// <returns>The entries in file order, or an empty sequence for other block codes.</returns>
     /// <exception cref="InvalidDataException">An interior contour has no entries, is malformed or is open.</exception>
@@ -38,8 +44,8 @@ public sealed class Nc1Block
     {
         var lines = Code switch
         {
-            "AK" => Lines,
-            "IK" => Nc1Reader.ReadInternalContour(RawLines, LineNumber, _offset),
+            "AK" or ['A', >= '0' and <= '9'] => Lines,
+            "IK" or ['I', >= '0' and <= '9'] => Nc1Reader.ReadInternalContour(Code, RawLines, LineNumber, _offset),
             _ => [],
         };
         if (lines.Count == 0) yield break;
@@ -62,11 +68,11 @@ public sealed class Nc1Block
     private static Nc1EdgePreparation ReadPreparation(IReadOnlyList<Nc1Token> values, int index) =>
         values.Count > index ? new(values[index].Number, values[index + 1].Number) : default;
 
-    /// <summary>Enumerates the typed rows of a hole block.</summary>
+    /// <summary>Enumerates the typed rows of a <c>BO</c> or <c>Bn</c> hole block.</summary>
     /// <returns>The rows in file order, or an empty sequence for other block codes.</returns>
     public IEnumerable<Nc1Hole> ReadHoles()
     {
-        if (Code != "BO") yield break;
+        if (Code is not ("BO" or ['B', >= '0' and <= '9'])) yield break;
         foreach (var line in Lines)
         {
             var values = line.Values;

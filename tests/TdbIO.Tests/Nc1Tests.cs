@@ -266,6 +266,110 @@ public class Nc1Tests
     }
 
     [Fact]
+    public void NumberedGeometryUsesTheDefinitionInEffectWhenTheBlockIsRead()
+    {
+        byte[] data = Synthetic.Nc1File(
+            ["E1", "  -5 10.5 30", "  95 10.5 30", "  -5 10.5 130"],
+            ["E0", "  0 0 15", "  100 0 15", "  0 100 15"],
+            ["A1", "  0u0 0", "  25 0 0 -30 2", "  25 12 0", "  0 12 0", "  0 0 0"],
+            ["B1", "  12u5s8 2.5"],
+            ["I1", "  4s3 0", "  7 3 0", "  7 5 0", "  4 3 0"],
+            ["S1", "  5u 7 0 5 Mark"],
+            ["P0", "  3u 7 0"],
+            ["K1", "  7u 2 0"],
+            ["E1", "  10 0 20", "  110 0 20", "  10 100 20"],
+            ["B1", "  6u 12 4"],
+            ["BO", "  v6u 12 4"]);
+        var doc = Read(data);
+        Assert.Equal(["ST", "E1", "E0", "A1", "B1", "I1", "S1", "P0", "K1", "E1", "B1", "BO", "EN"],
+            doc.Blocks.Select(block => block.Code));
+
+        var first = doc.Blocks[1];
+        Assert.Equal(new Nc1PlaneDefinition(1, new(-5, 10.5m, 30), new(95, 10.5m, 30), new(-5, 10.5m, 130)),
+            first.Plane);
+        Assert.Equal(["-5", "10.5", "30"], first.Lines[0].Values.Select(token => token.Text));
+        Assert.All(new[] { 3, 4, 5, 6, 8 }, index => Assert.Same(first.Plane, doc.Blocks[index].Plane));
+        Assert.Same(doc.Blocks[2].Plane, doc.Blocks[7].Plane);
+        Assert.Equal(0, doc.Blocks[7].Plane!.Number);
+        Assert.NotEqual(first.Plane, doc.Blocks[9].Plane);
+        Assert.Same(doc.Blocks[9].Plane, doc.Blocks[10].Plane);
+        Assert.Null(doc.Blocks[11].Plane);
+
+        var exterior = doc.Blocks[3].ReadContourEntries().ToArray();
+        Assert.Equal(5, exterior.Length);
+        Assert.All(exterior, entry => Assert.Equal(Nc1Face.Unknown, entry.Face));
+        Assert.Equal(Nc1DimensionReference.BottomEdge, exterior[0].Reference);
+        Assert.Equal(new Nc1EdgePreparation(-30, 2), exterior[1].FirstPreparation);
+        Assert.Empty(doc.Blocks[5].Lines);
+        var interior = doc.Blocks[5].ReadContourEntries().ToArray();
+        Assert.Equal(4, interior.Length);
+        Assert.Equal((Nc1Face.Unknown, 4m, 3m), (interior[0].Face, interior[0].X, interior[0].Y));
+
+        var hole = Assert.Single(doc.Blocks[4].ReadHoles());
+        Assert.Equal((Nc1Face.Unknown, 12m, 5m, 8m), (hole.Face, hole.X, hole.Y, hole.Diameter));
+        Assert.Equal(Nc1HoleOperation.Countersink, hole.Operation);
+        Assert.Equal(2.5m, hole.Depth);
+        Assert.Equal(Nc1Face.Front, Assert.Single(doc.Blocks[11].ReadHoles()).Face);
+        Assert.Equal(["  5u 7 0 5 Mark"], doc.Blocks[6].RawLines);
+        Assert.Empty(doc.Blocks[6].Lines);
+        Assert.Empty(doc.Warnings);
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(block => block.RawLines.Prepend(block.Code)).Select(line => line + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Theory]
+    [InlineData("A9")]
+    [InlineData("B9")]
+    [InlineData("I9")]
+    [InlineData("S9")]
+    public void NumberedGeometryRequiresAPrecedingDefinition(string code)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), code, "E9", "  0 0 0", "  100 0 0", "  0 100 0", "EN"];
+        Throws(Synthetic.Nc1(lines), LineOffset(lines, 27), 27);
+    }
+
+    [Theory]
+    [InlineData("  0 0")]
+    [InlineData("  0 0u 0")]
+    [InlineData("  0 0 0 0")]
+    public void PlaneDefinitionRequiresPlainXyzCoordinates(string row)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), "E9", row, "  100 0 0", "  0 100 0", "EN"];
+        Throws(Synthetic.Nc1(lines), LineOffset(lines, 28), 28);
+    }
+
+    [Theory]
+    [InlineData(2, 27)]
+    [InlineData(4, 31)]
+    public void PlaneDefinitionRequiresExactlyThreeRows(int count, int errorLine)
+    {
+        string[] rows = ["  0 0 0", "  100 0 0", "  0 100 0", "  0 0 100"];
+        string[] lines = [.. Synthetic.Nc1Header(), "E9", .. rows.Take(count), "EN"];
+        Throws(Synthetic.Nc1(lines), LineOffset(lines, errorLine), errorLine);
+    }
+
+    [Theory]
+    [InlineData("A9", "  v5 6 0")]
+    [InlineData("B9", "  v5 6 8")]
+    public void NumberedGeometryRowsOmitTheFaceLetter(string code, string row)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), "E9", "  0 0 0", "  100 0 0", "  0 100 0", code, row, "EN"];
+        Throws(Synthetic.Nc1(lines), LineOffset(lines, 32), 32);
+    }
+
+    [Fact]
+    public void InvalidNumberedInteriorContourRetainsItsRawRows()
+    {
+        const string row = "  v5 6 0";
+        string[] lines = [.. Synthetic.Nc1Header(), "E9", "  0 0 0", "  100 0 0", "  0 100 0", "I9", row, "EN"];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[2];
+        Assert.Equal([row], block.RawLines);
+        var exception = Assert.Throws<InvalidDataException>(() => block.ReadContourEntries().ToArray());
+        Assert.Equal(LineOffset(lines, 32), exception.Offset);
+        Assert.EndsWith(" line 32", exception.Message);
+    }
+
+    [Fact]
     public void MinusZeroAndSuffixesAreKeptAsWritten()
     {
         string[] ak =

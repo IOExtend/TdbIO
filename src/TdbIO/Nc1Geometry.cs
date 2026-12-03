@@ -3,7 +3,7 @@ namespace TdbIO;
 /// <summary>A DSTV reference face.</summary>
 public enum Nc1Face
 {
-    /// <summary>A face code outside the four standard faces.</summary>
+    /// <summary>No standard face, as in geometry on an additional plane or a row with an unrecognized face code.</summary>
     Unknown,
     /// <summary>Front face (<c>v</c>).</summary>
     Front,
@@ -14,6 +14,19 @@ public enum Nc1Face
     /// <summary>Rear face (<c>h</c>).</summary>
     Rear,
 }
+
+/// <summary>A stored point in the part's coordinate system, in millimetres.</summary>
+/// <param name="X">The stored X coordinate.</param>
+/// <param name="Y">The stored Y coordinate.</param>
+/// <param name="Z">The stored Z coordinate.</param>
+public readonly record struct Nc1PlanePoint(decimal X, decimal Y, decimal Z);
+
+/// <summary>The three stored points of a numbered DSTV plane definition.</summary>
+/// <param name="Number">The number from 0 through 9 in the block code.</param>
+/// <param name="Origin">The origin of the plane.</param>
+/// <param name="XAxisPoint">The stored point on the plane's positive X axis.</param>
+/// <param name="YAxisPoint">The stored point on the plane's positive Y axis.</param>
+public sealed record Nc1PlaneDefinition(int Number, Nc1PlanePoint Origin, Nc1PlanePoint XAxisPoint, Nc1PlanePoint YAxisPoint);
 
 /// <summary>The dimension reference indicated by the suffix in the X slot.</summary>
 public enum Nc1DimensionReference
