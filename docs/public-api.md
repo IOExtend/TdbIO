@@ -439,13 +439,18 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
 | `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
-| `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `Assembly`. |
+| `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
 | `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
 | `ModelPoint` | 3D coordinate point in millimeters: `Id`, `X`, `Y`, `Z`. |
 | `ModelCoordsys` | Local coordinate system origin and scale: `Id`, `X`, `Y`, `Z`, `Length`. |
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
+
+`ModelBolt.StoredPointList` follows the list ID stored in `BoltRow.PolygonId`.
+Its points are in table 36 block order and use the stored coordinate frame.
+`StoredPointList` is null when the bolt row has no positive list ID. A positive
+ID with no active blocks has a null `Points` collection.
 
 `ModelReinforcement.ReferencePath` stores the reference vertices in model millimetres, in their original order.
 For a group, the path describes the stored reference even when the group contains several bars.

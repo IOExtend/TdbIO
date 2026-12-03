@@ -818,7 +818,7 @@ public readonly record struct ObjectNumberingRow(int Id, int NumberId, int Numbe
 /// <param name="PositioningAttrId">Positioning attribute identifier.</param>
 /// <param name="FirstPointId">First reference point identifier in table 13 (<c>point</c>).</param>
 /// <param name="SecondPointId">Second reference point identifier in table 13 (<c>point</c>).</param>
-/// <param name="PolygonId">Polygon shape identifier.</param>
+/// <param name="PolygonId">The stored point list identifier in table 36.</param>
 public readonly record struct BoltRow(int Id, int BoltAttrId, int PositioningAttrId, int FirstPointId, int SecondPointId, int PolygonId)
 {
     /// <summary>The expected row body size in bytes: 24.</summary>

@@ -579,12 +579,20 @@ public sealed class ModelBolt : ModelObject
     /// <summary>The 3D coordinates of the bolt locations in the pattern.</summary>
     public IReadOnlyList<ModelPoint> Positions { get; }
 
+    /// <summary>The saved table 36 point list reference, or null when the bolt row has no positive list identifier.</summary>
+    public ModelBoltPointList? StoredPointList { get; internal init; }
+
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
 
     /// <inheritdoc/>
     public override string ToString() => $"Bolt #{Id} ({Guid}) Holes={Holes.Count} ConnectedParts={ConnectedParts.Count}";
 }
+
+/// <summary>A saved point list referenced by a bolt group.</summary>
+/// <param name="Id">The list identifier stored in the bolt row.</param>
+/// <param name="Points">The ordered points in their stored coordinate frame, or null when the list is unavailable.</param>
+public readonly record struct ModelBoltPointList(int Id, IReadOnlyList<GeometryListPoint>? Points);
 
 /// <summary>Represents a structural weld connecting two or more parts.</summary>
 public sealed class ModelWeld : ModelObject

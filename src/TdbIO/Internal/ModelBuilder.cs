@@ -19,7 +19,7 @@ internal static class ModelBuilder
         var objRows = GetActiveRows(FindSection(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize), ObjectRow.ExpectedRowSize, r => r.AsObject());
         var assRows = GetActiveRows(FindSection(sections, AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize), AssemblyRow.ExpectedRowSize, r => r.AsAssembly());
         var partRows = GetActiveRows(FindSection(sections, PartRow.TableKey, PartRow.ExpectedRowSize), PartRow.ExpectedRowSize, r => (Row: r.AsPart(), Offset: r.Offset + 1));
-        var boltRows = GetActiveRows(FindSection(sections, BoltRow.TableKey, BoltRow.ExpectedRowSize), BoltRow.ExpectedRowSize, r => r.AsBolt());
+        var boltRows = GetActiveRows(FindSection(sections, BoltRow.TableKey, BoltRow.ExpectedRowSize), BoltRow.ExpectedRowSize, r => (Row: r.AsBolt(), Offset: r.Offset + 1));
         var weldRows = GetActiveRows(FindSection(sections, WeldingRow.TableKey, WeldingRow.ExpectedRowSize), WeldingRow.ExpectedRowSize, r => r.AsWelding());
         var ptRows = GetActiveRows(FindSection(sections, PointRow.TableKey, PointRow.ExpectedRowSize), PointRow.ExpectedRowSize, r => (Row: r.AsPoint(), Offset: r.Offset + 1));
         var csysRows = GetActiveRows(FindSection(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize), CoordsysRow.ExpectedRowSize, r => (Row: r.AsCoordsys(), Offset: r.Offset + 1));
@@ -282,7 +282,7 @@ internal static class ModelBuilder
 
         var bolts = new List<ModelBolt>(boltRows.Count);
         var boltsById = new Dictionary<int, ModelBolt>(boltRows.Count);
-        foreach (var b in boltRows)
+        foreach (var (b, bodyOffset) in boltRows)
         {
             var obj = objects.GetValueOrDefault(b.Id);
             int phase = phases.GetValueOrDefault(b.Id);
@@ -308,7 +308,10 @@ internal static class ModelBuilder
                 strAttrs,
                 numAttrs)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id)
+                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
+                StoredPointList = b.PolygonId > 0
+                    ? new ModelBoltPointList(b.PolygonId, ReadGeometryPointList(geometryPoints[b.PolygonId], bodyOffset + 20))
+                    : null
             };
 
             var connectedParts = new List<ModelPart>();
