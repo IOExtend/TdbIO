@@ -85,7 +85,23 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     /// <returns>The individual centerlines in model millimetres, or null for an unsupported layout.</returns>
     public ModelGeneratedReinforcementPaths? ResolveJoinedSplitLegSurfaceBarGeometry(ReinforcementCatalog? catalog,
         ProfileCatalogDocument? profileCatalog = null) =>
-        Internal.GeneratedReinforcementLegSurfaceReader.ReadJoinedSplitWall(this, catalog, profileCatalog);
+        Internal.GeneratedReinforcementLegSurfaceReader.ReadJoinedSplitWall(this, catalog, profileCatalog, nearLap: false);
+
+    /// <summary>Resolves supported circular bars with a long straight leg on the near side of a staggered lap.</summary>
+    /// <param name="catalog">The catalog that supplies the actual bar diameter in millimetres.</param>
+    /// <param name="profileCatalog">The optional profile catalog for numeric cutter profiles.</param>
+    /// <returns>The individual centerlines in model millimetres, or null for an unsupported layout.</returns>
+    public ModelGeneratedReinforcementPaths? ResolveLappedSplitLegSurfaceBarGeometry(ReinforcementCatalog? catalog,
+        ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.GeneratedReinforcementLegSurfaceReader.ReadJoinedSplitWall(this, catalog, profileCatalog, nearLap: true);
+
+    /// <summary>Resolves straight axes between a supported staggered lap and a sloped wall cut.</summary>
+    /// <param name="catalog">The catalog that supplies the actual bar diameter in millimetres.</param>
+    /// <param name="profileCatalog">The optional profile catalog for numeric cutter profiles.</param>
+    /// <returns>The individual axes in model millimetres, or null for an unsupported layout.</returns>
+    public ModelGeneratedReinforcementGeometry? ResolveCutStaggeredLegSurfaceBarGeometry(ReinforcementCatalog? catalog,
+        ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.GeneratedReinforcementLegSurfaceReader.ReadCutStaggeredWall(this, catalog, profileCatalog);
 
     /// <summary>Resolves individual bar paths along a supported circular guide through stored RebarSet leg faces.</summary>
     /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>

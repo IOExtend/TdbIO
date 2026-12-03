@@ -3,9 +3,12 @@ namespace TdbIO.Internal;
 internal static partial class GeneratedReinforcementLegSurfaceReader
 {
     internal static ModelGeneratedReinforcementPaths? ReadJoinedSplitWall(ModelGeneratedReinforcementGroup group,
-        ReinforcementCatalog? catalog, ProfileCatalogDocument? profileCatalog)
+        ReinforcementCatalog? catalog, ProfileCatalogDocument? profileCatalog, bool nearLap)
     {
-        if (catalog is null || !ValidGroup(group, out var bounds) || !IsCurved(bounds) || group.Source is not
+        if (catalog is null ||
+            group is not { StoredBounds: { } bounds, StoredPlaneOperationCount: 0, Members.Count: > 0 } ||
+            (!nearLap && group.Members.Count < 2) || !Finite(bounds.Min) || !Finite(bounds.Max) || !IsCurved(bounds) ||
+            group.Source is not
             {
                 Splices.Count: 0, StoredPlaneOperationCount: 0, LegSurfaces: var surfaces,
                 LegSurfaceIds.Count: var surfaceCount, RebarModifiers: var modifiers, ModifierIds.Count: var modifierCount,
@@ -30,12 +33,14 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
         var first = g0.Position;
         var last = g1.Position;
         var count = group.Members.Count;
-        double station = (min.Z - first.Z - sideInset) / pitch;
+        double phase = nearLap ? inset : sideInset;
+        double station = (min.Z - first.Z - phase) / pitch;
+        double step = 2 * pitch;
         double cover = inset - diameter / 2;
         if (!Finite(first) || !Finite(last) || !Near(first.X, last.X) || !Near(first.Y, last.Y) ||
             !(cover > 0) || !(station >= -Tolerance) ||
-            !Near(min.Z, first.Z + sideInset + Math.Round(station) * pitch) ||
-            !Near(max.Z - min.Z, (count - 1) * 2 * pitch) || !(max.Z + sideInset <= last.Z + Tolerance))
+            !Near(min.Z, first.Z + phase + Math.Round(station) * pitch) ||
+            !Near(max.Z - min.Z, (count - 1) * step) || !(max.Z + sideInset <= last.Z + Tolerance))
             return null;
 
         var curves = surfaces.Where(surface => surface.ParentPart?.PolybeamPath is not null).ToArray();
@@ -78,8 +83,7 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
         var tangentNormal = new ModelVector3D(jointPlane.Normal.Dot(frame.AxisX), jointPlane.Normal.Dot(frame.AxisY), 0);
         if (!Near(jointPlane.Normal.Dot(frame.AxisZ), 0) ||
             ReadWallJoint(center, radius, basis.ToLocal(jointPlane.Origin), tangentNormal) is not { } joint ||
-            !(joint.X < center.X && joint.Y < center.Y && joint.Y > arcEnd.Y) ||
-            FindJoinedCut(straight, basis, bounds, left, right, last.Y, capLow, inset, diameter, profileCatalog) is not { } cut)
+            !(joint.X < center.X && joint.Y < center.Y && joint.Y > arcEnd.Y))
             return null;
 
         double angleFrom = AngleAt(joint), angleTo = AngleAt(arcEnd);
@@ -97,13 +101,40 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
             return null;
 
         double wallPosition = outer ? left + sideInset : right - sideInset;
+        double layerShift = nearLap ? 0 : diameter;
+        if (ReadJoinedLimits(straight, basis, bounds, left, right, last.Y, capLow, inset, layerShift, step, count,
+            profileCatalog) is not { } limits)
+            return null;
+        bool endsInsideLeg = nearLap && count > 1;
+        if ((endsInsideLeg && limits.FirstUpper == count) || (nearLap && count == 1 && limits.FirstUpper == 0))
+            return null;
+        double splitLength = 0;
+        if (endsInsideLeg)
+        {
+            if (ReadJoinedAxisDirection(joint, wallPosition, max.Z, limits.Upper, 0, out _) is not { } upperDirection ||
+                !(max.Y > joint.Y))
+                return null;
+            splitLength = (max.Y - joint.Y) / upperDirection.Y;
+        }
+
         var local = new ModelVector3D[count][];
         var paths = new ModelReinforcementPath[count];
         for (int i = 0; i < count; i++)
         {
-            double z = i == count - 1 ? max.Z : min.Z + i * 2 * pitch;
-            if (ReadJoinedAxisEnd(joint, wallPosition, z, cut, cover, diameter) is not { } end ||
-                !(end.Y > joint.Y) || end.X <= left || end.X >= right)
+            double z = i == count - 1 ? max.Z : min.Z + i * step;
+            var cut = i < limits.FirstUpper ? limits.Lower : limits.Upper;
+            if (ReadJoinedAxisEnd(joint, wallPosition, z, cut, cover, diameter, layerShift) is not { } trimmed)
+                return null;
+
+            var end = trimmed;
+            if (endsInsideLeg)
+            {
+                if (ProjectJoinedLap(joint, wallPosition, z, cut, 0, splitLength) is not { } projection ||
+                    !(projection < trimmed.Y - Tolerance))
+                    return null;
+                end = new(wallPosition, projection, z);
+            }
+            if (!(end.Y > joint.Y) || end.X <= left || end.X >= right)
                 return null;
 
             local[i] = [end, joint with { Z = z }, arcEnd with { Z = z }];
@@ -138,9 +169,38 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
         return first == second ? null : first ? a : b;
     }
 
+    private static (ModelCutBoundaryPlane Lower, ModelCutBoundaryPlane Upper, int FirstUpper)? ReadJoinedLimits(
+        ModelPart straight, WallFrame basis, ReinforcementGroupBounds bounds, double left, double right,
+        double terminal, double capLow, double inset, double layerShift, double step, int count,
+        ProfileCatalogDocument? profileCatalog)
+    {
+        var (min, max) = bounds;
+        ModelCutBoundaryPlane lower = default, upper = default;
+        int firstUpper = max.Z - inset < capLow - Tolerance ? count :
+            (int)Math.Max(0, Math.Ceiling((capLow + inset - min.Z - Tolerance) / step));
+        if (firstUpper > 0)
+        {
+            double z = firstUpper == count ? max.Z : min.Z + (firstUpper - 1) * step;
+            if (z + inset > capLow + Tolerance ||
+                FindJoinedCut(straight, basis, bounds with { Max = max with { Z = z } }, left, right,
+                    terminal, capLow, inset, layerShift, profileCatalog) is not { } plane)
+                return null;
+            lower = plane;
+        }
+        if (firstUpper < count)
+        {
+            double z = firstUpper == count - 1 ? max.Z : min.Z + firstUpper * step;
+            if (FindJoinedCut(straight, basis, bounds with { Min = min with { Z = z } }, left, right,
+                    terminal, capLow, inset, layerShift, profileCatalog) is not { } plane)
+                return null;
+            upper = plane;
+        }
+        return (lower, upper, firstUpper);
+    }
+
     private static ModelCutBoundaryPlane? FindJoinedCut(ModelPart straight, WallFrame basis,
         ReinforcementGroupBounds bounds, double left, double right, double terminal, double capLow,
-        double inset, double diameter, ProfileCatalogDocument? profileCatalog)
+        double inset, double layerShift, ProfileCatalogDocument? profileCatalog)
     {
         bool endsAtCap = bounds.Min.Z - inset >= capLow - Tolerance;
         ModelCutBoundaryPlane? slope = null;
@@ -165,7 +225,7 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
                 var a = bottom[i];
                 var b = bottom[(i + 1) % bottom.Length];
                 double rise = b.Z - a.Z, run = b.Y - a.Y;
-                if (!(rise * run > 0) || Math.Min(a.Z, b.Z) > bounds.Min.Z - diameter + Tolerance ||
+                if (!(rise * run > 0) || Math.Min(a.Z, b.Z) > bounds.Min.Z - layerShift + Tolerance ||
                     Math.Max(a.Z, b.Z) < bounds.Max.Z - Tolerance)
                     continue;
                 var normal = new ModelVector3D(0, Math.Abs(rise), -Math.Abs(run)).Unit()!.Value;
@@ -184,20 +244,32 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
     }
 
     internal static ModelVector3D? ReadJoinedAxisEnd(ModelVector3D joint, double wallPosition, double station,
-        ModelCutBoundaryPlane limit, double cover, double diameter)
+        ModelCutBoundaryPlane limit, double cover, double diameter, double layerShift)
     {
+        if (ReadJoinedAxisDirection(joint, wallPosition, station, limit, layerShift, out var y) is not { } axis)
+            return null;
         var n = limit.Normal;
-        if (!(n.Y > Tolerance))
-            return null;
-        double y = limit.Origin.Y - ((station - limit.Origin.Z) * n.Z) / n.Y;
-        // The split leg retains the direction at its level before the one-diameter lap shift.
-        double anchorY = y + diameter * n.Z / n.Y;
-        if (!(anchorY > joint.Y) ||
-            new ModelVector3D(wallPosition - joint.X, anchorY - joint.Y, 0).Unit() is not { } axis)
-            return null;
         double alignment = axis.Dot(n);
         double clearance = cover + diameter / 2 * Math.Sqrt(Math.Max(0, 1 - alignment * alignment));
         y -= clearance / n.Y;
         return new(joint.X + (y - joint.Y) * axis.X / axis.Y, y, station);
     }
+
+    private static ModelVector3D? ReadJoinedAxisDirection(ModelVector3D joint, double wallPosition, double station,
+        ModelCutBoundaryPlane limit, double layerShift, out double end)
+    {
+        end = default;
+        var n = limit.Normal;
+        if (!(n.Y > Tolerance))
+            return null;
+        end = limit.Origin.Y - (station - limit.Origin.Z) * n.Z / n.Y;
+        // The split leg retains its direction at the level before the lap shift.
+        double anchor = end + layerShift * n.Z / n.Y;
+        return anchor > joint.Y ? new ModelVector3D(wallPosition - joint.X, anchor - joint.Y, 0).Unit() : null;
+    }
+
+    internal static double? ProjectJoinedLap(ModelVector3D joint, double wallPosition, double station,
+        ModelCutBoundaryPlane limit, double layerShift, double length) =>
+        ReadJoinedAxisDirection(joint, wallPosition, station, limit, layerShift, out _) is { } axis
+            ? joint.Y + length * axis.Y : null;
 }

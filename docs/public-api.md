@@ -727,6 +727,18 @@ wall fitting. The straight leg ends at a supported end face or a sloped polygona
 cut with cover applied to the bar axis. Supply the profile catalog when a numeric
 cutter profile must be resolved.
 
+`ResolveLappedSplitLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+resolves the long circular bars with a straight leg on the near side of a
+staggered lap. The saved extent and the direction at the wall end determine
+the distance from the joint to the end of the lap.
+The cut or end face determines the direction at each station. A single bar
+clipped before the lap is resolved from the cut.
+
+`ResolveCutStaggeredLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+resolves straight axes on the far side of the corresponding staggered lap.
+The reader subtracts the stored lap length from the connected bar's leg
+length and uses the sloped cut to find the opposite endpoint for each station.
+
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
 supported U-shaped paths with layer-dependent side cover and a shared bridge
