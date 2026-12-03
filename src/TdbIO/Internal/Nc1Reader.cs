@@ -218,7 +218,7 @@ internal static class Nc1Reader
 
     private static Nc1Line ValidateAndParseAkLine(Line line, int index)
     {
-        string[] tokens = Tokens(line);
+        string[] tokens = index == 0 ? FaceTokens(line) : Tokens(line);
         if (index == 0)
         {
             if (tokens.Length != 8 || !IsLabel(tokens[0])) throw Error("the first AK line must hold a label letter and 7 numbers", line);
@@ -234,12 +234,20 @@ internal static class Nc1Reader
 
     private static Nc1Line ValidateAndParseBoLine(Line line)
     {
-        string[] tokens = Tokens(line);
+        string[] tokens = FaceTokens(line);
         if (tokens.Length != 4 || !IsLabel(tokens[0])) throw Error("a BO line must hold a label letter and 3 numbers", line);
         return new Nc1Line(tokens[0][0], Numbers(tokens, 1, line));
     }
 
     private static string[] Tokens(Line line) => line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    private static string[] FaceTokens(Line line)
+    {
+        string[] tokens = Tokens(line);
+        if (tokens.Length > 0 && tokens[0].Length > 1 && tokens[0][0] is >= 'a' and <= 'z')
+            return [tokens[0][..1], tokens[0][1..], .. tokens.AsSpan(1)];
+        return tokens;
+    }
 
     private static Nc1Token[] Numbers(string[] tokens, int from, Line line)
     {

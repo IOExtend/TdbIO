@@ -24,4 +24,56 @@ public sealed class Nc1Block
     /// <summary>The parsed body lines of <c>AK</c> and <c>BO</c> blocks; empty for <c>ST</c>, <c>EN</c> and unknown
     /// codes, whose lines are kept only in <see cref="RawLines"/>.</summary>
     public IReadOnlyList<Nc1Line> Lines { get; }
+
+    /// <summary>Enumerates the typed entries of an exterior contour block, including the original notch rows.</summary>
+    /// <returns>The entries in file order, or an empty sequence for other block codes.</returns>
+    public IEnumerable<Nc1ContourEntry> ReadContourEntries()
+    {
+        if (Code != "AK" || Lines.Count == 0) yield break;
+        var face = DecodeFace(Lines[0].Label);
+        foreach (var line in Lines)
+        {
+            var values = line.Values;
+            var notch = values[1].Suffix switch
+            {
+                null => Nc1NotchKind.None,
+                't' => Nc1NotchKind.Tangential,
+                'w' => Nc1NotchKind.Round,
+                _ => Nc1NotchKind.Unknown,
+            };
+            yield return new Nc1ContourEntry(face, values[0].Number, values[1].Number, DecodeReference(values[0].Suffix),
+                values[2].Number, notch, new(values[3].Number, values[4].Number), new(values[5].Number, values[6].Number));
+        }
+    }
+
+    /// <summary>Enumerates the typed rows of a basic hole block.</summary>
+    /// <returns>The rows in file order, or an empty sequence for other block codes.</returns>
+    public IEnumerable<Nc1Hole> ReadHoles()
+    {
+        if (Code != "BO") yield break;
+        foreach (var line in Lines)
+        {
+            var values = line.Values;
+            yield return new Nc1Hole(DecodeFace(line.Label), values[0].Number, values[1].Number,
+                DecodeReference(values[0].Suffix), values[2].Number);
+        }
+    }
+
+    private static Nc1Face DecodeFace(char? code) => code switch
+    {
+        'v' => Nc1Face.Front,
+        'o' => Nc1Face.Top,
+        'u' => Nc1Face.Bottom,
+        'h' => Nc1Face.Rear,
+        _ => Nc1Face.Unknown,
+    };
+
+    private static Nc1DimensionReference DecodeReference(char? code) => code switch
+    {
+        null => Nc1DimensionReference.Previous,
+        'o' => Nc1DimensionReference.TopEdge,
+        's' => Nc1DimensionReference.Axis,
+        'u' => Nc1DimensionReference.BottomEdge,
+        _ => Nc1DimensionReference.Unknown,
+    };
 }

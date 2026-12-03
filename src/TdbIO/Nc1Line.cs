@@ -9,7 +9,7 @@ public sealed class Nc1Line
         Values = values;
     }
 
-    /// <summary>The single lower-case letter that starts the line; its meaning is not known. It is set on the first line
+    /// <summary>The stored face code. It is set on the first line
     /// of an <c>AK</c> block and on every <c>BO</c> line, and is null on the other <c>AK</c> lines.</summary>
     public char? Label { get; }
 

@@ -100,6 +100,49 @@ public class Nc1Tests
     }
 
     [Fact]
+    public void ReadsTypedGeometryKeepingContourEntriesAndAttachedFaceCodes()
+    {
+        string[] ak =
+        [
+            "AK",
+            "  o0u 0 0 0 0 0 0",
+            "   100 0 0 -30 2 45 3",
+            "   100 0w 6 0 0 0 0",
+            "   100 50 -8 0 0 0 0",
+            "   0 50 0 0 0 0 0",
+            "   0 0 0 0 0 0 0",
+        ];
+        string[] bo = ["BO", "  h20s 25 9", "  v 80o 25 10", "  z 90x 25 11"];
+        byte[] data = Synthetic.Nc1File(ak, bo);
+        using var stream = new MemoryStream(data);
+        var doc = Assert.IsType<Nc1Document>(TdbFile.Open(stream));
+
+        var entries = doc.Blocks[1].ReadContourEntries().ToArray();
+        Assert.Equal(6, entries.Length);
+        Assert.All(entries, point => Assert.Equal(Nc1Face.Top, point.Face));
+        Assert.Equal(Nc1DimensionReference.BottomEdge, entries[0].Reference);
+        Assert.Equal(Nc1DimensionReference.Previous, entries[1].Reference);
+        Assert.Equal(new Nc1EdgePreparation(-30, 2), entries[1].FirstPreparation);
+        Assert.Equal(new Nc1EdgePreparation(45, 3), entries[1].SecondPreparation);
+        Assert.Equal(Nc1NotchKind.Round, entries[2].Notch);
+        Assert.Equal((100m, 0m, 6m), (entries[2].X, entries[2].Y, entries[2].SignedRadius));
+        Assert.Equal(-8m, entries[3].SignedRadius);
+
+        Assert.Equal(
+            [
+                new Nc1Hole(Nc1Face.Rear, 20, 25, Nc1DimensionReference.Axis, 9),
+                new Nc1Hole(Nc1Face.Front, 80, 25, Nc1DimensionReference.TopEdge, 10),
+                new Nc1Hole(Nc1Face.Unknown, 90, 25, Nc1DimensionReference.Unknown, 11),
+            ],
+            doc.Blocks[2].ReadHoles());
+        Assert.Empty(doc.Blocks[1].ReadHoles());
+        Assert.Empty(doc.Blocks[2].ReadContourEntries());
+        Assert.Empty(doc.Warnings);
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(b => b.RawLines.Prepend(b.Code)).Select(l => l + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Fact]
     public void MinusZeroAndSuffixesAreKeptAsWritten()
     {
         string[] ak =
