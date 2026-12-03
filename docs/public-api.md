@@ -456,6 +456,13 @@ ID with no active blocks has a null `Points` collection.
 `ModelBolt.StoredAttributes` gives the saved standard, nominal diameter and
 point count when the bolt attribute ID resolves to a unique active row.
 
+`BoltAssemblyCatalog.Read(path/stream)` reads the `BoltAssemblies` and `Bolts`
+arrays of an explicitly supplied JSON `.bass` export. `FindScrews(attributes)`
+matches the model's stored standard to a unique assembly, follows its screw
+standard, and returns every screw of the stored diameter in catalog order.
+The catalog retains the element dimensions, type codes and six numeric
+parameters, and the assembly's nut and washer standard references.
+
 `ModelPart.StoredPositioning` and `ModelBolt.StoredPositioning` return the
 unique active table 119 record for the saved positioning ID, when available.
 The properties give the stored values. Bolt placement in model coordinates
