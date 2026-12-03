@@ -503,6 +503,92 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void PourObjectsReadActiveDetailsAndSavedMemberIds()
+    {
+        var guid = Guid.NewGuid();
+        var section = MakeSection(72, 1, MakeRow(72, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 31);
+            guid.TryWriteBytes(body[12..], bigEndian: true, out _);
+            BinaryPrimitives.WriteInt32LittleEndian(body[28..], 90);
+        }));
+        var details = MakeSection(90, 100,
+            MakeRowWithMarker(90, 0x0C, body => BinaryPrimitives.WriteInt32LittleEndian(body, 31)),
+            MakeRow(90, body =>
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(body, 31);
+                BinaryPrimitives.WriteInt32LittleEndian(body[4..], 42);
+                Encoding.UTF8.GetBytes("Опора\0unused").CopyTo(body[46..]);
+            }));
+        var links = MakeSection(60, 16,
+            Link(4, 99, 42, 31),
+            Link(4, 99, 14, 31),
+            Link(4, 99, 42, 31),
+            Link(4, 99, 0, 31),
+            Link(0x0C, 99, 43, 31),
+            Link(4, 99, 44, 32),
+            Link(4, 99, 31, 45),
+            Link(4, 98, 46, 31));
+
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [section, details, links]);
+
+        var pour = Assert.Single(model.PourObjects);
+        Assert.Same(pour, model.FindPourObject(31));
+        Assert.Same(pour, model.FindObject(guid));
+        Assert.Equal(42, pour.Class);
+        Assert.Equal("Опора", pour.PourType);
+        Assert.Equal<int>([42, 14], pour.RelatedObjectIds);
+
+        using var json = System.Text.Json.JsonDocument.Parse(model.ToJson());
+        Assert.Equal(1, json.RootElement.GetProperty("counts").GetProperty("pourObjects").GetInt32());
+        var exported = json.RootElement.GetProperty("pourObjects")[0];
+        Assert.Equal(42, exported.GetProperty("class").GetInt32());
+        Assert.Equal("Опора", exported.GetProperty("pourType").GetString());
+        Assert.Equal<int>([42, 14], exported.GetProperty("relatedObjectIds").EnumerateArray().Select(id => id.GetInt32()));
+
+        static TableRow Link(byte marker, int type, int member, int owner) => MakeRowWithMarker(60, marker, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], type);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], member);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], owner);
+        });
+    }
+
+    [Fact]
+    public void PourDetailsRequireAUniqueRecordAndATerminatedType()
+    {
+        var section = MakeSection(72, 1, Object(31, 0), Object(32, 0), Object(33, 0), Object(34, 1));
+        var details = MakeSection(90, 100, Details(31), Details(31), Details(32), Details(34));
+
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [section, details]);
+
+        Assert.Equal(3, model.PourObjects.Count);
+        Assert.Null(model.FindPourObject(31)!.Class);
+        Assert.Null(model.FindPourObject(31)!.PourType);
+        Assert.Equal(0, model.FindPourObject(32)!.Class);
+        Assert.Null(model.FindPourObject(32)!.PourType);
+        Assert.Null(model.FindPourObject(33)!.Class);
+        Assert.Empty(model.FindPourObject(33)!.RelatedObjectIds);
+        Assert.IsType<ModelObject>(model.FindObject(34));
+        Assert.Equal(new ModelObject(33, Guid.Empty, 90, 0, 0, null, null).IfcGuid, model.FindPourObject(33)!.IfcGuid);
+
+        static TableRow Object(int id, int subtype) => MakeRow(72, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[28..], 90);
+            BinaryPrimitives.WriteInt32LittleEndian(body[32..], subtype);
+        });
+
+        static TableRow Details(int id) => MakeRow(90, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            body[46..].Fill((byte)'A');
+        });
+    }
+
+    [Fact]
     public void DeletedRowsAreExcludedFromModelWhileRetainedInLowLevelApi()
     {
         var activeGuid = Guid.NewGuid();

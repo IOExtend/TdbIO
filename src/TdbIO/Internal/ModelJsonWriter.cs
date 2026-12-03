@@ -41,6 +41,7 @@ internal static class ModelJsonWriter
         if (model.ReinforcementSplices.Count > 0) writer.WriteNumber("reinforcementSplices", model.ReinforcementSplices.Count);
         if (model.RebarLegSurfaces.Count > 0) writer.WriteNumber("rebarLegSurfaces", model.RebarLegSurfaces.Count);
         if (model.RebarModifiers.Count > 0) writer.WriteNumber("rebarModifiers", model.RebarModifiers.Count);
+        if (model.PourObjects.Count > 0) writer.WriteNumber("pourObjects", model.PourObjects.Count);
         writer.WriteNumber("objects", model.Objects.Count);
         writer.WriteEndObject();
 
@@ -357,7 +358,28 @@ internal static class ModelJsonWriter
         WriteReinforcementSplices(writer, model.ReinforcementSplices);
         WriteRebarLegSurfaces(writer, model.RebarLegSurfaces);
         WriteRebarModifiers(writer, model.RebarModifiers);
+        WritePourObjects(writer, model.PourObjects);
         writer.WriteEndObject();
+    }
+
+    private static void WritePourObjects(Utf8JsonWriter writer, IReadOnlyList<ModelPourObject> pours)
+    {
+        if (pours.Count == 0) return;
+        writer.WriteStartArray("pourObjects");
+        foreach (var pour in pours)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("id", pour.Id);
+            writer.WriteString("guid", pour.Guid.ToString("D"));
+            if (pour.Class is int @class) writer.WriteNumber("class", @class);
+            if (pour.PourType is string type) writer.WriteString("pourType", type);
+            writer.WriteStartArray("relatedObjectIds");
+            foreach (int id in pour.RelatedObjectIds) writer.WriteNumberValue(id);
+            writer.WriteEndArray();
+            WriteAttributes(writer, pour);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static void WriteRebarModifiers(Utf8JsonWriter writer, IReadOnlyList<ModelRebarModifier> modifiers)

@@ -88,6 +88,9 @@ public sealed partial class TeklaModel
     /// <summary>All active RebarSet end detail modifiers and splitters in the model.</summary>
     public IReadOnlyList<ModelRebarModifier> RebarModifiers { get; internal init; } = [];
 
+    /// <summary>All active type-90, subtype-0 pour objects in the model.</summary>
+    public IReadOnlyList<ModelPourObject> PourObjects { get; internal init; } = [];
+
     /// <summary>All model objects, including parts, assemblies, bolts, welds, reinforcement and connections.</summary>
     public IReadOnlyList<ModelObject> Objects { get; }
 
@@ -117,6 +120,9 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds a weld by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelWeld? FindWeld(int id) => _weldsById.GetValueOrDefault(id);
+
+    /// <summary>Finds a pour object by its integer identifier, or returns <c>null</c> if not found.</summary>
+    public ModelPourObject? FindPourObject(int id) => FindObject(id) as ModelPourObject;
 
     /// <summary>Finds reinforcement by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelReinforcement? FindReinforcement(int id) => FindObject(id) as ModelReinforcement;
@@ -233,6 +239,11 @@ public sealed partial class TeklaModel
             CheckAttributes(reinforcement);
         }
 
+        foreach (var pour in PourObjects)
+        {
+            CheckAttributes(pour);
+        }
+
         foreach (var surface in RebarLegSurfaces)
         {
             CheckAttributes(surface);
@@ -293,8 +304,8 @@ public class ModelObject
     /// <summary>The 22-character buildingSMART IFC GlobalId corresponding to <see cref="Guid"/>, or derived from <see cref="Id"/>.</summary>
     public string IfcGuid => Guid != Guid.Empty
         ? Internal.IfcGuid.ToIfcGuid(Guid)
-        // Keep the derived ID stable for reinforcement that used to be represented by ModelObject.
-        : Internal.IfcGuid.FromElementId(Id, this is ModelReinforcement ? nameof(ModelObject) : GetType().Name);
+        // Keep derived IDs stable for types previously represented by ModelObject.
+        : Internal.IfcGuid.FromElementId(Id, this is ModelReinforcement or ModelPourObject ? nameof(ModelObject) : GetType().Name);
 
     /// <summary>The stored database object type code (e.g. 2 for part, 9 for fitting or 12 for plane cut).</summary>
     public int Type { get; }

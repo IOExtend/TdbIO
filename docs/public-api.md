@@ -444,10 +444,15 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
 | `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
+| `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class` and `PourType` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
 | `ModelPoint` | 3D coordinate point in millimeters: `Id`, `X`, `Y`, `Z`. |
 | `ModelCoordsys` | Local coordinate system origin and scale: `Id`, `X`, `Y`, `Z`, `Length`. |
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
+
+`ModelPourObject.RelatedObjectIds` lists the distinct saved identifiers in relationship row order.
+The list can include generated reinforcement members without a corresponding `FindObject(id)` result.
+Native JSON includes `pourObjects` when the model contains pour objects.
 
 `ModelBolt.StoredPointList` follows the list ID stored in `BoltRow.PolygonId`.
 Its points are in table 36 block order and use the stored coordinate frame.

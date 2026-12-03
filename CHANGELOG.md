@@ -29,6 +29,7 @@ API between minor releases.
 - `Db1Document.ReadAttributeReferences()` reads active attribute associations and recovers names by their stored name code.
 - `TeklaModel.GetAttributeReferences(objectId)` looks up the original attribute associations, including repeated names and links without a value row.
 - `Db1Document.ReadOwnerRecords()` reads both saved layouts of the owner table.
+- The native model and JSON expose pour object classes, type names and saved relationship identifiers.
 - The native bolt model exposes the saved point list referenced by the bolt row.
 - Parts and bolt groups expose their saved table 119 values through the shared `PositioningRow` decoder.
 - The native bolt model exposes the saved standard, nominal diameter and point count from table 108.

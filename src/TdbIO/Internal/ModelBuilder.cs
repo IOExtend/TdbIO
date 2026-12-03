@@ -482,6 +482,13 @@ internal static class ModelBuilder
                         NumericAttributeOffsets = numericOffsets,
                     };
                 }
+                else if (o is { Type: ModelPourObject.TypeCode, Subtype: 0 })
+                {
+                    remainingObjectsById[o.Id] = new ModelPourObject(o, phase, strAttrs, numAttrs)
+                    {
+                        NumericAttributeOffsets = numericOffsets,
+                    };
+                }
                 else if (o is { Type: ModelRebarLegSurface.TypeCode, Subtype: 1 })
                 {
                     remainingObjectsById[o.Id] = new ModelRebarLegSurface(o, phase, strAttrs, numAttrs)
@@ -582,6 +589,9 @@ internal static class ModelBuilder
         GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering,
             reinforcementValues);
 
+        var pours = remainingObjectsById.Values.OfType<ModelPourObject>().ToList();
+        PourObjectReader.Link(sections, pours);
+
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
         allObjects.AddRange(assemblies);
@@ -598,6 +608,7 @@ internal static class ModelBuilder
             GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),
             RebarLegSurfaces = rebarLegSurfaces.AsReadOnly(),
             RebarModifiers = rebarModifiers.AsReadOnly(),
+            PourObjects = pours.AsReadOnly(),
         };
     }
 
