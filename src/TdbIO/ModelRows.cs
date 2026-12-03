@@ -368,7 +368,7 @@ public readonly record struct DrawingRow(
 /// <param name="FatherId">Identifier of the object owning the attribute.</param>
 /// <param name="OwnerId">Attribute owner identifier.</param>
 /// <param name="Flags">Attribute flags.</param>
-/// <param name="NameId">Identifier of the attribute name.</param>
+/// <param name="NameId">The stored 32-bit attribute name hash, read as a signed integer.</param>
 public readonly record struct NumAttrRow(int Id, int AttrId, int FatherId, int OwnerId, int Flags, int NameId)
 {
     /// <summary>The expected row body size in bytes: 24.</summary>
@@ -401,7 +401,7 @@ public readonly record struct NumAttrRow(int Id, int AttrId, int FatherId, int O
 /// <param name="FatherId">Identifier of the object owning the attribute.</param>
 /// <param name="OwnerId">Attribute owner identifier.</param>
 /// <param name="Flags">Attribute flags.</param>
-/// <param name="NameId">Identifier of the attribute name.</param>
+/// <param name="NameId">The stored 32-bit attribute name hash, read as a signed integer.</param>
 public readonly record struct StrAttrRow(int Id, int AttrId, int FatherId, int OwnerId, int Flags, int NameId)
 {
     /// <summary>The expected row body size in bytes: 24.</summary>

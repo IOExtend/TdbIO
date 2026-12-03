@@ -72,11 +72,34 @@ public class Db1AttributeReferenceTests
         Assert.Null(entry.ValueRow);
     }
 
+    [Fact]
+    public void ObjectModelKeepsSeparateReferencesForTheSameName()
+    {
+        var doc = Model(
+            Db1Section(1, 72, [1], (4, Value(72, 0, 100, []), 100, 100)),
+            Db1Section(38, 24, [1], (4, Reference(1, 20, 100, 423497765, 10), 200, 200),
+                (4, Reference(2, 21, 100, 423497765, 11), 201, 201),
+                (4, Reference(3, 20, 101, 423497765), 202, 202)),
+            Db1Section(48, 44, [1], (4, Value(44, 16, 20, Ascii("SAVED_TEXT")), 300, 300)));
+
+        var model = doc.ReadModel();
+        var obj = Assert.Single(model.Objects);
+        var entries = model.GetAttributeReferences(obj.Id).ToArray();
+
+        Assert.Equal(["SAVED_TEXT", "SAVED_TEXT"], entries.Select(reference => reference.Name));
+        Assert.Equal([10, 11], entries.Select(reference => reference.Row.AsNumAttr().OwnerId));
+        Assert.NotNull(entries[0].ValueRow);
+        Assert.Null(entries[1].ValueRow);
+        Assert.Equal(0d, obj.GetNumericAttribute("SAVED_TEXT"));
+        Assert.Equal(3, Assert.Single(model.GetAttributeReferences(101)).Row.AsNumAttr().Id);
+        Assert.Empty(model.GetAttributeReferences(102));
+    }
+
     private static Db1Document Model(params byte[][] sections) =>
         Db1Document.Create(Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]), Encoding.Latin1);
 
-    private static byte[] Reference(int id, int value, int owner, uint code) =>
-        Concat(Le32(id), Le32(value), Le32(owner), Le32(0), Le32(0), Le32(code));
+    private static byte[] Reference(int id, int value, int objectId, uint code, int ownerId = 0) =>
+        Concat(Le32(id), Le32(value), Le32(objectId), Le32(ownerId), Le32(0), Le32(code));
 
     private static byte[] Value(int size, int nameOffset, int id, byte[] name)
     {

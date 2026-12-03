@@ -13,6 +13,7 @@ public sealed partial class TeklaModel
     private readonly Dictionary<int, ModelPart> _partsById;
     private readonly Dictionary<int, ModelBolt> _boltsById;
     private readonly Dictionary<int, ModelWeld> _weldsById;
+    private readonly Lazy<ILookup<int, Db1AttributeReference>> _attributeReferences;
 
     internal TeklaModel(
         Db1Document document,
@@ -30,6 +31,7 @@ public sealed partial class TeklaModel
         Bolts = bolts ?? Array.Empty<ModelBolt>();
         Welds = welds ?? Array.Empty<ModelWeld>();
         Objects = objects ?? Array.Empty<ModelObject>();
+        _attributeReferences = new(() => Document.ReadAttributeReferences().ToLookup(reference => reference.ObjectId));
 
         _objectsById = new(Objects.Count);
         _objectsByGuid = new(Objects.Count);
@@ -100,6 +102,14 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds reinforcement by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelReinforcement? FindReinforcement(int id) => FindObject(id) as ModelReinforcement;
+
+    /// <summary>Gets the active attribute references whose stored object identifier matches <paramref name="objectId"/>.</summary>
+    /// <param name="objectId">The stored identifier of the object holding the attributes.</param>
+    /// <returns>References in file order, including repeated names and references without a value row.
+    /// The result is empty when the file has no references for the identifier.</returns>
+    /// <remarks>The first call indexes all references in the source document.</remarks>
+    /// <exception cref="InvalidDataException">The model tables or an attribute name cannot be read.</exception>
+    public IEnumerable<Db1AttributeReference> GetAttributeReferences(int objectId) => _attributeReferences.Value[objectId];
 
     /// <summary>Serializes the decoded model to a JSON string.</summary>
     /// <param name="indented">Whether to format the JSON with indentation.</param>
