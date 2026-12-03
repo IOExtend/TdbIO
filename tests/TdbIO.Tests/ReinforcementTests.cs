@@ -576,7 +576,10 @@ public sealed class ReinforcementTests
     {
         using var stream = new MemoryStream("""
             // synthetic catalog
-            TEST GRADE SIZE U 16 20.5 1
+            /* Catalog headings */
+            /* Dimensions in millimetres
+            TEST GRADE SIZE U 16 99 1
+            */ TEST GRADE SIZE U 16 20.5 1
             TEST GRADE SIZE V 17 20.5 2
             TEST GRADE OTHER U 25 24 3
             TEST GRADE OTHER V 25 26 4
@@ -590,6 +593,14 @@ public sealed class ReinforcementTests
         Assert.False(catalog.TryGetActualDiameter("GRADE", "OTHER", out _));
         Assert.False(catalog.TryGetActualDiameter("grade", "SIZE", out _));
         Assert.False(catalog.TryGetActualDiameter("GRADE", "MISSING", out _));
+    }
+
+    [Fact]
+    public void ReportsAnUnterminatedCatalogComment()
+    {
+        using var stream = new MemoryStream("TEST GRADE SIZE U 16 20\n/* heading\n"u8.ToArray());
+        var error = Assert.Throws<InvalidDataException>(() => ReinforcementCatalog.Read(stream));
+        Assert.Contains("comment at line 2", error.Message);
     }
 
     [Theory]

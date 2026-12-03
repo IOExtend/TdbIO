@@ -645,6 +645,10 @@ first stored side cover, straight-bar rounding step and tolerance for rounding
 mode code 1. It projects the circular bar radius onto the cut normal and
 rounds the resulting length down. The result gives each axis in model
 millimetres and preserves the saved group bounds.
+`ModelGeneratedReinforcementGroup.ResolveBarGeometry(catalog, modelOptions)`
+combines the supported straight axes with a unique actual diameter from the
+exact grade and size stored in table 114. The model options are required to
+resolve a supported plane cut.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and
@@ -837,7 +841,7 @@ of axial separation at any vertex.
 | Type | Use |
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
-| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions, optional `ShapeCatalog` for items and optional `ReinforcementCatalog` for supported bars and groups. |
+| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions, optional `ShapeCatalog` for items, optional `ReinforcementCatalog` for supported bars and groups, and optional `ReinforcementModelOptions` for supported plane-cut bars. |
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `BentReinforcementGroupCount`, `BoltPassageGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
@@ -858,6 +862,11 @@ actual diameter and builds a capped circular mesh. It attaches the bar to its ho
 part is present in the scene. The scene supports these paths without plane operations. For supported straight, single-bend and hook-free U-shaped groups,
 one scene element owns a mesh instanced at the translated locations. Other configurations
 remain available as native model data.
+
+Generated groups use their own model identity. The adapter instances the mesh of a
+confirmed translated group and draws separate cylinders for the axes of a confirmed
+plane-cut group. Set `ReinforcementModelOptions` to the matching model options
+document to enable the latter geometry.
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
 Circular edges are sampled in steps of up to five degrees. With a supplied catalog, the adapter

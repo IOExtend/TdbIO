@@ -34,6 +34,9 @@ public sealed class TdbSceneOptions
     /// <summary>Optional reinforcement catalog for actual diameters of supported bars and groups.</summary>
     public ReinforcementCatalog? ReinforcementCatalog { get; set; }
 
+    /// <summary>Optional model options for supported plane-cut bars when a reinforcement catalog is supplied.</summary>
+    public DbvDocument? ReinforcementModelOptions { get; set; }
+
     /// <summary>Optional shape catalog for item geometry by shape GUID.</summary>
     public ShapeCatalog? ShapeCatalog { get; set; }
 }

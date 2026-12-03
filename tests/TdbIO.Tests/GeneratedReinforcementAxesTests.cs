@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
+using IOScene;
+using TdbIO.Scene;
 using Xunit;
 
 namespace TdbIO.Tests;
@@ -46,16 +48,7 @@ public sealed class GeneratedReinforcementAxesTests
     public void ProjectsTheBarRadiusAndRoundsTheLowerEndUsingModelOptions(int roundingMode, double cover, bool supported)
     {
         var group = CreateGroup(285);
-        var source = group.Source!;
-        var operand = new ModelObject(40, Guid.Empty, 12, 0, 0, null, null);
-        var direction = new ModelVector3D(0, -Math.Sqrt(0.99), -0.1);
-        source.PlaneOperations =
-        [
-            new ModelPlaneOperation(new(41, 12, source.Id, operand.Id, "", 0), source, operand,
-                new(operand.Id, 42, 0, 2010, 3010, 0),
-                new(42, new(1, 0, 0), direction), new(0, 0.1, -Math.Sqrt(0.99))),
-        ];
-        source.StoredPlaneOperationCount = 1;
+        ApplyObliqueCut(group.Source!);
 
         var result = group.ResolvePlaneCutAxes(ModelOptions(roundingMode, cover), 20);
         if (!supported)
@@ -68,6 +61,44 @@ public sealed class GeneratedReinforcementAxesTests
         Assert.Equal([2010, 2110, 2210, 2285], result.Select(axis => axis.Start.Y));
         Assert.All(result, axis => Assert.Equal(3080, axis.End.Z));
         Assert.Null(group.ResolveStraightAxes());
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 4)]
+    public void SceneUsesTheStoredGradeAndSizeForTranslatedOrCutGroups(bool cut, int meshes)
+    {
+        var group = CreateGroup(285);
+        var source = group.Source!;
+        if (cut) ApplyObliqueCut(source);
+        using var input = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(Synthetic.Db1Section(null, 4, [1]))));
+        var document = Assert.IsType<Db1Document>(TdbFile.Open(input));
+        var model = new TeklaModel(document, Guid.Empty, [], [], [], [], [source, group])
+        {
+            Reinforcements = [source],
+            GeneratedReinforcementGroups = [group],
+        };
+        using var catalog = new MemoryStream("TEST Other 8 U 8 8\nTEST Undefined 8 U 8 20"u8.ToArray());
+        var options = new TdbSceneOptions { ModelKey = "test", ReinforcementCatalog = ReinforcementCatalog.Read(catalog) };
+        if (cut)
+        {
+            Assert.Empty(TdbSceneReader.Read(model, options).Document.Instances);
+            options.ReinforcementModelOptions = ModelOptions(1, 5);
+        }
+
+        var scene = TdbSceneReader.Read(model, options);
+        Assert.DoesNotContain(scene.Diagnostics, issue => issue.Severity == SceneSeverity.Error);
+        Assert.Equal(1, scene.StraightReinforcementGroupCount);
+        Assert.Equal(meshes, scene.GeometryCount);
+        Assert.Equal(4, scene.Document.Instances.Count);
+        var element = Assert.Single(scene.Document.Elements, element => element.Category == "Reinforcement");
+        Assert.Equal(group.IfcGuid, element.IfcGuid);
+        Assert.All(scene.Document.Instances, instance => Assert.Equal(element.Id, instance.ElementId));
+        Assert.Equal(20, group.ResolveBarGeometry(options.ReinforcementCatalog, options.ReinforcementModelOptions)!.ActualDiameter);
+
+        using var conflicting = new MemoryStream("TEST Undefined 8 U 8 20\nTEST Undefined 8 U 8 10"u8.ToArray());
+        options.ReinforcementCatalog = ReinforcementCatalog.Read(conflicting);
+        Assert.Empty(TdbSceneReader.Read(model, options).Document.Instances);
     }
 
     [Theory]
@@ -88,7 +119,7 @@ public sealed class GeneratedReinforcementAxesTests
         };
         var source = new ModelReinforcement(default(ObjectRow) with { Id = 20, Type = 47, Subtype = 9 }, 0, null, null, null)
         {
-            StoredSubtype9Definition = new(null, [face], [guide])
+            StoredSubtype9Definition = new(new ReinforcementSubtype9Attributes(89, "BAR", "Undefined", "8", "", 16), [face], [guide])
             {
                 StoredFrame = new(new(1000, 2000, 3000), new(0, 1, 0), new(-1, 0, 0), new(0, 0, 1)),
             },
@@ -99,6 +130,19 @@ public sealed class GeneratedReinforcementAxesTests
             StoredBounds = new ReinforcementGroupBounds(new(10, 15, 20), new(endX, 15, 80)),
             Members = [new(1, null, null), new(2, null, null), new(3, null, null), new(4, null, null)],
         };
+    }
+
+    private static void ApplyObliqueCut(ModelReinforcement source)
+    {
+        var operand = new ModelObject(40, Guid.Empty, 12, 0, 0, null, null);
+        var direction = new ModelVector3D(0, -Math.Sqrt(0.99), -0.1);
+        source.PlaneOperations =
+        [
+            new ModelPlaneOperation(new(41, 12, source.Id, operand.Id, "", 0), source, operand,
+                new(operand.Id, 42, 0, 2010, 3010, 0),
+                new(42, new(1, 0, 0), direction), new(0, 0.1, -Math.Sqrt(0.99))),
+        ];
+        source.StoredPlaneOperationCount = 1;
     }
 
     private static ModelPlaneOperation Cut(ModelReinforcement target, double y)

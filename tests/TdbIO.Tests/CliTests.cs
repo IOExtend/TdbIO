@@ -809,6 +809,33 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Export_ReinforcementModelOptionsRequireTheCatalogAndRemainAnInput()
+    {
+        string input = File("fixture.db1", StraightReinforcementDb1());
+        string catalog = File("rebar_database.inp", Ascii("TEST GRADE SIZE U 16 20"));
+        var parts = new DbvParts { Name = "EnvModelOptions", Prologue = [1, 2, 0, 0, 0, 1] };
+        byte[] original = Gzip(parts.Build());
+        string options = File("options_model.db", original);
+
+        var unsupported = Run("export", input, "--scene-json", "--rebar-model-options", options);
+        Assert.Equal(Cli.ExitUsage, unsupported.Exit);
+        Assert.Contains("with '--rebar-catalog'", unsupported.Err);
+
+        var overwrite = Run("export", input, options, "--scene-json", "--rebar-catalog", catalog, "--rebar-model-options", options);
+        Assert.Equal(Cli.ExitUsage, overwrite.Exit);
+        Assert.Contains("same as the reinforcement model options", overwrite.Err);
+        Assert.Equal(original, System.IO.File.ReadAllBytes(options));
+
+        var wrongKind = Run("export", input, "--scene-json", "--rebar-catalog", catalog, "--rebar-model-options", input);
+        Assert.Equal(Cli.ExitInput, wrongKind.Exit);
+        Assert.Contains("EnvModelOptions database", wrongKind.Err);
+
+        var valid = Run("export", input, "--scene-json", "--rebar-catalog", catalog, "--rebar-model-options", options);
+        Assert.Equal(Cli.ExitOk, valid.Exit);
+        Assert.Contains("Reinforcing bar SIZE", valid.Out);
+    }
+
+    [Fact]
     public void Export_IfcHeaderNamesTheOutputFile()
     {
         string input = File("header.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)))));

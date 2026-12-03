@@ -16,6 +16,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
               [--shape-catalog <model-folder>] [--rebar-catalog <file>]
+              [--rebar-model-options <file>]
        tdbio --help | -h | --version
 ```
 
@@ -44,6 +45,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
+| `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 
 An option given twice is a usage error.
 
@@ -119,8 +121,15 @@ The same option works with a `.scene.json` output file. The exporter matches the
 exactly and uses the catalog's actual diameter column. It draws supported straight and single-bend bars
 and U-shaped bars without hooks or with two identical outward semicircular hooks. It draws supported
 straight, single-bend and hook-free U-shaped groups with explicit counts or intervals,
-using one mesh per group and one instance per bar. Other configurations
-and the original distribution inputs are available in native JSON.
+using one mesh per group and one instance per bar.
+
+Supported generated straight groups also use the saved grade and size, including a literal
+`Undefined` grade when the catalog has a matching entry. Supply the matching model options
+to display supported groups whose bars end at different positions after a plane cut.
+
+```sh
+tdbio export model.db1 model.scene.json --rebar-catalog rebar_database.inp --rebar-model-options options_model.db
+```
 
 ## Drawing snapshot export
 

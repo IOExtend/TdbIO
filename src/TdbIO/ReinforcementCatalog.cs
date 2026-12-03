@@ -53,17 +53,30 @@ public sealed class ReinforcementCatalog
         using var source = new StringReader(text);
         var entries = new List<ReinforcementCatalogEntry>();
         int number = 0;
+        int commentLine = 0;
         while (source.ReadLine() is { } line)
         {
             number++;
             string data = line.Trim();
-            if (data.Length == 0 || data.StartsWith('#') || data.StartsWith("//", StringComparison.Ordinal)) continue;
+            while (commentLine != 0 || data.StartsWith("/*", StringComparison.Ordinal))
+            {
+                int start = commentLine == 0 ? 2 : 0;
+                if (commentLine == 0) commentLine = number;
+                int end = data.IndexOf("*/", start, StringComparison.Ordinal);
+                if (end < 0) break;
+                commentLine = 0;
+                data = data[(end + 2)..].TrimStart();
+            }
+            if (commentLine != 0 || data.Length == 0 || data.StartsWith('#') || data.StartsWith("//", StringComparison.Ordinal))
+                continue;
             string[] columns = data.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (columns.Length < 6 ||
                 !ReadDiameter(columns[4], out double nominal) || !ReadDiameter(columns[5], out double actual))
                 throw new InvalidDataException($"Invalid reinforcement catalog diameter columns at line {number}.");
             entries.Add(new ReinforcementCatalogEntry(columns[1], columns[2], nominal, actual));
         }
+        if (commentLine != 0)
+            throw new InvalidDataException($"Unterminated reinforcement catalog comment at line {commentLine}.");
         return new ReinforcementCatalog(entries);
     }
 

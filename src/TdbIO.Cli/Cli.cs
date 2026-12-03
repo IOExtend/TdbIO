@@ -24,6 +24,7 @@ internal static class Cli
                tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>] [--rebar-catalog <file>]
+                      [--rebar-model-options <file>]
                tdbio --help | -h | --version
 
         Commands:
@@ -50,6 +51,7 @@ internal static class Cli
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
           --shape-catalog <model-folder>  Use Shapes and ShapeGeometries to draw items in scene JSON or HTML.
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
+          --rebar-model-options <file>    Use the model's options_model.db for supported plane-cut bars.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
                         drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
 
@@ -75,6 +77,7 @@ internal static class Cli
         string? ProfileCatalogPath,
         string? ShapeCatalogPath,
         string? ReinforcementCatalogPath,
+        string? ReinforcementModelOptionsPath,
         bool PoolSaveStamps);
 
     // A usage error found while parsing or after the kind is known.
@@ -162,6 +165,7 @@ internal static class Cli
         string? profileCatalogPath = null;
         string? shapeCatalogPath = null;
         string? reinforcementCatalogPath = null;
+        string? reinforcementModelOptionsPath = null;
         bool json = false;
         bool indent = false;
         bool sceneJson = false;
@@ -223,6 +227,13 @@ internal static class Cli
                     throw new UsageException("Option '--rebar-catalog' needs a file path.");
                 reinforcementCatalogPath = args[++i];
             }
+            else if (arg == "--rebar-model-options" && name == "export")
+            {
+                if (reinforcementModelOptionsPath != null) throw new UsageException("Option '--rebar-model-options' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--rebar-model-options' needs a file path.");
+                reinforcementModelOptionsPath = args[++i];
+            }
             else if (arg == "--encoding" && name is ("info" or "export"))
             {
                 if (encodingName != null) throw new UsageException("Option '--encoding' is repeated.");
@@ -279,10 +290,14 @@ internal static class Cli
             throw new UsageException("Option '--rebar-catalog' applies to scene JSON and HTML exports.");
         if (reinforcementCatalogPath != null && outputPath != null && AreSameFile(reinforcementCatalogPath, outputPath))
             throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
+        if (reinforcementModelOptionsPath != null && (!sceneJson && !html || reinforcementCatalogPath == null))
+            throw new UsageException("Option '--rebar-model-options' applies to scene JSON and HTML exports with '--rebar-catalog'.");
+        if (reinforcementModelOptionsPath != null && outputPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the reinforcement model options.");
 
         return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
-            reinforcementCatalogPath, poolSaveStamps);
+            reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -584,7 +599,7 @@ internal static class Cli
             }
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
             WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => HtmlViewerExporter.Save(sceneResult.Document, tmp),
-                cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath);
+                cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath, cmd.ReinforcementModelOptionsPath);
         }
         else if (cmd.SceneJson)
         {
@@ -610,7 +625,7 @@ internal static class Cli
                     {
                         SceneJson.Save(sceneResult.Document, tmp);
                     }
-                }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath);
+                }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath, cmd.ReinforcementModelOptionsPath);
             }
             else if (cmd.Indent)
             {
@@ -651,6 +666,10 @@ internal static class Cli
             options.ShapeCatalog = ShapeCatalog.Open(modelFolder);
         if (cmd.ReinforcementCatalogPath is { } rebarCatalog)
             options.ReinforcementCatalog = ReinforcementCatalog.Read(rebarCatalog);
+        if (cmd.ReinforcementModelOptionsPath is { } rebarOptions)
+            options.ReinforcementModelOptions = TdbFile.Open(rebarOptions) is DbvDocument { Name: "EnvModelOptions", DomainId: 2 } modelOptions
+                ? modelOptions
+                : throw new WrongKindException("Option '--rebar-model-options' needs an EnvModelOptions database.");
         return options;
     }
 
@@ -728,7 +747,8 @@ internal static class Cli
     private static string Noun(int count, string singular, string plural) => count == 1 ? singular : plural;
 
     private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
-        string? catalogPath = null, string? shapeCatalogPath = null, string? reinforcementCatalogPath = null)
+        string? catalogPath = null, string? shapeCatalogPath = null, string? reinforcementCatalogPath = null,
+        string? reinforcementModelOptionsPath = null)
     {
         CheckInputPaths();
 
@@ -773,6 +793,8 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as the profile catalog.");
             if (reinforcementCatalogPath != null && AreSameFile(reinforcementCatalogPath, outputPath))
                 throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
+            if (reinforcementModelOptionsPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the reinforcement model options.");
             if (shapeCatalogPath is { } root && File.Exists(outputPath) &&
                 (OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")))
                 throw new UsageException("The output file path must not be the same as a shape catalog file.");

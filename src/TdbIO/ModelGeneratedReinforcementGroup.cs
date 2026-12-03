@@ -34,7 +34,32 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="actualDiameter"/> is nonpositive or nonfinite.</exception>
     public IReadOnlyList<ModelStraightReinforcementAxis>? ResolvePlaneCutAxes(DbvDocument modelOptions, double actualDiameter) =>
         Internal.GeneratedReinforcementAxesReader.ReadPlaneCutAxes(this, modelOptions, actualDiameter);
+
+    /// <summary>Resolves supported generated bar geometry with an exact grade and size match in the supplied catalog.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <param name="modelOptions">The matching model's options, required to resolve a supported plane cut.</param>
+    /// <returns>Translated or individually cut straight axes with their actual diameter, when resolved.</returns>
+    public ModelGeneratedReinforcementGeometry? ResolveBarGeometry(ReinforcementCatalog? catalog, DbvDocument? modelOptions = null)
+    {
+        if (catalog is null || Source?.StoredSubtype9Definition?.Attributes is not { Text12: { } grade, Text16: { } size } ||
+            !catalog.TryGetActualDiameter(grade, size, out double diameter))
+            return null;
+        if (ResolveStraightAxes() is { } translated)
+            return new ModelGeneratedReinforcementGeometry(grade, size, diameter, translated, []);
+        return modelOptions != null && ResolvePlaneCutAxes(modelOptions, diameter) is { } axes
+            ? new ModelGeneratedReinforcementGeometry(grade, size, diameter, null, axes)
+            : null;
+    }
 }
+
+/// <summary>Supported straight bar geometry for a generated reinforcement group.</summary>
+/// <param name="Grade">The stored grade matched in the supplied catalog.</param>
+/// <param name="Size">The stored size matched in the supplied catalog.</param>
+/// <param name="ActualDiameter">The actual bar diameter in millimetres.</param>
+/// <param name="TranslatedAxes">The common axis and bar positions for a translated group, when applicable.</param>
+/// <param name="CutAxes">The individual axes of a plane-cut group, when applicable.</param>
+public sealed record ModelGeneratedReinforcementGeometry(string Grade, string Size, double ActualDiameter,
+    ModelGeneratedReinforcementAxes? TranslatedAxes, IReadOnlyList<ModelStraightReinforcementAxis> CutAxes);
 
 /// <summary>The first straight axis and its translations along a generated reinforcement group.</summary>
 /// <param name="ReferencePath">The two endpoints of the first axis in model millimetres.</param>

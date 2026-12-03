@@ -605,73 +605,8 @@ public static class TdbSceneReader
                     if (placement is null) bentReinforcementCount++;
                     else bentReinforcementGroupCount++;
                 }
-                long elementId = nextElemId++;
-                long parentId = bar.HostId is int host && partElementMap.TryGetValue(host, out long partElementId)
-                    ? partElementId
-                    : rootElemId;
-                var properties = new ScenePropertySet
-                {
-                    Id = nextPsetId++,
-                    Name = "Reinforcement",
-                    Key = "tekla:reinforcement",
-                    Properties =
-                    [
-                        new() { Name = "Grade", Key = "tekla:reinforcement:grade", Value = SceneValue.FromText(grade) },
-                        new() { Name = "Size", Key = "tekla:reinforcement:size", Value = SceneValue.FromText(size) },
-                        new()
-                        {
-                            Name = "Actual Diameter",
-                            Key = "tekla:reinforcement:diameter",
-                            Value = SceneValue.FromNumber(diameter * SectionExtrusionFrame.MetresPerMillimetre, "m",
-                                FormattableString.Invariant($"{diameter:G} mm")),
-                        },
-                    ],
-                };
-                if (placement is { BarCount: var count })
-                {
-                    properties.Properties.Add(new SceneProperty
-                    {
-                        Name = "Bar Count",
-                        Key = "tekla:reinforcement:bar-count",
-                        Value = SceneValue.FromNumber(count, null, count.ToString(CultureInfo.InvariantCulture)),
-                    });
-                }
-                scene.PropertySets.Add(properties);
-                scene.Elements.Add(new SceneElement
-                {
-                    Id = elementId,
-                    ModelId = ModelId,
-                    Kind = SceneNodeKind.Element,
-                    ParentId = parentId,
-                    Name = placement is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
-                    Category = "Reinforcement",
-                    TypeName = size,
-                    SourceId = bar.Guid != Guid.Empty ? bar.Guid.ToString("D") : $"rebar:{bar.Id}",
-                    IfcGuid = bar.IfcGuid,
-                    PropertySetIds = [properties.Id],
-                });
-                scene.Geometries.Add(mesh);
-                if (placement is null)
-                {
-                    scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
-                }
-                else
-                {
-                    const double metres = SectionExtrusionFrame.MetresPerMillimetre;
-                    for (int i = 0; i < placement.BarCount; i++)
-                    {
-                        ModelVector3D offset = placement.GetOffset(i);
-                        scene.Instances.Add(new SceneInstance
-                        {
-                            ElementId = elementId,
-                            GeometryId = mesh.Id,
-                            Transform = Transform3d.Translate(new Vector3d(offset.X * metres, offset.Y * metres, offset.Z * metres)),
-                        });
-                    }
-                }
-                nextGeomId++;
-                convertedElements++;
-                elementsWithGeometry++;
+                long elementId = AddReinforcementElement(bar, bar.HostId, grade, size, diameter, placement?.BarCount);
+                AddReinforcementMesh(elementId, mesh, placement);
             }
         }
 
@@ -719,6 +654,117 @@ public static class TdbSceneReader
             scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = geometryId });
             boltPassageGroupCount++;
             elementsWithGeometry++;
+        }
+
+        // Preserve IDs for previously supported elements and geometries.
+        if (reinforcementCatalog != null)
+        {
+            foreach (var group in model.GeneratedReinforcementGroups)
+            {
+                if (group.ResolveBarGeometry(reinforcementCatalog, options.ReinforcementModelOptions) is not { } geometry)
+                    continue;
+
+                if (geometry.TranslatedAxes is { } translated)
+                {
+                    var vertices = translated.ReferencePath.Vertices;
+                    var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId, vertices[0], vertices[1], geometry.ActualDiameter);
+                    if (mesh is null) continue;
+
+                    long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                        geometry.ActualDiameter, translated.Placement.BarCount);
+                    AddReinforcementMesh(id, mesh, translated.Placement);
+                }
+                else
+                {
+                    var meshes = new List<SceneGeometry>(geometry.CutAxes.Count);
+                    foreach (var axis in geometry.CutAxes)
+                    {
+                        var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId + meshes.Count, axis.Start, axis.End, geometry.ActualDiameter);
+                        if (mesh is null) break;
+                        meshes.Add(mesh);
+                    }
+                    if (meshes.Count != geometry.CutAxes.Count) continue;
+
+                    long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                        geometry.ActualDiameter, meshes.Count);
+                    foreach (var mesh in meshes)
+                        AddReinforcementMesh(id, mesh, null);
+                }
+                straightReinforcementGroupCount++;
+            }
+        }
+
+        long AddReinforcementElement(ModelObject item, int? hostId, string grade, string size, double diameter, int? barCount)
+        {
+            long elementId = nextElemId++;
+            long parentId = hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId)
+                ? partElementId
+                : rootElemId;
+            var properties = new ScenePropertySet
+            {
+                Id = nextPsetId++,
+                Name = "Reinforcement",
+                Key = "tekla:reinforcement",
+                Properties =
+                [
+                    new() { Name = "Grade", Key = "tekla:reinforcement:grade", Value = SceneValue.FromText(grade) },
+                    new() { Name = "Size", Key = "tekla:reinforcement:size", Value = SceneValue.FromText(size) },
+                    new()
+                    {
+                        Name = "Actual Diameter",
+                        Key = "tekla:reinforcement:diameter",
+                        Value = SceneValue.FromNumber(diameter * SectionExtrusionFrame.MetresPerMillimetre, "m",
+                            FormattableString.Invariant($"{diameter:G} mm")),
+                    },
+                ],
+            };
+            if (barCount is int count)
+            {
+                properties.Properties.Add(new SceneProperty
+                {
+                    Name = "Bar Count",
+                    Key = "tekla:reinforcement:bar-count",
+                    Value = SceneValue.FromNumber(count, null, count.ToString(CultureInfo.InvariantCulture)),
+                });
+            }
+            scene.PropertySets.Add(properties);
+            scene.Elements.Add(new SceneElement
+            {
+                Id = elementId,
+                ModelId = ModelId,
+                Kind = SceneNodeKind.Element,
+                ParentId = parentId,
+                Name = barCount is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
+                Category = "Reinforcement",
+                TypeName = size,
+                SourceId = item.Guid != Guid.Empty ? item.Guid.ToString("D") : $"rebar:{item.Id}",
+                IfcGuid = item.IfcGuid,
+                PropertySetIds = [properties.Id],
+            });
+            convertedElements++;
+            elementsWithGeometry++;
+            return elementId;
+        }
+
+        void AddReinforcementMesh(long elementId, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
+        {
+            scene.Geometries.Add(mesh);
+            nextGeomId++;
+            if (placement is null)
+            {
+                scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
+                return;
+            }
+
+            for (int i = 0; i < placement.BarCount; i++)
+            {
+                scene.Instances.Add(new SceneInstance
+                {
+                    ElementId = elementId,
+                    GeometryId = mesh.Id,
+                    Transform = Transform3d.Translate(ToMetres(placement.GetOffset(i))),
+                });
+            }
         }
 
         var diagnostics = scene.Validate();
