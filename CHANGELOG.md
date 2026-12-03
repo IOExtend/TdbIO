@@ -8,6 +8,8 @@ API between minor releases.
 
 ### Added
 
+- `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
+
 - Native readers and JSON export for shape definitions and polygon geometry (`.xml`, `.tez`). Model parts expose the catalog shape GUID for supported items.
 - Scene JSON and HTML can draw catalog items from a supplied shape catalog, including polygon faces with holes and open surfaces.
 - Scene JSON and HTML extrude the confirmed parametric L135×85×10 angle with a rounded root and square toes.
@@ -107,6 +109,8 @@ API between minor releases.
   Native snapshot JSON is available through `ToJson()`, `WriteJson()` and `tdbio export sheet.dg.dpm`.
 
 ### Fixed
+
+- The object model follows the numbering entry ID at offset 8 of table 105 to resolve part and assembly marks.
 
 - Finite straight PL cuts can rebuild thin cut-wall caps and use the stored tool axis when the reference end is slightly displaced.
 - Finite rectangular cuts can close when a thin facet collapses into paired edges during mesh welding.

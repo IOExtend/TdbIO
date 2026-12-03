@@ -29,6 +29,10 @@ public sealed class Db2Document : TdbDocument
     /// <summary>The whole unpacked file, header included.</summary>
     public ReadOnlyMemory<byte> Payload => _payload;
 
+    /// <summary>Reads numbering series from active rows of key 22 and body size 80 in file order.
+    /// Rows with other layouts or labels remain available in <see cref="Records"/>.</summary>
+    public IReadOnlyList<Db2NumberingSeries> ReadNumberingSeries() => Db2Reader.ReadNumberingSeries(_payload, Records);
+
     internal static Db2Document Create(byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);

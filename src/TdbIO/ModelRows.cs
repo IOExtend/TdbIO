@@ -747,8 +747,8 @@ public readonly record struct AssemblyNumberingRow(
 
 /// <summary>Decoded row of table 105 (<c>object_numbering</c>, size 12): object numbering association.</summary>
 /// <param name="Id">The object identifier (primary key).</param>
-/// <param name="NumberId">Numbering entry identifier.</param>
-/// <param name="NumberingGroup">Numbering group code.</param>
+/// <param name="NumberId">The raw value at offset 4, exposed as <see cref="Field4"/>.</param>
+/// <param name="NumberingGroup">The raw value at offset 8, exposed as <see cref="NumberingEntryId"/>.</param>
 public readonly record struct ObjectNumberingRow(int Id, int NumberId, int NumberingGroup)
 {
     /// <summary>The expected row body size in bytes: 12.</summary>
@@ -756,6 +756,12 @@ public readonly record struct ObjectNumberingRow(int Id, int NumberId, int Numbe
 
     /// <summary>The table key in model database sections: 105.</summary>
     public const int TableKey = 105;
+
+    /// <summary>The stored value at offset 4.</summary>
+    public int Field4 => NumberId;
+
+    /// <summary>The numbering record ID at offset 8.</summary>
+    public int NumberingEntryId => NumberingGroup;
 
     /// <summary>Decodes a row body into an <see cref="ObjectNumberingRow"/>.</summary>
     public static ObjectNumberingRow Decode(ReadOnlySpan<byte> body)

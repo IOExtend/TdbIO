@@ -331,6 +331,8 @@ public class TableRowDecoderTests
         Assert.Equal(500, decoded.Id);
         Assert.Equal(600, decoded.NumberId);
         Assert.Equal(700, decoded.NumberingGroup);
+        Assert.Equal(600, decoded.Field4);
+        Assert.Equal(700, decoded.NumberingEntryId);
     }
 
     [Fact]

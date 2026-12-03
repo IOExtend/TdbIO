@@ -65,7 +65,7 @@ internal static class ModelBuilder
         foreach (var an in assNumRows) assNumbering[an.Id] = an;
 
         var objNumberIds = new Dictionary<int, int>(objNumRows.Count);
-        foreach (var on in objNumRows) objNumberIds[on.Id] = on.NumberId;
+        foreach (var on in objNumRows) objNumberIds[on.Id] = on.NumberingEntryId;
 
         // 3. User & System Attributes
         var numDefs = new Dictionary<int, (string Name, double Value, long Offset)>(numDefRows.Count);
@@ -154,14 +154,14 @@ internal static class ModelBuilder
             int phase = phases.GetValueOrDefault(p.Id);
             partAttrs.TryGetValue(p.PartAttrId, out var pa);
             int pnId = objNumberIds.TryGetValue(p.Id, out int mappedPnId) ? mappedPnId : p.Id;
-            partNumbering.TryGetValue(pnId, out var pn);
+            bool hasNumbering = partNumbering.TryGetValue(pnId, out var pn);
 
             string name = pa.Name ?? string.Empty;
             string rawProf = pa.Profile ?? string.Empty;
             string paramStr = pa.ParameterStringId > 0 && stringPool.TryGetValue(pa.ParameterStringId, out var sp) ? sp : string.Empty;
             string profile = string.IsNullOrEmpty(rawProf) ? paramStr : rawProf + paramStr;
             string material = pa.Material ?? string.Empty;
-            string prefix = !string.IsNullOrEmpty(pn.Prefix) ? pn.Prefix : (pa.Prefix ?? string.Empty);
+            string prefix = hasNumbering ? pn.Prefix : (pa.Prefix ?? string.Empty);
             int startNo = pn.StartNumber;
             int posNo = pn.FPos;
             int @class = pa.ObjClass;

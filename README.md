@@ -207,7 +207,7 @@ file name.
 | Files | Kind | Read | Given raw, not decoded |
 | --- | --- | --- | --- |
 | `.db1`, `xslib.db1` and their `.bak` copies | `Db1` | Header (version, model GUID), id map, text sections and chains, save stamp dates, table sections and rows, typed rows of the most used tables, the object model (`ReadModel`) | Rows of the other tables, the meaning of section keys, descriptor words and of the two numbers after each row, the id map values, the bytes before the first table section, text bytes from 0x80 |
-| `.db2`, `xslib.db2` and their `.bak` copies | `Db2` | Header, records with key, row count and row size | Row content |
+| `.db2`, `xslib.db2` and their `.bak` copies | `Db2` | Header, records and numbering series labels | Row bytes and the stored series words |
 | DBV@ files (gzip data that unpacks to `DBV@`) | `Dbv` | Name, GUID records, number lists, `C9` records, table sections and rows | Most numbers, row bodies |
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
@@ -225,9 +225,8 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 
 - Version 0.2.0 is a preview. The API can change before 1.0.
 - Reading only. There is no support for writing or changing files.
-- Rows are decoded into typed values only for the most used tables of a model database. `.db2` rows and the rows of the
-  other tables are given as raw bytes with their offsets. The meaning of section keys, of descriptor words and of the
-  two numbers after each row is not established from the files.
+- Typed rows cover the most used tables of a model database and known `.db2` numbering series. All rows also expose
+  their original bytes and offsets. Many section keys, descriptor words and row stamps still have unknown meanings.
 - The legacy IFC output uses rectangular proxies for straight parts. The scene adapter reconstructs supported
   sections, shapes and cuts and reports parts with approximate or missing geometry. See the
   [scene adapter API](docs/public-api.md#scene-adapter) for the supported geometry.

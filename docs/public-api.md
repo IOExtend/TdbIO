@@ -79,6 +79,10 @@ offset or line number. A warning never contains text from the file. Warnings are
 | `Db2Document` | A model records file (`.db2`, `xslib.db2` and their `.bak` copies): `Version`, `ModelGuid`, `Records` (in file order, ending exactly at the end of the file) and `Payload`. |
 | `Db2Record` | `Offset`, `Key`, `Count`, `RowSize` and `Rows`: `Count` times one marker byte and `RowSize` bytes, raw. |
 
+`Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
+Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
+words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
+
 ## Drawing files
 
 `DrawingDocument` exposes `Version`, `HeaderEntryCount` and the raw identifiers in file order through
@@ -352,7 +356,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `StringPoolRow` | 50 | 45 | `Id`, `NextId`, `HashId`, `RefCount`, `Text`. |
 | `PartNumberingRow` | 94 | 68 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `MultiFPos`, `Prefix`. |
 | `AssemblyNumberingRow` | 95 | 76 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `FamilyFPos`, `QualifierFPos`, `MultiFPos`, `Prefix`. |
-| `ObjectNumberingRow` | 105 | 12 | `Id`, `NumberId`, `NumberingGroup`. |
+| `ObjectNumberingRow` | 105 | 12 | `Id`, `Field4` (raw), `NumberingEntryId` (offset 8). `NumberId` and `NumberingGroup` retain their positional values. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
 | `PartGeometryNodeRow` | 127 | 24 | `Id`, `KindCode` and `Field16`. For codes 1 and 3, `PointListId` resolves the field as a table 36 reference. |
 | `ObjectModificationRow` | 132 | 20 | `ModificationId`, `Id`, `ModType`, `DependencyId`, `ModTime`. |

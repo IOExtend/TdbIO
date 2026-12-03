@@ -707,8 +707,10 @@ public class ObjectModelTests
         Assert.Throws<InvalidDataException>(() => ModelBuilder.BuildFromSections(doc, [spSec]));
     }
 
-    [Fact]
-    public void ObjectNumberingRowMapsObjectIdToNumberId()
+    [Theory]
+    [InlineData("BM/")]
+    [InlineData("")]
+    public void ModelUsesTheNumberingEntryLinkForPartsAndAssemblies(string storedPrefix)
     {
         // ObjectRow for Part (Id = 200)
         var objRow = MakeRow(ObjectRow.ExpectedRowSize, span =>
@@ -721,24 +723,19 @@ public class ObjectModelTests
         var partRow = MakeRow(PartRow.ExpectedRowSize, span =>
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 200);
-            BinaryPrimitives.WriteInt32LittleEndian(span[20..], 20); // PartAttrId = 20
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 20); // PartAttrId = 20
         });
         var partSec = MakeSection(PartRow.ExpectedRowSize, PartRow.TableKey, partRow);
 
         var paRow = MakeRow(PartAttrRow.ExpectedRowSize, span =>
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 20);
-            Encoding.UTF8.GetBytes("BEAM\0").CopyTo(span[32..]);
+            "CONFIGURED"u8.CopyTo(span[32..]);
         });
         var paSec = MakeSection(PartAttrRow.ExpectedRowSize, PartAttrRow.TableKey, paRow);
 
-        // Table 105: ObjectNumberingRow maps Object Id 200 -> NumberId 777
-        var objNumRow = MakeRow(ObjectNumberingRow.ExpectedRowSize, span =>
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(span[0..], 200); // Id = 200
-            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 777); // NumberId = 777
-        });
-        var objNumSec = MakeSection(ObjectNumberingRow.ExpectedRowSize, ObjectNumberingRow.TableKey, objNumRow);
+        var objNumSec = MakeSection(ObjectNumberingRow.ExpectedRowSize, ObjectNumberingRow.TableKey,
+            NumberingLink(200, 777), NumberingLink(300, 888));
 
         // Table 94: PartNumberingRow with Id = 777
         var partNumRow = MakeRow(PartNumberingRow.ExpectedRowSize, span =>
@@ -746,19 +743,43 @@ public class ObjectModelTests
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 777); // Id = 777
             BinaryPrimitives.WriteInt32LittleEndian(span[8..], 50);  // StartNumber = 50
             BinaryPrimitives.WriteInt32LittleEndian(span[12..], 12); // FPos = 12
-            Encoding.UTF8.GetBytes("BM/\0").CopyTo(span[20..]);     // Prefix = BM/
+            Encoding.UTF8.GetBytes(storedPrefix).CopyTo(span[20..]);
         });
         var partNumSec = MakeSection(PartNumberingRow.ExpectedRowSize, PartNumberingRow.TableKey, partNumRow);
 
-        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
-        var model = ModelBuilder.BuildFromSections(doc, [objSec, partSec, paSec, objNumSec, partNumSec]);
+        var assemblyRow = MakeRow(AssemblyRow.ExpectedRowSize, span =>
+            BinaryPrimitives.WriteInt32LittleEndian(span, 300));
+        var assSec = MakeSection(AssemblyRow.ExpectedRowSize, AssemblyRow.TableKey, assemblyRow);
+        var assemblyNumRow = MakeRow(AssemblyNumberingRow.ExpectedRowSize, span =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(span, 888);
+            BinaryPrimitives.WriteInt32LittleEndian(span[8..], 40);
+            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 41);
+            Encoding.UTF8.GetBytes("AS").CopyTo(span[28..]);
+        });
+        var assNumSec = MakeSection(AssemblyNumberingRow.ExpectedRowSize, AssemblyNumberingRow.TableKey, assemblyNumRow);
 
-        Assert.Single(model.Parts);
-        var part = model.Parts[0];
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [objSec, partSec, paSec, objNumSec, partNumSec, assSec, assNumSec]);
+
+        var part = Assert.Single(model.Parts);
         Assert.Equal(200, part.Id);
-        Assert.Equal("BM/", part.Prefix);
+        Assert.Equal(storedPrefix, part.Prefix);
         Assert.Equal(50, part.StartNumber);
         Assert.Equal(12, part.PositionNumber);
+
+        var assembly = Assert.Single(model.Assemblies);
+        Assert.Equal(300, assembly.Id);
+        Assert.Equal("AS", assembly.Prefix);
+        Assert.Equal(40, assembly.StartNumber);
+        Assert.Equal(41, assembly.PositionNumber);
+
+        static TableRow NumberingLink(int obj, int entry) => MakeRow(ObjectNumberingRow.ExpectedRowSize, span =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(span, obj);
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 900);
+            BinaryPrimitives.WriteInt32LittleEndian(span[8..], entry);
+        });
     }
 
     [Fact]
