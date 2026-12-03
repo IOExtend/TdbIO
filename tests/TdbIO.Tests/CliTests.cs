@@ -62,7 +62,11 @@ public sealed class CliTests : IDisposable
         var actions = json.RootElement.GetProperty("objectActions").EnumerateArray().ToArray();
         Assert.Equal(HistoryChangeTests.ItemGuid, actions[0].GetProperty("objectGuid").GetGuid());
         Assert.Equal(3, actions[0].GetProperty("actionCode").GetInt64());
+        Assert.Equal(HistoryChangeTests.CreationTimeGuid, actions[0].GetProperty("creationTimeGuid").GetGuid());
+        Assert.Equal(HistoryChangeTests.ActionTimeGuid, actions[0].GetProperty("actionTimeGuid").GetGuid());
         Assert.Equal(JsonValueKind.Null, actions[1].GetProperty("actionCode").ValueKind);
+        Assert.Equal(JsonValueKind.Null, actions[1].GetProperty("creationTimeGuid").ValueKind);
+        Assert.Equal(JsonValueKind.Null, actions[1].GetProperty("actionTimeGuid").ValueKind);
 
         var malformed = Run("history", File("unrelated.db", [1, 2, 3]));
         Assert.Equal(Cli.ExitInput, malformed.Exit);

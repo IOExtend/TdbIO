@@ -71,18 +71,18 @@ internal static class HistoryChangeReader
             revisions.Add(new HistoryRevision(id, time, committed));
         });
 
-        var items = new Dictionary<long, (Guid Guid, long? Type)>();
+        var items = new Dictionary<long, (Guid Guid, long? Type, Guid? CreationTimeGuid)>();
         database.ReadRows(roots["model_item"], (id, payload, offset) =>
         {
             var row = new SqliteRecord(payload, offset);
             row.RequireNull();
             row.Skip(); // category
-            Guid guid = row.ReadGuid();
+            Guid guid = row.ReadRequiredGuid();
             long? type = row.ReadInteger();
             row.Skip(); // owner_id
-            row.Skip(); // creation_time_guid
+            Guid? creationTimeGuid = row.ReadGuid();
             row.End();
-            items.Add(id, (guid, type));
+            items.Add(id, (guid, type, creationTimeGuid));
         });
 
         var actions = new List<HistoryObjectAction>();
@@ -92,12 +92,16 @@ internal static class HistoryChangeReader
             long revisionId = row.ReadRequiredInteger();
             long itemId = row.ReadRequiredInteger();
             long? code = row.ReadInteger();
-            row.Skip(); // action_time_guid
+            Guid? actionTimeGuid = row.ReadGuid();
             row.Skip(); // version_data
             row.End();
             if (!revisionIds.Contains(revisionId) || !items.TryGetValue(itemId, out var item))
                 throw FormatError.At("history action refers to a missing revision or item", offset);
-            actions.Add(new HistoryObjectAction(revisionId, itemId, item.Guid, item.Type, code));
+            actions.Add(new HistoryObjectAction(revisionId, itemId, item.Guid, item.Type, code)
+            {
+                CreationTimeGuid = item.CreationTimeGuid,
+                ActionTimeGuid = actionTimeGuid,
+            });
         });
 
         return new HistoryChanges(revisions, actions);

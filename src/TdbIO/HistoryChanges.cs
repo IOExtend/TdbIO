@@ -29,4 +29,11 @@ public readonly record struct HistoryRevision(long Id, long? StoredTime, bool? I
 /// <param name="ObjectType">The raw object type when present.</param>
 /// <param name="ActionCode">The raw action code when present.</param>
 public readonly record struct HistoryObjectAction(long RevisionId, long ItemId, Guid ObjectGuid, long? ObjectType,
-    long? ActionCode);
+    long? ActionCode)
+{
+    /// <summary>The stored creation-time GUID of the history item, when present.</summary>
+    public Guid? CreationTimeGuid { get; init; }
+
+    /// <summary>The stored action-time GUID, when present.</summary>
+    public Guid? ActionTimeGuid { get; init; }
+}

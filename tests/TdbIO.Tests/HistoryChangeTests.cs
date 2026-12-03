@@ -8,6 +8,9 @@ public sealed class HistoryChangeTests
 {
     private const int PageSize = 1024;
     internal static readonly Guid ItemGuid = new("11223344-5566-4788-99aa-bbccddeeff00");
+    internal static readonly Guid CreationTimeGuid = new("10293847-56ba-4c29-8def-012345678990");
+    internal static readonly Guid ActionTimeGuid = new("44332211-6655-4887-a990-ffeeddccbbaa");
+    private static readonly Guid OtherItemGuid = new("12345678-9080-4867-9555-001122334455");
 
     [Fact]
     public void ReadsLinkedActionsOnBothSidesOfAnInteriorPage()
@@ -18,7 +21,14 @@ public sealed class HistoryChangeTests
         Assert.True(stream.CanRead);
         Assert.Equal([new HistoryRevision(1, -2, true), new HistoryRevision(129, null, false)], history.Revisions);
         Assert.Equal(
-            [new HistoryObjectAction(1, 42, ItemGuid, 14, 3), new HistoryObjectAction(129, 42, ItemGuid, 14, null)],
+            [
+                new HistoryObjectAction(1, 42, ItemGuid, 14, 3)
+                {
+                    CreationTimeGuid = CreationTimeGuid,
+                    ActionTimeGuid = ActionTimeGuid,
+                },
+                new HistoryObjectAction(129, 43, OtherItemGuid, 14, null),
+            ],
             history.ObjectActions);
     }
 
@@ -43,7 +53,7 @@ public sealed class HistoryChangeTests
     [Fact]
     public void RejectsAnActionWithNoMatchingItem()
     {
-        using var stream = new MemoryStream(Database(actionItemId: 43));
+        using var stream = new MemoryStream(Database(actionItemId: 44));
         var error = Assert.Throws<InvalidDataException>(() => HistoryDocument.ReadChanges(stream));
         Assert.Contains("missing revision or item", error.Message);
     }
@@ -86,7 +96,8 @@ public sealed class HistoryChangeTests
             Cell(1, Record(nil, nil, Text("Private test comment"), nil, (5, [255, 255, 255, 255, 255, 254]), (9, []), nil, nil)),
             Cell(129, Record(nil, nil, nil, nil, nil, (8, []), nil, nil)));
         Leaf(file.AsSpan(2 * PageSize, PageSize), 0,
-            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray()), (1, [14]), nil, nil)));
+            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray()), (1, [14]), nil, Blob(CreationTimeGuid.ToByteArray()))),
+            Cell(43, Record(nil, nil, Blob(OtherItemGuid.ToByteArray()), (1, [14]), nil, nil)));
 
         Span<byte> parent = file.AsSpan(3 * PageSize, PageSize);
         parent[0] = 5;
@@ -97,11 +108,12 @@ public sealed class HistoryChangeTests
         BinaryPrimitives.WriteUInt32BigEndian(parent[(PageSize - 5)..], 5);
         parent[^1] = 1;
 
-        byte[] payload = Record((9, []), (1, [actionItemId]), (1, [3]), nil, Blob(new byte[2500]));
+        byte[] payload = Record((9, []), (1, [actionItemId]), (1, [3]), Blob(ActionTimeGuid.ToByteArray()),
+            Blob(new byte[2484]));
         Assert.Equal(2509, payload.Length);
         // The 1 KiB page keeps 469 bytes in this cell. Pages 7 and 8 each carry the next 1020 bytes.
         Leaf(file.AsSpan(4 * PageSize, PageSize), 0, [.. Varint(payload.Length), 1, .. payload[..469], 0, 0, 0, 7]);
-        Leaf(file.AsSpan(5 * PageSize, PageSize), 0, Cell(129, Record((2, [0, 129]), (1, [42]), nil, nil, nil)));
+        Leaf(file.AsSpan(5 * PageSize, PageSize), 0, Cell(129, Record((2, [0, 129]), (1, [43]), nil, nil, nil)));
         BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(6 * PageSize), 8);
         payload.AsSpan(469, 1020).CopyTo(file.AsSpan(6 * PageSize + 4));
         payload.AsSpan(1489).CopyTo(file.AsSpan(7 * PageSize + 4));

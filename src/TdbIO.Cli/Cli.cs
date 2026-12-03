@@ -484,10 +484,12 @@ internal static class Cli
     private static void WriteHistory(TextWriter w, HistoryChanges history, bool json)
     {
         string[] revisionColumns = ["id", "storedTime", "isCommitted"];
-        string[] actionColumns = ["revisionId", "itemId", "objectGuid", "objectType", "actionCode"];
+        string[] actionColumns = ["revisionId", "itemId", "objectGuid", "objectType", "actionCode",
+            "creationTimeGuid", "actionTimeGuid"];
         var revisions = history.Revisions.Select(r => new object?[] { r.Id, r.StoredTime, r.IsCommitted });
         var actions = history.ObjectActions.Select(a =>
-            new object?[] { a.RevisionId, a.ItemId, a.ObjectGuid, a.ObjectType, a.ActionCode });
+            new object?[] { a.RevisionId, a.ItemId, a.ObjectGuid, a.ObjectType, a.ActionCode,
+                a.CreationTimeGuid, a.ActionTimeGuid });
         if (json)
         {
             Output.WriteJson(w, writer =>

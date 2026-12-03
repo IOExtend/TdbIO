@@ -13,6 +13,7 @@ and reports (`.xsr`).
 - Tells the kind of a file from its content and opens it as a typed, read-only document.
 - Unpacks the gzip wrapper of model files and checks it (size, CRC-32), with a cap on the unpacked size.
 - Reads the header of model databases, the id map, the text chains and the date of each save stamp.
+- Reads revisions and linked object actions from a saved main `history.db` file.
 - Reads the header, identifiers, size and named properties of version 9.52 drawing files. Drawing sections
   are also available as raw rows.
 - Walks the table sections of model databases and DBV@ files to the last byte. Rows are given as raw bytes, and the
@@ -99,6 +100,12 @@ tdbio text model.db1
 section	headId	rows	length	stamp	savedAt	text
 0	1	1	6	false	-	Grid A
 0	10	2	42	true	2026-02-01T10:20:30	-
+```
+
+Read revisions and linked object actions from the saved history database:
+
+```sh
+tdbio history history.db --json
 ```
 
 Read a DSTV NC file, a template or a report:
@@ -204,7 +211,7 @@ file name.
 | DBV@ files (gzip data that unpacks to `DBV@`) | `Dbv` | Name, GUID records, number lists, `C9` records, table sections and rows | Most numbers, row bodies |
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
-| `history.db` | `History` | Page size, page count, length | The database content |
+| `history.db` | `History` | Header, revisions and linked object actions | Stored times, action codes and time GUIDs |
 | `.nc1` (DSTV NC) | `Nc1` | Header fields, blocks, `AK` and `BO` lines | Lines of other blocks, the meaning of number suffixes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
@@ -221,15 +228,17 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 - Rows are decoded into typed values only for the most used tables of a model database. `.db2` rows and the rows of the
   other tables are given as raw bytes with their offsets. The meaning of section keys, of descriptor words and of the
   two numbers after each row is not established from the files.
-- Part geometry is not decoded from the file. The IFC output and the scene adapter draw each straight part as a box
-  between its start and end point, with the width and height estimated from the profile name (150 mm × 150 mm when the
-  name gives none). These meshes are not Tekla solids and are not made for clash detection or exact measurement.
+- The legacy IFC output uses rectangular proxies for straight parts. The scene adapter reconstructs supported
+  sections, shapes and cuts and reports parts with approximate or missing geometry. See the
+  [scene adapter API](docs/public-api.md#scene-adapter) for the supported geometry.
 - The text chains of model databases are given as bytes. The text values of decoded rows are single-byte in the code
   page of the system that saved the model. A value is read as ASCII or UTF-8 when its bytes are; the other values are
   read in code page 1251 or 1252, chosen once for the whole file. `TdbReadOptions.TextEncoding` (`--encoding` of the
   command line tool) sets the encoding instead. The choice between the two pages cannot tell Cyrillic from Latin letters
   with diacritics, so give the encoding for a model saved with a Western European page.
-- See the [drawing API](docs/public-api.md#drawing-files) for the supported drawing properties. Of `history.db` only the header is read.
+- See the [drawing API](docs/public-api.md#drawing-files) for the supported drawing properties.
+- The history reader uses a snapshot of the main SQLite file with the known Tekla schema. Journals and write-ahead
+  logs are outside this snapshot.
 - Only gzip data with one member, header flags 0 and nothing after the trailer is accepted.
 - Templates and reports in UTF-16 are not supported. DSTV NC files must be ASCII with CR LF line breaks.
 - A file is read into memory whole. The unpacked size is capped at 1 GiB by default (`TdbReadOptions.MaxUnpackedLength`);
