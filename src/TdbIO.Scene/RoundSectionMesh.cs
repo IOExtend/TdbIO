@@ -52,9 +52,15 @@ internal static class RoundSectionMesh
     {
         double outer = section.OuterDiameter * (Metres / 2);
         double inner = section.InnerDiameter * (Metres / 2);
-        if (!double.IsFinite(outer) || !(outer > inner && inner >= 0) ||
-            part.ISectionPlacement is not { HeightFactor: 0, WidthFactor: 0 } ||
-            SectionExtrusionFrame.Create(part, start, end, section.OuterDiameter, section.OuterDiameter) is not { } frame)
+        if (!double.IsFinite(outer) || !(outer > inner && inner >= 0))
+            return null;
+
+        SectionExtrusionFrame? extrusion = null;
+        if (inner == 0 && part.RoundSectionDepthOffset is double depth)
+            extrusion = SectionExtrusionFrame.Create(part, start, end)?.WithOffsets(0, 0, 0, depth);
+        else if (part.ISectionPlacement is { HeightFactor: 0, WidthFactor: 0 })
+            extrusion = SectionExtrusionFrame.Create(part, start, end, section.OuterDiameter, section.OuterDiameter);
+        if (extrusion is not { } frame)
             return null;
 
         var radial = Radial(frame);

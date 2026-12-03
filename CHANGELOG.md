@@ -14,6 +14,7 @@ API between minor releases.
 - The model reads supported round type-38 operands. Scene JSON and HTML join a confirmed coaxial operand to its round host as one stepped solid.
 - The model reads supported triangular type-39 bevel cutters. Scene JSON and HTML subtract their finite prisms.
 - The model and scene reconstruct straight-edged form-2 `PL` plates when the stored contour origin confirms a signed depth-1 offset.
+- The model and scene support the signed centered depth offset of solid form-50 `D` sections when confirmed by the stored part origin.
 - `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
   `ReadTextSection()` joins drawing text chains, including embedded XML.

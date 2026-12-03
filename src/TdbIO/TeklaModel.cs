@@ -440,6 +440,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The circular dimensions of a supported straight section or centered round polybeam.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 
+    /// <summary>The verified signed center offset along local Z in millimetres for a depth-shifted solid round part.</summary>
+    public double? RoundSectionDepthOffset { get; internal init; }
+
     /// <summary>The nominal dimensions of a supported parametric L section on a straight part.</summary>
     public ModelAngleSection? AngleSection { get; internal init; }
 

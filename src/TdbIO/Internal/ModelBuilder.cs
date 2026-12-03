@@ -305,6 +305,7 @@ internal static class ModelBuilder
                 ISectionPlacement = sectionPlacement,
                 TaperedISection = ParametricSectionReader.ReadTaperedISection(obj, pa, paramStr, position, localFrame, startPt),
                 RoundSection = round,
+                RoundSectionDepthOffset = ParametricSectionReader.ReadRoundDepthOffset(pa, round, position, localFrame, startPt),
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
                 RectangularSection = rectangle ?? sweptRectangle,

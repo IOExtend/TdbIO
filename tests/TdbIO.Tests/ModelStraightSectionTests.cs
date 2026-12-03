@@ -7,6 +7,30 @@ namespace TdbIO.Tests;
 public sealed class ModelStraightSectionTests
 {
     [Theory]
+    [InlineData(50, 0, 0, 15f, 15d, true)]
+    [InlineData(50, 0, 0, -15f, -15d, true)]
+    [InlineData(50, 0, 0, 15f, 10d, false)]
+    [InlineData(50, 0, 0, 15f, null, false)]
+    [InlineData(50, 0, 0, float.PositiveInfinity, 15d, false)]
+    [InlineData(50, 1, 0, 15f, 15d, false)]
+    [InlineData(50, 0, 1, 15f, 15d, false)]
+    [InlineData(10, 0, 0, 15f, 15d, false)]
+    public void ReadsRoundDepthOffsetWhenTheStoredOriginConfirmsIt(int form, int plane, int depth,
+        float shift, double? originZ, bool resolved)
+    {
+        var model = Open("D", "80", form, plane, depth, 0, 0, shift, startOffset: 0, endOffset: 0,
+            frameHeight: originZ.HasValue ? 0 : null, frameDepth: originZ.GetValueOrDefault()).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.Equal(new ModelRoundSection(80, 0), part.RoundSection);
+        Assert.Equal(resolved ? shift : (double?)null, part.RoundSectionDepthOffset);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var section = json.RootElement.GetProperty("parts")[0].GetProperty("roundSection");
+        Assert.Equal(resolved, section.TryGetProperty("depthOffset", out var offset));
+        if (resolved) Assert.Equal(shift, offset.GetDouble());
+    }
+
+    [Theory]
     [InlineData("8*120", 10, 0, 2, 0, -7, 10, -7, -14, true)]
     [InlineData("120*8", 0, 0, 1, 0, -7, 0, -7, 4, true)]
     [InlineData("8*120", 10, 2, 1, 0, -12, 3, -48, 7, true)]
@@ -192,7 +216,7 @@ public sealed class ModelStraightSectionTests
 
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
         float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2,
-        double? frameHeight = null, int subtype = 0)
+        double? frameHeight = null, int subtype = 0, double frameDepth = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -208,6 +232,7 @@ public sealed class ModelStraightSectionTests
             Le32(72).CopyTo(part, 16);
             Le32(61).CopyTo(part, 24);
             Double(originY).CopyTo(part, 40);
+            Double(frameDepth).CopyTo(part, 48);
         }
         var attributes = new byte[372];
         Le32(33).CopyTo(attributes, 0);

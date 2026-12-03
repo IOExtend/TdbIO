@@ -527,6 +527,27 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(27d)]
+    [InlineData(-27d)]
+    public void ShiftsBothRoundSectionEndsAlongLocalDepth(double offset)
+    {
+        var frame = new ModelPartFrame(new(100 + offset, -40, 60), new(3, new(0, 1, 0), new(0, 0, 1)));
+        var model = SinglePartModel("D80", new(1, 100, -40, 60), new(2, 100, 960, 60), type: 2, frame: frame,
+            roundSection: new(80, 0), roundDepthOffset: offset);
+        var result = TdbSceneReader.Read(model);
+        var mesh = Assert.Single(result.Document.Geometries);
+
+        Assert.Equal(1, result.RoundSectionCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Equal((100 + offset - 40) / 1000, mesh.Vertices.Min(point => point.X), 12);
+        Assert.Equal((100 + offset + 40) / 1000, mesh.Vertices.Max(point => point.X), 12);
+        Assert.Equal(-0.040, mesh.Vertices.Min(point => point.Y), 12);
+        Assert.Equal(0.960, mesh.Vertices.Max(point => point.Y), 12);
+        Assert.Equal(36 * Math.Sin(Math.Tau / 72) * 0.04 * 0.04,
+            ClosedVolume(mesh, Vector3d.UnitY), 12);
+    }
+
+    [Theory]
     [InlineData(16, 2779.19, 372531, 4957719, 2604799, true)]
     [InlineData(4, 2930.27, 393133, 5472735, 2827073, true)]
     [InlineData(0, 2944, 400000, 5520725, 2848085, true)]
@@ -1777,7 +1798,7 @@ public sealed class TdbSceneReaderTests
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
         ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null, int id = 101,
-        int? subtypeOverride = null)
+        int? subtypeOverride = null, double? roundDepthOffset = null)
     {
         var part = new ModelPart(
             id: id,
@@ -1809,6 +1830,7 @@ public sealed class TdbSceneReaderTests
             ISectionPlacement = placement,
             TaperedISection = taperedISection,
             RoundSection = roundSection,
+            RoundSectionDepthOffset = roundDepthOffset,
             PolybeamPath = polybeamPath,
             PolybeamRectangularPlacement = sweptPlacement,
             AngleSection = angleSection,

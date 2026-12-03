@@ -61,6 +61,27 @@ internal static class ParametricSectionReader
         return HollowRound(diameter, wall);
     }
 
+    internal static double? ReadRoundDepthOffset(PartAttrRow attributes, ModelRoundSection? section,
+        TableRow? positioning, ModelPartFrame? frame, ModelPoint? start)
+    {
+        if (section is not { InnerDiameter: 0 } || attributes is not { ObjType: 2, Profile: "D", FormType: 50 } ||
+            ReadSectionOffsets(positioning) is not { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0 } offsets ||
+            offsets.Width == 0 || frame is not { } local || start is not { } anchor)
+            return null;
+
+        ModelVector3D x = local.Axes.FirstDirection, y = local.Axes.SecondDirection;
+        var z = new ModelVector3D(x.Y * y.Z - x.Z * y.Y, x.Z * y.X - x.X * y.Z, x.X * y.Y - x.Y * y.X);
+        double length = double.Hypot(double.Hypot(z.X, z.Y), z.Z);
+        if (!(length > 0) || !double.IsFinite(length))
+            return null;
+
+        // K10 already includes the signed displacement from the K13 axis.
+        double dx = local.Origin.X - anchor.X - z.X / length * offsets.Width;
+        double dy = local.Origin.Y - anchor.Y - z.Y / length * offsets.Width;
+        double dz = local.Origin.Z - anchor.Z - z.Z / length * offsets.Width;
+        return double.Hypot(double.Hypot(dx, dy), dz) <= 0.001 ? offsets.Width : null;
+    }
+
     internal static ModelRoundSection? ReadPolybeamRound(ObjectRow part, PartAttrRow attributes,
         string parameters, TableRow? positioning)
     {

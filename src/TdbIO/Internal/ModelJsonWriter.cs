@@ -166,6 +166,8 @@ internal static class ModelJsonWriter
                 writer.WriteStartObject("roundSection");
                 writer.WriteNumber("outerDiameter", roundSection.OuterDiameter);
                 writer.WriteNumber("innerDiameter", roundSection.InnerDiameter);
+                if (p.RoundSectionDepthOffset is double roundDepth)
+                    writer.WriteNumber("depthOffset", roundDepth);
                 writer.WriteEndObject();
             }
 

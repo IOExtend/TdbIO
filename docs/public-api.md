@@ -427,6 +427,9 @@ the number gives the thickness in millimetres. Scene and HTML export use the sam
 A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside
 diameters are in millimetres. The inner diameter is zero for a solid round section.
+For a solid form-50 `D` section with a signed shift in centered depth mode, `ModelPart.RoundSectionDepthOffset`
+and `roundSection.depthOffset` expose the offset along local Z in millimetres when the K10 origin confirms it.
+The scene uses it to place both ends of the cylinder relative to the K13 reference axis.
 
 A supported `PHI` profile with equal flanges exposes `ModelPart.TaperedISection` and
 the `taperedISection` object in native JSON. This includes the heights at the two reference
