@@ -751,6 +751,13 @@ list, and successive contours can have the same marker. Malformed rows and unclo
 contours throw `InvalidDataException` with their source location on enumeration.
 `RawLines` still gives the original text. See the [DSTV profile block](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=19).
 
+`Nc1Block.ReadBends()` decodes `KA` rows on request. Each bend gives two points in
+the flat part's XY plane, a signed angle in degrees and the optional radius in
+millimetres. A positive angle describes bending towards positive Z. A missing radius
+is null and an explicit zero is preserved. A malformed row or coincident endpoints
+throws `InvalidDataException` with the row's source location. `RawLines` gives the
+stored text. See the [DSTV bending block](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=18).
+
 ## Templates and reports
 
 | Type | Use |

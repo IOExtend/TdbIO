@@ -292,6 +292,25 @@ internal static class Nc1Reader
             ParseDecimal(fields[2], line)));
     }
 
+    internal static Nc1Bend ReadBend(string row, int number, long offset)
+    {
+        var line = new Line(row, offset, number);
+        string[] fields = Tokens(line);
+        if (fields.Length is not (5 or 6) || !fields.All(static token => IsDecimal(token)))
+            throw Error("a KA row must hold two XY points, an angle and an optional radius", line);
+
+        decimal startX = ParseDecimal(fields[0], line);
+        decimal startY = ParseDecimal(fields[1], line);
+        decimal endX = ParseDecimal(fields[2], line);
+        decimal endY = ParseDecimal(fields[3], line);
+        if (startX == endX && startY == endY)
+            throw Error("the KA axis endpoints coincide", line);
+
+        decimal angle = ParseDecimal(fields[4], line);
+        decimal? radius = fields.Length == 6 ? ParseDecimal(fields[5], line) : null;
+        return new Nc1Bend(startX, startY, endX, endY, angle, radius);
+    }
+
     internal static Nc1TextMark ReadTextMark(string row, int number, long offset, bool hasStandardFace)
     {
         var line = new Line(row, offset, number);

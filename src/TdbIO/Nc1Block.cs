@@ -78,6 +78,21 @@ public sealed class Nc1Block
     public IEnumerable<Nc1ProfileContour> ReadProfileContours() =>
         Code == "PR" ? Nc1Reader.ReadProfileContours(RawLines, LineNumber, _offset) : [];
 
+    /// <summary>Enumerates the bends stored in a <c>KA</c> block.</summary>
+    /// <returns>The bends in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">A bend row is malformed or its axis endpoints coincide.</exception>
+    public IEnumerable<Nc1Bend> ReadBends()
+    {
+        if (Code != "KA") yield break;
+        long offset = _offset + Code.Length + 2;
+        for (int i = 0; i < RawLines.Count; i++)
+        {
+            string row = RawLines[i];
+            yield return Nc1Reader.ReadBend(row, LineNumber + i + 1, offset);
+            offset += row.Length + 2;
+        }
+    }
+
     private IEnumerable<Nc1ContourEntry> ReadEntries(bool readRaw)
     {
         var lines = readRaw ? Nc1Reader.ReadClosedContour(Code, RawLines, LineNumber, _offset) : Lines;

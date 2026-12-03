@@ -84,6 +84,16 @@ public readonly record struct Nc1ProfileVertex(decimal Y, decimal Z, decimal Sig
 /// <param name="Vertices">The stored vertices in file order, including the closing row.</param>
 public sealed record Nc1ProfileContour(bool IsInterior, IReadOnlyList<Nc1ProfileVertex> Vertices);
 
+/// <summary>A bend in a DSTV <c>KA</c> block, with its axis in the flat part's XY plane.</summary>
+/// <param name="StartX">The first axis point's X coordinate, in millimetres.</param>
+/// <param name="StartY">The first axis point's Y coordinate, in millimetres.</param>
+/// <param name="EndX">The second axis point's X coordinate, in millimetres.</param>
+/// <param name="EndY">The second axis point's Y coordinate, in millimetres.</param>
+/// <param name="AngleDegrees">The stored signed angle in degrees. A positive angle bends towards positive Z.</param>
+/// <param name="Radius">The stored bend radius in millimetres, or null when omitted.</param>
+public readonly record struct Nc1Bend(decimal StartX, decimal StartY, decimal EndX, decimal EndY,
+    decimal AngleDegrees, decimal? Radius);
+
 /// <summary>One stored DSTV text mark.</summary>
 /// <param name="Face">The standard face, or <see cref="Nc1Face.Unknown"/> for an additional plane.</param>
 /// <param name="X">The stored X coordinate in millimetres.</param>

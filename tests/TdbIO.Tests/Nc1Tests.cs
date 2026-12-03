@@ -523,6 +523,51 @@ public class Nc1Tests
         Assert.EndsWith(" line 27", exception.Message);
     }
 
+    [Fact]
+    public void ReadsBendAxesAndDistinguishesMissingRadiusFromZero()
+    {
+        string[] ka =
+        [
+            "KA",
+            "  -2.5 0 11 8.5 -45.25 6.5",
+            "  23 10 23 -10 60.5",
+            "  34 -6 32 -6 -90 0",
+        ];
+        byte[] data = Synthetic.Nc1File(ka);
+        var doc = Read(data);
+        var block = doc.Blocks[1];
+
+        Assert.Equal(ka.Skip(1), block.RawLines);
+        Assert.Empty(block.Lines);
+        Assert.Equal(
+            [
+                new Nc1Bend(-2.5m, 0, 11, 8.5m, -45.25m, 6.5m),
+                new Nc1Bend(23, 10, 23, -10, 60.5m, null),
+                new Nc1Bend(34, -6, 32, -6, -90, 0),
+            ],
+            block.ReadBends());
+        Assert.All(doc.Blocks.Where(current => current != block), current => Assert.Empty(current.ReadBends()));
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(current => current.RawLines.Prepend(current.Code)).Select(line => line + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Theory]
+    [InlineData("  10 2 10 8")]
+    [InlineData("  10 2 10 8 90 2 7")]
+    [InlineData("  10 2 10 8 90s 2")]
+    [InlineData("  10 2 10.00 2.0 90 2")]
+    public void InvalidBendStaysRawAndReportsItsRow(string row)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), "KA", "  1 2 1 4 -45", row, "EN"];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[1];
+
+        Assert.Equal(row, block.RawLines[1]);
+        var bends = block.ReadBends();
+        var exception = Assert.Throws<InvalidDataException>(() => bends.ToArray());
+        Assert.Equal(LineOffset(lines, 29), exception.Offset);
+        Assert.EndsWith(" line 29", exception.Message);
+    }
+
     [Theory]
     [InlineData("A9")]
     [InlineData("B9")]
