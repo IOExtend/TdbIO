@@ -35,6 +35,7 @@ API between minor releases.
 - Read JSON bolt assembly catalogs (`.bass`) and look up the available screw sizes for a model bolt group.
 - Expose bolt penetration spans and pair the saved boundaries of each pass through a part.
 - Resolve both boundaries of each part penetration on the bolt group's stored local reference axis.
+- Match complete bolt center patterns between model databases and their drawing snapshots.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.

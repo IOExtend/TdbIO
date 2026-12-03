@@ -466,6 +466,13 @@ and Y from the first table 36 point when both table 142 endpoints agree within
 `BoltAttrRow.PenetrationSpan` exposes the separately stored
 span in table 108. The value at offset 280 remains available as `Field280`.
 
+`DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
+objects to bolt groups by view and GUID. For a face-on snapshot view, it
+returns the saved circle or arc centers when all of them match the modeled
+point pattern. Each result supplies the view-relative position and its
+model-space projection on the drawing view plane. The view plane does not
+specify the depth of the physical bolt along its axis.
+
 `BoltAssemblyCatalog.Read(path/stream)` reads the `BoltAssemblies` and `Bolts`
 arrays of an explicitly supplied JSON `.bass` export. `FindScrews(attributes)`
 matches the model's stored standard to a unique assembly, follows its screw
