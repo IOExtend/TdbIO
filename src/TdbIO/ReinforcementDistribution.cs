@@ -4,6 +4,7 @@ namespace TdbIO;
 public sealed class ReinforcementDistribution
 {
     internal const int ByBarCount = 2;
+    internal const int FlexibleEnds = 6;
 
     internal ReinforcementDistribution(int? spacingModeCode, IReadOnlyList<double> spacingValues,
         IReadOnlyList<ModelVector3D> placementPoints, int? definitionBarCount = null)

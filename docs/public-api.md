@@ -593,6 +593,11 @@ JSON counterpart give the bar count and the translation of the last bar from `Re
 In addition to supported groups with exact intervals, supported layouts include straight,
 single-bend and hook-free U-shaped groups with an explicit count. Target-spacing straight groups
 use a matching stored gap count and perpendicular span.
+In the supported hook-free U-shaped layout with two flexible end spaces (code 6),
+the placement gives the outer stations and the centred, fixed-spacing interior stations.
+Use `GetOffset(index)` for each bar. The `groupPlacement` JSON adds `firstOffset`,
+`firstInteriorOffset` when there are interior bars, and `interiorStep` when there are at
+least two interior bars. All offsets are relative to the stored reference path in model millimetres.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.

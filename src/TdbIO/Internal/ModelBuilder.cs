@@ -692,7 +692,7 @@ internal static class ModelBuilder
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
                     reinforcement.GroupPlacementCandidate = reinforcement.ExactSpacingCandidates.Count > 0
                         ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
-                        : ResolveUniformGroup(reinforcement, basis);
+                        : ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ?? ResolveUniformGroup(reinforcement, basis);
                     if (reinforcement.GroupPlacementCandidate is { } placement &&
                         reinforcement.ReferencePath.Count == 2 &&
                         reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)

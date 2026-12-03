@@ -459,6 +459,21 @@ internal static class ModelJsonWriter
                 writer.WriteStartObject(isStraightGroup ? "straightGroup" : "groupPlacement");
                 writer.WriteNumber("barCount", placement.BarCount);
                 WriteVector(writer, "lastOffset", placement.LastOffset);
+                if (reinforcement.Distribution?.SpacingModeCode == ReinforcementDistribution.FlexibleEnds)
+                {
+                    WriteVector(writer, "firstOffset", placement.GetOffset(0));
+                    if (placement.BarCount > 2)
+                    {
+                        var firstInterior = placement.GetOffset(1);
+                        WriteVector(writer, "firstInteriorOffset", firstInterior);
+                        if (placement.BarCount > 3)
+                        {
+                            var secondInterior = placement.GetOffset(2);
+                            WriteVector(writer, "interiorStep", new(secondInterior.X - firstInterior.X,
+                                secondInterior.Y - firstInterior.Y, secondInterior.Z - firstInterior.Z));
+                        }
+                    }
+                }
                 writer.WriteEndObject();
             }
             WriteAttributes(writer, reinforcement);

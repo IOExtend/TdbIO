@@ -101,7 +101,10 @@ public sealed class ModelReinforcement : ModelObject
     internal IReadOnlyList<ModelVector3D> ExactSpacingCandidates { get; set; } = [];
 
     /// <summary>The translations of a supported reinforcement group without plane operations.</summary>
-    public ModelReinforcementGroupPlacement? GroupPlacement => PlaneOperations.Count == 0 ? GroupPlacementCandidate : null;
+    public ModelReinforcementGroupPlacement? GroupPlacement =>
+        PlaneOperations.Count == 0 &&
+        (Distribution?.SpacingModeCode != ReinforcementDistribution.FlexibleEnds || StoredPlaneOperationCount == 0)
+            ? GroupPlacementCandidate : null;
 
     internal ModelReinforcementGroupPlacement? GroupPlacementCandidate { get; set; }
 

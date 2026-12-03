@@ -583,6 +583,7 @@ public static class TdbSceneReader
         }
 
         var additionalStraightGroups = new List<ModelReinforcement>();
+        var flexibleGroups = new List<ModelReinforcement>();
         if (reinforcementCatalog != null && partElementMap != null)
         {
             foreach (var bar in model.Reinforcements)
@@ -591,6 +592,11 @@ public static class TdbSceneReader
                 if (bar is { Subtype: 1, Splices.Count: > 0, ReferencePath.Count: 2, GroupPlacement: null })
                 {
                     additionalStraightGroups.Add(bar);
+                    continue;
+                }
+                if (bar is { Distribution.SpacingModeCode: 6, GroupPlacement: not null })
+                {
+                    flexibleGroups.Add(bar);
                     continue;
                 }
                 AddReinforcementBar(bar);
@@ -676,6 +682,8 @@ public static class TdbSceneReader
             }
         }
         foreach (var group in additionalStraightGroups)
+            AddReinforcementBar(group);
+        foreach (var group in flexibleGroups)
             AddReinforcementBar(group);
 
         void AddReinforcementBar(ModelReinforcement bar)
