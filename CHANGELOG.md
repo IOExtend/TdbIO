@@ -53,6 +53,7 @@ API between minor releases.
 - The native reinforcing bar geometry exposes the actual catalog diameter, centerline and group translations together.
 - The native model, scene JSON and HTML resolve supported straight bar groups between a wall step and a split end face.
 - The native model, scene JSON and HTML resolve supported circular bar groups between a curved wall fitting and a staggered splitter.
+- The native model, scene JSON and HTML resolve supported straight groups between a staggered split and the end of a wall.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

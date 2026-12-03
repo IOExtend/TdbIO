@@ -93,9 +93,8 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
                     facet.OuterBoundary.Count(point => point.Z >= high + inset - Tolerance) != 2))
                 return null;
 
-            int splitters = modifiers.Count(modifier => modifier.StoredSplitterSettings is
-                { LapLength: > 0 and var lap, StaggerTypeCode: 3, LapSideCode: 2, StaggerOffset: var stagger } &&
-                double.IsFinite(stagger) && stagger > lap && modifier.ModelLine is [var u, var v] &&
+            int splitters = modifiers.Count(modifier => modifier.StoredSplitterSettings is { } settings &&
+                IsStaggeredSplitter(settings) && modifier.ModelLine is [var u, var v] &&
                 Near(u.X, v.X) && Near(u.Y, v.Y) && Math.Min(u.Z, v.Z) <= low + Tolerance &&
                 Math.Max(u.Z, v.Z) >= high - Tolerance && AngleAt(u) < firstAngle &&
                 facets.Any(facet => AngleAt(u) >= facet.OuterBoundary.Min(AngleAt) - Tolerance &&

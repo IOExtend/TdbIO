@@ -42,6 +42,81 @@ public sealed class GeneratedReinforcementSplitWallTests
         Assert.Null(group.ResolveSplitLegSurfaceBarGeometry(catalog));
     }
 
+    [Theory]
+    [InlineData(-12)]
+    [InlineData(12)]
+    public void ResolvesEveryOtherBarInAConstantWallSection(double x)
+    {
+        var group = CreateStaggeredGroup(x);
+        var catalog = Catalog();
+        var geometry = Assert.IsType<ModelReinforcementBarGeometry>(
+            group.ResolveStaggeredLegSurfaceBarGeometry(catalog));
+
+        Assert.Equal(new ModelVector3D(x, 22, -20), geometry.Path.Vertices[0]);
+        Assert.Equal(new ModelVector3D(x, 98, -20), geometry.Path.Vertices[1]);
+        Assert.NotNull(geometry.Placement);
+        Assert.Equal(new ModelVector3D(0, 0, 24), geometry.Placement.GetOffset(1));
+        Assert.Null(group.ResolveSplitLegSurfaceBarGeometry(catalog));
+    }
+
+    [Fact]
+    public void RejectsAChangingWallSectionAndAnUnmatchedStaggeredSplitter()
+    {
+        var group = CreateStaggeredGroup(-12);
+        var catalog = Catalog();
+        var bounds = group.StoredBounds!.Value;
+
+        group.StoredBounds = bounds with { Min = bounds.Min with { Z = 4 }, Max = bounds.Max with { Z = 28 } };
+        Assert.Null(group.ResolveStaggeredLegSurfaceBarGeometry(catalog));
+        group.StoredBounds = bounds;
+
+        var remote = group.Source!.RebarModifiers[^1];
+        remote.ModelLine = remote.ModelLine.Select(point => point with { Y = point.Y - 2 }).ToArray();
+        Assert.Null(group.ResolveStaggeredLegSurfaceBarGeometry(catalog));
+    }
+
+    private static ModelGeneratedReinforcementGroup CreateStaggeredGroup(double x)
+    {
+        var group = CreateGroup(x);
+        var source = group.Source!;
+        var center = new ModelVector3D(0, -120, -40);
+        var start = new ModelVector3D(100, -120, -40);
+        var end = new ModelVector3D(0, -20, -40);
+        var parent = new ModelPart(4, Guid.Empty, 2, 2, 0, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, start.X, start.Y, start.Z), new(2, end.X, end.Y, end.Z), 100 * Math.PI / 2, null)
+        {
+            LocalFrame = new(default, new(1, new(1, 0, 0), new(0, 1, 0))),
+            RectangularSection = new(80, 20),
+            PolybeamRectangularPlacement = new(40, 0),
+            PolybeamPath = new([start, end], new(0, center, new(0, 0, 1), 100, Math.PI / 2)),
+        };
+
+        var outer = Side(110, 1);
+        var inner = Side(90, -1);
+        source.LegSurfaces = [.. source.LegSurfaces, outer.Surface, inner.Surface];
+        source.LegSurfaceIds = [.. source.LegSurfaceIds, 18, 19];
+        source.RebarModifiers = [.. source.RebarModifiers, outer.Splitter, inner.Splitter];
+        source.ModifierIds = [.. source.ModifierIds, 20, 21];
+        group.StoredBounds = new(new(x, 22, -20), new(x, 98, 4));
+        return group;
+
+        (ModelRebarLegSurface Surface, ModelRebarModifier Splitter) Side(double radius, int sign)
+        {
+            var (sine, cosine) = Math.SinCos(3 * Math.PI / 16);
+            double apothem = radius * Math.Cos(Math.PI / 16);
+            var point = new ModelVector3D(cosine * apothem, center.Y + sine * apothem, 0);
+            return (new(default, 0, null, null)
+            {
+                ParentPart = parent, LayerNumber = 3,
+                StoredPick = new(point, new(sign * cosine, sign * sine, 0)),
+            }, new(default, 0, null, null)
+            {
+                ModelLine = [point with { Z = -40 }, point with { Z = 40 }],
+                StoredSplitterSettings = new(10, 2, 3, 120),
+            });
+        }
+    }
+
     private static ModelGeneratedReinforcementGroup CreateGroup(double x)
     {
         var frame = new ModelReinforcementFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));

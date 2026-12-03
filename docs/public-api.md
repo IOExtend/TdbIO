@@ -715,6 +715,12 @@ wall. The axis radius comes from the swept wall and the layer clearance.
 Its endpoints are the opposing corners of the saved group extent, checked
 against the side contour, the end fitting and a staggered splitter.
 
+`ResolveStaggeredLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+resolves translated straight axes on a supported wall joined to two curved
+leg surfaces with staggered splitters. Both wall sections and the curved
+facets must stay constant across the group's vertical clearance band. The
+saved extent supplies the split-side end and the stations use twice the guide pitch.
+
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
 supported U-shaped paths with layer-dependent side cover and a shared bridge
