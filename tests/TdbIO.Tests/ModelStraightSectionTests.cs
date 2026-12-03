@@ -162,13 +162,30 @@ public sealed class ModelStraightSectionTests
         if (supported) Assert.Equal(-20, section.GetProperty("lowerFlangeOffset").GetDouble());
     }
 
+    [Theory]
+    [InlineData(105, 5, true)]
+    [InlineData(105, 0, false)]
+    [InlineData(0, 5, false)]
+    public void ReadsTheCatalogShapeIdFromAnItemProfile(int form, int subtype, bool recognized)
+    {
+        const string shape = "d682c4b0-9364-47e7-8003-d65430ab4bfe";
+        var model = Open("", shape, form, 0, 0, 0, 0, 0, subtype: subtype).ReadModel();
+        var item = Assert.Single(model.Parts);
+        Assert.Equal(shape, item.Profile);
+        Assert.Equal(recognized ? Guid.Parse(shape) : null, item.CatalogShapeId);
+        using var json = JsonDocument.Parse(model.ToJson());
+        Assert.Equal(recognized, json.RootElement.GetProperty("parts")[0].TryGetProperty("catalogShapeId", out var id));
+        if (recognized) Assert.Equal(shape, id.GetString());
+    }
+
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
         float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2,
-        double? frameHeight = null)
+        double? frameHeight = null, int subtype = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
         Le32(type).CopyTo(identity, 28);
+        Le32(subtype).CopyTo(identity, 32);
         var part = new byte[64];
         Le32(15).CopyTo(part, 0);
         Le32(33).CopyTo(part, 4);
@@ -186,7 +203,8 @@ public sealed class ModelStraightSectionTests
         Le32(form).CopyTo(attributes, 8);
         Ascii(prefix).CopyTo(attributes, 116);
         Le32(51).CopyTo(attributes, 180);
-        byte[] pool = TextRow(51, 0, 0, Ascii(parameters))[1..46];
+        var pool = ChainRows(51, 0, Ascii(parameters))
+            .Select((row, index) => ((byte)4, row[1..46], index + 1, index + 2)).ToArray();
         var position = new byte[52];
         Le32(52).CopyTo(position, 0);
         Le32(BitConverter.SingleToInt32Bits(startOffset)).CopyTo(position, 4);
@@ -203,7 +221,7 @@ public sealed class ModelStraightSectionTests
             Db1Section(1, 72, [1], (4, identity, 1, 2)),
             Db1Section(10, 64, [1], (4, part, 1, 2)),
             Db1Section(44, 372, [1], (4, attributes, 1, 2)),
-            Db1Section(50, 45, [1], (4, pool, 1, 2)),
+            Db1Section(50, 45, [1], pool),
             Db1Section(119, 52, [1], (4, position, 1, 2)),
         };
         if (frameHeight.HasValue)

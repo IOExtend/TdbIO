@@ -29,7 +29,8 @@ internal static class Cli
           tables    The table sections of a model database (.db1) or a DBV@ file, one line each.
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
           export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
-                    Drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin) export as native JSON.
+                    Drawing snapshots (.dg.dpm), profile catalogs (profdb.bin) and shape files (.xml, .tez)
+                    export as native JSON.
 
         Arguments:
           <file>    Path to input file (.db1, .db2, DBV@, etc.).
@@ -320,6 +321,18 @@ internal static class Cli
                 Add("properties", profiles.Properties.Count);
                 Add("definitions", profiles.Definitions.Count);
                 break;
+            case ShapeDefinitionDocument shape:
+                Add("version", shape.Version);
+                Add("name", shape.Name);
+                Add("shapeId", shape.ShapeId.ToString("D"));
+                Add("geometryId", shape.GeometryId.ToString("D"));
+                break;
+            case ShapeGeometryDocument geometry:
+                Add("geometryId", geometry.GeometryId?.ToString("D"));
+                Add("points", geometry.Points.Count);
+                Add("faces", geometry.Faces.Count);
+                Add("edges", geometry.Edges.Count);
+                break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
                 break;
@@ -439,10 +452,14 @@ internal static class Cli
             return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
         if (doc is ProfileCatalogDocument catalog)
             return ExportNativeJson(w, cmd, catalog.ToJson, catalog.WriteJson, "Profile catalog");
+        if (doc is ShapeDefinitionDocument shape)
+            return ExportNativeJson(w, cmd, shape.ToJson, shape.WriteJson, "Shape definition");
+        if (doc is ShapeGeometryDocument geometry)
+            return ExportNativeJson(w, cmd, geometry.ToJson, geometry.WriteJson, "Shape geometry");
 
         var geometryWarnings = new List<string>();
         if (doc is not Db1Document db1)
-            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm) or profile catalog (profdb.bin), not {doc.Kind}.");
+            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm), profile catalog (profdb.bin) or shape file, not {doc.Kind}.");
         var model = db1.ReadModel();
         model.ValidateFiniteNumbers();
 

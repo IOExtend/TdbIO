@@ -90,7 +90,11 @@ public static class TdbFile
         ReadOnlySpan<byte> head = buffer.AsSpan(0, n);
         if (Gzip.IsGzip(head))
         {
-            byte[] payload = Gzip.Unpack(InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), cap);
+            TdbFileKind kind = KindDetector.FromRaw(head, fileName);
+            long unpackedCap = kind is TdbFileKind.ShapeGeometry or TdbFileKind.ShapeDefinition
+                ? Math.Min(cap, TextMaxLength)
+                : cap;
+            byte[] payload = Gzip.Unpack(InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), unpackedCap);
             return KindDetector.FromUnpacked(payload) switch
             {
                 TdbFileKind.Db1 => Db1Document.Create(payload, options.TextEncoding),
@@ -100,6 +104,8 @@ public static class TdbFile
                 TdbFileKind.GuidMapper => GuidMapperDocument.Create(payload),
                 TdbFileKind.Dbv => DbvDocument.Create(payload, options.TextEncoding),
                 TdbFileKind.ProfileCatalog => ProfileCatalogDocument.Create(payload, options.TextEncoding),
+                TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(payload),
+                TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(payload),
                 _ => throw NotRecognised(),
             };
         }
@@ -114,6 +120,8 @@ public static class TdbFile
             TdbFileKind.Nc1 => Nc1Document.Create(ReadText(stream, head, cap)),
             TdbFileKind.Template => TemplateDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.Report => ReportDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(ReadText(stream, head, cap)),
+            TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(ReadText(stream, head, cap)),
             _ => throw NotRecognised(),
         };
     }

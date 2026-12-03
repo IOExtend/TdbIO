@@ -290,6 +290,8 @@ internal static class ModelBuilder
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
                 LocalFrame = localFrame,
                 StoredGeometry = geometry,
+                CatalogShapeId = obj is { Type: 2, Subtype: 5 } && pa is { ObjType: 2, FormType: 105, Profile: "" } &&
+                    Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null,
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
                 ISectionPlacement = ReadISectionPlacement(obj, position),

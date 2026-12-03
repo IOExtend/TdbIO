@@ -4,7 +4,7 @@ namespace TdbIO.Internal;
 internal static class KindDetector
 {
     /// <summary>Bytes inflated from a gzip head to classify it; enough for the longest signature.</summary>
-    public const int PeekLength = 32;
+    public const int PeekLength = 128;
 
     /// <summary>The kind of unpacked gzip data, from its first bytes.</summary>
     public static TdbFileKind FromUnpacked(ReadOnlySpan<byte> head)
@@ -24,7 +24,7 @@ internal static class KindDetector
         if (head.StartsWith("!Guid mapping for "u8)) return TdbFileKind.GuidMapper;
         if (head.StartsWith("DBV@"u8)) return TdbFileKind.Dbv;
         if (ProfileCatalogDocument.HasHeader(head)) return TdbFileKind.ProfileCatalog;
-        return TdbFileKind.Unknown;
+        return ShapeXmlKind(head);
     }
 
     /// <summary>The kind of a file from its first bytes as stored. Gzip data is classified by its unpacked head. A report has
@@ -43,7 +43,7 @@ internal static class KindDetector
         else if (head.StartsWith("SQLite format 3\0"u8)) kind = TdbFileKind.History;
         else if (head.StartsWith("ST\r\n"u8)) kind = TdbFileKind.Nc1;
         else if (IsTemplate(head)) kind = TdbFileKind.Template;
-        else kind = TdbFileKind.Unknown;
+        else kind = ShapeXmlKind(head);
 
         // Gzip data is never a report: Open unpacks it and rejects what it does not recognise.
         if (kind == TdbFileKind.Unknown && !Gzip.IsGzip(head) && fileName != null
@@ -53,6 +53,24 @@ internal static class KindDetector
     }
 
     private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
+
+    private static TdbFileKind ShapeXmlKind(ReadOnlySpan<byte> head)
+    {
+        if (head.StartsWith(Utf8Bom)) head = head[3..];
+        head = head.TrimStart(" \t\r\n"u8);
+        if (head.StartsWith("<?xml "u8))
+        {
+            int end = head.IndexOf("?>"u8);
+            if (end < 0) return TdbFileKind.Unknown;
+            head = head[(end + 2)..].TrimStart(" \t\r\n"u8);
+        }
+        if (IsRoot(head, "<Polymesh"u8)) return TdbFileKind.ShapeGeometry;
+        if (IsRoot(head, "<ImportPart"u8)) return TdbFileKind.ShapeDefinition;
+        return TdbFileKind.Unknown;
+
+        static bool IsRoot(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> name) =>
+            bytes.Length > name.Length && bytes.StartsWith(name) && " \t\r\n/>"u8.Contains(bytes[name.Length]);
+    }
 
     // Optional UTF-8 BOM, blanks (space, CR, LF), then the word "template" as a whole identifier.
     private static bool IsTemplate(ReadOnlySpan<byte> head)

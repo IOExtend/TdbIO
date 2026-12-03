@@ -92,6 +92,7 @@ internal static class ModelJsonWriter
             writer.WriteString("guid", p.Guid.ToString("D"));
             writer.WriteString("name", p.Name);
             writer.WriteString("profile", p.Profile);
+            if (p.CatalogShapeId is { } shapeId) writer.WriteString("catalogShapeId", shapeId);
             writer.WriteString("material", p.Material);
             writer.WriteString("mark", $"{p.Prefix}{p.PositionNumber}");
             writer.WriteString("prefix", p.Prefix);

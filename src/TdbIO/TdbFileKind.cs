@@ -48,4 +48,10 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed version 10 profile catalog (<c>profdb.bin</c>).</summary>
     ProfileCatalog,
+
+    /// <summary>A shape definition XML file from the shape catalog.</summary>
+    ShapeDefinition,
+
+    /// <summary>A shape geometry XML file, optionally gzip-compressed as a <c>.tez</c> file.</summary>
+    ShapeGeometry,
 }

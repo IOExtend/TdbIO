@@ -24,7 +24,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio info <file>` | every supported kind | `key: value` lines: the kind, its main values and the number of warnings. |
 | `tdbio tables <file>` | model databases (`.db1`), DBV@ files | A tab-separated header line, then one line per table section. |
 | `tdbio text <file>` | model databases (`.db1`) | A tab-separated header line, then one line per text chain, then one line per orphan row. |
-| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`), profile catalogs (`profdb.bin`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
+| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`), profile catalogs (`profdb.bin`), shape definitions and geometries (`.xml`, `.tez`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
 | `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
@@ -69,6 +69,17 @@ the supplied model catalog has no profile with that name. Straight angles use th
 placement and nominal dimensions agree with the profile. For parts using rectangular proxies,
 the catalog supplies height and width when both resolve by exact profile name. The usual
 profile-name estimate applies when no unambiguous pair is available.
+
+## Shape file export
+
+```sh
+tdbio info shape.xml --json
+tdbio export geometry.tez geometry.json --indent
+```
+
+Definition JSON gives the shape GUID and the separate geometry storage GUID. Geometry JSON preserves the stored
+points, zero-based outer and inner face loops, and explicit edges. Supported item parts include `catalogShapeId`
+in model JSON. Scene export still uses a proxy for items.
 
 ## Drawing snapshot export
 

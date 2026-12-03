@@ -444,6 +444,23 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ShapeGeometrySupportsInfoAndNativeExport()
+    {
+        string path = File("shape.tez", Gzip(Ascii(ShapeDocumentTests.Geometry)));
+        var (infoExit, info, infoError) = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, infoExit);
+        Assert.Empty(infoError);
+        using var header = JsonDocument.Parse(info);
+        Assert.Equal("ShapeGeometry", header.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(6, header.RootElement.GetProperty("points").GetInt32());
+        var (exportExit, json, exportError) = Run("export", path);
+        Assert.Equal(Cli.ExitOk, exportExit);
+        Assert.Empty(exportError);
+        using var mesh = JsonDocument.Parse(json);
+        Assert.Equal("VisibleEdge", mesh.RootElement.GetProperty("edges")[0].GetProperty("edgeType").GetString());
+    }
+
+    [Fact]
     public void TablesOnDrawingIsAnInputError() => AssertInputError("tables", File("x.dg", Gzip(DrawingPayload())));
 
     [Fact]

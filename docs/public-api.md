@@ -17,7 +17,7 @@ from several threads.
 | Type | Use |
 | --- | --- |
 | `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` tell the kind of a file from its first bytes (at most 64 KiB) without reading it whole; they never throw for the content and give `Unknown` for data that is short, cut or not recognised. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed; `fileName` is used only to recognise reports. |
-| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`. |
+| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
 
@@ -542,6 +542,16 @@ and sharp tips. It checks the recorded section area, exposed area per metre and 
 moment of inertia.
 `Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
 bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
+
+## Shape catalogs
+
+`ShapeDefinitionDocument` reads the version 1.0 `ImportPart` XML from `Shapes`. Its `ShapeId` identifies
+the definition and its separate `GeometryId` identifies the file in `ShapeGeometries`. `ModelPart.CatalogShapeId`
+matches `ShapeId` for supported catalog items.
+
+`ShapeGeometryDocument` reads raw or gzip-compressed `Polymesh` XML. It keeps the points in shape coordinates,
+each face's zero-based outer and inner loops, and the explicit stored edges. Both document types expose the
+unpacked XML and can write native JSON with `ToJson()` or `WriteJson()`.
 
 ## Files next to the model
 
