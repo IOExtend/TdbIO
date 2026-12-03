@@ -366,21 +366,21 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (part.ResolveAngleMemberGeometry() is { } angleMember)
+            if (part.ResolveAngleProfileGeometry(options.ProfileCatalog) is { } angle)
             {
-                if (options.ProfileCatalog is { } angleCatalog &&
-                    angleCatalog.TryGetAngleSection(part.Profile, out var angle) && angle.Section == angleMember.Section &&
-                    AngleSectionMesh.Create(nextGeomId, angleMember, angle.RootRadius, angle.ToeRadius)
-                        is { } angleMesh)
+                var angleMesh = AngleSectionMesh.Create(nextGeomId, angle);
+                if (angleMesh is null && angle.UsesCatalog && part.ResolveAngleProfileGeometry() is { } parametric)
                 {
-                    if (AddSectionGeometry(angleMesh)) catalogAngleSectionCount++;
-                    continue;
+                    angle = parametric;
+                    angleMesh = AngleSectionMesh.Create(nextGeomId, angle);
                 }
-                if (angleMember.ParametricRootRadius is { } root &&
-                    AngleSectionMesh.Create(nextGeomId, angleMember, rootRadius: root, toeRadius: 0)
-                        is { } parametricAngle)
+                if (angleMesh is not null)
                 {
-                    if (AddSectionGeometry(parametricAngle)) parametricAngleSectionCount++;
+                    if (AddSectionGeometry(angleMesh))
+                    {
+                        if (angle.UsesCatalog) catalogAngleSectionCount++;
+                        else parametricAngleSectionCount++;
+                    }
                     continue;
                 }
             }

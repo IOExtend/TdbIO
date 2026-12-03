@@ -244,6 +244,29 @@ public class ModelBoltFrameTests
     }
 
     [Fact]
+    public void ResolvesCatalogAndParametricAngleBoundariesInSectionCoordinates()
+    {
+        var catalog = AngleCatalog();
+        var catalogPart = AngleMember(new(100, 80, 8), "ANGLE");
+        Assert.Null(catalogPart.ResolveAngleProfileGeometry());
+        Assert.Null(AngleMember(new(100, 80, 8), "angle").ResolveAngleProfileGeometry(catalog));
+        Assert.Null(AngleMember(new(100, 81, 8), "ANGLE").ResolveAngleProfileGeometry(catalog));
+
+        var exact = Assert.IsType<ModelAngleProfileGeometry>(catalogPart.ResolveAngleProfileGeometry(catalog));
+        Assert.True(exact.UsesCatalog);
+        Assert.Equal(new ModelAngleBoundaryArc(3, 95, 5, 0, 1, -1), exact.HeightToe);
+        Assert.Equal(new ModelAngleBoundaryArc(20, 20, 12, -1, 0, 1), exact.Root);
+        Assert.Equal(new ModelAngleBoundaryArc(75, 3, 5, 0, 1, -1), exact.WidthToe);
+        Assert.Equal(catalogPart.ResolveAngleMemberGeometry(), exact.Member);
+
+        var parametric = Assert.IsType<ModelAngleProfileGeometry>(AngleMember(profile: "ANGLE").ResolveAngleProfileGeometry(catalog));
+        Assert.False(parametric.UsesCatalog);
+        Assert.Equal(new ModelAngleBoundaryArc(10, 135, 0, 0, 1, -1), parametric.HeightToe);
+        Assert.Equal(new ModelAngleBoundaryArc(25, 25, 15, -1, 0, 1), parametric.Root);
+        Assert.Equal(new ModelAngleBoundaryArc(85, 10, 0, 0, 1, -1), parametric.WidthToe);
+    }
+
+    [Fact]
     public void UsesExactCatalogAngleRadiiAtTheRootAndBothToes()
     {
         var part = AngleMember(new(100, 80, 8), "ANGLE");

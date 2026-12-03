@@ -34,6 +34,17 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static ModelAngleProfileGeometry? ReadAngleProfile(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        if (ReadAngle(part) is not { } member)
+            return null;
+
+        if (catalog is not null && catalog.TryGetAngleSection(part.Profile, out var angle) && angle.Section == member.Section)
+            return new(member, angle.RootRadius, angle.ToeRadius, true);
+
+        return member.ParametricRootRadius is { } root ? new(member, root, 0, false) : null;
+    }
+
     internal static ModelISectionMemberGeometry? ReadISection(ModelPart part, ProfileCatalogDocument? catalog)
     {
         if (part is not { ISectionPlacement: { } placement, TaperedISection: null } ||

@@ -525,8 +525,10 @@ are ordered along the split plate normal.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
-The root radius is known for the square-toed parametric variant. The scene
-adapter can also obtain the root and toe radii from a matching profile catalog.
+`ModelPart.ResolveAngleProfileGeometry(profileCatalog)` also gives the root and
+toe arcs in millimetres measured from the outside corner along both legs.
+A catalog definition must match the exact profile name and dimensions. For a
+confirmed square-toed parametric profile, the toe arc radii are zero.
 
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
 objects to bolt groups by view and GUID. For a face-on snapshot view, it

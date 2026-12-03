@@ -539,6 +539,13 @@ public sealed class ModelPart : ModelObject
     /// <summary>Resolves the nominal positioned section of a supported straight angle member before cuts and fittings.</summary>
     public ModelAngleMemberGeometry? ResolveAngleMemberGeometry() => Internal.StraightMemberFrameReader.ReadAngle(this);
 
+    /// <summary>Resolves the positioned angle and its root and toe arcs before cuts and fittings.</summary>
+    /// <param name="profileCatalog">An optional catalog whose exact name and section dimensions must agree with the part.</param>
+    /// <returns>The geometry from the matching catalog or a confirmed parametric profile,
+    /// or null when placement or corner geometry is unresolved.</returns>
+    public ModelAngleProfileGeometry? ResolveAngleProfileGeometry(ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.StraightMemberFrameReader.ReadAngleProfile(this, profileCatalog);
+
     /// <summary>The dimensions of a supported straight or swept solid rectangular section.</summary>
     public ModelRectangularSection? RectangularSection { get; internal init; }
 

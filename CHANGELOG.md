@@ -56,6 +56,7 @@ API between minor releases.
 - Native readers and JSON export for shape definitions and polygon geometry (`.xml`, `.tez`). Model parts expose the catalog shape GUID for supported items.
 - Scene JSON and HTML can draw catalog items from a supplied shape catalog, including polygon faces with holes and open surfaces.
 - Scene JSON and HTML extrude the confirmed parametric L135×85×10 angle with a rounded root and square toes.
+- The native angle profile supplies the same root and toe arcs to the scene adapter and bolt passage solver.
 - The model reads supported round type-38 operands. Scene JSON and HTML join a confirmed coaxial operand to its round host as one stepped solid.
 - The model reads supported triangular type-39 bevel cutters. Scene JSON and HTML subtract their finite prisms.
 - The model and scene reconstruct straight-edged form-2 `PL` plates when the stored contour origin confirms a signed depth-1 offset.

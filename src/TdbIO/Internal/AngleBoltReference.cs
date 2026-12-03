@@ -1,21 +1,20 @@
 namespace TdbIO.Internal;
 
-internal sealed record AngleBoltReference(ModelAngleMemberGeometry Member, double RootRadius, double ToeRadius,
+internal sealed record AngleBoltReference(ModelAngleProfileGeometry Geometry,
     ModelVector3D FirstPoint, ModelVector3D SecondPoint)
 {
+    internal ModelAngleMemberGeometry Member => Geometry.Member;
+
     internal static AngleBoltReference? Read(ModelBoltPenetration passage) => Read(passage, null);
 
     internal static AngleBoltReference? Read(ModelBoltPenetration passage, ProfileCatalogDocument? catalog)
     {
         if (passage.FirstLocalPoint is not { } first || passage.SecondLocalPoint is not { } second ||
             passage.First.Part is not { IsCuttingOperand: false } part ||
-            part.ResolveAngleMemberGeometry() is not { } member)
+            part.ResolveAngleProfileGeometry(catalog) is not { } geometry)
             return null;
 
-        if (catalog is not null && catalog.TryGetAngleSection(part.Profile, out var angle) && angle.Section == member.Section)
-            return new(member, angle.RootRadius, angle.ToeRadius, first, second);
-
-        return member.ParametricRootRadius is { } root ? new(member, root, 0, first, second) : null;
+        return new(geometry, first, second);
     }
 
     internal AngleBoltReference WithStoredWidthCenter(ModelPart part, double faceTolerance)
@@ -37,10 +36,13 @@ internal sealed record AngleBoltReference(ModelAngleMemberGeometry Member, doubl
 
         return this with
         {
-            Member = Member with
+            Geometry = Geometry with
             {
-                StartCorner = Shift(Member.StartCorner),
-                EndCorner = Shift(Member.EndCorner)
+                Member = Member with
+                {
+                    StartCorner = Shift(Member.StartCorner),
+                    EndCorner = Shift(Member.EndCorner)
+                }
             }
         };
 
@@ -59,11 +61,10 @@ internal sealed record AngleBoltReference(ModelAngleMemberGeometry Member, doubl
             return false;
 
         var section = Member.Section;
-        double flatStart = section.Thickness + RootRadius;
         return Opposite(Member.WidthAxis, 0, section.Thickness) &&
-            Within(Member.HeightAxis, ToeRadius - section.Height, -flatStart) ||
+            Within(Member.HeightAxis, -Geometry.HeightToe.CenterHeight, -Geometry.Root.CenterHeight) ||
             Opposite(Member.HeightAxis, -section.Thickness, 0) &&
-            Within(Member.WidthAxis, flatStart, section.Width - ToeRadius);
+            Within(Member.WidthAxis, Geometry.Root.CenterWidth, Geometry.WidthToe.CenterWidth);
 
         bool Within(ModelVector3D axis, double low, double high)
         {
@@ -91,32 +92,37 @@ internal sealed record AngleBoltReference(ModelAngleMemberGeometry Member, doubl
             is not { } cut)
             return [];
 
-        double thickness = section.Thickness, rootCenter = thickness + RootRadius;
+        double thickness = section.Thickness;
+        var root = Geometry.Root;
+        var heightToe = Geometry.HeightToe;
+        var widthToe = Geometry.WidthToe;
         cut.AtWidth(thickness);
         cut.AtHeight(thickness);
-        cut.AtWidth(rootCenter);
-        cut.AtHeight(rootCenter);
-        cut.AtCircle(rootCenter, rootCenter, RootRadius);
+        AddCorner(root);
 
-        double toeInner = thickness - ToeRadius, toeHeight = section.Height - ToeRadius, toeWidth = section.Width - ToeRadius;
-        if (ToeRadius > 0)
+        if (Geometry.ToeRadius > 0)
         {
-            cut.AtWidth(toeInner);
-            cut.AtHeight(toeInner);
-            cut.AtWidth(toeWidth);
-            cut.AtHeight(toeHeight);
-            cut.AtCircle(toeInner, toeHeight, ToeRadius);
-            cut.AtCircle(toeWidth, toeInner, ToeRadius);
+            AddCorner(heightToe);
+            AddCorner(widthToe);
         }
 
         return cut.GetSegments(frame, point, (w, h) =>
-            InLegOrRoot(w, h) && InsideToe(w, h, toeInner, toeHeight) && InsideToe(w, h, toeWidth, toeInner));
+            InLegOrRoot(w, h) && InsideToe(w, h, heightToe) && InsideToe(w, h, widthToe));
+
+        void AddCorner(ModelAngleBoundaryArc corner)
+        {
+            cut.AtWidth(corner.CenterWidth);
+            cut.AtHeight(corner.CenterHeight);
+            cut.AtCircle(corner.CenterWidth, corner.CenterHeight, corner.Radius);
+        }
 
         bool InLegOrRoot(double w, double h) => w < thickness - tolerance || h < thickness - tolerance ||
-            w < rootCenter && h < rootCenter && double.Hypot(rootCenter - w, rootCenter - h) > RootRadius + tolerance;
+            w < root.CenterWidth && h < root.CenterHeight &&
+            double.Hypot(root.CenterWidth - w, root.CenterHeight - h) > root.Radius + tolerance;
 
-        bool InsideToe(double w, double h, double centerW, double centerH) =>
-            ToeRadius == 0 || w <= centerW || h <= centerH || double.Hypot(w - centerW, h - centerH) < ToeRadius - tolerance;
+        bool InsideToe(double w, double h, ModelAngleBoundaryArc toe) =>
+            toe.Radius == 0 || w <= toe.CenterWidth || h <= toe.CenterHeight ||
+            double.Hypot(w - toe.CenterWidth, h - toe.CenterHeight) < toe.Radius - tolerance;
     }
 
     private ModelVector3D RelativeTo(ModelVector3D point) => new(
