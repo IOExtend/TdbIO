@@ -122,8 +122,8 @@ public static class TdbSceneReader
         int boltPassageGroupCount = 0;
         var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
-        var roundExtensions = options.GenerateGeometry ? RoundSectionMesh.FindExtensions(model) : [];
-        var joinedOperands = roundExtensions.Values.Select(extension => extension.OperandId).ToHashSet();
+        var roundExtensions = options.GenerateGeometry ? model.ResolveRoundExtensions() : null;
+        var joinedOperands = roundExtensions?.Values.Select(extension => extension.OperandId).ToHashSet();
         int partCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
@@ -192,7 +192,7 @@ public static class TdbSceneReader
         // 2. Parts
         foreach (var part in model.Parts)
         {
-            if (part.IsCuttingOperand || joinedOperands.Contains(part.Id))
+            if (part.IsCuttingOperand || joinedOperands?.Contains(part.Id) == true)
                 continue;
 
             partCount++;
@@ -282,9 +282,9 @@ public static class TdbSceneReader
             }
 
             if (!options.GenerateGeometry) continue;
-            if (roundExtensions.TryGetValue(part.Id, out var roundExtension))
+            if (roundExtensions is not null && roundExtensions.TryGetValue(part.Id, out var roundExtension))
             {
-                AddGeometry(roundExtension.Create(nextGeomId));
+                AddGeometry(RoundSectionMesh.CreateExtension(nextGeomId, roundExtension));
                 roundSectionCount++;
                 continue;
             }

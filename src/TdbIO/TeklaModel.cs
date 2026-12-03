@@ -82,6 +82,12 @@ public sealed partial class TeklaModel
     /// <summary>Resolved fittings and plane cuts in relationship row order.</summary>
     public IReadOnlyList<ModelPlaneOperation> PlaneOperations { get; internal init; } = [];
 
+    /// <summary>Resolves supported coaxial round extensions, keyed by host part identifier.</summary>
+    /// <remarks>Each result requires a single type-38 relationship with an unshared solid operand and verified
+    /// end-to-end placement. The host and operand remain in <see cref="Parts"/>.</remarks>
+    public IReadOnlyDictionary<int, ModelRoundExtension> ResolveRoundExtensions() =>
+        Internal.StraightMemberFrameReader.ReadRoundExtensions(Parts);
+
     /// <summary>Finds any model object by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelObject? FindObject(int id) => _objectsById.GetValueOrDefault(id);
 

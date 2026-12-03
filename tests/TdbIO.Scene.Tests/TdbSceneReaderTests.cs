@@ -695,6 +695,25 @@ public sealed partial class TdbSceneReaderTests
         var model = new TeklaModel(doc, Guid.NewGuid(), assemblies: [], parts: [operand, host], bolts: [], welds: [],
             objects: [operand, host]);
 
+        var extensions = model.ResolveRoundExtensions();
+        if (joined)
+        {
+            var extension = Assert.Single(extensions);
+            Assert.Equal(host.Id, extension.Key);
+            Assert.Equal(new ModelRoundExtension(operand.Id, new(0, 0, 0), new(400, 0, 0), new(600, 0, 0),
+                new(1, 0, 0), new(0, 0, 1), new(0, -1, 0), 10, 8), extension.Value);
+
+            var sharedHost = Assert.Single(SinglePartModel("D20", null, null, id: 103).Parts);
+            sharedHost.GeometryOperations = [new(new(2, 38, sharedHost.Id, operand.Id, "", 0), operand)];
+            var sharedModel = new TeklaModel(doc, Guid.NewGuid(), [], [host, operand, sharedHost], [], [],
+                [host, operand, sharedHost]);
+            Assert.Empty(sharedModel.ResolveRoundExtensions());
+        }
+        else
+        {
+            Assert.Empty(extensions);
+        }
+
         var result = TdbSceneReader.Read(model);
         Assert.Equal(1, result.RoundSectionCount);
         Assert.Equal(joined ? 1 : 2, result.PartCount);

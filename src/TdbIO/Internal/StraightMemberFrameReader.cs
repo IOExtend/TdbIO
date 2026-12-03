@@ -30,11 +30,63 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static IReadOnlyDictionary<int, ModelRoundExtension> ReadRoundExtensions(IReadOnlyList<ModelPart> parts)
+    {
+        var owners = parts.SelectMany(part => part.GeometryOperations)
+            .Where(operation => operation.Relation.Type == 38).ToLookup(operation => operation.Operand.Id);
+        var result = new Dictionary<int, ModelRoundExtension>();
+        foreach (var part in parts)
+        {
+            if (part.GeometryOperations is [var operation] && operation.Relation.Type == 38 &&
+                owners[operation.Operand.Id].Count() == 1 && ReadRoundExtension(part, operation.Operand) is { } extension)
+                result.Add(part.Id, extension);
+        }
+        return result.AsReadOnly();
+    }
+
+    private static ModelRoundExtension? ReadRoundExtension(ModelPart part, ModelPart operand)
+    {
+        if (part is not { IsCuttingOperand: false, PlaneOperations.Count: 0, RoundSection: { InnerDiameter: 0 } section,
+                ISectionPlacement: { HeightFactor: 0, WidthFactor: 0 } } ||
+            operand is not { Type: 38, Subtype: 0, IsCuttingOperand: false, PlaneOperations.Count: 0,
+                GeometryOperations.Count: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame: { } local,
+                RoundSection: { InnerDiameter: 0 } tip, ISectionPlacement: { HeightFactor: 0, WidthFactor: 0 } } ||
+            !(tip.OuterDiameter > 0 && section.OuterDiameter > tip.OuterDiameter && double.IsFinite(section.OuterDiameter)) ||
+            Read(part, 0, 0, 0, 0) is not { } body || Read(start, end, local.Axes, 0, 0, 0, 0) is not { } added)
+            return null;
+
+        const double jointTolerance = 1e-6;
+        var origin = new ModelVector3D(local.Origin.X, local.Origin.Y, local.Origin.Z);
+        var delta = Difference(added.End, body.End);
+        double length = delta.Dot(body.Axis);
+        var axialEnd = new ModelVector3D(body.End.X + body.Axis.X * length,
+            body.End.Y + body.Axis.Y * length, body.End.Z + body.Axis.Z * length);
+        if (!(length > 0 && Close(added.Start, origin) && Close(added.Start, body.End) && Close(added.End, axialEnd)))
+            return null;
+
+        return new(operand.Id, body.Start, body.End, axialEnd, body.Axis, body.WidthAxis, body.HeightAxis,
+            section.OuterDiameter / 2, tip.OuterDiameter / 2);
+
+        static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+
+        static bool Close(ModelVector3D a, ModelVector3D b)
+        {
+            var delta = Difference(a, b);
+            return delta.Dot(delta) <= jointTolerance * jointTolerance;
+        }
+    }
+
     private static PlacedFrame? Read(ModelPart part, double startOffset, double endOffset, double heightOffset, double widthOffset)
     {
         if (part is not { Type: 2, Subtype: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame.Axes: { } axes })
             return null;
 
+        return Read(start, end, axes, startOffset, endOffset, heightOffset, widthOffset);
+    }
+
+    private static PlacedFrame? Read(ModelPoint start, ModelPoint end, CoordsysAxesRow axes,
+        double startOffset, double endOffset, double heightOffset, double widthOffset)
+    {
         var direction = new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z);
         if (direction.Unit() is not { } along || axes.FirstDirection.Unit() is not { } savedAlong ||
             axes.SecondDirection.Unit() is not { } savedHeight)

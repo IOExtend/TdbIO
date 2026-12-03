@@ -7,47 +7,6 @@ internal static class RoundSectionMesh
     internal const int Segments = 72;
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
 
-    internal static Dictionary<int, Extension> FindExtensions(TeklaModel model)
-    {
-        var owners = model.Parts.SelectMany(part => part.GeometryOperations)
-            .Where(operation => operation.Relation.Type == 38).ToLookup(operation => operation.Operand.Id);
-        var result = new Dictionary<int, Extension>();
-        foreach (var part in model.Parts)
-        {
-            if (part.GeometryOperations is [var operation] && operation.Relation.Type == 38 &&
-                owners[operation.Operand.Id].Count() == 1 && ReadExtension(part, operation.Operand) is { } extension)
-                result.Add(part.Id, extension);
-        }
-        return result;
-    }
-
-    private static Extension? ReadExtension(ModelPart part, ModelPart operand)
-    {
-        const double jointToleranceMetres = 1e-9;
-        if (part is not { IsCuttingOperand: false, PlaneOperations.Count: 0, StartPoint: { } start, EndPoint: { } end,
-                RoundSection: { InnerDiameter: 0 } section, ISectionPlacement: { HeightFactor: 0, WidthFactor: 0 } } ||
-            operand is not { Type: 38, Subtype: 0, IsCuttingOperand: false, PlaneOperations.Count: 0,
-                GeometryOperations.Count: 0, StartPoint: { } operandStart, EndPoint: { } operandEnd,
-                LocalFrame: { } local, RoundSection: { InnerDiameter: 0 } tip,
-                ISectionPlacement: { HeightFactor: 0, WidthFactor: 0 } } ||
-            !(tip.OuterDiameter > 0 && section.OuterDiameter > tip.OuterDiameter && double.IsFinite(section.OuterDiameter)) ||
-            SectionExtrusionFrame.Create(part, start, end) is not { } frame ||
-            SectionExtrusionFrame.Create(local, operandStart, operandEnd) is not { } added)
-            return null;
-
-        var origin = new Vector3d(local.Origin.X * Metres, local.Origin.Y * Metres, local.Origin.Z * Metres);
-        Vector3d delta = added.End - frame.End;
-        double length = Vector3d.Dot(delta, frame.Axis);
-        Vector3d axial = frame.Axis * length;
-        if (!((added.Start - origin).Length <= jointToleranceMetres &&
-              (added.Start - frame.End).Length <= jointToleranceMetres &&
-              (delta - axial).Length <= jointToleranceMetres && length > 0))
-            return null;
-
-        return new(operand.Id, frame, frame.End + axial,
-            section.OuterDiameter * (Metres / 2), tip.OuterDiameter * (Metres / 2));
-    }
-
     internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end, ModelRoundSection section)
     {
         double outer = section.OuterDiameter * (Metres / 2);
@@ -108,37 +67,40 @@ internal static class RoundSectionMesh
     private static Vector3d[] Ring(Vector3d[] radial, Vector3d center, double radius) =>
         radial.Select(direction => center + direction * radius).ToArray();
 
-    internal readonly record struct Extension(int OperandId, SectionExtrusionFrame Frame, Vector3d End,
-        double BodyRadius, double TipRadius)
+    internal static SceneGeometry CreateExtension(int id, ModelRoundExtension extension)
     {
-        internal SceneGeometry Create(int id)
+        var frame = new SectionExtrusionFrame(Vector(extension.StartCenter) * Metres, Vector(extension.ShoulderCenter) * Metres,
+            Vector(extension.Axis), Vector(extension.WidthAxis), Vector(extension.HeightAxis));
+        Vector3d end = Vector(extension.EndCenter) * Metres;
+        double bodyRadius = extension.BodyRadius * Metres;
+        double tipRadius = extension.TipRadius * Metres;
+        var radial = Radial(frame);
+        var bodyStart = Ring(radial, frame.Start, bodyRadius);
+        var bodyEnd = Ring(radial, frame.End, bodyRadius);
+        var tipStart = Ring(radial, frame.End, tipRadius);
+        var tipEnd = Ring(radial, end, tipRadius);
+        var vertices = new List<Vector3d>(10 * Segments);
+        var normals = new List<Vector3d>(10 * Segments);
+        var indices = new List<int>(24 * Segments);
+        var forward = Enumerable.Repeat(frame.Axis, Segments).ToArray();
+        var backward = Enumerable.Repeat(-frame.Axis, Segments).ToArray();
+        AddBand(Enumerable.Repeat(frame.Start, Segments).ToArray(), bodyStart, backward);
+        AddBand(bodyStart, bodyEnd, radial);
+        AddBand(bodyEnd, tipStart, forward);
+        AddBand(tipStart, tipEnd, radial);
+        AddBand(tipEnd, Enumerable.Repeat(end, Segments).ToArray(), forward);
+        return new SceneGeometry
         {
-            var radial = Radial(Frame);
-            var bodyStart = Ring(radial, Frame.Start, BodyRadius);
-            var bodyEnd = Ring(radial, Frame.End, BodyRadius);
-            var tipStart = Ring(radial, Frame.End, TipRadius);
-            var tipEnd = Ring(radial, End, TipRadius);
-            var vertices = new List<Vector3d>(10 * Segments);
-            var normals = new List<Vector3d>(10 * Segments);
-            var indices = new List<int>(24 * Segments);
-            var forward = Enumerable.Repeat(Frame.Axis, Segments).ToArray();
-            var backward = Enumerable.Repeat(-Frame.Axis, Segments).ToArray();
-            AddBand(Enumerable.Repeat(Frame.Start, Segments).ToArray(), bodyStart, backward);
-            AddBand(bodyStart, bodyEnd, radial);
-            AddBand(bodyEnd, tipStart, forward);
-            AddBand(tipStart, tipEnd, radial);
-            AddBand(tipEnd, Enumerable.Repeat(End, Segments).ToArray(), forward);
-            return new SceneGeometry
-            {
-                Id = id,
-                Topology = SceneTopology.Triangles,
-                Vertices = vertices,
-                Normals = normals,
-                Indices = indices,
-            };
+            Id = id,
+            Topology = SceneTopology.Triangles,
+            Vertices = vertices,
+            Normals = normals,
+            Indices = indices,
+        };
 
-            void AddBand(Vector3d[] first, Vector3d[] second, Vector3d[] ringNormals) =>
-                HollowExtrusionMesh.AppendBand(vertices, normals, indices, first, second, ringNormals);
-        }
+        void AddBand(Vector3d[] first, Vector3d[] second, Vector3d[] ringNormals) =>
+            HollowExtrusionMesh.AppendBand(vertices, normals, indices, first, second, ringNormals);
+
+        static Vector3d Vector(ModelVector3D v) => new(v.X, v.Y, v.Z);
     }
 }

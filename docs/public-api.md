@@ -641,6 +641,11 @@ For a solid form-50 `D` section with a signed shift in centered depth mode, `Mod
 and `roundSection.depthOffset` expose the offset along local Z in millimetres when the K10 origin confirms it.
 The scene uses it to place both ends of the cylinder relative to the K13 reference axis.
 
+`TeklaModel.ResolveRoundExtensions()` identifies supported narrower, solid round operands on the same
+axis at the end of a round host. Results are keyed by host part identifier and provide the operand
+identifier, section axes, face centers and radii in model units. Both records remain available in
+the model and native JSON.
+
 A supported `PHI` profile with equal flanges exposes `ModelPart.TaperedISection` and
 the `taperedISection` object in native JSON. This includes the heights at the two reference
 points, web and flange sizes, and the lower flange offset along local Y, all in millimetres.
@@ -734,8 +739,8 @@ from native D and PD profiles. The optional catalog also provides circular and r
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
 placement. Without catalog radii the adapter also supports the parametric `L135×85×10` angle. The scene builds
 straight rectangular parts from their native dimensions and supported placement.
-For a supported type-38 relationship, a centered solid round operand that meets the end of its round host
-on the same axis forms a single stepped mesh. Both records remain in the native model and JSON.
+The adapter uses `TeklaModel.ResolveRoundExtensions()` to build a single stepped mesh for each
+resolved type-38 relationship.
 For these reconstructed straight profiles the adapter applies `ModelPlaneOperation.IsFitting` operations by
 projecting an end ring along the reference axis onto the fitting plane. The nearer end of the stored reference
 axis selects the ring. Coincident fittings are combined, conflicting fittings leave the end ring at its base
