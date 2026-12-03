@@ -612,8 +612,13 @@ internal static class ModelBuilder
 
             reinforcement.ReferencePath = ReinforcementPathReader.Read(first, definition.Offset + 1 + idOffset,
                 frame, origin.Offset + 1, basis, points);
-            if (reinforcement.Subtype != 0 || attribute is not { } attributeRow || setting is not { } settingRow ||
-                !HasNeutralSingleBarPlacement(definition, attributeRow, settingRow, points))
+            if (attribute is not { } attributeRow || setting is not { } settingRow) continue;
+            if (reinforcement.Subtype == 1)
+            {
+                reinforcement.StraightGroupCandidate = ResolveStraightGroup(reinforcement, definition, attributeRow, settingRow, basis);
+                continue;
+            }
+            if (reinforcement.Subtype != 0 || !HasNeutralSingleBarPlacement(definition, attributeRow, settingRow, points))
                 continue;
 
             ReadOnlySpan<byte> source = definition.Body.Span;
@@ -626,6 +631,60 @@ internal static class ModelBuilder
                 double.IsFinite(Bytes.F64(source, 40)) && Bytes.F64(source, 40) != 0 &&
                 Bytes.I32(source, 48) == 0 && Bytes.I32(source, 52) != 0;
         }
+    }
+
+    private static ModelStraightReinforcementGroup? ResolveStraightGroup(ModelReinforcement reinforcement,
+        TableRow definition, TableRow attribute, TableRow settings, TableRow basis)
+    {
+        if (reinforcement is not
+            {
+                ReferencePath: [var start, var end],
+                Hooks: [var firstHook, var lastHook],
+                Distribution:
+                {
+                    PlacementPoints: [var first, var last, var third, var fourth],
+                    SpacingModeCode: 2 or 3,
+                } distribution,
+            } || firstHook != default || lastHook != default || third != default || fourth != default)
+            return null;
+
+        ReadOnlySpan<byte> source = definition.Body.Span;
+        ReadOnlySpan<byte> flags = settings.Body.Span;
+        if (source[8..16].IndexOfAnyExcept((byte)0) >= 0 || source[32..].IndexOfAnyExcept((byte)0) >= 0 ||
+            Bytes.I32(attribute.Body.Span, ReinforcementPathReader.AttributeTailOffset) != 0 ||
+            Bytes.I32(flags, 4) != 0 || Bytes.I32(flags, 8) != 7 || Bytes.I32(flags, 16) != 0 ||
+            Bytes.I32(flags, 28) != 1 || flags[32..44].IndexOfAnyExcept((byte)0) >= 0 ||
+            Bytes.I32(flags, 44) != 1 || flags[48..].IndexOfAnyExcept((byte)0) >= 0)
+            return null;
+
+        var delta = ReinforcementPathReader.TransformVector(basis,
+            new ModelVector3D(last.X - first.X, last.Y - first.Y, last.Z - first.Z));
+        double span = double.Hypot(double.Hypot(delta.X, delta.Y), delta.Z);
+        var axis = new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z);
+        double length = double.Hypot(double.Hypot(axis.X, axis.Y), axis.Z);
+        if (!(span > 1e-6 && length > 1e-6 && double.IsFinite(span) && double.IsFinite(length)))
+            return null;
+        double projection = (axis.X / length) * delta.X + (axis.Y / length) * delta.Y + (axis.Z / length) * delta.Z;
+        if (!(Math.Abs(projection) <= 1e-6 * span) ||
+            !IsTranslatedPointFinite(start, delta) || !IsTranslatedPointFinite(end, delta))
+            return null;
+
+        // The stored pair spans the two outermost bars. For the supported target-spacing
+        // layout the first scalar is the target and the remaining gap slots are zero.
+        if (distribution.RequestedBarCount == 2)
+            return new ModelStraightReinforcementGroup(2, delta);
+        var values = distribution.SpacingValues;
+        if (distribution.SpacingModeCode != 3 || values.Count == 0 || values.Count == int.MaxValue)
+            return null;
+        double target = values[0];
+        if (!(target > 0 && target * (values.Count - 1) < span - 1e-6 && span - 1e-6 <= target * values.Count))
+            return null;
+        for (int i = 1; i < values.Count; i++)
+            if (values[i] != 0) return null;
+        return new ModelStraightReinforcementGroup(values.Count + 1, delta);
+
+        static bool IsTranslatedPointFinite(ModelVector3D p, ModelVector3D v) =>
+            double.IsFinite(p.X + v.X) && double.IsFinite(p.Y + v.Y) && double.IsFinite(p.Z + v.Z);
     }
 
     private static bool HasNeutralSingleBarPlacement(TableRow definition, TableRow attribute, TableRow setting,

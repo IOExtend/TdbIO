@@ -13,6 +13,7 @@ API between minor releases.
 - Reinforcement exposes catalog grade and size. Scene JSON and HTML can draw verified straight single bars from an explicitly supplied `rebar_database.inp`.
 - The native reinforcement model and JSON expose stored internal bend radii and hook dimensions.
 - The native model reconstructs the centerline of supported U-shaped bars with identical outward semicircular hooks. Scene JSON and HTML draw them when supplied with a reinforcement catalog.
+- The native model resolves supported uniform straight reinforcement groups. Scene JSON and HTML instance a shared circular mesh at each bar position when supplied with a reinforcement catalog.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

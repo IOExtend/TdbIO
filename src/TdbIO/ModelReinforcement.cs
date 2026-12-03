@@ -45,6 +45,11 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The stored distribution inputs, when present for the reinforcement group.</summary>
     public ReinforcementDistribution? Distribution { get; internal set; }
 
+    /// <summary>The resolved positions of a supported uniform straight group without plane operations.</summary>
+    public ModelStraightReinforcementGroup? StraightGroup => PlaneOperations.Count == 0 ? StraightGroupCandidate : null;
+
+    internal ModelStraightReinforcementGroup? StraightGroupCandidate { get; set; }
+
     /// <summary>The stored host identifier, when an unambiguous host relationship is present.</summary>
     public int? HostId { get; internal set; }
 

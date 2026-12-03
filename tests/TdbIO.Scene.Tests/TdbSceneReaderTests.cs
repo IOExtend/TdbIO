@@ -481,6 +481,31 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void SharesOneMeshAcrossTheNativeStraightReinforcementGroupPositions()
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(3, [250, 0, 0]));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var file = Assert.IsType<Db1Document>(TdbFile.Open(db1));
+        var result = TdbSceneReader.Read(file.ReadModel(), new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+        });
+
+        Assert.Equal(1, result.StraightReinforcementGroupCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        var bar = Assert.Single(result.Document.Elements, e => e.Category == "Reinforcement");
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.All(result.Document.Instances, instance =>
+        {
+            Assert.Equal(bar.Id, instance.ElementId);
+            Assert.Equal(mesh.Id, instance.GeometryId);
+        });
+        var translations = result.Document.Instances.Select(i => Assert.IsType<Transform3d>(i.Transform).Translation).ToArray();
+        Assert.Equal([0, -0.2, -0.4, -0.6], translations.Select(p => Math.Round(p.X, 12)));
+        Assert.All(translations, p => Assert.Equal(new Vector3d(p.X, 0, 0), p));
+    }
+
+    [Fact]
     public void SweepsACappedCircularSectionAlongTheNativeReinforcementBends()
     {
         using var db1 = new MemoryStream(Synthetic.BentReinforcementDb1());

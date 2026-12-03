@@ -31,11 +31,7 @@ internal static class ReinforcementPathReader
         var origin = new ModelVector3D(
             Finite(coordinates.X, originOffset + 8), Finite(coordinates.Y, originOffset + 16),
             Finite(coordinates.Z, originOffset + 24));
-        CoordsysAxesRow directions = axesRow.AsCoordsysAxes();
-        ModelVector3D x = Unit(directions.FirstDirection, axesRow.Offset + 1);
-        ModelVector3D y = Unit(directions.SecondDirection, axesRow.Offset + 25);
-        ModelVector3D z = Unit(new ModelVector3D(
-            x.Y * y.Z - x.Z * y.Y, x.Z * y.X - x.X * y.Z, x.X * y.Y - x.Y * y.X), axesRow.Offset + 1);
+        var (x, y, z) = ReadBasis(axesRow);
 
         var points = new List<ModelVector3D>();
         foreach (var (point, offset) in ReadPoints(id, linkOffset, blocks))
@@ -46,6 +42,25 @@ internal static class ReinforcementPathReader
                 Finite(origin.Z + point.X * x.Z + point.Y * y.Z + point.Z * z.Z, offset)));
         }
         return points.AsReadOnly();
+    }
+
+    internal static ModelVector3D TransformVector(TableRow axesRow, ModelVector3D local)
+    {
+        var (x, y, z) = ReadBasis(axesRow);
+        return new ModelVector3D(
+            local.X * x.X + local.Y * y.X + local.Z * z.X,
+            local.X * x.Y + local.Y * y.Y + local.Z * z.Y,
+            local.X * x.Z + local.Y * y.Z + local.Z * z.Z);
+    }
+
+    private static (ModelVector3D X, ModelVector3D Y, ModelVector3D Z) ReadBasis(TableRow axesRow)
+    {
+        CoordsysAxesRow directions = axesRow.AsCoordsysAxes();
+        ModelVector3D x = Unit(directions.FirstDirection, axesRow.Offset + 1);
+        ModelVector3D y = Unit(directions.SecondDirection, axesRow.Offset + 25);
+        ModelVector3D z = Unit(new ModelVector3D(
+            x.Y * y.Z - x.Z * y.Y, x.Z * y.X - x.X * y.Z, x.X * y.Y - x.Y * y.X), axesRow.Offset + 1);
+        return (x, y, z);
     }
 
     internal static IReadOnlyList<double> ReadSpacingValues(int id, long linkOffset, ILookup<int, TableRow> blocks) =>

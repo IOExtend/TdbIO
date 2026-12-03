@@ -57,13 +57,29 @@ internal static partial class Synthetic
     public static byte[] BentReinforcementDb1(double web = 100, double endHookAngle = -180) =>
         ReinforcementDb1([-180, 20, 45, endHookAngle, 20, 45], 15, 6, web);
 
-    private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web)
+    public static byte[] StraightReinforcementGroupDb1(int mode, double[] spacing, double extraPlacement = 0) =>
+        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement));
+
+    private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
+        (int Mode, double[] Spacing, double ExtraPlacement)? group = null)
     {
         byte[] axes = Body(52, (48, 60));
-        BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
-        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
+        byte[] place = Body(120, (0, 52), (8, 12));
+        byte[] spacing = Body(120, (0, 55), (8, group?.Spacing.Length ?? 0));
+        if (group is { } layout)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(24), -1);
+            WriteDoubles(place, -5, 30, 0, -5, 630, 0, 0, 0, layout.ExtraPlacement, 0, 0, 0);
+            WriteDoubles(spacing, layout.Spacing);
+        }
+        else
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
+        }
         byte[] points = Body(120, (0, 50), (8, web.HasValue ? 12 : 6));
-        byte[] definition = Body(56, (0, 20), (4, 70), (16, 50), (20, 54), (28, 52));
+        byte[] definition = Body(56, (0, 20), (4, 70), (16, 50), (20, 54), (24, group is null ? 0 : 55), (28, 52));
         if (web is double width)
         {
             WriteDoubles(points, 0, 0, 0, 0, 240, 0, width, 240, 0, width, 0, 0);
@@ -86,15 +102,17 @@ internal static partial class Synthetic
 
         return Gzip(Db1TablesPayload(
             Db1Section(null, 4, [1]),
-            Db1Section(1, 72, [1], (4, Body(72, (0, 10), (28, 2)), 1, 2), (4, Body(72, (0, 20), (28, 47)), 1, 2)),
+            Db1Section(1, 72, [1], (4, Body(72, (0, 10), (28, 2)), 1, 2),
+                (4, Body(72, (0, 20), (28, 47), (32, group is null ? 0 : 1)), 1, 2)),
             Db1Section(3, 40, [1], (4, Body(40, (0, 20), (4, 60)), 1, 2)),
             Db1Section(10, 64, [1], (4, Body(64, (0, 10)), 1, 2)),
             Db1Section(16, 60, [1], (4, Body(60, (0, 30), (4, 47), (8, 10), (12, 20)), 1, 2)),
             Db1Section(47, 52, [1], (4, axes, 1, 2)),
             Db1Section(50, 45, [1], (4, grade, 1, 2), (4, size, 1, 2)),
-            Db1Section(51, 60, [1], (4, Body(60, (0, 80), (8, 7), (28, 1), (44, 1)), 1, 2)),
-            Db1Section(52, 120, [1], (4, points, 1, 2), (4, Body(120, (0, 52), (8, 12)), 1, 2),
-                (4, hook, 1, 2), (4, bend, 1, 2)),
+            Db1Section(51, 60, [1],
+                (4, Body(60, (0, 80), (8, 7), (20, group?.Mode ?? 0), (24, group?.Mode ?? 0), (28, 1), (44, 1)), 1, 2)),
+            Db1Section(52, 120, [1], (4, points, 1, 2), (4, place, 1, 2),
+                (4, hook, 1, 2), (4, bend, 1, 2), (4, spacing, 1, 2)),
             Db1Section(53, 56, [1], (4, definition, 1, 2)),
             Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2))));
 

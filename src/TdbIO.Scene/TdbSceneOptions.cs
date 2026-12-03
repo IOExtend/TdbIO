@@ -31,7 +31,7 @@ public sealed class TdbSceneOptions
     /// <summary>Optional catalog for fixed section geometry and rectangular proxy dimensions by exact profile name.</summary>
     public ProfileCatalogDocument? ProfileCatalog { get; set; }
 
-    /// <summary>Optional reinforcement catalog for actual diameters of supported single bars.</summary>
+    /// <summary>Optional reinforcement catalog for actual diameters of supported bars and groups.</summary>
     public ReinforcementCatalog? ReinforcementCatalog { get; set; }
 
     /// <summary>Optional shape catalog for item geometry by shape GUID.</summary>

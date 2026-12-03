@@ -119,6 +119,38 @@ public sealed class ReinforcementTests
         Assert.Equal(expectedCount is not null, json.TryGetProperty("requestedBarCount", out _));
     }
 
+    [Theory]
+    [InlineData(2, new double[] { 2 }, 0, 2)]
+    [InlineData(3, new double[] { 250, 0, 0 }, 0, 4)]
+    [InlineData(3, new double[] { 200, 0, 0 }, 0, 4)]
+    [InlineData(3, new double[] { 250, 0, 0 }, 4, null)]
+    [InlineData(3, new double[] { 250, 0 }, 0, null)]
+    [InlineData(3, new double[] { 250, 0, 9 }, 0, null)]
+    [InlineData(2, new double[] { 1 }, 0, null)]
+    public void ResolvesOnlyConfirmedStraightReinforcementGroups(int mode, double[] spacing, double extraPlacement,
+        int? expectedCount)
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(mode, spacing, extraPlacement));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var bar = Assert.Single(model.Reinforcements);
+
+        Assert.Equal([default(ModelVector3D), new ModelVector3D(0, 2000, 0)], bar.ReferencePath);
+        Assert.Equal(expectedCount, bar.StraightGroup?.BarCount);
+        using JsonDocument data = JsonDocument.Parse(model.ToJson());
+        Assert.Equal(expectedCount.HasValue,
+            data.RootElement.GetProperty("reinforcements")[0].TryGetProperty("straightGroup", out var saved));
+        if (bar.StraightGroup is not { } group) return;
+
+        Assert.Equal(default, group.GetOffset(0));
+        Assert.Equal(-600d / (group.BarCount - 1), group.GetOffset(1).X);
+        Assert.Equal(new ModelVector3D(-600, 0, 0), group.LastOffset);
+        Assert.Equal(group.LastOffset, group.GetOffset(group.BarCount - 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => group.GetOffset(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => group.GetOffset(group.BarCount));
+        Assert.Equal(group.BarCount, saved.GetProperty("barCount").GetInt32());
+        Assert.Equal(-600, saved.GetProperty("lastOffset").GetProperty("x").GetDouble());
+    }
+
     [Fact]
     public void PreservesSpacingValuesAndZeroEntriesAcrossBlocks()
     {

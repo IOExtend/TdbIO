@@ -754,6 +754,20 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Export_ReinforcementGroupIsPreservedAsOneObjectInHtml()
+    {
+        string input = File("group.db1", StraightReinforcementGroupDb1(3, [250, 0, 0]));
+        string catalog = File("rebar_database.inp", Ascii("TEST GRADE SIZE U 16 20"));
+        string output = Path.Combine(_folder, "group.html");
+
+        var (exit, _, error) = Run("export", input, output, "--rebar-catalog", catalog);
+
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.DoesNotContain("proxy box", error);
+        Assert.Contains("Reinforcement group SIZE", System.IO.File.ReadAllText(output));
+    }
+
+    [Fact]
     public void Export_ReinforcementCatalogIsOnlyForSceneAndRemainsAnInput()
     {
         string input = File("fixture.db1", StraightReinforcementDb1());

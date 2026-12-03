@@ -409,6 +409,11 @@ positive sweep angle. Unsupported configurations return `null`.
 mode, spacing values and local placement points. For code 2, one positive integral spacing value gives
 `RequestedBarCount`. The placement list keeps the original order and zero entries. It describes the
 stored inputs for a group before distribution of the individual bars.
+For supported uniform straight groups, `ModelReinforcement.StraightGroup` and its `straightGroup`
+JSON counterpart give the bar count and the translation from the first bar to the last.
+The first bar follows `ReferencePath`. `GetOffset(index)` returns the translation of the indexed
+bar in model millimetres, with zero for the first bar. The supported layouts are two bars with an
+explicit count and target-spacing groups with a matching stored gap count and perpendicular span.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
@@ -534,8 +539,8 @@ top-level `planeOperations` array with these links and their geometry. The store
 | Type | Use |
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
-| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions, optional `ShapeCatalog` for items and optional `ReinforcementCatalog` for supported single bars. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions, optional `ShapeCatalog` for items and optional `ReinforcementCatalog` for supported bars and groups. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 `ReinforcementCatalog.Read(path)` and `Read(stream)` read the grade, size, nominal diameter and
@@ -546,8 +551,9 @@ requires matching rows to agree on the actual diameter.
 Pass the catalog through `TdbSceneOptions.ReinforcementCatalog` to draw supported straight single
 bars and U-shaped single bars with identical outward semicircular hooks. The adapter uses the
 actual diameter and builds a capped circular mesh. It attaches the bar to its host part when the
-part is present in the scene. The scene supports these paths without plane operations. Other bar
-configurations and groups remain available as native model data.
+part is present in the scene. The scene supports these paths without plane operations. For a supported uniform straight group,
+one scene element owns a circular mesh instanced at the translated locations. Other configurations
+remain available as native model data.
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
 Circular edges are sampled in steps of up to five degrees. With a supplied catalog, the adapter

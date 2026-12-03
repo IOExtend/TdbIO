@@ -43,7 +43,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
-| `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported single bars with their actual diameter from the supplied `rebar_database.inp`. |
+| `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 
 An option given twice is a usage error.
 
@@ -117,8 +117,9 @@ tdbio export model.db1 model.html --rebar-catalog rebar_database.inp
 
 The same option works with a `.scene.json` output file. The exporter matches the stored grade and size
 exactly and uses the catalog's actual diameter column. It draws supported straight single bars
-and U-shaped single bars with identical outward semicircular hooks. Both require neutral placement
-and no plane operations. Other bar configurations and groups are available in native JSON.
+and U-shaped single bars with identical outward semicircular hooks. It also draws supported
+uniform straight groups, using one mesh per group and one instance per bar. Other configurations
+and the original distribution inputs are available in native JSON.
 
 ## Drawing snapshot export
 

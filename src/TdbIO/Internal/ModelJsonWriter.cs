@@ -414,6 +414,13 @@ internal static class ModelJsonWriter
             }
             if (reinforcement.Distribution is { } distribution)
                 WriteReinforcementDistribution(writer, distribution);
+            if (reinforcement.StraightGroup is { } group)
+            {
+                writer.WriteStartObject("straightGroup");
+                writer.WriteNumber("barCount", group.BarCount);
+                WriteVector(writer, "lastOffset", group.LastOffset);
+                writer.WriteEndObject();
+            }
             WriteAttributes(writer, reinforcement);
             writer.WriteEndObject();
         }
