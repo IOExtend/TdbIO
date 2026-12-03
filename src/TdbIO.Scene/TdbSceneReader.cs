@@ -350,11 +350,8 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (round is null && options.ProfileCatalog is { } roundCatalog &&
-                roundCatalog.TryGetCircularHollowSection(part.Profile, out ModelRoundSection circular))
-                round = circular;
-            if (round is { } roundSection &&
-                RoundSectionMesh.Create(nextGeomId, part, start, end, roundSection) is { } roundMesh)
+            if (part.ResolveRoundMemberGeometry(options.ProfileCatalog) is { } roundMember &&
+                RoundSectionMesh.Create(nextGeomId, roundMember) is { } roundMesh)
             {
                 if (AddSectionGeometry(roundMesh)) roundSectionCount++;
                 continue;

@@ -495,6 +495,12 @@ public sealed class ModelPart : ModelObject
     /// <summary>The verified signed center offset along local Z in millimetres for a depth-shifted solid round part.</summary>
     public double? RoundSectionDepthOffset { get; internal init; }
 
+    /// <summary>Resolves the base geometry of a supported straight round member in model millimetres.</summary>
+    /// <param name="profileCatalog">An optional catalog for exact circular hollow sections when the part has no saved section.</param>
+    /// <returns>The positioned circular section and centers, or null when the section or its placement is unsupported.</returns>
+    public ModelRoundMemberGeometry? ResolveRoundMemberGeometry(ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.StraightMemberFrameReader.ReadRound(this, profileCatalog);
+
     /// <summary>The nominal dimensions of a supported parametric L section on a straight part.</summary>
     public ModelAngleSection? AngleSection { get; internal init; }
 
@@ -615,7 +621,7 @@ public sealed class ModelBolt : ModelObject
 
     /// <summary>Resolves the stored local frame when part faces select one orientation.
     /// Uses straight-edged plates, straight rectangular members or the straight legs of the confirmed parametric angle.</summary>
-    /// <returns>A model-space transform including the saved planar shifts, or null when the frame is unresolved.</returns>
+    /// <returns>A model-space transform including the saved shifts, or null when the frame is unresolved.</returns>
     public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);
 
     /// <summary>Resolves the bolt frame, also checking linked I-sections and angles from the supplied profile catalog.</summary>

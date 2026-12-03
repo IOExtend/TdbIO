@@ -93,7 +93,8 @@ internal static class BoltReferenceFrameReader
 
     private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowSectionMembers, ProfileCatalogDocument? catalog)
     {
-        if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true, DepthOffset: 0 } position ||
+        if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true } position ||
+            !float.IsFinite(position.DepthOffset) ||
             bolt.FirstPoint is not { } first || bolt.SecondPoint is not { } second ||
             new ModelVector3D(second.X - first.X, second.Y - first.Y, second.Z - first.Z).Unit() is not { } x)
             return null;
@@ -173,7 +174,7 @@ internal static class BoltReferenceFrameReader
         PositioningRow position)
     {
         var axes = new ModelBoltFrame(origin, x, y, z);
-        return axes with { Origin = axes.ToModelPoint(new(position.Field4, position.PlaneOffset, 0)) };
+        return axes with { Origin = axes.ToModelPoint(new(position.Field4, position.PlaneOffset, position.DepthOffset)) };
     }
 
     private static ModelVector3D Negate(ModelVector3D v) => new(-v.X, -v.Y, -v.Z);

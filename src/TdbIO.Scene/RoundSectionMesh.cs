@@ -7,20 +7,14 @@ internal static class RoundSectionMesh
     internal const int Segments = 72;
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
 
-    internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end, ModelRoundSection section)
+    internal static SceneGeometry? Create(int id, ModelRoundMemberGeometry member)
     {
-        double outer = section.OuterDiameter * (Metres / 2);
-        double inner = section.InnerDiameter * (Metres / 2);
-        if (!double.IsFinite(outer) || !(outer > inner && inner >= 0))
+        double outer = member.Section.OuterDiameter * (Metres / 2);
+        double inner = member.Section.InnerDiameter * (Metres / 2);
+        if (!(outer > inner))
             return null;
-
-        SectionExtrusionFrame? extrusion = null;
-        if (inner == 0 && part.RoundSectionDepthOffset is double depth)
-            extrusion = SectionExtrusionFrame.Create(part, start, end)?.WithOffsets(0, 0, 0, depth);
-        else if (part.ISectionPlacement is { HeightFactor: 0, WidthFactor: 0 })
-            extrusion = SectionExtrusionFrame.Create(part, start, end, section.OuterDiameter, section.OuterDiameter);
-        if (extrusion is not { } frame)
-            return null;
+        var frame = new SectionExtrusionFrame(Vector(member.StartCenter) * Metres, Vector(member.EndCenter) * Metres,
+            Vector(member.Axis), Vector(member.WidthAxis), Vector(member.HeightAxis));
 
         var radial = Radial(frame);
         var outerStart = Ring(radial, frame.Start, outer);
@@ -100,7 +94,7 @@ internal static class RoundSectionMesh
 
         void AddBand(Vector3d[] first, Vector3d[] second, Vector3d[] ringNormals) =>
             HollowExtrusionMesh.AppendBand(vertices, normals, indices, first, second, ringNormals);
-
-        static Vector3d Vector(ModelVector3D v) => new(v.X, v.Y, v.Z);
     }
+
+    private static Vector3d Vector(ModelVector3D v) => new(v.X, v.Y, v.Z);
 }

@@ -516,6 +516,12 @@ public sealed partial class TdbSceneReaderTests
                 [Synthetic.CatalogDefinition("SECTION", 7, 7001)])));
             options.ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
         }
+        var part = Assert.Single(model.Parts);
+        if (useCatalog)
+            Assert.Null(part.ResolveRoundMemberGeometry());
+        Assert.Equal(new ModelRoundMemberGeometry(new(80, inner), default, new(4000, 0, 0),
+            new(1, 0, 0), new(0, -1, 0), new(0, 0, 1)),
+            part.ResolveRoundMemberGeometry(options.ProfileCatalog));
         var result = TdbSceneReader.Read(model, options);
         var mesh = Assert.Single(result.Document.Geometries);
         Assert.Equal(1, result.RoundSectionCount);
@@ -523,6 +529,18 @@ public sealed partial class TdbSceneReaderTests
 
         double area = MeasureClosedMeshEndArea(mesh);
         Assert.Equal(36 * Math.Sin(Math.Tau / 72) * (0.04 * 0.04 - Math.Pow(inner * 0.0005, 2)), area, 12);
+    }
+
+    [Theory]
+    [InlineData(400, 0, 40)]
+    [InlineData(0, 0, 0)]
+    [InlineData(400, 80, 0)]
+    public void RejectsUnsupportedCircularSectionsAndPlacements(double length, double inner, double positionFactor)
+    {
+        var frame = new ModelPartFrame(default, new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("SECTION", new(1, 0, 0, 0), new(2, length, 0, 0), type: 2, frame: frame,
+            placement: new(0, positionFactor), roundSection: new(80, inner));
+        Assert.Null(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
     }
 
     [Theory]
@@ -734,6 +752,9 @@ public sealed partial class TdbSceneReaderTests
         var frame = new ModelPartFrame(new(100 + offset, -40, 60), new(3, new(0, 1, 0), new(0, 0, 1)));
         var model = SinglePartModel("D80", new(1, 100, -40, 60), new(2, 100, 960, 60), type: 2, frame: frame,
             roundSection: new(80, 0), roundDepthOffset: offset);
+        var member = Assert.IsType<ModelRoundMemberGeometry>(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
+        Assert.Equal(new ModelVector3D(100 + offset, -40, 60), member.StartCenter);
+        Assert.Equal(new ModelVector3D(100 + offset, 960, 60), member.EndCenter);
         var result = TdbSceneReader.Read(model);
         var mesh = Assert.Single(result.Document.Geometries);
 

@@ -30,6 +30,30 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static ModelRoundMemberGeometry? ReadRound(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        var section = part.RoundSection;
+        if (section is null && catalog is not null && catalog.TryGetCircularHollowSection(part.Profile, out var circular))
+            section = circular;
+        if (section is not { } round || !double.IsFinite(round.OuterDiameter) ||
+            !(round.OuterDiameter > round.InnerDiameter && round.InnerDiameter >= 0))
+            return null;
+
+        double widthOffset = 0;
+        if (round.InnerDiameter == 0 && part.RoundSectionDepthOffset is { } depth)
+        {
+            if (!double.IsFinite(depth))
+                return null;
+            widthOffset = depth;
+        }
+        else if (part.ISectionPlacement is not { HeightFactor: 0, WidthFactor: 0 })
+            return null;
+
+        return Read(part, 0, 0, 0, widthOffset) is { } frame
+            ? new(round, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis)
+            : null;
+    }
+
     internal static IReadOnlyDictionary<int, ModelRoundExtension> ReadRoundExtensions(IReadOnlyList<ModelPart> parts)
     {
         var owners = parts.SelectMany(part => part.GeometryOperations)

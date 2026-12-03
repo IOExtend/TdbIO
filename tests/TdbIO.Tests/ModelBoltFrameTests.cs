@@ -72,6 +72,26 @@ public class ModelBoltFrameTests
         Assert.Empty(bolt.ResolvePlatePassages());
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(-3)]
+    public void AppliesSignedDepthOnlyWhenTheShiftedReferenceStillMatches(float depth)
+    {
+        var position = default(PositioningRow) with { Field4 = 4, PlaneOffset = -2, DepthOffset = depth };
+        var member = RectangularMember(widthOffset: -4);
+        var bolt = Bolt(member, position, -6 - depth, -2 - depth, localX: 2, localY: 1);
+
+        var frame = Assert.IsType<ModelBoltFrame>(bolt.ResolveLocalFrame());
+        Assert.Equal(new ModelVector3D(4, -2, depth), frame.Origin);
+        Assert.Equal(new ModelVector3D(0, 0, 1), frame.AxisZ);
+        var passage = Assert.Single(bolt.ResolveBasePassages());
+        Assert.Equal(new ModelVector3D(6, -1, -2), passage.First);
+        Assert.Equal(new ModelVector3D(6, -1, -6), passage.Second);
+
+        Assert.Null(Bolt(member, position with { DepthOffset = -depth }, -6 - depth, -2 - depth, 2, 1).ResolveLocalFrame());
+        Assert.Null(Bolt(member, position with { DepthOffset = float.NaN }, -6 - depth, -2 - depth, 2, 1).ResolveLocalFrame());
+    }
+
     [Fact]
     public void ChecksTheOtherTransverseAxisOfARectangularMember()
     {

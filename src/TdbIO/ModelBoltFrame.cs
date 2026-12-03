@@ -1,7 +1,7 @@
 namespace TdbIO;
 
 /// <summary>A bolt group's resolved local coordinate system in model space.</summary>
-/// <param name="Origin">The model-space origin after the stored X and Y shifts.</param>
+/// <param name="Origin">The model-space origin after the stored shifts along the local axes.</param>
 /// <param name="AxisX">The unit vector along the bolt group's local X axis.</param>
 /// <param name="AxisY">The unit vector along the bolt group's local Y axis.</param>
 /// <param name="AxisZ">The unit vector along the bolt group's local Z axis.</param>

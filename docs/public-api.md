@@ -477,8 +477,9 @@ available straight rectangular members using their decoded section sizes and
 placements. When those references are unavailable, it checks straight portions
 of the legs of the confirmed square-toed parametric angle. Rounded roots and
 toe contacts do not resolve the bolt frame. The frame uses the direction
-between the stored bolt references for X and includes the stored X and Y shifts
-in the transform origin.
+between the stored bolt references for X and applies the saved X, Y and depth offsets
+along the resolved local axes. The shifted reference passage must still agree with
+the linked part faces.
 `ModelBoltFrame.ToModelPoint(localPoint)` then maps a stored local point into
 model coordinates.
 
@@ -639,7 +640,9 @@ A straight part with a supported parametric `D` or `PD` section exposes
 diameters are in millimetres. The inner diameter is zero for a solid round section.
 For a solid form-50 `D` section with a signed shift in centered depth mode, `ModelPart.RoundSectionDepthOffset`
 and `roundSection.depthOffset` expose the offset along local Z in millimetres when the K10 origin confirms it.
-The scene uses it to place both ends of the cylinder relative to the K13 reference axis.
+`ModelPart.ResolveRoundMemberGeometry(profileCatalog)` returns the placed center of each end face,
+the section diameters in millimetres and the unit axes used by the scene adapter. It uses the saved
+section first and can resolve an exact circular hollow section from the supplied catalog.
 
 `TeklaModel.ResolveRoundExtensions()` identifies supported narrower, solid round operands on the same
 axis at the end of a round host. Results are keyed by host part identifier and provide the operand
