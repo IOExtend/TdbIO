@@ -23,7 +23,7 @@ internal static class Cli
                tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-                      [--shape-catalog <model-folder>]
+                      [--shape-catalog <model-folder>] [--rebar-catalog <file>]
                tdbio --help | -h | --version
 
         Commands:
@@ -49,6 +49,7 @@ internal static class Cli
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
           --shape-catalog <model-folder>  Use Shapes and ShapeGeometries to draw items in scene JSON or HTML.
+          --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
                         drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
 
@@ -73,6 +74,7 @@ internal static class Cli
         Encoding? Encoding,
         string? ProfileCatalogPath,
         string? ShapeCatalogPath,
+        string? ReinforcementCatalogPath,
         bool PoolSaveStamps);
 
     // A usage error found while parsing or after the kind is known.
@@ -159,6 +161,7 @@ internal static class Cli
         string? encodingName = null;
         string? profileCatalogPath = null;
         string? shapeCatalogPath = null;
+        string? reinforcementCatalogPath = null;
         bool json = false;
         bool indent = false;
         bool sceneJson = false;
@@ -213,6 +216,13 @@ internal static class Cli
                     throw new UsageException("Option '--shape-catalog' needs a model folder.");
                 shapeCatalogPath = args[++i];
             }
+            else if (arg == "--rebar-catalog" && name == "export")
+            {
+                if (reinforcementCatalogPath != null) throw new UsageException("Option '--rebar-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--rebar-catalog' needs a file path.");
+                reinforcementCatalogPath = args[++i];
+            }
             else if (arg == "--encoding" && name is ("info" or "export"))
             {
                 if (encodingName != null) throw new UsageException("Option '--encoding' is repeated.");
@@ -265,8 +275,14 @@ internal static class Cli
         if (shapeCatalogPath != null && !sceneJson && !html)
             throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
 
+        if (reinforcementCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--rebar-catalog' applies to scene JSON and HTML exports.");
+        if (reinforcementCatalogPath != null && outputPath != null && AreSameFile(reinforcementCatalogPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
+
         return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html,
-            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath, poolSaveStamps);
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
+            reinforcementCatalogPath, poolSaveStamps);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -567,7 +583,7 @@ internal static class Cli
             }
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
             WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => HtmlViewerExporter.Save(sceneResult.Document, tmp),
-                cmd.ProfileCatalogPath, cmd.ShapeCatalogPath);
+                cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath);
         }
         else if (cmd.SceneJson)
         {
@@ -593,7 +609,7 @@ internal static class Cli
                     {
                         SceneJson.Save(sceneResult.Document, tmp);
                     }
-                }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath);
+                }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath);
             }
             else if (cmd.Indent)
             {
@@ -632,6 +648,8 @@ internal static class Cli
                 ?? throw new WrongKindException("Option '--profile-catalog' needs a supported profile catalog.");
         if (cmd.ShapeCatalogPath is { } modelFolder)
             options.ShapeCatalog = ShapeCatalog.Open(modelFolder);
+        if (cmd.ReinforcementCatalogPath is { } rebarCatalog)
+            options.ReinforcementCatalog = ReinforcementCatalog.Read(rebarCatalog);
         return options;
     }
 
@@ -709,7 +727,7 @@ internal static class Cli
     private static string Noun(int count, string singular, string plural) => count == 1 ? singular : plural;
 
     private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
-        string? catalogPath = null, string? shapeCatalogPath = null)
+        string? catalogPath = null, string? shapeCatalogPath = null, string? reinforcementCatalogPath = null)
     {
         CheckInputPaths();
 
@@ -752,6 +770,8 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as the input file.");
             if (catalogPath != null && AreSameFile(catalogPath, outputPath))
                 throw new UsageException("The output file path must not be the same as the profile catalog.");
+            if (reinforcementCatalogPath != null && AreSameFile(reinforcementCatalogPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
             if (shapeCatalogPath is { } root && File.Exists(outputPath) &&
                 (OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")))
                 throw new UsageException("The output file path must not be the same as a shape catalog file.");

@@ -20,6 +20,15 @@ public sealed class ModelReinforcement : ModelObject
     /// A reinforcement group can use this path as the basis for several bars.</summary>
     public IReadOnlyList<ModelVector3D> ReferencePath { get; internal set; } = [];
 
+    /// <summary>The stored reinforcing steel grade, when present.</summary>
+    public string? Grade { get; internal set; }
+
+    /// <summary>The stored size label used to look up the reinforcement in a catalog, when present.</summary>
+    public string? Size { get; internal set; }
+
+    /// <summary>Whether the stored path and settings describe a straight single bar with plain ends.</summary>
+    public bool IsStraightBar { get; internal set; }
+
     /// <summary>The stored distribution inputs, when present for the reinforcement group.</summary>
     public ReinforcementDistribution? Distribution { get; internal set; }
 

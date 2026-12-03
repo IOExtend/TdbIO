@@ -450,6 +450,37 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(false, true, false, 0)]
+    [InlineData(false, false, true, 0)]
+    [InlineData(true, true, true, 0)]
+    [InlineData(false, true, true, 1)]
+    public void DrawsOnlyVerifiedStraightBarsWithAnExplicitCatalog(bool withHook, bool geometry, bool useCatalog, int count)
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(withHook));
+        using var catalogFile = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var document = Assert.IsType<Db1Document>(TdbFile.Open(db1));
+        var result = TdbSceneReader.Read(document.ReadModel(), new TdbSceneOptions
+        {
+            GenerateGeometry = geometry,
+            ReinforcementCatalog = useCatalog ? ReinforcementCatalog.Read(catalogFile) : null,
+        });
+
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Equal(count, result.StraightReinforcementCount);
+        Assert.Equal(count, result.Document.Geometries.Count);
+        if (count == 0) return;
+
+        var bar = Assert.Single(result.Document.Elements, element => element.Category == "Reinforcement");
+        Assert.Contains(result.Document.Elements, element => element.Id == bar.ParentId && element.Category == "Part");
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(bar.Id, Assert.Single(result.Document.Instances).ElementId);
+        Assert.Equal(0, mesh.Vertices.Min(v => v.X), 12);
+        Assert.Equal(2, mesh.Vertices.Max(v => v.X), 12);
+        Assert.Equal(36 * Math.Sin(Math.Tau / 72) * 0.01 * 0.01,
+            AssertClosedAndMeasureCap(mesh, Vector3d.UnitX), 12);
+    }
+
+    [Theory]
     [InlineData(16, 0, true)]
     [InlineData(16, 5, false)]
     [InlineData(22, 0, false)]

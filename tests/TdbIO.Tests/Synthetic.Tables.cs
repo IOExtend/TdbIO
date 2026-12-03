@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 
 namespace TdbIO.Tests;
@@ -48,6 +49,42 @@ internal static partial class Synthetic
         Concat(Ascii("Xsteel"), [0x85], Ascii(" 1.23 01234567-89ab-cdef-0123-456789abcdef"),
             Le32(1), Le32(0xDBCEC0BCu), Le32(0), Le32(1), Le32(0x0D), Le32(1), Le32(1), Le32(5), Le32(0),
             FirstSectionLead(), Concat(sections));
+
+    public static byte[] StraightReinforcementDb1(bool withHook = false)
+    {
+        byte[] axes = Body(52, (48, 60));
+        BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
+        byte[] points = Body(120, (0, 50), (8, 6));
+        BinaryPrimitives.WriteDoubleLittleEndian(points.AsSpan(48), 2000);
+        byte[] hook = Body(120, (0, 53), (8, 6));
+        if (withHook) BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(24), 90);
+        byte[] grade = Body(45, (0, 90));
+        Ascii("GRADE").CopyTo(grade, 16);
+        byte[] size = Body(45, (0, 91));
+        Ascii("SIZE").CopyTo(size, 16);
+
+        return Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1], (4, Body(72, (0, 10), (28, 2)), 1, 2), (4, Body(72, (0, 20), (28, 47)), 1, 2)),
+            Db1Section(3, 40, [1], (4, Body(40, (0, 20), (4, 60)), 1, 2)),
+            Db1Section(10, 64, [1], (4, Body(64, (0, 10)), 1, 2)),
+            Db1Section(16, 60, [1], (4, Body(60, (0, 30), (4, 47), (8, 10), (12, 20)), 1, 2)),
+            Db1Section(47, 52, [1], (4, axes, 1, 2)),
+            Db1Section(50, 45, [1], (4, grade, 1, 2), (4, size, 1, 2)),
+            Db1Section(51, 60, [1], (4, Body(60, (0, 80), (8, 7), (28, 1), (44, 1)), 1, 2)),
+            Db1Section(52, 120, [1], (4, points, 1, 2), (4, Body(120, (0, 52), (8, 12)), 1, 2), (4, hook, 1, 2)),
+            Db1Section(53, 56, [1], (4, Body(56, (0, 20), (4, 70), (16, 50), (28, 52)), 1, 2)),
+            Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2))));
+
+        static byte[] Body(int size, params (int Offset, int Value)[] words)
+        {
+            var body = new byte[size];
+            foreach (var (offset, value) in words)
+                BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(offset), value);
+            return body;
+        }
+    }
 
     /// <summary>The parts of a DBV@ file. Defaults give a valid file with no warnings; tests change one part.</summary>
     public sealed class DbvParts

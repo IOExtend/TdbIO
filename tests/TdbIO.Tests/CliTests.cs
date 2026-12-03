@@ -735,6 +735,39 @@ public sealed class CliTests : IDisposable
         Assert.StartsWith("ISO-10303-21;", stdoutIfc);
     }
 
+    [Theory]
+    [InlineData("fixture.scene.json")]
+    [InlineData("fixture.html")]
+    public void Export_OptionalCatalogDrawsStraightReinforcement(string filename)
+    {
+        string input = File("fixture.db1", StraightReinforcementDb1());
+        string catalog = File("rebar_database.inp", Ascii("TEST GRADE SIZE U 16 20"));
+        string output = Path.Combine(_folder, filename);
+
+        var (exit, _, error) = Run("export", input, output, "--rebar-catalog", catalog);
+
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.DoesNotContain("proxy box", error);
+        Assert.Contains("Reinforcing bar SIZE", System.IO.File.ReadAllText(output));
+    }
+
+    [Fact]
+    public void Export_ReinforcementCatalogIsOnlyForSceneAndRemainsAnInput()
+    {
+        string input = File("fixture.db1", StraightReinforcementDb1());
+        const string data = "TEST GRADE SIZE U 16 20";
+        string catalog = File("rebar_database.inp", Ascii(data));
+
+        var unsupported = Run("export", input, "--ifc", "--rebar-catalog", catalog);
+        Assert.Equal(Cli.ExitUsage, unsupported.Exit);
+        Assert.Contains("applies to scene JSON and HTML", unsupported.Err);
+
+        var overwrite = Run("export", input, catalog, "--scene-json", "--rebar-catalog", catalog);
+        Assert.Equal(Cli.ExitUsage, overwrite.Exit);
+        Assert.Contains("same as the reinforcement catalog", overwrite.Err);
+        Assert.Equal(data, System.IO.File.ReadAllText(catalog));
+    }
+
     [Fact]
     public void Export_IfcHeaderNamesTheOutputFile()
     {

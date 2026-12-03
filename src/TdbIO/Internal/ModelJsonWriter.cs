@@ -363,6 +363,9 @@ internal static class ModelJsonWriter
             writer.WriteString("guid", reinforcement.Guid.ToString("D"));
             writer.WriteNumber("type", reinforcement.Type);
             writer.WriteNumber("subtype", reinforcement.Subtype);
+            if (reinforcement.Grade is { } grade) writer.WriteString("grade", grade);
+            if (reinforcement.Size is { } size) writer.WriteString("size", size);
+            if (reinforcement.IsStraightBar) writer.WriteBoolean("isStraightBar", true);
             writer.WriteNumber("phase", reinforcement.Phase);
             if (reinforcement.ParentId is int parentId) writer.WriteNumber("parentId", parentId);
             else writer.WriteNull("parentId");

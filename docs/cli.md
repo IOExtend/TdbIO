@@ -15,7 +15,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio history <file> [--json]
        tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-              [--shape-catalog <model-folder>]
+              [--shape-catalog <model-folder>] [--rebar-catalog <file>]
        tdbio --help | -h | --version
 ```
 
@@ -43,6 +43,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
+| `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported straight single bars with their actual diameter from the supplied `rebar_database.inp`. |
 
 An option given twice is a usage error.
 
@@ -107,6 +108,16 @@ tdbio export model.db1 model.html --shape-catalog .
 
 The viewer draws the shape mesh for items with a resolved geometry and a supported local frame. An item with an
 unresolved shape or placement can still use the rectangular proxy. Open catalog meshes are displayed as surfaces.
+
+## Straight reinforcement export
+
+```sh
+tdbio export model.db1 model.html --rebar-catalog rebar_database.inp
+```
+
+The same option works with a `.scene.json` output file. The exporter matches the stored grade and size
+exactly and uses the catalog's actual diameter column. It draws single bars with a straight two-point
+path, neutral placement, and no hooks or plane operations. Bent bars and groups are available in native JSON.
 
 ## Drawing snapshot export
 

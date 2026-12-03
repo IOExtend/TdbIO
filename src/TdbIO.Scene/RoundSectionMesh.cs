@@ -76,6 +76,24 @@ internal static class RoundSectionMesh
             radial, inwardNormals);
     }
 
+    internal static SceneGeometry? CreateStraightBar(int id, ModelVector3D start, ModelVector3D end, double diameter)
+    {
+        var first = new Vector3d(start.X * Metres, start.Y * Metres, start.Z * Metres);
+        var last = new Vector3d(end.X * Metres, end.Y * Metres, end.Z * Metres);
+        Vector3d direction = last - first;
+        double length = direction.Length;
+        double radius = diameter * (Metres / 2);
+        if (!(length > 0 && radius > 0 && double.IsFinite(length) && double.IsFinite(radius))) return null;
+
+        Vector3d axis = direction.Normalized();
+        var across = Math.Abs(axis.Z) < 0.9 ? new Vector3d(0, 0, 1) : new Vector3d(0, 1, 0);
+        Vector3d width = Vector3d.Cross(axis, across).Normalized();
+        Vector3d height = Vector3d.Cross(axis, width);
+        var frame = new SectionExtrusionFrame(first, last, axis, width, height);
+        Vector3d[] radial = Radial(frame);
+        return ExtrusionMesh.Create(id, Ring(radial, last, radius), Ring(radial, first, radius), axis);
+    }
+
     private static Vector3d[] Radial(SectionExtrusionFrame frame)
     {
         var radial = new Vector3d[Segments];

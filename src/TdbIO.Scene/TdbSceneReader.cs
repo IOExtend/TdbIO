@@ -98,6 +98,8 @@ public static class TdbSceneReader
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var asmElementMap = new Dictionary<int, long>(model.Assemblies.Count);
+        ReinforcementCatalog? reinforcementCatalog = options.GenerateGeometry ? options.ReinforcementCatalog : null;
+        var partElementMap = reinforcementCatalog is null ? null : new Dictionary<int, long>(model.Parts.Count);
 
         int convertedElements = 0;
         int elementsWithGeometry = 0;
@@ -112,6 +114,7 @@ public static class TdbSceneReader
         int taperedISectionCount = 0;
         int catalogShapeCount = 0;
         int catalogOutlineCount = 0;
+        int straightReinforcementCount = 0;
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? RoundSectionMesh.FindExtensions(model) : [];
         var joinedOperands = roundExtensions.Values.Select(extension => extension.OperandId).ToHashSet();
@@ -188,6 +191,7 @@ public static class TdbSceneReader
 
             partCount++;
             long partId = nextElemId++;
+            if (partElementMap != null) partElementMap[part.Id] = partId;
             convertedElements++;
 
             long parentId = (part.Assembly != null && asmElementMap.TryGetValue(part.Assembly.Id, out var asmElemId))
@@ -575,11 +579,66 @@ public static class TdbSceneReader
             }
         }
 
+        if (reinforcementCatalog != null && partElementMap != null)
+        {
+            foreach (var bar in model.Reinforcements)
+            {
+                if (bar is not { IsStraightBar: true, PlaneOperations.Count: 0, Grade: { } grade, Size: { } size,
+                        ReferencePath: [var start, var end] } ||
+                    !reinforcementCatalog.TryGetActualDiameter(grade, size, out double diameter) ||
+                    RoundSectionMesh.CreateStraightBar(nextGeomId, start, end, diameter) is not { } mesh)
+                    continue;
+
+                long elementId = nextElemId++;
+                long parentId = bar.HostId is int host && partElementMap.TryGetValue(host, out long partElementId)
+                    ? partElementId
+                    : rootElemId;
+                var properties = new ScenePropertySet
+                {
+                    Id = nextPsetId++,
+                    Name = "Reinforcement",
+                    Key = "tekla:reinforcement",
+                    Properties =
+                    [
+                        new() { Name = "Grade", Key = "tekla:reinforcement:grade", Value = SceneValue.FromText(grade) },
+                        new() { Name = "Size", Key = "tekla:reinforcement:size", Value = SceneValue.FromText(size) },
+                        new()
+                        {
+                            Name = "Actual Diameter",
+                            Key = "tekla:reinforcement:diameter",
+                            Value = SceneValue.FromNumber(diameter * SectionExtrusionFrame.MetresPerMillimetre, "m",
+                                FormattableString.Invariant($"{diameter:G} mm")),
+                        },
+                    ],
+                };
+                scene.PropertySets.Add(properties);
+                scene.Elements.Add(new SceneElement
+                {
+                    Id = elementId,
+                    ModelId = ModelId,
+                    Kind = SceneNodeKind.Element,
+                    ParentId = parentId,
+                    Name = $"Reinforcing bar {size}",
+                    Category = "Reinforcement",
+                    TypeName = size,
+                    SourceId = bar.Guid != Guid.Empty ? bar.Guid.ToString("D") : $"rebar:{bar.Id}",
+                    IfcGuid = bar.IfcGuid,
+                    PropertySetIds = [properties.Id],
+                });
+                scene.Geometries.Add(mesh);
+                scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
+                nextGeomId++;
+                convertedElements++;
+                elementsWithGeometry++;
+                straightReinforcementCount++;
+            }
+        }
+
         var diagnostics = scene.Validate();
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
-            catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount);
+            catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch

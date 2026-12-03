@@ -392,6 +392,9 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 
 `ModelReinforcement.ReferencePath` stores the reference vertices in model millimetres, in their original order.
 For a group, the path describes the stored reference even when the group contains several bars.
+`Grade` and `Size` resolve the stored catalog labels for single bars and groups. `IsStraightBar`
+identifies a supported single-bar record with a two-point path, neutral placement and no hooks.
+Native JSON exposes those fields as `grade`, `size` and `isStraightBar` when available.
 `ModelReinforcement.Distribution` and its JSON counterpart `distribution` expose the stored group spacing
 mode, spacing values and local placement points. For code 2, one positive integral spacing value gives
 `RequestedBarCount`. The placement list keeps the original order and zero entries. It describes the
@@ -521,9 +524,19 @@ top-level `planeOperations` array with these links and their geometry. The store
 | Type | Use |
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
-| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions, optional `ShapeCatalog` for items and optional `ReinforcementCatalog` for straight bars. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
+
+`ReinforcementCatalog.Read(path)` and `Read(stream)` read the grade, size, nominal diameter and
+actual diameter from `rebar_database.inp`. `Entries` preserves file order and reports diameters
+in millimetres. `TryGetActualDiameter(grade, size, out diameter)` matches labels exactly and
+requires matching rows to agree on the actual diameter.
+
+Pass the catalog through `TdbSceneOptions.ReinforcementCatalog` to draw supported straight single
+bars without plane operations. The adapter uses the actual diameter and the model-space path ends.
+It attaches the bar to its host part when the part is present in the scene. Bent bars and groups
+remain available as native model data.
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
 Circular edges are sampled in steps of up to five degrees. With a supplied catalog, the adapter

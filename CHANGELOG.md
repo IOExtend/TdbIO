@@ -10,6 +10,7 @@ API between minor releases.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.
+- Reinforcement exposes catalog grade and size. Scene JSON and HTML can draw verified straight single bars from an explicitly supplied `rebar_database.inp`.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

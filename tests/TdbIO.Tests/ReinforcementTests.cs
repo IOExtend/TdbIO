@@ -138,6 +138,59 @@ public sealed class ReinforcementTests
         Assert.Contains("finite", error.Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvesGradeAndSizeAndRequiresNeutralEndsForAStraightBar(bool withHook)
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementDb1(withHook));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var bar = Assert.Single(model.Reinforcements);
+        Assert.Equal("GRADE", bar.Grade);
+        Assert.Equal("SIZE", bar.Size);
+        Assert.Equal(!withHook, bar.IsStraightBar);
+        Assert.Equal([default(ModelVector3D), new ModelVector3D(2000, 0, 0)], bar.ReferencePath);
+
+        using JsonDocument data = JsonDocument.Parse(model.ToJson());
+        var json = data.RootElement.GetProperty("reinforcements")[0];
+        Assert.Equal("GRADE", json.GetProperty("grade").GetString());
+        Assert.Equal("SIZE", json.GetProperty("size").GetString());
+        Assert.Equal(!withHook, json.TryGetProperty("isStraightBar", out _));
+    }
+
+    [Fact]
+    public void ReadsCatalogDiametersAndRequiresAgreementAcrossMatchingRows()
+    {
+        using var stream = new MemoryStream("""
+            // synthetic catalog
+            TEST GRADE SIZE U 16 20.5 1
+            TEST GRADE SIZE V 17 20.5 2
+            TEST GRADE OTHER U 25 24 3
+            TEST GRADE OTHER V 25 26 4
+            """u8.ToArray());
+        var catalog = ReinforcementCatalog.Read(stream);
+        Assert.True(stream.CanRead);
+        Assert.Equal(new ReinforcementCatalogEntry("GRADE", "SIZE", 16, 20.5), catalog.Entries[0]);
+        Assert.Equal(4, catalog.Entries.Count);
+        Assert.True(catalog.TryGetActualDiameter("GRADE", "SIZE", out double diameter));
+        Assert.Equal(20.5, diameter);
+        Assert.False(catalog.TryGetActualDiameter("GRADE", "OTHER", out _));
+        Assert.False(catalog.TryGetActualDiameter("grade", "SIZE", out _));
+        Assert.False(catalog.TryGetActualDiameter("GRADE", "MISSING", out _));
+    }
+
+    [Theory]
+    [InlineData("TEST GRADE SIZE U 16")]
+    [InlineData("TEST GRADE SIZE U NaN 20")]
+    [InlineData("TEST GRADE SIZE U 16 -20")]
+    [InlineData("TEST GRADE SIZE U 16 1e500")]
+    public void ReportsInvalidCatalogDiameterAtTheLine(string row)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("# synthetic catalog\n\n" + row));
+        var error = Assert.Throws<InvalidDataException>(() => ReinforcementCatalog.Read(stream));
+        Assert.Contains("line 3", error.Message);
+    }
+
     private static Db1Document OpenDistribution(int firstCode, int secondCode, double[] values)
     {
         byte[] firstSpacing = Body(120, (0, 50), (4, values.Length > 1 ? 51 : 0), (8, 1));
