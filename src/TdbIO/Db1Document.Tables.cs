@@ -18,6 +18,39 @@ public sealed partial class Db1Document
     /// <returns>A new <see cref="TeklaModel"/> representing the decoded model object graph.</returns>
     public TeklaModel ReadModel() => ModelBuilder.Build(this);
 
+    /// <summary>Matches stored numeric attributes to option list entries in the model's environment schema.</summary>
+    /// <param name="schema">The user-defined attribute schema from the corresponding environment database.</param>
+    /// <returns>Unambiguous matches in active attribute association order.</returns>
+    /// <exception cref="InvalidDataException">The model tables or a numeric attribute value cannot be read.</exception>
+    public IReadOnlyList<Db1AttributeChoice> ReadAttributeChoices(DbvAttributeSchema schema)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        if (schema.Choices.Count == 0 || SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+
+        var sections = ReadTables();
+        var definitions = schema.Definitions.GroupBy(definition => definition.Name, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var choices = schema.Choices.GroupBy(choice => (choice.AttributeId, choice.ValueCode))
+            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First());
+        var values = ReadActiveTableRows(sections, NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize, "numeric attribute value")
+            .GroupBy(row => Bytes.I32(row.Body.Span, 0))
+            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().AsNumAttrAttr());
+
+        var matches = new List<Db1AttributeChoice>();
+        foreach (var row in ReadActiveTableRows(sections, NumAttrRow.TableKey, NumAttrRow.ExpectedRowSize, "numeric attribute"))
+        {
+            var assignment = row.AsNumAttr();
+            if (!values.TryGetValue(assignment.AttrId, out var value) || value.Type != 0 ||
+                value.Value is not (>= int.MinValue and <= int.MaxValue) || value.Value != Math.Truncate(value.Value))
+                continue;
+
+            if (definitions.TryGetValue(value.Name, out var definition) &&
+                choices.TryGetValue((definition.Id, (int)value.Value), out var choice))
+                matches.Add(new Db1AttributeChoice(row, assignment, value, definition, choice));
+        }
+        return matches.AsReadOnly();
+    }
+
     /// <summary>Reads save-stamp dates and times from active chains in table 50, in head-row order.</summary>
     /// <returns>The metadata of each save stamp, or an empty list when the model has no string pool.</returns>
     /// <exception cref="InvalidDataException">The tables are malformed, active pool IDs are ambiguous, or a save-stamp

@@ -352,6 +352,13 @@ the original `TableRow`. In 104-byte definition rows, `Field88` preserves the st
 signed word at that offset. The method returns null in other domains and reports
 unresolved links in recognized layouts with their source offsets.
 
+`Db1Document.ReadAttributeChoices(schema)` uses the corresponding environment schema
+to resolve stored option values from active model tables 38 and 48. The attribute name
+must match exactly, and the table 48 value must have type 0 and be a signed 32-bit
+integer matching the choice's `ValueCode`. A match includes the model object ID in
+`Assignment.FatherId`, the stored numeric value and the definition and label from
+the schema. The method returns only unambiguous matches for explicitly stored values.
+
 After the GUID records of a DBV@ file come little-endian 32-bit words, from offset
 `52 + Name.Length + 24 * GuidRecords.Count` of `Payload`: `B`, `C`, the length `K`, the `K` words of `L1`, the `K`
 signed words of `L2` and the six words `T[0]` to `T[5]`. Warnings and errors name them like this. `BaseOffset` is `B`,
