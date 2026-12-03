@@ -54,6 +54,26 @@ internal static class StraightMemberFrameReader
             : null;
     }
 
+    internal static ModelChannelMemberGeometry? ReadChannel(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        if (part.ChannelSectionPlacement is not { } placement ||
+            catalog is null || !catalog.TryGetParallelChannel(part.Profile, out var section) ||
+            Read(part, 0, 0, placement.HeightFactor * section.Height, 0) is not { } frame)
+            return null;
+
+        return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+    }
+
+    internal static ModelRectangularHollowMemberGeometry? ReadRectangularHollow(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        if (part.ISectionPlacement is not { HeightFactor: 0, WidthFactor: 0 } ||
+            catalog is null || !catalog.TryGetRectangularHollowSection(part.Profile, out var section) ||
+            ReadReferenceFrame(part) is not { } frame)
+            return null;
+
+        return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+    }
+
     internal static IReadOnlyDictionary<int, ModelRoundExtension> ReadRoundExtensions(IReadOnlyList<ModelPart> parts)
     {
         var owners = parts.SelectMany(part => part.GeometryOperations)

@@ -6,12 +6,12 @@ internal static class CatalogRectangularHollowSectionMesh
 {
     private const int SegmentsPerCorner = 18;
 
-    internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end,
-        ProfileCatalogRectangularHollowSection section)
+    internal static SceneGeometry Create(int id, ModelRectangularHollowMemberGeometry member)
     {
-        if (part.ISectionPlacement is not { HeightFactor: 0, WidthFactor: 0 } ||
-            SectionExtrusionFrame.Create(part, start, end, section.Height, section.Width) is not { } frame)
-            return null;
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        var frame = new SectionExtrusionFrame(Vector(member.StartCenter) * metres, Vector(member.EndCenter) * metres,
+            Vector(member.Axis), Vector(member.WidthAxis), Vector(member.HeightAxis));
+        var section = member.Section;
 
         const int count = 4 * (SegmentsPerCorner + 1);
         var outerStart = new Vector3d[count];
@@ -47,4 +47,6 @@ internal static class CatalogRectangularHollowSectionMesh
         return HollowExtrusionMesh.Create(id, frame.Axis, outerStart, outerEnd, innerStart, innerEnd,
             outerNormals, innerNormals);
     }
+
+    private static Vector3d Vector(ModelVector3D value) => new(value.X, value.Y, value.Z);
 }

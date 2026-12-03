@@ -528,11 +528,21 @@ public sealed class ModelPart : ModelObject
     /// <summary>Resolves the base geometry of a supported straight rectangular member before cuts and fittings.</summary>
     public ModelRectangularMemberGeometry? ResolveRectangularMemberGeometry() => Internal.StraightMemberFrameReader.ReadRectangle(this);
 
+    /// <summary>Resolves a centered straight rectangular tube using an exact section from the supplied catalog.</summary>
+    /// <returns>The base geometry in model millimetres, or null when the section or placement is unresolved.</returns>
+    public ModelRectangularHollowMemberGeometry? ResolveRectangularHollowMemberGeometry(ProfileCatalogDocument? profileCatalog) =>
+        Internal.StraightMemberFrameReader.ReadRectangularHollow(this, profileCatalog);
+
     /// <summary>The center offsets for a supported rectangular section on a horizontal polybeam arc.</summary>
     public ModelPolybeamRectangularPlacement? PolybeamRectangularPlacement { get; internal init; }
 
     /// <summary>The supported placement of a straight UPE channel, or null when unresolved.</summary>
     public ModelChannelSectionPlacement? ChannelSectionPlacement { get; internal init; }
+
+    /// <summary>Resolves a straight channel using an exact parallel-flange section from the supplied catalog.</summary>
+    /// <returns>The base geometry in model millimetres, or null when the section or placement is unresolved.</returns>
+    public ModelChannelMemberGeometry? ResolveChannelMemberGeometry(ProfileCatalogDocument? profileCatalog) =>
+        Internal.StraightMemberFrameReader.ReadChannel(this, profileCatalog);
 
     /// <summary>The resolved geometry root and its stored point list, when available.</summary>
     public ModelPartGeometry? StoredGeometry { get; internal init; }

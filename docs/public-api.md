@@ -684,6 +684,10 @@ from the reference arc. `rectangularSection` gives the vertical height and radia
 For supported straight UPE parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
 local Y as a fraction of the section height. The outside of the web lies at the reference line along
 Z and the flanges open in the positive Z direction. Native JSON uses `channelSectionPlacement`.
+`ModelPart.ResolveChannelMemberGeometry(profileCatalog)` uses the exact parallel-flange section and
+returns the placed web centers and unit axes. `ModelPart.ResolveRectangularHollowMemberGeometry(profileCatalog)`
+returns the placed section centers, unit axes and exact catalog dimensions of a supported centered tube.
+Positions and dimensions are in model millimetres.
 
 `ModelPart.GeometryOperations` links a target part to its stored operands through active table 16
 rows. Each operation exposes its `Relation` and `Operand` from the model's part records.

@@ -813,6 +813,11 @@ public sealed partial class TdbSceneReaderTests
              Synthetic.CatalogProperty(7, 10, momentX), Synthetic.CatalogProperty(7, 11, momentY)],
             [Synthetic.CatalogDefinition("SECTION", 8, 8002)])));
         var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var part = Assert.Single(model.Parts);
+        Assert.Null(part.ResolveRectangularHollowMemberGeometry(null));
+        ModelRectangularHollowMemberGeometry? member = new ModelRectangularHollowMemberGeometry(
+            new(120, 80, 8, radius), default, new(4000, 0, 0), new(1, 0, 0), new(0, -1, 0), new(0, 0, 1));
+        Assert.Equal(centered ? member : null, part.ResolveRectangularHollowMemberGeometry(catalog));
         var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
         var mesh = Assert.Single(result.Document.Geometries);
 
@@ -1095,6 +1100,17 @@ public sealed partial class TdbSceneReaderTests
         var frame = new ModelPartFrame(new(0, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
         var model = SinglePartModel("CHANNEL", new(1, 0, 0, 0), new(2, 4000, 0, 0), type: 2, frame: frame,
             channelPlacement: factor is double height ? new(height) : null);
+        var part = Assert.Single(model.Parts);
+        Assert.Null(part.ResolveChannelMemberGeometry(null));
+        var placement = part.ResolveChannelMemberGeometry(catalog);
+        if (resolved)
+        {
+            double y = 140 * factor!.Value;
+            Assert.Equal(new ModelChannelMemberGeometry(new(140, 65, 6, 8, 10), new(0, y, 0), new(4000, y, 0),
+                new(1, 0, 0), new(0, -1, 0), new(0, 0, 1)), placement);
+        }
+        else
+            Assert.Null(placement);
         var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
         var mesh = Assert.Single(result.Document.Geometries);
         Assert.Equal(resolved ? 1 : 0, result.CatalogChannelSectionCount);

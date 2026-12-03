@@ -357,11 +357,10 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (options.ProfileCatalog is { } rectangularCatalog &&
-                rectangularCatalog.TryGetRectangularHollowSection(part.Profile, out var rectangular) &&
-                CatalogRectangularHollowSectionMesh.Create(nextGeomId, part, start, end, rectangular) is { } rectangularMesh)
+            if (part.ResolveRectangularHollowMemberGeometry(options.ProfileCatalog) is { } rectangular)
             {
-                if (AddSectionGeometry(rectangularMesh)) rectangularHollowSectionCount++;
+                if (AddSectionGeometry(CatalogRectangularHollowSectionMesh.Create(nextGeomId, rectangular)))
+                    rectangularHollowSectionCount++;
                 continue;
             }
 
@@ -384,9 +383,8 @@ public static class TdbSceneReader
                 }
             }
 
-            if (part.ChannelSectionPlacement.HasValue && options.ProfileCatalog is { } channelCatalog &&
-                channelCatalog.TryGetParallelChannel(part.Profile, out var channel) &&
-                CatalogChannelSectionMesh.Create(nextGeomId, part, start, end, channel) is { } channelMesh)
+            if (part.ResolveChannelMemberGeometry(options.ProfileCatalog) is { } channel &&
+                CatalogChannelSectionMesh.Create(nextGeomId, channel) is { } channelMesh)
             {
                 if (AddSectionGeometry(channelMesh)) catalogChannelSectionCount++;
                 continue;

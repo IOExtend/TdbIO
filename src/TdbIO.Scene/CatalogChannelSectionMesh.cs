@@ -4,13 +4,12 @@ namespace TdbIO.Scene;
 
 internal static class CatalogChannelSectionMesh
 {
-    internal static SceneGeometry? Create(
-        int id, ModelPart part, ModelPoint start, ModelPoint end, ProfileCatalogChannelSection section)
+    internal static SceneGeometry? Create(int id, ModelChannelMemberGeometry member)
     {
-        if (part.ChannelSectionPlacement is not { } placement ||
-            SectionExtrusionFrame.Create(part, start, end)?.WithOffsets(
-                0, 0, placement.HeightFactor * section.Height, 0) is not { } frame)
-            return null;
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        var frame = new SectionExtrusionFrame(Vector(member.StartWebCenter) * metres, Vector(member.EndWebCenter) * metres,
+            Vector(member.Axis), Vector(member.WidthAxis), Vector(member.HeightAxis));
+        var section = member.Section;
 
         double h = section.Height / 2;
         double b = section.Width;
@@ -26,4 +25,6 @@ internal static class CatalogChannelSectionMesh
         Vector3d[] back = contour.Select(point => frame.At(frame.Start, point)).ToArray();
         return ExtrusionMesh.Create(id, front, back, frame.Axis);
     }
+
+    private static Vector3d Vector(ModelVector3D value) => new(value.X, value.Y, value.Z);
 }
