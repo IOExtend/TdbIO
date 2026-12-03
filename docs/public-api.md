@@ -453,8 +453,10 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 Its points are in table 36 block order and use the stored coordinate frame.
 `StoredPointList` is null when the bolt row has no positive list ID. A positive
 ID with no active blocks has a null `Points` collection.
-`ModelBolt.StoredAttributes` gives the saved standard, nominal diameter and
-point count when the bolt attribute ID resolves to a unique active row.
+`ModelBolt.StoredAttributes` gives the saved standard, nominal diameter,
+hole tolerance and point count when the bolt attribute ID resolves to a
+unique active row. `RoundHoleDiameter` adds the stored tolerance to the
+nominal bolt diameter.
 `ModelBolt.HoleSpans` preserves the endpoints and the boundary record count from
 table 142. `Penetrations` pairs the table 140 entries in hole-number order when
 one span accounts for all the records and each pair has a matching part and
@@ -469,9 +471,11 @@ span in table 108. The value at offset 280 remains available as `Field280`.
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
 objects to bolt groups by view and GUID. For a face-on snapshot view, it
 returns the saved circle or arc centers when all of them match the modeled
-point pattern. Each result supplies the view-relative position and its
-model-space projection on the drawing view plane. The view plane does not
-specify the depth of the physical bolt along its axis.
+point pattern. If needed, it checks the X and Y shifts stored at offsets 4
+and 32 in table 119 for supported positioning records. Each result supplies
+the view-relative position and its model-space projection on the view plane.
+`DrawnDiameter` gives the diameter in model millimetres when the saved curves
+at that center agree. The view plane does not specify depth along the bolt axis.
 
 `BoltAssemblyCatalog.Read(path/stream)` reads the `BoltAssemblies` and `Bolts`
 arrays of an explicitly supplied JSON `.bass` export. `FindScrews(attributes)`

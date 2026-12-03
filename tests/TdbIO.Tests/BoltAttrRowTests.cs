@@ -12,9 +12,13 @@ public class BoltAttrRowTests
     {
         var doc = Open(Encoding.Latin1, (4, Record()), (12, Record()));
         var section = doc.ReadTables().Single(table => table.Key == 108);
-        var expected = new BoltAttrRow(45, 6, "PIN", "", "CAT-É", 17.5f) { Field280 = 42, PenetrationSpan = 21 };
+        var expected = new BoltAttrRow(45, 6, "PIN", "", "CAT-É", 17.5f)
+        {
+            HoleTolerance = 2.25f, Field280 = 42, PenetrationSpan = 21
+        };
 
         Assert.Equal(expected, section.AsBoltAttrs()[0]);
+        Assert.Equal(19.75, section.AsBoltAttrs()[0].RoundHoleDiameter);
         Assert.Equal(expected, Assert.Single(doc.ReadModel().Bolts).StoredAttributes);
     }
 
@@ -50,6 +54,7 @@ public class BoltAttrRowTests
         byte[] standard = [.. Ascii("CAT-"), 0xc9];
         standard.CopyTo(row, 156);
         Le32(BitConverter.SingleToInt32Bits(17.5f)).CopyTo(row, 252);
+        Le32(BitConverter.SingleToInt32Bits(2.25f)).CopyTo(row, 256);
         Le32(BitConverter.SingleToInt32Bits(42)).CopyTo(row, 280);
         Le32(BitConverter.SingleToInt32Bits(21)).CopyTo(row, 288);
         return row;

@@ -21,12 +21,13 @@ internal static class DrawingBoltPatternReader
             Math.Abs(Dot(u, v)) > 1e-6 || Math.Abs(Dot(x, Cross(u, v))) > 1e-6)
             return null;
 
-        var centers = new List<DrawingPoint2D>();
+        var centers = new List<CircleObservation>();
         foreach (var graphic in graphics)
         {
-            foreach (var circle in graphic.Circles) AddCenter(circle.Center);
+            foreach (var circle in graphic.Circles) AddCenter(circle.Center, circle.Radius);
             foreach (var arc in graphic.Arcs)
-                if (arc.GetCenter() is { } center) AddCenter(center);
+                if (arc.GetCenter() is { } center)
+                    AddCenter(center, double.Hypot(arc.Start.X - center.X, arc.Start.Y - center.Y));
         }
         if (centers.Count != points.Count) return null;
 
@@ -34,31 +35,44 @@ internal static class DrawingBoltPatternReader
         double scale = view.StoredScale;
         var paperOrigin = new DrawingPoint2D(Dot(origin, u) / scale, Dot(origin, v) / scale);
         var xAxis = new DrawingPoint2D(Dot(x, u) / scale, Dot(x, v) / scale);
-        if (!Matches(points, centers, paperOrigin, xAxis, 1) && !Matches(points, centers, paperOrigin, xAxis, -1))
+        if (!MatchesPattern(0, 0) &&
+            (bolt.StoredPositioning is not { Field8: 0, Field12: 0, Field16: 0, Field20: 0, Field24: 0, PlaneCode: 0,
+                Field36: 0, Field40: 0, DepthCode: 0 } placement || !MatchesPattern(placement.Field4, placement.PlaneOffset)))
             return null;
 
-        return centers.Select(point => new DrawingBoltCenter(point, view.ToModelPlanePoint(point)!.Value))
+        return centers.Select(center => new DrawingBoltCenter(center.Point, view.ToModelPlanePoint(center.Point)!.Value)
+            { DrawnDiameter = center.Radius * 2 * scale })
             .ToList().AsReadOnly();
 
-        void AddCenter(DrawingPoint2D point)
+        bool MatchesPattern(double offsetX, double offsetY) =>
+            Matches(points, centers, paperOrigin, xAxis, 1, offsetX, offsetY) ||
+            Matches(points, centers, paperOrigin, xAxis, -1, offsetX, offsetY);
+
+        void AddCenter(DrawingPoint2D point, double radius)
         {
-            if (!centers.Any(center => Near(center, point))) centers.Add(point);
+            double diameter = radius * 2 * view.StoredScale;
+            double? validRadius = radius > 0 && double.IsFinite(diameter) ? radius : null;
+            int i = centers.FindIndex(center => Near(center.Point, point));
+            if (i < 0)
+                centers.Add(new(point, validRadius));
+            else if (centers[i].Radius is not { } previous || validRadius is null || Math.Abs(previous - radius) > CenterTolerance)
+                centers[i] = centers[i] with { Radius = null };
         }
     }
 
-    private static bool Matches(IReadOnlyList<GeometryListPoint> points, List<DrawingPoint2D> centers,
-        DrawingPoint2D origin, DrawingPoint2D axis, int side)
+    private static bool Matches(IReadOnlyList<GeometryListPoint> points, List<CircleObservation> centers,
+        DrawingPoint2D origin, DrawingPoint2D axis, int side, double offsetX, double offsetY)
     {
         var taken = new bool[centers.Count];
         foreach (var item in points)
         {
-            var point = item.Position;
-            var projected = new DrawingPoint2D(origin.X + point.X * axis.X - side * point.Y * axis.Y,
-                origin.Y + point.X * axis.Y + side * point.Y * axis.X);
+            double x = item.Position.X + offsetX, y = item.Position.Y + offsetY;
+            var projected = new DrawingPoint2D(origin.X + x * axis.X - side * y * axis.Y,
+                origin.Y + x * axis.Y + side * y * axis.X);
             int found = -1;
             for (int i = 0; i < centers.Count; i++)
             {
-                if (!Near(centers[i], projected)) continue;
+                if (!Near(centers[i].Point, projected)) continue;
                 if (found >= 0 || taken[i]) return false;
                 found = i;
             }
@@ -80,4 +94,6 @@ internal static class DrawingBoltPatternReader
 
     private static ModelVector3D Cross(ModelVector3D a, ModelVector3D b) =>
         new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+
+    private readonly record struct CircleObservation(DrawingPoint2D Point, double? Radius);
 }

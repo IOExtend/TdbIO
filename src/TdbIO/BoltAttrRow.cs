@@ -18,6 +18,19 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
     /// <summary>The expected row body size in bytes.</summary>
     public const int ExpectedRowSize = 316;
 
+    /// <summary>The stored difference between the round hole diameter and the nominal bolt diameter, in millimetres.</summary>
+    public float HoleTolerance { get; internal init; }
+
+    /// <summary>The round hole diameter from the stored nominal size and tolerance, when both yield a positive finite diameter.</summary>
+    public double? RoundHoleDiameter
+    {
+        get
+        {
+            double diameter = (double)Diameter + HoleTolerance;
+            return Diameter > 0 && double.IsFinite(diameter) && diameter > 0 ? diameter : null;
+        }
+    }
+
     /// <summary>The single-precision value stored at body offset 280.</summary>
     public float Field280 { get; internal init; }
 
@@ -52,6 +65,7 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
             Bytes.Text(body, 50, 42, encoding, codePage), Bytes.Text(body, 94, 62, encoding, codePage),
             Bytes.Text(body, 156, 96, encoding, codePage), Bytes.F32(body, 252))
         {
+            HoleTolerance = Bytes.F32(body, 256),
             Field280 = Bytes.F32(body, 280),
             PenetrationSpan = Bytes.F32(body, 288)
         };
