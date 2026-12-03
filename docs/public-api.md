@@ -698,6 +698,10 @@ stored spacing and group bounds for the stations and sections the resolved wall 
 for the elevations. The upper and lower end insets are relative to the contour and come
 from the stored group elevations. The result exposes the individual axes in `CutAxes`.
 `TdbIO.Scene` uses the result to add one bar per resolved axis.
+For a supported curved wall, `ResolveCurvedLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+measures stations along the outer chord guide. It projects each station onto the
+inner side before applying the insets and assigns the axes to the paired groups
+using their stored bounds.
 
 `TeklaModel.FindRebarModifier(id)` resolves end detail modifiers (type 96,
 subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.

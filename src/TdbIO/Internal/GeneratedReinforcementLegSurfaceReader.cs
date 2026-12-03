@@ -1,11 +1,11 @@
 namespace TdbIO.Internal;
 
-internal static class GeneratedReinforcementLegSurfaceReader
+internal static partial class GeneratedReinforcementLegSurfaceReader
 {
     private const double Tolerance = 1e-6;
 
     internal static ModelGeneratedReinforcementGeometry? Read(ModelGeneratedReinforcementGroup group,
-        ReinforcementCatalog? catalog, ProfileCatalogDocument? profileCatalog)
+        ReinforcementCatalog? catalog, ProfileCatalogDocument? profileCatalog, bool curved)
     {
         if (catalog is null || group is not
             {
@@ -24,18 +24,29 @@ internal static class GeneratedReinforcementLegSurfaceReader
                         Elements12: [{ Points: { Count: >= 2 } guide, StoredSettings:
                             {
                                 Field20: 1, Field24: 1, RequestedBarCount: null,
-                                Values: [> 0 and var inset, >= 0, > 0 and var pitch]
+                                Values: [> 0 and var inset, >= 0 and var endInset, > 0 and var pitch]
                             } }],
                     },
-                },
+                } source,
             } ||
-            surfaces.Count != surfaceCount || !Finite(bounds.Min) || !Finite(bounds.Max) ||
+            surfaces.Count != surfaceCount || !Finite(bounds.Min) || !Finite(bounds.Max) || IsCurved(bounds) != curved ||
             !(bounds.Max.Z - bounds.Min.Z > Tolerance) ||
-            !double.IsFinite(pitch) || !double.IsFinite(inset) ||
+            !double.IsFinite(pitch) || !double.IsFinite(inset) || !double.IsFinite(endInset) ||
             !Near(frame.AxisX.Dot(frame.AxisY), 0) ||
             !catalog.TryGetActualDiameter(grade, size, out double diameter) || inset < diameter / 2)
             return null;
 
+        var layout = new Guide(guide, inset, endInset, pitch);
+        var axes = curved
+            ? ReadCurved(group, source, frame, layout, profileCatalog)
+            : ReadPlanar(bounds, frame, surfaces, layout, count, profileCatalog);
+        return axes is null ? null : new(grade, size, diameter, null, Array.AsReadOnly(axes));
+    }
+
+    private static ModelStraightReinforcementAxis[]? ReadPlanar(ReinforcementGroupBounds bounds,
+        ModelReinforcementFrame frame, IReadOnlyList<ModelRebarLegSurface> surfaces, Guide guide, int count,
+        ProfileCatalogDocument? profileCatalog)
+    {
         var (min, max) = bounds;
         bool alongX = max.X - min.X > Tolerance;
         var basis = new WallFrame(frame, alongX);
@@ -43,11 +54,11 @@ internal static class GeneratedReinforcementLegSurfaceReader
         double position = basis.Depth(min);
         double span = last - first;
         if (!Near(position, basis.Depth(max)) ||
-            !(span > (count - 2) * pitch + Tolerance && span <= (count - 1) * pitch + Tolerance) ||
-            !MatchesGuide(basis, guide, first, last))
+            !MatchesPitch(span, count, guide.Pitch) ||
+            !MatchesGuide(basis, guide.Points, first, last))
             return null;
 
-        if (FindWall(surfaces, basis, position, inset, profileCatalog) is not { } wall ||
+        if (FindWall(surfaces, basis, position, guide.Inset, profileCatalog) is not { } wall ||
             SectionAt(wall, first) is not { } start || SectionAt(wall, last) is not { } end)
             return null;
 
@@ -60,7 +71,7 @@ internal static class GeneratedReinforcementLegSurfaceReader
         var axes = new ModelStraightReinforcementAxis[count];
         for (int i = 0; i < count; i++)
         {
-            double station = i == count - 1 ? last : first + i * pitch;
+            double station = i == count - 1 ? last : first + i * guide.Pitch;
             if (SectionAt(wall, station) is not { } section ||
                 !Near(section.Bottom, Interpolate(start.Bottom, end.Bottom, station)) ||
                 !Near(section.Top, Interpolate(start.Top, end.Top, station)))
@@ -72,7 +83,7 @@ internal static class GeneratedReinforcementLegSurfaceReader
                 return null;
             axes[i] = new(lowerPoint, upperPoint);
         }
-        return new(grade, size, diameter, null, Array.AsReadOnly(axes));
+        return axes;
 
         double Interpolate(double a, double b, double station) => a + (b - a) * ((station - first) / span);
     }
@@ -162,8 +173,16 @@ internal static class GeneratedReinforcementLegSurfaceReader
 
     private static bool Near(double a, double b) => Math.Abs(a - b) <= Tolerance;
 
+    private static bool MatchesPitch(double span, int count, double pitch) =>
+        span > (count - 2) * pitch + Tolerance && span <= (count - 1) * pitch + Tolerance;
+
+    private static bool IsCurved(ReinforcementGroupBounds bounds) =>
+        bounds.Max.X - bounds.Min.X > Tolerance && bounds.Max.Y - bounds.Min.Y > Tolerance;
+
     private static bool Finite(ModelVector3D v) =>
         double.IsFinite(v.X) && double.IsFinite(v.Y) && double.IsFinite(v.Z);
+
+    private readonly record struct Guide(IReadOnlyList<GeometryListPoint> Points, double Inset, double EndInset, double Pitch);
 
     private readonly record struct WallFrame(ModelReinforcementFrame Frame, bool AlongX)
     {

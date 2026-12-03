@@ -45,7 +45,15 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     /// <returns>The vertical axes in model millimetres, or null for an unsupported layout or surface.</returns>
     public ModelGeneratedReinforcementGeometry? ResolveLegSurfaceBarGeometry(ReinforcementCatalog? catalog,
         ProfileCatalogDocument? profileCatalog = null) =>
-        Internal.GeneratedReinforcementLegSurfaceReader.Read(this, catalog, profileCatalog);
+        Internal.GeneratedReinforcementLegSurfaceReader.Read(this, catalog, profileCatalog, curved: false);
+
+    /// <summary>Resolves individual vertical bar axes along supported curved RebarSet leg surfaces.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <param name="profileCatalog">The optional profile catalog for the surface parent's numeric cutters.</param>
+    /// <returns>The vertical axes in model millimetres, or null if the guide or paired groups cannot be resolved.</returns>
+    public ModelGeneratedReinforcementGeometry? ResolveCurvedLegSurfaceBarGeometry(ReinforcementCatalog? catalog,
+        ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.GeneratedReinforcementLegSurfaceReader.Read(this, catalog, profileCatalog, curved: true);
 
     /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
     /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
@@ -77,7 +85,7 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
 /// <param name="Size">The stored size matched in the supplied catalog.</param>
 /// <param name="ActualDiameter">The actual bar diameter in millimetres.</param>
 /// <param name="TranslatedAxes">The common axis and bar positions for a translated group, when applicable.</param>
-/// <param name="CutAxes">The individual axes from plane cuts or from a planar leg surface, when applicable.</param>
+/// <param name="CutAxes">The individual axes from plane cuts or from leg surfaces, when applicable.</param>
 public sealed record ModelGeneratedReinforcementGeometry(string Grade, string Size, double ActualDiameter,
     ModelGeneratedReinforcementAxes? TranslatedAxes, IReadOnlyList<ModelStraightReinforcementAxis> CutAxes);
 

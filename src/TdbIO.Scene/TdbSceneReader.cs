@@ -730,6 +730,12 @@ public static class TdbSceneReader
                     AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                         geometry.ActualDiameter, geometry.CutAxes))
                     straightReinforcementGroupCount++;
+
+            foreach (var group in model.GeneratedReinforcementGroups)
+                if (group.ResolveCurvedLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry &&
+                    AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                        geometry.ActualDiameter, geometry.CutAxes))
+                    straightReinforcementGroupCount++;
         }
 
         void AddBentMesh(ModelReinforcement item, ModelReinforcementMeshGeometry geometry)
