@@ -27,6 +27,12 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     public ModelGeneratedReinforcementAxes? ResolveStraightAxes() =>
         Internal.GeneratedReinforcementAxesReader.Read(this);
 
+    /// <summary>Resolves the shared bent axis and translations of a supported generated U-shaped group.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <returns>The common path and its translations in model millimetres, or null for an unsupported layout.</returns>
+    public ModelReinforcementBarGeometry? ResolveBentBarGeometry(ReinforcementCatalog? catalog) =>
+        Internal.GeneratedReinforcementUPathReader.Read(this, catalog);
+
     /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
     /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
     /// <param name="actualDiameter">The actual bar diameter in millimetres.</param>

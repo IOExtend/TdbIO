@@ -86,9 +86,13 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
 
             int pointListId = Bytes.I32(element.Body.Span, pointsOffset);
             var points = GeometryPointListReader.Read(geometryPoints[pointListId], element.Offset + 1 + pointsOffset);
+            var body = element.Body.Span;
             result.Add(new ReinforcementSubtype9Element(elementId, pointListId, points)
             {
                 StoredSettings = hasSettingsLink ? ReadSettings(Bytes.I32(element.Body.Span, settingsOffset)) : null,
+                LegFaceLayerCode = !hasSettingsLink && body.Length == 32 && Bytes.I32(body, 12) == 0 &&
+                    body[24..].IndexOfAnyExcept((byte)0) < 0 && double.IsFinite(Bytes.F64(body, 16))
+                        ? Bytes.I32(body, 8) : null,
             });
         }
         return result.AsReadOnly();

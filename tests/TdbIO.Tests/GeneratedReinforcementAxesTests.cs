@@ -109,6 +109,60 @@ public sealed class GeneratedReinforcementAxesTests
         Assert.Null(CreateGroup(endX).ResolveStraightAxes());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-0.1)]
+    [InlineData(0.1)]
+    public void ResolvesOpenUProfilesWithTheirSavedInclinationAndShortFinalInterval(double slope)
+    {
+        var group = CreateGroup(285);
+        var source = group.Source!;
+        var original = source.StoredSubtype9Definition!;
+        source.StoredSubtype9Definition = original with
+        {
+            Elements8 =
+            [
+                Face(90, new(0, 5, 0), new(400, 5, 400 * slope), new(400, 5, 100 + 400 * slope), new(0, 5, 100)),
+                Face(97, new(0, 5, 0), new(0, 95, 0), new(400, 95, 400 * slope), new(400, 5, 400 * slope)),
+                Face(98, new(0, 95, 0), new(400, 95, 400 * slope), new(400, 95, 100 + 400 * slope), new(0, 95, 100)),
+            ],
+        };
+        double firstTip = 100 + 10 * slope;
+        double lastTip = 100 + 285 * slope;
+        group.StoredBounds = new(new(10, 15, Math.Min(firstTip, lastTip) - 90), new(285, 85, Math.Max(firstTip, lastTip)));
+
+        using var input = new MemoryStream("TEST Undefined 8 U 8 20"u8.ToArray());
+        var catalog = ReinforcementCatalog.Read(input);
+        var bent = Assert.IsType<ModelReinforcementBarGeometry>(group.ResolveBentBarGeometry(catalog));
+        Assert.Equal(new ModelVector3D(985, 2010, 3000 + firstTip), bent.Path.Vertices[0]);
+        Assert.Equal(new ModelVector3D(915, 2010, 3000 + firstTip), bent.Path.Vertices[^1]);
+        Assert.Equal(2, bent.Path.Arcs.Count);
+        Assert.All(bent.Path.Arcs, arc => Assert.Equal(26, arc.Radius));
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(bent.Placement);
+        Assert.Equal(4, placement.BarCount);
+        Assert.Equal(100 * slope, placement.GetOffset(1).Z, 9);
+        Assert.Equal(275 * slope, placement.LastOffset.Z, 9);
+        Assert.Equal(275, placement.LastOffset.Y);
+
+        using var modelFile = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(Synthetic.Db1Section(null, 4, [1]))));
+        var document = Assert.IsType<Db1Document>(TdbFile.Open(modelFile));
+        var model = new TeklaModel(document, Guid.Empty, [], [], [], [], [source, group])
+        {
+            Reinforcements = [source],
+            GeneratedReinforcementGroups = [group],
+        };
+        var scene = TdbSceneReader.Read(model, new TdbSceneOptions { ModelKey = "test", ReinforcementCatalog = catalog });
+        Assert.Equal(1, scene.BentReinforcementGroupCount);
+        Assert.Equal(4, scene.Document.Instances.Count);
+        Assert.Equal(group.IfcGuid, Assert.Single(scene.Document.Elements, e => e.Category == "Reinforcement").IfcGuid);
+
+        source.StoredPlaneOperationCount = 1;
+        Assert.Null(group.ResolveBentBarGeometry(catalog));
+
+        static ReinforcementSubtype9Element Face(int id, params ModelVector3D[] points) =>
+            new(id, id, points.Select(point => new GeometryListPoint(point, 0)).ToArray()) { LegFaceLayerCode = 1 };
+    }
+
     private static ModelGeneratedReinforcementGroup CreateGroup(double endX)
     {
         var face = new ReinforcementSubtype9Element(90, 91,

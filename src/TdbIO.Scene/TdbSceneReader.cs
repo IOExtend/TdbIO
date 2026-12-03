@@ -618,7 +618,7 @@ public static class TdbSceneReader
                     additionalBentGroups.Add((bar, geometry));
                     continue;
                 }
-                AddReinforcementBar(bar, geometry);
+                AddReinforcementBar(bar, bar.HostId, geometry);
             }
         }
 
@@ -701,21 +701,25 @@ public static class TdbSceneReader
             }
         }
         foreach (var (bar, geometry) in additionalStraightGroups)
-            AddReinforcementBar(bar, geometry);
+            AddReinforcementBar(bar, bar.HostId, geometry);
         foreach (var (bar, geometry) in additionalBentGroups.OrderBy(group => group.Bar.Distribution?.SpacingModeCode switch
                  {
                      6 => 0,
                      3 => 1,
                      _ => 2,
                  }).ThenBy(group => group.Bar.ReferencePath.Count))
-            AddReinforcementBar(bar, geometry);
+            AddReinforcementBar(bar, bar.HostId, geometry);
         foreach (var (bar, geometry) in additionalTranslatedGroups.OrderBy(group => group.Bar.Subtype == 0))
-            AddReinforcementBar(bar, geometry);
+            AddReinforcementBar(bar, bar.HostId, geometry);
         if (reinforcementCatalog is not null && partElementMap is not null)
         {
             foreach (var mesh in model.Reinforcements)
                 if (mesh.ResolveMeshGeometry(reinforcementCatalog) is { } geometry)
                     AddBentMesh(mesh, geometry);
+
+            foreach (var group in model.GeneratedReinforcementGroups)
+                if (group.ResolveBentBarGeometry(reinforcementCatalog) is { } geometry)
+                    AddReinforcementBar(group, group.Source?.HostId, geometry);
         }
 
         void AddBentMesh(ModelReinforcement item, ModelReinforcementMeshGeometry geometry)
@@ -741,7 +745,7 @@ public static class TdbSceneReader
             bentReinforcementGroupCount++;
         }
 
-        void AddReinforcementBar(ModelReinforcement bar, ModelReinforcementBarGeometry geometry)
+        void AddReinforcementBar(ModelObject bar, int? hostId, ModelReinforcementBarGeometry geometry)
         {
             var (grade, size, diameter, centerline, placement) = geometry;
             SceneGeometry mesh;
@@ -759,7 +763,7 @@ public static class TdbSceneReader
                 if (placement is null) bentReinforcementCount++;
                 else bentReinforcementGroupCount++;
             }
-            long elementId = AddReinforcementElement(bar, bar.HostId, grade, size, diameter, placement?.BarCount);
+            long elementId = AddReinforcementElement(bar, hostId, grade, size, diameter, placement?.BarCount);
             AddReinforcementMesh(elementId, mesh, placement);
         }
 

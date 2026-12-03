@@ -698,6 +698,10 @@ millimetres and preserves the saved group bounds.
 combines the supported straight axes with a unique actual diameter from the
 exact grade and size stored in table 114. The model options are required to
 resolve a supported plane cut.
+`ResolveBentBarGeometry(catalog)` returns the common centerline and translations
+for supported open U-shaped groups on a straight guide. The reader uses the stored
+leg-face sections and group bounds to resolve the open ends, the web and any
+inclination across the group. The catalog diameter contributes to the bend radius.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and

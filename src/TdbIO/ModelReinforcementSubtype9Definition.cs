@@ -43,6 +43,8 @@ public readonly record struct ReinforcementSubtype9Attributes(
 /// <param name="Points">The points in stored order and in their stored coordinate frame, when resolved.</param>
 public readonly record struct ReinforcementSubtype9Element(int Id, int PointListId, IReadOnlyList<GeometryListPoint>? Points)
 {
+    internal int? LegFaceLayerCode { get; init; }
+
     /// <summary>The resolved table 150 link and its inputs, when present on a table 117 element.</summary>
     public ReinforcementSubtype9Settings? StoredSettings { get; internal init; }
 }
