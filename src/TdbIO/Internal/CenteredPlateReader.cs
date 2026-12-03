@@ -8,6 +8,7 @@ internal static class CenteredPlateReader
     internal const int PositioningRowSize = 52;
     private const int DepthModeOffset = 44;
     private const int DepthShiftOffset = 48;
+    private const int PlaneModeOffset = 28;
 
     internal static bool TryReadPlateProfile(string profile, out double thickness)
     {
@@ -51,6 +52,22 @@ internal static class CenteredPlateReader
 
         // K10 already places the midplane half a thickness plus the signed depth offset from K13.
         return MatchesAnchor(frame.Origin, plate.Normal, anchor, thickness / 2 + depthOffset) ? plate : null;
+    }
+
+    internal static ModelPlateGeometry? ReadEdgeReferencedPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start, ModelPoint? end)
+    {
+        if (Bytes.I32(positioning, PlaneModeOffset) != 1 || Bytes.I32(positioning, DepthModeOffset) != 2 ||
+            positioning[sizeof(int)..PlaneModeOffset].IndexOfAnyExcept((byte)0) >= 0 ||
+            positioning[(PlaneModeOffset + sizeof(int))..DepthModeOffset].IndexOfAnyExcept((byte)0) >= 0 ||
+            Bytes.F32(positioning, DepthShiftOffset) != 0 || start is not { } startAnchor || end is not { } endAnchor ||
+            contour.Count != 4 || contour.Any(point => point.Code != 0 || point.Parameters != default) ||
+            Read(thickness, frame, contour) is not { PositiveFace.Count: 4 } plate)
+            return null;
+
+        // Both K13 points must anchor the first edge on the positive face of the contour placed at K10.
+        return MatchesAnchor(plate.PositiveFace[0], plate.Normal, startAnchor, 0) &&
+            MatchesAnchor(plate.PositiveFace[1], plate.Normal, endAnchor, 0) ? plate : null;
     }
 
     internal static ModelPlateGeometry? ReadPolygonalCut(ReadOnlySpan<char> parameters, ModelPartFrame frame,

@@ -261,7 +261,8 @@ internal static class ModelBuilder
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
             var (sweptRectangle, sweptPlacement) =
                 ParametricSectionReader.ReadPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position);
-            var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position, startPt);
+            var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position,
+                startPt, endPt);
             Guid? catalogShapeId = obj is { Type: 2, Subtype: 5 } && pa is { ObjType: 2, FormType: 105, Profile: "" } &&
                 Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null;
             ModelRoundSection? round = polybeamPath is null ? ParametricSectionReader.ReadRound(obj, pa, paramStr) :
@@ -300,6 +301,7 @@ internal static class ModelBuilder
                 CatalogShapeId = catalogShapeId,
                 CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position)
                     ? localFrame : null,
+                HasCatalogShapeDepthTwo = catalogShapeId.HasValue && ParametricSectionReader.HasCatalogShapeDepthTwoPosition(position),
                 CatalogOutlineDepthMode = ParametricSectionReader.ReadCatalogOutlineDepthMode(obj, pa, position),
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
@@ -738,7 +740,7 @@ internal static class ModelBuilder
 
     private static (ModelPlateGeometry? ExplicitPlate, ModelPlateGeometry? NumericPlate) ReadPlateGeometry(
         ObjectRow obj, PartAttrRow attributes, string profile, string parameters, ModelPartFrame? frame,
-        ModelPartGeometry? geometry, TableRow? positioning, ModelPoint? start)
+        ModelPartGeometry? geometry, TableRow? positioning, ModelPoint? start, ModelPoint? end)
     {
         if (obj.Subtype != 1 || obj.Type is not (2 or 11 or 39) || frame is not { } basis ||
             geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
@@ -763,7 +765,8 @@ internal static class ModelBuilder
         {
             if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 2, Profile: "PL" } &&
                 CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double positionedThickness))
-                return (CenteredPlateReader.ReadShiftedDepthPlate(positionedThickness, basis, points, row.Body.Span, start), null);
+                return (CenteredPlateReader.ReadShiftedDepthPlate(positionedThickness, basis, points, row.Body.Span, start) ??
+                    CenteredPlateReader.ReadEdgeReferencedPlate(positionedThickness, basis, points, row.Body.Span, start, end), null);
             return default;
         }
 

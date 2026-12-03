@@ -17,6 +17,8 @@ API between minor releases.
 - The model and scene support the signed centered depth offset of solid form-50 `D` sections when confirmed by the stored part origin.
 - Numeric form-82 slab contours tolerate additional normal-coordinate roundoff when the saved reference point confirms the positive face.
 - The profile catalogue reads supported fixed outer contours with circular holes. Scene and HTML extrude these outlines for form-60 `P` members with a confirmed placement.
+- Straight four-corner form-2 `PL` plates support plane code 1 and depth code 2 when both reference points confirm the placed face edge.
+- Scene and HTML resolve depth-2 catalogue item placement when the saved origin agrees with the shape bounds and stored reference point.
 - `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
   `ReadTextSection()` joins drawing text chains, including embedded XML.

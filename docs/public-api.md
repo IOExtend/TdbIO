@@ -403,6 +403,9 @@ supported depth settings. The reader supports stored depth codes 0 and 1 with ze
 code 2 with a finite offset, when the other positioning fields are zero. For a straight-edged form-2
 `PL` contour with those fields zero, code 1 also supports a finite signed offset when the K10 origin
 lies half a thickness plus that offset along the plate normal from the K13 reference point.
+For a straight four-corner form-2 `PL` contour with plane code 1 and depth code 2, both K13
+reference points must match the first edge of the positive face at the stored K10 placement.
+All additional positioning offsets must be zero.
 Plain corners contribute
 one vertex. A supported line chamfer (code 10) contributes two vertices in boundary order. The
 line chamfer requires equal positive distances along the adjacent edges and zero height parameters.
@@ -574,10 +577,13 @@ matches `ShapeId` for supported catalog items.
 each face's zero-based outer and inner loops, and the explicit stored edges. Both document types expose the
 unpacked XML and can write native JSON with `ToJson()` or `WriteJson()`.
 
-`ShapeCatalog.Open(modelFolder)` resolves that folder's definitions and geometry files. Set
-`TdbSceneOptions.ShapeCatalog` to use it for an item whose `CatalogShapeFrame` is available. The adapter triangulates
-polygon faces and holes, and places each mesh from the stored frame. It applies solid cuts to closed meshes and
-draws open shapes as surfaces.
+`ShapeCatalog.Open(modelFolder)` resolves that folder's definitions and geometry files. The `TryGetGeometry`
+overload that takes a `ModelPart` returns the exact catalogue geometry together with its model placement.
+It accepts the stored `CatalogShapeFrame` or checks depth code 2 with neutral positioning fields. In that
+case, the shape must be centred along local Z and the K10 origin must lie half the shape depth behind
+the K13 reference point along Z. The returned frame already contains the shift. Set
+`TdbSceneOptions.ShapeCatalog` to triangulate and place those shapes in scene or HTML output. The adapter
+applies solid cuts to closed meshes and draws open shapes as surfaces.
 
 ## Files next to the model
 

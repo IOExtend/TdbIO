@@ -278,8 +278,8 @@ public static class TdbSceneReader
                 roundSectionCount++;
                 continue;
             }
-            if (part.CatalogShapeId is Guid shapeId && part.CatalogShapeFrame is { } shapeFrame &&
-                options.ShapeCatalog?.TryGetGeometry(shapeId, out var shape) == true)
+            if (options.ShapeCatalog is { } shapeCatalog &&
+                shapeCatalog.TryGetGeometry(part, out var shape, out var shapeFrame))
             {
                 if (!catalogMeshes.TryGetValue(shape, out var catalogMesh))
                     catalogMeshes.Add(shape, catalogMesh = CatalogShapeMesh.Create(shape));

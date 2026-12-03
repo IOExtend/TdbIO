@@ -248,6 +248,32 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(-6.25, -6.25, 100, 2, -0f, true)]
+    [InlineData(-6.25, null, 100, 2, 0f, false)]
+    [InlineData(null, -6.25, 100, 2, 0f, false)]
+    [InlineData(-6.25, -6.25, 90, 2, 0f, false)]
+    [InlineData(6.25, 6.25, 100, 2, 0f, false)]
+    [InlineData(-6.25, -6.25, 100, 2, 1f, false)]
+    [InlineData(-6.25, -6.25, 100, 0, 0f, false)]
+    public void ReadsPlaneOneDepthTwoOnlyWhenBothReferencesAnchorThePositiveEdge(
+        double? startOffset, double? endOffset, double endY, int depthMode, float depthOffset, bool resolved)
+    {
+        var part = Assert.Single(Open(objType: 2, form: 2, moved: true, depthMode: depthMode, depthOffset: depthOffset,
+            referenceOffset: startOffset, endReferenceOffset: endOffset, referenceEndY: endY).ReadModel().Parts);
+        if (!resolved)
+        {
+            Assert.Null(part.CenteredPlateGeometry);
+            Assert.NotNull(part.StoredGeometry);
+            return;
+        }
+
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.Equal(new ModelVector3D(16.25, 20, 30), plate.PositiveFace[0]);
+        Assert.Equal(new ModelVector3D(16.25, 100, 30), plate.PositiveFace[1]);
+        Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+    }
+
+    [Theory]
     [InlineData(2, 1, 82, 0, true)]
     [InlineData(2, 2, 82, 0, true)]
     [InlineData(2, 2, 82, 1, false)]
@@ -358,7 +384,8 @@ public sealed class ModelPlateGeometryTests
         int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
         GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null,
         string prefix = "PL", int objType = 0, int form = 0, int identityType = 2, double? referenceOffset = null,
-        int nextCornerCode = 10, double contourHeight = 30, bool triangular = false)
+        int nextCornerCode = 10, double contourHeight = 30, bool triangular = false, double? endReferenceOffset = null,
+        double referenceEndY = 100)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -367,6 +394,7 @@ public sealed class ModelPlateGeometryTests
         var part = Concat(Le32(15), Le32(31), Le32(41), new byte[8], Le32(51), Le32(61), new byte[4],
             Double(10), Double(20), Double(30), Double(80));
         if (referenceOffset.HasValue) Le32(91).CopyTo(part, 12);
+        if (endReferenceOffset.HasValue) Le32(92).CopyTo(part, 16);
         var attributes = new byte[372];
         Le32(31).CopyTo(attributes, 0);
         Le32(objType).CopyTo(attributes, 4);
@@ -416,8 +444,12 @@ public sealed class ModelPlateGeometryTests
             Section(50, parameters),
             Section(127, node),
         };
-        if (referenceOffset is double offset)
-            sections.Add(Section(13, Concat(Le32(91), Le32(0), Double(10 - offset), Double(20), Double(30))));
+        var references = new List<(byte Marker, byte[] Body, int A, int B)>();
+        if (referenceOffset is double start)
+            references.Add((4, Concat(Le32(91), Le32(0), Double(10 - start), Double(20), Double(30)), 1, 2));
+        if (endReferenceOffset is double end)
+            references.Add((4, Concat(Le32(92), Le32(0), Double(10 - end), Double(referenceEndY), Double(30)), 2, 3));
+        if (references.Count != 0) sections.Add(Db1Section(13, 32, [1], references.ToArray()));
         if (positions)
         {
             var positioning = new byte[52];

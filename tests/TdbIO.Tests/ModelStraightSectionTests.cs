@@ -234,6 +234,31 @@ public sealed class ModelStraightSectionTests
         Assert.Null(item.CatalogShapeFrame);
     }
 
+    [Theory]
+    [InlineData(0, 2, 0f, -12d, -12d, 12d, true)]
+    [InlineData(0, 2, 0f, -10d, -12d, 12d, false)]
+    [InlineData(0, 2, 0f, -12d, -14d, 10d, false)]
+    [InlineData(0, 2, 0f, 0d, 0d, 0d, false)]
+    [InlineData(0, 2, 1f, -12d, -12d, 12d, false)]
+    [InlineData(1, 2, 0f, -12d, -12d, 12d, false)]
+    [InlineData(0, 1, 0f, -12d, -12d, 12d, false)]
+    public void ResolvesDepthTwoItemsOnlyWhenTheShapeAndReferenceConfirmTheStoredOrigin(
+        int plane, int depth, float depthOffset, double originZ, double shapeLower, double shapeUpper, bool resolved)
+    {
+        const string shapeId = "d682c4b0-9364-47e7-8003-d65430ab4bfe";
+        var item = Assert.Single(Open("", shapeId, 105, plane, depth, 0, 0, depthOffset, startOffset: 0,
+            endOffset: 0, frameHeight: 0, subtype: 5, frameDepth: originZ).ReadModel().Parts);
+        var geometry = ShapeGeometryDocument.Create(Ascii(FormattableString.Invariant($"""
+            <Polymesh><Points>
+              <Point><X>0</X><Y>0</Y><Z>{shapeLower}</Z></Point>
+              <Point><X>0</X><Y>0</Y><Z>{shapeUpper}</Z></Point>
+            </Points><Faces/><Edges/></Polymesh>
+            """)));
+
+        Assert.Null(item.CatalogShapeFrame);
+        Assert.Equal(resolved ? item.LocalFrame : null, ShapeCatalog.ResolveDepthTwo(item, geometry));
+    }
+
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
         float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2,
         double? frameHeight = null, int subtype = 0, double frameDepth = 0)

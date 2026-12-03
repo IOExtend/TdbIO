@@ -13,6 +13,45 @@ public sealed class ShapeCatalog
     public bool TryGetGeometry(Guid shapeId, [NotNullWhen(true)] out ShapeGeometryDocument? geometry) =>
         geometries.TryGetValue(shapeId, out geometry);
 
+    /// <summary>Resolves the part's exact catalogue shape and its supported model placement together.</summary>
+    public bool TryGetGeometry(ModelPart part, [NotNullWhen(true)] out ShapeGeometryDocument? geometry,
+        out ModelPartFrame frame)
+    {
+        geometry = null;
+        frame = default;
+        if (part.CatalogShapeId is not Guid id || !TryGetGeometry(id, out var shape) ||
+            (part.CatalogShapeFrame ?? ResolveDepthTwo(part, shape)) is not { } placement)
+            return false;
+
+        geometry = shape;
+        frame = placement;
+        return true;
+    }
+
+    internal static ModelPartFrame? ResolveDepthTwo(ModelPart part, ShapeGeometryDocument geometry)
+    {
+        if (!part.HasCatalogShapeDepthTwo || part.LocalFrame is not { } frame ||
+            part.StartPoint is not { } start || geometry.Points.Count == 0)
+            return null;
+
+        double lower = geometry.Points.Min(point => point.Z), upper = geometry.Points.Max(point => point.Z);
+        const double toleranceMm = 0.001;
+        if (!(lower < 0 && upper > 0) || Math.Abs(lower + upper) > toleranceMm)
+            return null;
+
+        ModelVector3D x = frame.Axes.FirstDirection, y = frame.Axes.SecondDirection;
+        var z = new ModelVector3D(x.Y * y.Z - x.Z * y.Y, x.Z * y.X - x.X * y.Z, x.X * y.Y - x.Y * y.X);
+        double length = double.Hypot(double.Hypot(z.X, z.Y), z.Z);
+        if (!(length > 0) || !double.IsFinite(length)) return null;
+
+        // K10 already includes the half-depth shift. K13 anchors the positive Z side of the shape.
+        double shift = (upper - lower) / (2 * length);
+        double dx = frame.Origin.X - start.X + z.X * shift;
+        double dy = frame.Origin.Y - start.Y + z.Y * shift;
+        double dz = frame.Origin.Z - start.Z + z.Z * shift;
+        return double.Hypot(double.Hypot(dx, dy), dz) <= toleranceMm ? frame : null;
+    }
+
     /// <summary>Reads the <c>Shapes</c> and <c>ShapeGeometries</c> directories in the supplied model folder.
     /// Only unambiguous definitions with a matching geometry file are indexed.</summary>
     public static ShapeCatalog Open(string modelDirectory, TdbReadOptions? options = null)
