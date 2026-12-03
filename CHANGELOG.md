@@ -15,6 +15,7 @@ API between minor releases.
 - DSTV NC reads additional plane definitions and keeps each numbered geometry block bound to the definition in effect.
 - DSTV NC exposes powder and punch marking contours on standard faces and additional planes.
 - DSTV NC reads text marks with positioning, angle, height, mode and the original text.
+- DSTV NC decodes the exterior and interior cross-section contours of user-defined profiles.
 
 - `Db1Document.ReadTransactionIndex()` reads model TimeId counter steps and their id-map sequence references.
 - The model transaction index replays advances and rollbacks into surviving ranges and supports lookup by TimeId.

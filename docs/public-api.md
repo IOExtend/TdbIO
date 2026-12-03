@@ -743,6 +743,14 @@ spaces beyond its structural separator and mode slot. Use `RawLines` for the ori
 row, including numeric padding. A malformed mark throws `InvalidDataException` with its
 source location. See [DSTV text marks](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=12).
 
+`Nc1Block.ReadProfileContours()` decodes the cross-section of a user-defined `SO`
+profile from its `PR` block. Each vertex gives the stored Y, Z and signed radius in
+millimetres. The `+` or `-` marker identifies an exterior or interior contour. Returning
+to the first Y/Z pair closes that contour. The closing row stays in the returned vertex
+list, and successive contours can have the same marker. Malformed rows and unclosed
+contours throw `InvalidDataException` with their source location on enumeration.
+`RawLines` still gives the original text. See the [DSTV profile block](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=19).
+
 ## Templates and reports
 
 | Type | Use |

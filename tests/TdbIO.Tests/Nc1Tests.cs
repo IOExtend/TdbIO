@@ -443,6 +443,86 @@ public class Nc1Tests
         Assert.EndsWith(" line 29", exception.Message);
     }
 
+    [Fact]
+    public void ReadsProfileSectionAndSeparatesConsecutiveInteriorContours()
+    {
+        var header = Synthetic.Nc1Header();
+        header[9] = "  SO";
+        string[] profile =
+        [
+            "PR",
+            "  +-12 -8 -0", "  + 35 -8 1.25", "  + 35 28 0", "  + -12 28 0", "  + -12.00 -8.0 0",
+            "  - 0 0 0", "  - 0 6 -1.5", "  - 8 0 0", "  - 0 0 0",
+            "  - 11 11 0", "  - 11 15 0", "  - 16 11 2", "  - 11 11 0",
+        ];
+        byte[] data = Synthetic.Nc1([.. header, .. profile, "EN"]);
+        var doc = Read(data);
+        var block = doc.Blocks[1];
+
+        Assert.Equal("SO", doc.ProfileTypeCode);
+        Assert.Equal(profile.Skip(1), block.RawLines);
+        Assert.Empty(block.Lines);
+        Assert.Empty(block.ReadContourEntries());
+        var contours = block.ReadProfileContours().ToArray();
+        Assert.Equal([false, true, true], contours.Select(contour => contour.IsInterior));
+        Assert.Equal([5, 4, 4], contours.Select(contour => contour.Vertices.Count));
+        Assert.Equal(new Nc1ProfileVertex(-12, -8, 0), contours[0].Vertices[0]);
+        Assert.Equal(new Nc1ProfileVertex(35, -8, 1.25m), contours[0].Vertices[1]);
+        Assert.Equal(new Nc1ProfileVertex(0, 6, -1.5m), contours[1].Vertices[1]);
+        Assert.Equal(new Nc1ProfileVertex(16, 11, 2), contours[2].Vertices[2]);
+        Assert.All(contours, contour => Assert.Equal(contour.Vertices[0], contour.Vertices[^1]));
+        Assert.All(doc.Blocks.Where(current => current != block), current => Assert.Empty(current.ReadProfileContours()));
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(current => current.RawLines.Prepend(current.Code)).Select(line => line + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Theory]
+    [InlineData("  * 3 2 0")] // Unrecognized marker.
+    [InlineData("  + 3 2")] // Missing radius.
+    [InlineData("  + 3 2 0 5")] // Extra field.
+    [InlineData("  + 3o 2 0")] // Attachment used by other block types.
+    [InlineData("  - 3 2 0")] // Interior marker before the exterior contour closes.
+    public void InvalidProfileVertexRetainsRawRowsAndReportsItsOffset(string row)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), "PR", "  + 0 0 0", row, "EN"];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[1];
+
+        Assert.Equal(row, block.RawLines[1]);
+        var contours = block.ReadProfileContours();
+        var exception = Assert.Throws<InvalidDataException>(() => contours.ToArray());
+        Assert.Equal(LineOffset(lines, 29), exception.Offset);
+        Assert.EndsWith(" line 29", exception.Message);
+    }
+
+    [Fact]
+    public void OpenProfileContourReportsTheFirstVertexOfThatContour()
+    {
+        string[] lines =
+        [
+            .. Synthetic.Nc1Header(), "PR", "  + 0 0 0", "  + 5 0 0", "  + 0 5 0", "  + 0 0 0",
+            "  - 1 1 0", "  - 1 2 0", "EN",
+        ];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[1];
+        using var contours = block.ReadProfileContours().GetEnumerator();
+
+        Assert.True(contours.MoveNext());
+        Assert.False(contours.Current.IsInterior);
+        var exception = Assert.Throws<InvalidDataException>(() => contours.MoveNext());
+        Assert.Equal(LineOffset(lines, 32), exception.Offset);
+        Assert.EndsWith(" line 32", exception.Message);
+    }
+
+    [Fact]
+    public void EmptyProfileBlockStaysAccessible()
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), "PR", "EN"];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[1];
+        Assert.Empty(block.RawLines);
+        var exception = Assert.Throws<InvalidDataException>(() => block.ReadProfileContours().ToArray());
+        Assert.Equal(LineOffset(lines, 27), exception.Offset);
+        Assert.EndsWith(" line 27", exception.Message);
+    }
+
     [Theory]
     [InlineData("A9")]
     [InlineData("B9")]

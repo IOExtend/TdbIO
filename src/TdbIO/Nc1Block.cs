@@ -72,6 +72,12 @@ public sealed class Nc1Block
         }
     }
 
+    /// <summary>Enumerates the closed cross-section contours stored in a <c>PR</c> block.</summary>
+    /// <returns>The contours in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">The profile block is empty or contains a malformed or open contour.</exception>
+    public IEnumerable<Nc1ProfileContour> ReadProfileContours() =>
+        Code == "PR" ? Nc1Reader.ReadProfileContours(RawLines, LineNumber, _offset) : [];
+
     private IEnumerable<Nc1ContourEntry> ReadEntries(bool readRaw)
     {
         var lines = readRaw ? Nc1Reader.ReadClosedContour(Code, RawLines, LineNumber, _offset) : Lines;

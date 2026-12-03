@@ -241,6 +241,57 @@ internal static class Nc1Reader
         return lines;
     }
 
+    internal static IEnumerable<Nc1ProfileContour> ReadProfileContours(IReadOnlyList<string> raw, int headLine, long headOffset)
+    {
+        var head = new Line("PR", headOffset, headLine);
+        if (raw.Count == 0) throw Error("PR block has no lines", head);
+
+        long offset = headOffset + head.Text.Length + 2;
+        var vertices = new List<Nc1ProfileVertex>();
+        Line contourStart = default;
+        char sign = default;
+
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var line = new Line(raw[i], offset, headLine + i + 1);
+            var (rowSign, vertex) = ParseProfileVertex(line);
+            offset += line.Text.Length + 2;
+
+            if (vertices.Count == 0)
+            {
+                contourStart = line;
+                sign = rowSign;
+            }
+            else if (sign != rowSign)
+            {
+                throw Error("PR contour sign changes before the contour closes", line);
+            }
+
+            vertices.Add(vertex);
+            if (vertices.Count > 1 && vertex.Y == vertices[0].Y && vertex.Z == vertices[0].Z)
+            {
+                yield return new Nc1ProfileContour(sign == '-', Array.AsReadOnly(vertices.ToArray()));
+                vertices.Clear();
+            }
+        }
+
+        if (vertices.Count != 0) throw Error("PR contour is open", contourStart);
+    }
+
+    private static (char Sign, Nc1ProfileVertex Vertex) ParseProfileVertex(Line line)
+    {
+        string row = line.Text.TrimStart(' ');
+        if (row.Length == 0 || row[0] is not ('+' or '-'))
+            throw Error("a PR row must start with + or -", line);
+
+        string[] fields = row[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length != 3 || !fields.All(static token => IsDecimal(token)))
+            throw Error("a PR row must hold Y, Z and radius", line);
+
+        return (row[0], new Nc1ProfileVertex(ParseDecimal(fields[0], line), ParseDecimal(fields[1], line),
+            ParseDecimal(fields[2], line)));
+    }
+
     internal static Nc1TextMark ReadTextMark(string row, int number, long offset, bool hasStandardFace)
     {
         var line = new Line(row, offset, number);

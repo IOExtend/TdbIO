@@ -73,6 +73,17 @@ public readonly record struct Nc1EdgePreparation(decimal AngleDegrees, decimal D
 public readonly record struct Nc1ContourEntry(Nc1Face Face, decimal X, decimal Y, Nc1DimensionReference Reference,
     decimal SignedRadius, Nc1NotchKind Notch, Nc1EdgePreparation FirstPreparation, Nc1EdgePreparation SecondPreparation);
 
+/// <summary>One stored vertex of a DSTV user-defined profile.</summary>
+/// <param name="Y">The stored Y coordinate in millimetres.</param>
+/// <param name="Z">The stored Z coordinate in millimetres.</param>
+/// <param name="SignedRadius">The stored signed radius in millimetres.</param>
+public readonly record struct Nc1ProfileVertex(decimal Y, decimal Z, decimal SignedRadius);
+
+/// <summary>One closed cross-section contour in a DSTV <c>PR</c> block.</summary>
+/// <param name="IsInterior">True for rows marked <c>-</c>, false for rows marked <c>+</c>.</param>
+/// <param name="Vertices">The stored vertices in file order, including the closing row.</param>
+public sealed record Nc1ProfileContour(bool IsInterior, IReadOnlyList<Nc1ProfileVertex> Vertices);
+
 /// <summary>One stored DSTV text mark.</summary>
 /// <param name="Face">The standard face, or <see cref="Nc1Face.Unknown"/> for an additional plane.</param>
 /// <param name="X">The stored X coordinate in millimetres.</param>
