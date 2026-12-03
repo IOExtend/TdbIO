@@ -12,12 +12,11 @@ internal static class CenteredPlateMesh
         Vector3d[] top = SampleBoundary(plate.PositiveFace, plate.Arcs, normal, plate.Thickness / 2);
         Vector3d[] bottom = SampleBoundary(plate.NegativeFace, plate.Arcs, normal, -plate.Thickness / 2);
         bool throughCutsApplied = plate.Arcs.Count == 0 && operations.Count != 0 &&
-            PlanarPlateCuts.TryCreate(id, top, bottom, normal, operations, out mesh);
+            PlanarPlateCuts.TryCreate(id, plate, top, bottom, normal, operations, out mesh);
         if (!throughCutsApplied)
             mesh = ExtrusionMesh.Create(id, top, bottom, normal);
         if (mesh is not null && Math.Abs(normal.Z) >= 1 - 1e-10 &&
-            operations.Any(op => op.IsCut && op.Operand.CenteredPlateGeometry is not null &&
-                op.Operand.Profile.StartsWith("BL", StringComparison.OrdinalIgnoreCase)) &&
+            operations.Any(op => op.IsPolygonalContourCut) &&
             ParallelPrismCuts.TryApply(mesh, operations, catalog, out var layered, throughCutsApplied))
         {
             mesh = layered;

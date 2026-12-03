@@ -745,6 +745,13 @@ and tags linked part-cut operands with `isCuttingOperand`. For supported PL and 
 includes its centered depth offset. The target's native geometry describes the
 base body. Scene, HTML and IFC omit cutting operands from their exported elements.
 
+`ResolveContourCutGeometry(profileCatalog)` resolves the original face boundaries of a
+supported PL, BL or numeric contour tool. `ResolvePlateThroughCutGeometry(plate)` gives
+the intersection of an explicitly decoded straight-edged tool with both face planes of the
+target plate, in model millimetres. Its in-plane shift describes the offset between the
+positive and negative face contours for a slanted tool. Clip the contours to the plate
+boundary to determine the removed material.
+
 `TeklaModel.PlaneOperations` gives the fittings (type 9) and plane cuts (type 12) in stored relationship order.
 `ModelObject.PlaneOperations` gives the operations targeting that object, including parts, cutting operands and
 other objects represented in the model. Each `ModelPlaneOperation` links the target and the operation object

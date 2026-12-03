@@ -9,10 +9,9 @@ internal static partial class PlanarPlateCuts
     private const double GridUnitsPerMetre = 100_000_000;
     // Keep the clipping grid well below the range where intersection precision degrades.
     private const double MaxGridCoordinate = 1e13;
-    private const double DepthToleranceMetres = 1e-8;
 
     // A successful result with no mesh means the cuts removed the entire plate.
-    internal static bool TryCreate(int id, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
+    internal static bool TryCreate(int id, ModelPlateGeometry plate, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
         IReadOnlyList<ModelPartGeometryOperation> operations, out SceneGeometry? mesh)
     {
         mesh = null;
@@ -26,9 +25,9 @@ internal static partial class PlanarPlateCuts
         var footprints = new List<Footprint>();
         foreach (var operation in operations)
         {
-            if (operation.Relation.Type == 11 && operation.Operand.CenteredPlateGeometry is { Arcs.Count: 0 } cutter &&
-                IntersectBothFaces(cutter, origin, normal, bottomDepth) is { } footprint)
-                footprints.Add(footprint);
+            if (operation.ResolvePlateThroughCutGeometry(plate) is { } cut)
+                footprints.Add(new(cut.PositiveFaceContour.Select(Metres).ToArray(),
+                    cut.InPlaneShiftToNegativeFace is { } shift ? Metres(shift) : null));
         }
 
         if (footprints.Count == 0) return false;
@@ -101,31 +100,5 @@ internal static partial class PlanarPlateCuts
 
     private sealed record Footprint(Vector3d[] Top, Vector3d? Shift);
 
-    private static Footprint? IntersectBothFaces(ModelPlateGeometry cutter, Vector3d origin,
-        Vector3d normal, double bottomDepth)
-    {
-        const double parallelTolerance = 1e-10;
-        ModelVector3D n = cutter.Normal;
-        var axis = new Vector3d(n.X, n.Y, n.Z);
-        Vector3d cross = Vector3d.Cross(normal, axis);
-        double tilt = Vector3d.Dot(cross, cross);
-        if (!double.IsFinite(tilt)) return null;
-        bool inclined = tilt > parallelTolerance * parallelTolerance;
-
-        var footprint = new Vector3d[cutter.PositiveFace.Count];
-        for (int i = 0; i < footprint.Length; i++)
-        {
-            Vector3d a = Metres(cutter.PositiveFace[i]), b = Metres(cutter.NegativeFace[i]);
-            double da = Vector3d.Dot(a - origin, normal), db = Vector3d.Dot(b - origin, normal);
-            if (!(Math.Min(da, db) < bottomDepth - DepthToleranceMetres && Math.Max(da, db) > DepthToleranceMetres))
-                return null;
-            footprint[i] = a + (b - a) * (-da / (db - da));
-        }
-        Vector3d? shift = inclined
-            ? axis * (bottomDepth / Vector3d.Dot(axis, normal)) - normal * bottomDepth
-            : null;
-        return new(footprint, shift);
-
-        static Vector3d Metres(ModelVector3D p) => new(p.X * 0.001, p.Y * 0.001, p.Z * 0.001);
-    }
+    private static Vector3d Metres(ModelVector3D point) => new(point.X * 0.001, point.Y * 0.001, point.Z * 0.001);
 }

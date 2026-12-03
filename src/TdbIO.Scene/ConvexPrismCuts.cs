@@ -13,7 +13,7 @@ internal static class ConvexPrismCuts
         var cutters = new List<CutPlane[]>();
         foreach (var operation in operations)
         {
-            if (operation.Relation.Type != 11 || operation.Operand.GetCenteredPlateGeometry(catalog) is not { Arcs.Count: 0 } tool ||
+            if (operation.ResolveContourCutGeometry(catalog) is not { Arcs.Count: 0 } tool ||
                 Math.Abs(tool.Normal.Z) > 1e-10 || ReadPlanes(mesh, tool) is not { } planes ||
                 planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
                 continue;
