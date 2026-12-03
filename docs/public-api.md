@@ -615,6 +615,12 @@ point to the last. Supported contours are planar convex quadrilaterals with stra
 The resulting segments use stored coordinates. They describe sections through the saved
 contours before cover, bends or bar distribution.
 
+`ModelReinforcement.StoredSubtype9Associations` exposes the active table 145 row
+for a subtype-9 reinforcement. It resolves the table 102 lists of related set
+identifiers and part identifiers in stored order. Call `TeklaModel.FindReinforcement(id)`
+or `TeklaModel.FindPart(id)` to resolve an identifier from the lists. An empty
+list represents an absent list in an available row.
+
 `TeklaModel.GeneratedReinforcementGroups` exposes the active type-10247, subtype-0
 objects. `FindGeneratedReinforcementGroup(id)` and `FindObject(id)` return the same
 group. Its `Source` is the subtype-9 reinforcement linked by a unique active table 16
@@ -632,6 +638,13 @@ shorter than the regular intervals. The result gives a reference centerline
 and translations in model millimetres. Both full and shortened intervals
 describe axes only. If an active source cut intersects the saved axis extent,
 the group is left unresolved.
+`ResolvePlaneCutAxes(modelOptions, actualDiameter)` handles a single supported
+source plane cut at the lower end. Pass the matching model's `EnvModelOptions`
+document and the actual bar diameter in millimetres. The calculation uses the
+first stored side cover, straight-bar rounding step and tolerance for rounding
+mode code 1. It projects the circular bar radius onto the cut normal and
+rounds the resulting length down. The result gives each axis in model
+millimetres and preserves the saved group bounds.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and

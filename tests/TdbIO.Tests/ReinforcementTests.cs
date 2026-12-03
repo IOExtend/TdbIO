@@ -105,6 +105,37 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsStoredSubtype9AssociationsIndependentlyOfTheGeometryDefinition()
+    {
+        var model = OpenSubtype9Associations().ReadModel();
+        var source = model.FindReinforcement(20)!;
+        Assert.Null(source.StoredSubtype9Definition);
+
+        var links = Assert.IsType<ReinforcementSubtype9Associations>(source.StoredSubtype9Associations);
+        Assert.Equal([23, 21], links.RelatedSetIds);
+        Assert.Equal([10, 94], links.PartIds);
+        Assert.NotNull(model.FindReinforcement(links.RelatedSetIds[0]));
+        Assert.NotNull(model.FindPart(links.PartIds[0]));
+        Assert.Null(model.FindObject(links.PartIds[1]));
+
+        var empty = Assert.IsType<ReinforcementSubtype9Associations>(model.FindReinforcement(21)!.StoredSubtype9Associations);
+        Assert.Empty(empty.RelatedSetIds);
+        Assert.Empty(empty.PartIds);
+        Assert.Null(model.FindReinforcement(22)!.StoredSubtype9Associations);
+        Assert.Null(model.FindReinforcement(23)!.StoredSubtype9Associations);
+    }
+
+    [Fact]
+    public void ReportsMissingSubtype9AssociationBlocksAtTheirStoredLink()
+    {
+        var document = OpenSubtype9Associations(parts: 95);
+        TableRow row = document.ReadTables().Single(section => section.Key == 145).Rows[0];
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(row.Offset + 9, error.Offset);
+        Assert.Contains("list block", error.Message);
+    }
+
+    [Fact]
     public void ReadsSubtype9AttributesAndPointListsInLinkOrder()
     {
         var model = OpenSubtype9().ReadModel();
@@ -618,6 +649,30 @@ public sealed class ReinforcementTests
 
         static byte[] Relation(int id, int kind, int first, int second) =>
             Body(60, (0, id), (4, kind), (8, first), (12, second));
+    }
+
+    private static Db1Document OpenSubtype9Associations(int parts = 54)
+    {
+        byte[] data = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(10, 2), 1, 2),
+                (4, Identity(20, 47, subtype: 9), 1, 2),
+                (4, Identity(21, 47, subtype: 9), 1, 2),
+                (4, Identity(22, 47), 1, 2),
+                (4, Identity(23, 47, subtype: 9), 1, 2)),
+            Synthetic.Db1Section(10, 64, [1], (4, Body(64, (0, 10)), 1, 2)),
+            Synthetic.Db1Section(102, 60, [1],
+                (4, Body(60, (0, 53), (8, 1), (20, 21)), 1, 2),
+                (4, Body(60, (0, 52), (4, 53), (8, 1), (20, 23)), 1, 2),
+                (4, Body(60, (0, 54), (8, 2), (20, 10), (24, 94)), 1, 2)),
+            Synthetic.Db1Section(145, 12, [1],
+                (4, Body(12, (0, 20), (4, 52), (8, parts)), 1, 2),
+                (4, Body(12, (0, 21)), 1, 2),
+                (4, Body(12, (0, 22), (4, 95)), 1, 2),
+                (12, Body(12, (0, 23), (8, 95)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
     }
 
     private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42,

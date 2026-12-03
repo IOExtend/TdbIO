@@ -56,3 +56,8 @@ public readonly record struct ReinforcementSubtype9Element(int Id, int PointList
 /// <param name="Values">The stored scalars across all table 52 blocks, in link order.</param>
 public sealed record ReinforcementSubtype9Settings(int Id, int SettingsId, int ValueListId, int? Field20,
     int? Field24, IReadOnlyList<double> Values);
+
+/// <summary>The object associations stored for a subtype-9 reinforcement in table 145.</summary>
+/// <param name="RelatedSetIds">The related subtype-9 reinforcement identifiers reached from byte 4, in link order.</param>
+/// <param name="PartIds">The part identifiers reached from byte 8, in link order.</param>
+public sealed record ReinforcementSubtype9Associations(IReadOnlyList<int> RelatedSetIds, IReadOnlyList<int> PartIds);

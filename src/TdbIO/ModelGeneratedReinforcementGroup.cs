@@ -26,12 +26,25 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     /// <returns>Axes in model millimetres, or null when the stored contour, spacing or cuts prevent resolution.</returns>
     public ModelGeneratedReinforcementAxes? ResolveStraightAxes() =>
         Internal.GeneratedReinforcementAxesReader.Read(this);
+
+    /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
+    /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
+    /// <param name="actualDiameter">The actual bar diameter in millimetres.</param>
+    /// <returns>Axes in guide order and model millimetres, or null when the cut or options are unsupported.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="actualDiameter"/> is nonpositive or nonfinite.</exception>
+    public IReadOnlyList<ModelStraightReinforcementAxis>? ResolvePlaneCutAxes(DbvDocument modelOptions, double actualDiameter) =>
+        Internal.GeneratedReinforcementAxesReader.ReadPlaneCutAxes(this, modelOptions, actualDiameter);
 }
 
 /// <summary>The first straight axis and its translations along a generated reinforcement group.</summary>
 /// <param name="ReferencePath">The two endpoints of the first axis in model millimetres.</param>
 /// <param name="Placement">Translations of the axes along the guide, in model millimetres.</param>
 public sealed record ModelGeneratedReinforcementAxes(ModelReinforcementPath ReferencePath, ModelReinforcementGroupPlacement Placement);
+
+/// <summary>The endpoints of one straight reinforcing bar axis in model millimetres.</summary>
+/// <param name="Start">The lower endpoint along the source frame's Z axis.</param>
+/// <param name="End">The upper endpoint along the source frame's Z axis.</param>
+public readonly record struct ModelStraightReinforcementAxis(ModelVector3D Start, ModelVector3D End);
 
 /// <summary>Two opposing corners of a saved generated reinforcement extent.</summary>
 /// <param name="Min">The smallest coordinate along each stored axis.</param>

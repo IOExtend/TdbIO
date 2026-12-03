@@ -22,13 +22,18 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
     {
         if (!reinforcements.Any(reinforcement => reinforcement.Subtype == 9)) return;
         var definitions = TableRowIndex.Create(sections, 113, 28, alternateRowSize: 36);
-        if (definitions.Count == 0) return;
+        var associations = TableRowIndex.Create(sections, 145, 12);
+        if (definitions.Count == 0 && associations.Count == 0) return;
 
         var reader = new ReinforcementSubtype9Reader(sections, stringPool, geometryPoints, directions);
         foreach (var reinforcement in reinforcements)
         {
-            if (reinforcement.Subtype == 9 && TableRowIndex.FindUnique(definitions, reinforcement.Id) is { } definition)
+            if (reinforcement.Subtype != 9) continue;
+            if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is { } definition)
                 reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition);
+            if (TableRowIndex.FindUnique(associations, reinforcement.Id) is { } association)
+                reinforcement.StoredSubtype9Associations = new ReinforcementSubtype9Associations(
+                    reader.ReadAssociationIds(association, 4), reader.ReadAssociationIds(association, 8));
         }
     }
 
@@ -71,45 +76,57 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
     private IReadOnlyList<ReinforcementSubtype9Element> ReadElements(TableRow definition, int definitionOffset,
         ILookup<int, TableRow> elements, bool hasSettingsLink)
     {
-        int id = Bytes.I32(definition.Body.Span, definitionOffset);
-        if (id == 0) return [];
-        long linkOffset = definition.Offset + 1 + definitionOffset;
+        const int pointsOffset = 4;
+        const int settingsOffset = 28;
+        var result = new List<ReinforcementSubtype9Element>();
+        foreach (var (elementId, offset) in ReadIdList(definition, definitionOffset))
+        {
+            if (TableRowIndex.FindUnique(elements, elementId) is not { } element)
+                throw FormatError.At("missing or ambiguous reinforcement subtype-9 element", offset);
+
+            int pointListId = Bytes.I32(element.Body.Span, pointsOffset);
+            var points = GeometryPointListReader.Read(geometryPoints[pointListId], element.Offset + 1 + pointsOffset);
+            result.Add(new ReinforcementSubtype9Element(elementId, pointListId, points)
+            {
+                StoredSettings = hasSettingsLink ? ReadSettings(Bytes.I32(element.Body.Span, settingsOffset)) : null,
+            });
+        }
+        return result.AsReadOnly();
+    }
+
+    private IReadOnlyList<int> ReadAssociationIds(TableRow row, int offset) =>
+        ReadIdList(row, offset).Select(entry => entry.Id).ToList().AsReadOnly();
+
+    private IEnumerable<(int Id, long Offset)> ReadIdList(TableRow row, int fieldOffset)
+    {
+        int id = Bytes.I32(row.Body.Span, fieldOffset);
+        if (id == 0) yield break;
+        long linkOffset = row.Offset + 1 + fieldOffset;
         const int nextOffset = 4;
         const int countOffset = 8;
         const int firstElementOffset = 20;
-        const int pointsOffset = 4;
-        const int settingsOffset = 28;
         var seen = new HashSet<int>();
-        var result = new List<ReinforcementSubtype9Element>();
         while (id != 0)
         {
             if (!seen.Add(id))
                 throw FormatError.At("cycle in reinforcement subtype-9 list blocks", linkOffset);
             if (TableRowIndex.FindUnique(blocks, id) is not { } block)
                 throw FormatError.At("missing or ambiguous reinforcement subtype-9 list block", linkOffset);
-            var body = block.Body.Span;
             long offset = block.Offset + 1;
-            int count = Bytes.I32(body, countOffset);
-            if (count < 0 || count > (body.Length - firstElementOffset) / sizeof(int))
+            int count = Bytes.I32(block.Body.Span, countOffset);
+            if (count < 0 || count > (block.Body.Length - firstElementOffset) / sizeof(int))
                 throw FormatError.At("invalid reinforcement subtype-9 list count", offset + countOffset);
             for (int i = 0; i < count; i++)
             {
                 int at = firstElementOffset + i * sizeof(int);
-                int elementId = Bytes.I32(body, at);
-                if (TableRowIndex.FindUnique(elements, elementId) is not { } element)
-                    throw FormatError.At("missing or ambiguous reinforcement subtype-9 element", offset + at);
-
-                int pointListId = Bytes.I32(element.Body.Span, pointsOffset);
-                var points = GeometryPointListReader.Read(geometryPoints[pointListId], element.Offset + 1 + pointsOffset);
-                result.Add(new ReinforcementSubtype9Element(elementId, pointListId, points)
-                {
-                    StoredSettings = hasSettingsLink ? ReadSettings(Bytes.I32(element.Body.Span, settingsOffset)) : null,
-                });
+                int value = Bytes.I32(block.Body.Span, at);
+                if (value <= 0)
+                    throw FormatError.At("invalid reinforcement subtype-9 list identifier", offset + at);
+                yield return (value, offset + at);
             }
-            id = Bytes.I32(body, nextOffset);
+            id = Bytes.I32(block.Body.Span, nextOffset);
             linkOffset = offset + nextOffset;
         }
-        return result.AsReadOnly();
     }
 
     private ReinforcementSubtype9Settings? ReadSettings(int id)

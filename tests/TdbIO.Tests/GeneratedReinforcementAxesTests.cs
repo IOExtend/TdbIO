@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Text;
 using Xunit;
 
 namespace TdbIO.Tests;
@@ -38,6 +40,37 @@ public sealed class GeneratedReinforcementAxesTests
     }
 
     [Theory]
+    [InlineData(1, 5, true)]
+    [InlineData(2, 5, false)]
+    [InlineData(1, 25, false)]
+    public void ProjectsTheBarRadiusAndRoundsTheLowerEndUsingModelOptions(int roundingMode, double cover, bool supported)
+    {
+        var group = CreateGroup(285);
+        var source = group.Source!;
+        var operand = new ModelObject(40, Guid.Empty, 12, 0, 0, null, null);
+        var direction = new ModelVector3D(0, -Math.Sqrt(0.99), -0.1);
+        source.PlaneOperations =
+        [
+            new ModelPlaneOperation(new(41, 12, source.Id, operand.Id, "", 0), source, operand,
+                new(operand.Id, 42, 0, 2010, 3010, 0),
+                new(42, new(1, 0, 0), direction), new(0, 0.1, -Math.Sqrt(0.99))),
+        ];
+        source.StoredPlaneOperationCount = 1;
+
+        var result = group.ResolvePlaneCutAxes(ModelOptions(roundingMode, cover), 20);
+        if (!supported)
+        {
+            Assert.Null(result);
+            return;
+        }
+        Assert.NotNull(result);
+        Assert.Equal([60, 50, 40, 35], result.Select(axis => axis.End.Z - axis.Start.Z));
+        Assert.Equal([2010, 2110, 2210, 2285], result.Select(axis => axis.Start.Y));
+        Assert.All(result, axis => Assert.Equal(3080, axis.End.Z));
+        Assert.Null(group.ResolveStraightAxes());
+    }
+
+    [Theory]
     [InlineData(210)]
     [InlineData(311)]
     public void LeavesBoundsInconsistentWithTheMemberCountAndSpacingUnresolved(double endX)
@@ -73,5 +106,42 @@ public sealed class GeneratedReinforcementAxesTests
         var operand = new ModelObject(40, Guid.Empty, 12, 0, 0, null, null);
         return new ModelPlaneOperation(new(41, 12, target.Id, operand.Id, "", 0), target, operand,
             new(operand.Id, 42, 0, y, 0, 0), new(42, new(0, 0, 1), new(1, 0, 0)), new(0, 1, 0));
+    }
+
+    private static DbvDocument ModelOptions(int mode, double cover)
+    {
+        var integer = Option(98, "XS_REBARSET_ROUNDING_TYPE_SINGLE");
+        BinaryPrimitives.WriteInt32LittleEndian(integer.AsSpan(72), mode);
+        var descriptors = new uint[12];
+        descriptors[0] = descriptors[1] = 1;
+        var parts = new Synthetic.DbvParts
+        {
+            Name = "EnvModelOptions",
+            Prologue = [1, 2, 0, 0, 0, 1],
+            Sections =
+            [
+                Synthetic.DbvSection(98, descriptors, (1, integer, 0x415, 0x419)),
+                Synthetic.DbvSection(114, descriptors,
+                    (1, RealOption("XS_CONCRETE_COVER_SIDES", cover), 0x421, 0x425),
+                    (1, RealOption("XS_REBARSET_ROUNDING_SINGLE", 5), 0x421, 0x425),
+                    (1, RealOption("XS_REBARSET_ROUNDING_TOLERANCE", 0.5), 0x421, 0x425)),
+            ],
+        };
+        return DbvDocument.Create(parts.Build());
+
+        static byte[] RealOption(string name, double value)
+        {
+            byte[] body = Option(114, name);
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(72), value);
+            return body;
+        }
+
+        static byte[] Option(int size, string name)
+        {
+            var body = new byte[size];
+            BinaryPrimitives.WriteUInt32LittleEndian(body, 0x411);
+            Encoding.ASCII.GetBytes(name).CopyTo(body, 4);
+            return body;
+        }
     }
 }

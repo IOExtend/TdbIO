@@ -95,6 +95,9 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The stored definition for a supported type-47, subtype-9 layout, when present.</summary>
     public ModelReinforcementSubtype9Definition? StoredSubtype9Definition { get; internal set; }
 
+    /// <summary>The two association lists of a type-47, subtype-9 object, when a table 145 row is present.</summary>
+    public ReinforcementSubtype9Associations? StoredSubtype9Associations { get; internal set; }
+
     /// <summary>The generated reinforcement groups with a unique stored link to this source.</summary>
     public IReadOnlyList<ModelGeneratedReinforcementGroup> GeneratedGroups { get; internal set; } = [];
 }
