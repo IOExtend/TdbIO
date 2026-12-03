@@ -393,6 +393,25 @@ internal static class ModelJsonWriter
                 writer.WriteEndArray();
             }
 
+            if (reinforcement.BendRadii.Count > 0)
+            {
+                writer.WriteStartArray("bendRadii");
+                foreach (double radius in reinforcement.BendRadii) writer.WriteNumberValue(radius);
+                writer.WriteEndArray();
+            }
+            if (reinforcement.Hooks.Count > 0)
+            {
+                writer.WriteStartArray("hooks");
+                foreach (var hook in reinforcement.Hooks)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("angleDegrees", hook.AngleDegrees);
+                    writer.WriteNumber("innerRadius", hook.InnerRadius);
+                    writer.WriteNumber("straightLength", hook.StraightLength);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
             if (reinforcement.Distribution is { } distribution)
                 WriteReinforcementDistribution(writer, distribution);
             WriteAttributes(writer, reinforcement);

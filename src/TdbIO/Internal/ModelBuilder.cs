@@ -586,10 +586,20 @@ internal static class ModelBuilder
             TableRow? setting = attribute is { } stored
                 ? FindUniqueRow(settings, Bytes.I32(stored.Body.Span, ReinforcementPathReader.SettingsIdOffset))
                 : null;
-            if (reinforcement.Subtype is 0 or 1 && attribute is { } a)
+            if (reinforcement.Subtype is 0 or 1)
             {
-                reinforcement.Grade = stringPool.GetValueOrDefault(Bytes.I32(a.Body.Span, 16));
-                reinforcement.Size = stringPool.GetValueOrDefault(Bytes.I32(a.Body.Span, 20));
+                const int radiiOffset = ReinforcementPathReader.BendRadiiIdOffset;
+                reinforcement.BendRadii = ReinforcementPathReader.ReadBendRadii(
+                    Bytes.I32(definition.Body.Span, radiiOffset), definition.Offset + 1 + radiiOffset, points);
+                if (attribute is { } a)
+                {
+                    reinforcement.Grade = stringPool.GetValueOrDefault(Bytes.I32(a.Body.Span, 16));
+                    reinforcement.Size = stringPool.GetValueOrDefault(Bytes.I32(a.Body.Span, 20));
+                    const int hooksOffset = ReinforcementPathReader.HooksIdOffset;
+                    if (Bytes.I32(a.Body.Span, ReinforcementPathReader.AttributeTailOffset) == 0)
+                        reinforcement.Hooks = ReinforcementPathReader.ReadHooks(
+                            Bytes.I32(a.Body.Span, hooksOffset), a.Offset + 1 + hooksOffset, points);
+                }
             }
             if (reinforcement.Subtype == 1)
                 reinforcement.Distribution = ReadReinforcementDistribution(definition, setting, points);
@@ -617,12 +627,12 @@ internal static class ModelBuilder
         ReadOnlySpan<byte> flags = setting.Body.Span;
         // This layout has a single reference segment, neutral placement and no added end features.
         return source[8..16].IndexOfAnyExcept((byte)0) < 0 && Bytes.I32(source, 24) == 0 &&
-            source[32..].IndexOfAnyExcept((byte)0) < 0 && Bytes.I32(bar, 28) == 0 &&
+            source[32..].IndexOfAnyExcept((byte)0) < 0 && Bytes.I32(bar, ReinforcementPathReader.AttributeTailOffset) == 0 &&
             Bytes.I32(flags, 8) == 7 && flags[16..28].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(flags, 28) == 1 && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0 &&
             IsZeroBlock(Bytes.I32(source, ReinforcementPathReader.PlacementPointsIdOffset), 12) &&
-            IsZeroBlock(Bytes.I32(bar, 24), 6);
+            IsZeroBlock(Bytes.I32(bar, ReinforcementPathReader.HooksIdOffset), 6);
 
         bool IsZeroBlock(int id, int size) =>
             FindUniqueRow(blocks, id) is { } block &&

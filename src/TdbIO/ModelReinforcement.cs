@@ -26,6 +26,12 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The stored size label used to look up the reinforcement in a catalog, when present.</summary>
     public string? Size { get; internal set; }
 
+    /// <summary>Stored internal bend radii, in millimetres and in file order.</summary>
+    public IReadOnlyList<double> BendRadii { get; internal set; } = [];
+
+    /// <summary>The two stored hook entries in file order, including all-zero entries. Empty if unavailable.</summary>
+    public IReadOnlyList<ReinforcementHook> Hooks { get; internal set; } = [];
+
     /// <summary>Whether the stored path and settings describe a straight single bar with plain ends.</summary>
     public bool IsStraightBar { get; internal set; }
 
@@ -38,3 +44,9 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The host object resolved from <see cref="HostId"/>, when it is in the model.</summary>
     public ModelObject? Host { get; internal set; }
 }
+
+/// <summary>The stored dimensions of a reinforcing bar hook.</summary>
+/// <param name="AngleDegrees">The signed hook angle in degrees.</param>
+/// <param name="InnerRadius">The internal bend radius in millimetres.</param>
+/// <param name="StraightLength">The length of the straight leg in millimetres.</param>
+public readonly record struct ReinforcementHook(double AngleDegrees, double InnerRadius, double StraightLength);

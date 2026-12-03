@@ -50,15 +50,23 @@ internal static partial class Synthetic
             Le32(1), Le32(0xDBCEC0BCu), Le32(0), Le32(1), Le32(0x0D), Le32(1), Le32(1), Le32(5), Le32(0),
             FirstSectionLead(), Concat(sections));
 
-    public static byte[] StraightReinforcementDb1(bool withHook = false)
+    public static byte[] StraightReinforcementDb1(bool withHook = false, double bendRadius = 12,
+        double hookAngle = -90, int hookComponents = 6)
     {
         byte[] axes = Body(52, (48, 60));
         BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
         BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
         byte[] points = Body(120, (0, 50), (8, 6));
         BinaryPrimitives.WriteDoubleLittleEndian(points.AsSpan(48), 2000);
-        byte[] hook = Body(120, (0, 53), (8, 6));
-        if (withHook) BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(24), 90);
+        byte[] hook = Body(120, (0, 53), (8, hookComponents));
+        if (withHook)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(24), hookAngle);
+            BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(32), 15);
+            BinaryPrimitives.WriteDoubleLittleEndian(hook.AsSpan(40), 28);
+        }
+        byte[] bend = Body(120, (0, 54), (8, 1));
+        BinaryPrimitives.WriteDoubleLittleEndian(bend.AsSpan(24), bendRadius);
         byte[] grade = Body(45, (0, 90));
         Ascii("GRADE").CopyTo(grade, 16);
         byte[] size = Body(45, (0, 91));
@@ -73,8 +81,9 @@ internal static partial class Synthetic
             Db1Section(47, 52, [1], (4, axes, 1, 2)),
             Db1Section(50, 45, [1], (4, grade, 1, 2), (4, size, 1, 2)),
             Db1Section(51, 60, [1], (4, Body(60, (0, 80), (8, 7), (28, 1), (44, 1)), 1, 2)),
-            Db1Section(52, 120, [1], (4, points, 1, 2), (4, Body(120, (0, 52), (8, 12)), 1, 2), (4, hook, 1, 2)),
-            Db1Section(53, 56, [1], (4, Body(56, (0, 20), (4, 70), (16, 50), (28, 52)), 1, 2)),
+            Db1Section(52, 120, [1], (4, points, 1, 2), (4, Body(120, (0, 52), (8, 12)), 1, 2),
+                (4, hook, 1, 2), (4, bend, 1, 2)),
+            Db1Section(53, 56, [1], (4, Body(56, (0, 20), (4, 70), (16, 50), (20, 54), (28, 52)), 1, 2)),
             Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2))));
 
         static byte[] Body(int size, params (int Offset, int Value)[] words)

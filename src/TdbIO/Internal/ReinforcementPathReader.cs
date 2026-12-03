@@ -7,11 +7,14 @@ internal static class ReinforcementPathReader
     internal const int DefinitionRowSize = 56;
     internal const int AttributeIdOffset = 4;
     internal const int ReferencePathIdOffset = 16;
+    internal const int BendRadiiIdOffset = 20;
     internal const int SpacingValuesIdOffset = 24;
     internal const int PlacementPointsIdOffset = 28;
     internal const int AttributeTableKey = 54;
     internal const int AttributeRowSize = 32;
     internal const int SettingsIdOffset = 4;
+    internal const int HooksIdOffset = 24;
+    internal const int AttributeTailOffset = 28;
     internal const int SettingsTableKey = 51;
     internal const int SettingsRowSize = 60;
     internal const int SpacingModeOffset = 20;
@@ -45,16 +48,59 @@ internal static class ReinforcementPathReader
         return points.AsReadOnly();
     }
 
-    internal static IReadOnlyList<double> ReadSpacingValues(int id, long linkOffset, ILookup<int, TableRow> blocks)
+    internal static IReadOnlyList<double> ReadSpacingValues(int id, long linkOffset, ILookup<int, TableRow> blocks) =>
+        id == 0 ? [] : ReadScalars(id, linkOffset, blocks).Select(component => component.Value).ToList().AsReadOnly();
+
+    internal static IReadOnlyList<double> ReadBendRadii(int id, long linkOffset, ILookup<int, TableRow> blocks)
     {
         if (id == 0) return [];
-        var values = new List<double>();
+        var radii = new List<double>();
+        foreach (var (value, offset) in ReadScalars(id, linkOffset, blocks))
+        {
+            if (value < 0) throw FormatError.At("reinforcement bend radius must be nonnegative", offset);
+            radii.Add(value);
+        }
+        return radii.AsReadOnly();
+    }
+
+    internal static IReadOnlyList<ReinforcementHook> ReadHooks(int id, long linkOffset, ILookup<int, TableRow> blocks)
+    {
+        if (id == 0) return [];
+        var (row, count) = ReadBlocks(id, linkOffset, blocks).First();
+        long offset = row.Offset + 1;
+        if (count != 6)
+            throw FormatError.At("invalid reinforcement hook block component count", offset + ComponentCountOffset);
+        if (Bytes.I32(row.Body.Span, NextBlockIdOffset) != 0)
+            throw FormatError.At("unexpected continuation of a reinforcement hook block", offset + NextBlockIdOffset);
+
+        return Array.AsReadOnly(new[]
+        {
+            ReadHook(CoordinatesOffset),
+            ReadHook(CoordinatesOffset + 3 * sizeof(double)),
+        });
+
+        ReinforcementHook ReadHook(int at)
+        {
+            double angle = ReadComponent(row, at);
+            double radius = ReadComponent(row, at + sizeof(double));
+            double length = ReadComponent(row, at + 2 * sizeof(double));
+            if (Math.Abs(angle) > 180) throw FormatError.At("reinforcement hook angle must be between -180 and 180", offset + at);
+            if (radius < 0) throw FormatError.At("reinforcement hook radius must be nonnegative", offset + at + sizeof(double));
+            if (length < 0) throw FormatError.At("reinforcement hook length must be nonnegative", offset + at + 2 * sizeof(double));
+            return new ReinforcementHook(angle, radius, length);
+        }
+    }
+
+    private static IEnumerable<(double Value, long Offset)> ReadScalars(int id, long linkOffset, ILookup<int, TableRow> blocks)
+    {
         foreach (var (row, count) in ReadBlocks(id, linkOffset, blocks))
         {
             for (int i = 0; i < count; i++)
-                values.Add(ReadComponent(row, CoordinatesOffset + i * sizeof(double)));
+            {
+                int at = CoordinatesOffset + i * sizeof(double);
+                yield return (ReadComponent(row, at), row.Offset + 1 + at);
+            }
         }
-        return values.AsReadOnly();
     }
 
     internal static IReadOnlyList<ModelVector3D> ReadPlacementPoints(int id, long linkOffset, ILookup<int, TableRow> blocks) =>

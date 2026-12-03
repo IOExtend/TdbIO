@@ -149,6 +149,9 @@ public sealed class ReinforcementTests
         Assert.Equal("GRADE", bar.Grade);
         Assert.Equal("SIZE", bar.Size);
         Assert.Equal(!withHook, bar.IsStraightBar);
+        Assert.Equal([12d], bar.BendRadii);
+        ReinforcementHook expectedHook = withHook ? new(-90, 15, 28) : default;
+        Assert.Equal([expectedHook, default], bar.Hooks);
         Assert.Equal([default(ModelVector3D), new ModelVector3D(2000, 0, 0)], bar.ReferencePath);
 
         using JsonDocument data = JsonDocument.Parse(model.ToJson());
@@ -156,6 +159,31 @@ public sealed class ReinforcementTests
         Assert.Equal("GRADE", json.GetProperty("grade").GetString());
         Assert.Equal("SIZE", json.GetProperty("size").GetString());
         Assert.Equal(!withHook, json.TryGetProperty("isStraightBar", out _));
+        Assert.Equal(12, json.GetProperty("bendRadii")[0].GetDouble());
+        JsonElement hook = json.GetProperty("hooks")[0];
+        Assert.Equal(expectedHook.AngleDegrees, hook.GetProperty("angleDegrees").GetDouble());
+        Assert.Equal(expectedHook.InnerRadius, hook.GetProperty("innerRadius").GetDouble());
+        Assert.Equal(expectedHook.StraightLength, hook.GetProperty("straightLength").GetDouble());
+        Assert.Equal(0, json.GetProperty("hooks")[1].GetProperty("angleDegrees").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(-1, 90, 6, 54, 24, "bend radius must be nonnegative")]
+    [InlineData(double.PositiveInfinity, 90, 6, 54, 24, "finite")]
+    [InlineData(0, 181, 6, 53, 24, "hook angle")]
+    [InlineData(0, 90, 3, 53, 8, "hook block component count")]
+    public void ReportsInvalidBendInputsAtTheirStoredFields(double radius, double angle, int components,
+        int rowId, int field, string reason)
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementDb1(true, radius, angle, components));
+        var document = Assert.IsType<Db1Document>(TdbFile.Open(stream));
+        var row = document.ReadTables().Single(section => section.Key == 52).Rows
+            .Single(row => BinaryPrimitives.ReadInt32LittleEndian(row.Body.Span) == rowId);
+
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+
+        Assert.Equal(row.Offset + 1 + field, error.Offset);
+        Assert.Contains(reason, error.Message);
     }
 
     [Fact]

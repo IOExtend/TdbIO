@@ -395,6 +395,11 @@ For a group, the path describes the stored reference even when the group contain
 `Grade` and `Size` resolve the stored catalog labels for single bars and groups. `IsStraightBar`
 identifies a supported single-bar record with a two-point path, neutral placement and no hooks.
 Native JSON exposes those fields as `grade`, `size` and `isStraightBar` when available.
+`BendRadii` contains the stored internal bend radii in millimetres and in file order.
+`Hooks` exposes the two stored hook entries in file order, including all-zero entries.
+Each `ReinforcementHook` gives `AngleDegrees`, `InnerRadius` and `StraightLength`. Both lengths
+are in millimetres. Native JSON uses `bendRadii` and `hooks` with those values when available.
+These are shaping inputs for the stored reference path.
 `ModelReinforcement.Distribution` and its JSON counterpart `distribution` expose the stored group spacing
 mode, spacing values and local placement points. For code 2, one positive integral spacing value gives
 `RequestedBarCount`. The placement list keeps the original order and zero entries. It describes the
