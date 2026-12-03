@@ -680,8 +680,9 @@ internal static class ModelBuilder
             if (first == 0 || TableRowIndex.FindUnique(directions, frame.AttrId) is not { } basis)
                 continue;
 
+            var localFrame = ReinforcementPathReader.ReadFrame(frame, origin.Offset + 1, basis);
             reinforcement.ReferencePath = ReinforcementPathReader.Read(first, definition.Offset + 1 + idOffset,
-                frame, origin.Offset + 1, basis, points);
+                localFrame, points);
             if (attribute is not { } attributeRow || setting is not { } settingRow) continue;
             if (reinforcement.Subtype == 1)
             {
@@ -697,6 +698,9 @@ internal static class ModelBuilder
                         reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)
                         reinforcement.StraightGroupCandidate = new ModelStraightReinforcementGroup(placement);
                 }
+                else
+                    reinforcement.VariableLayout = VariableReinforcementReader.ReadLayout(
+                        reinforcement, localFrame, definition, attributeRow, settingRow);
                 continue;
             }
             if (reinforcement.Subtype != 0 || !HasNeutralSingleBarPlacement(definition, attributeRow, settingRow, points))

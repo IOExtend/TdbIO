@@ -674,24 +674,36 @@ public static class TdbSceneReader
                         geometry.ActualDiameter, translated.Placement.BarCount);
                     AddReinforcementMesh(id, mesh, translated.Placement);
                 }
-                else
-                {
-                    var meshes = new List<SceneGeometry>(geometry.CutAxes.Count);
-                    foreach (var axis in geometry.CutAxes)
-                    {
-                        var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId + meshes.Count, axis.Start, axis.End, geometry.ActualDiameter);
-                        if (mesh is null) break;
-                        meshes.Add(mesh);
-                    }
-                    if (meshes.Count != geometry.CutAxes.Count) continue;
-
-                    long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
-                        geometry.ActualDiameter, meshes.Count);
-                    foreach (var mesh in meshes)
-                        AddReinforcementMesh(id, mesh, null);
-                }
+                else if (!AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                    geometry.ActualDiameter, geometry.CutAxes))
+                    continue;
                 straightReinforcementGroupCount++;
             }
+
+            foreach (var group in model.Reinforcements)
+            {
+                if (group.ResolveVariableBarGeometry(reinforcementCatalog) is { } geometry &&
+                    AddIndividualReinforcementAxes(group, group.HostId, geometry.Grade, geometry.Size, geometry.ActualDiameter,
+                        Enumerable.Range(0, geometry.BarCount).Select(geometry.GetAxis)))
+                    straightReinforcementGroupCount++;
+            }
+        }
+
+        bool AddIndividualReinforcementAxes(ModelObject group, int? hostId, string grade, string size, double diameter,
+            IEnumerable<ModelStraightReinforcementAxis> axes)
+        {
+            var meshes = new List<SceneGeometry>();
+            foreach (var axis in axes)
+            {
+                var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId + meshes.Count, axis.Start, axis.End, diameter);
+                if (mesh is null) return false;
+                meshes.Add(mesh);
+            }
+            if (meshes.Count == 0) return false;
+            long id = AddReinforcementElement(group, hostId, grade, size, diameter, meshes.Count);
+            foreach (var mesh in meshes)
+                AddReinforcementMesh(id, mesh, null);
+            return true;
         }
 
         long AddReinforcementElement(ModelObject item, int? hostId, string grade, string size, double diameter, int? barCount)

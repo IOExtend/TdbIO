@@ -26,11 +26,9 @@ internal static class ReinforcementPathReader
     internal const int ComponentCountOffset = 8;
     internal const int CoordinatesOffset = 24;
 
-    internal static IReadOnlyList<ModelVector3D> Read(int id, long linkOffset, CoordsysRow coordinates, long originOffset,
-        TableRow axesRow, ILookup<int, TableRow> blocks)
+    internal static IReadOnlyList<ModelVector3D> Read(int id, long linkOffset, ModelReinforcementFrame frame,
+        ILookup<int, TableRow> blocks)
     {
-        var frame = ReadFrame(coordinates, originOffset, axesRow);
-
         var points = new List<ModelVector3D>();
         foreach (var (point, offset) in ReadPoints(id, linkOffset, blocks))
         {

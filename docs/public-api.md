@@ -605,6 +605,13 @@ stores both operand IDs in order, the splice type code and the lap length in mil
 `reinforcementSplices` for models with such objects, including stored operand IDs that could
 not be resolved in the model.
 
+`ModelReinforcement.ResolveVariableBarGeometry(catalog)` returns the actual diameter,
+bar count and individual axes in model millimetres for the supported straight
+variable-length layout. It interpolates between two stored endpoint pairs, accounting
+for supported chains of centred laps. It requires an exact grade and size match and
+returns null for ambiguous counts, unsupported splices or plane operations.
+`TdbIO.Scene` builds one cylinder per resolved axis.
+
 `ModelReinforcement.StoredSubtype9Definition` exposes the stored definition for supported
 type-47, subtype-9 objects. It resolves the table 114 text fields and scalar, and follows the
 two table 102 chains in stored order to the table 115 and 117 elements. Each element exposes

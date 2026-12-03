@@ -71,6 +71,14 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The stored distribution inputs, when present for the reinforcement group.</summary>
     public ReinforcementDistribution? Distribution { get; internal set; }
 
+    internal Internal.VariableReinforcementLayout? VariableLayout { get; set; }
+
+    /// <summary>Resolves the individual straight axes of a supported variable-length group in model millimetres.</summary>
+    /// <param name="catalog">The catalog used to match the exact stored grade and size.</param>
+    /// <returns>The geometry, or null when the catalog, layout or splices cannot be resolved.</returns>
+    public ModelVariableReinforcementGeometry? ResolveVariableBarGeometry(ReinforcementCatalog? catalog) =>
+        Internal.VariableReinforcementReader.Resolve(this, catalog);
+
     /// <summary>The resolved bar translations for supported groups with explicitly stored intervals.</summary>
     public IReadOnlyList<ModelVector3D> ExactSpacingOffsets => PlaneOperations.Count == 0 ? ExactSpacingCandidates : [];
 
