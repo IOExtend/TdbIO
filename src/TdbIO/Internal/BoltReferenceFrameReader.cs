@@ -5,7 +5,7 @@ internal static class BoltReferenceFrameReader
     private const double FaceTolerance = 1e-5;
     private const double AxisTolerance = 1e-6;
 
-    public static ModelBoltFrame? Resolve(ModelBolt bolt) => Resolve(bolt, out _);
+    public static ModelBoltFrame? Resolve(ModelBolt bolt) => Resolve(bolt, out _, allowRectangularMembers: true);
 
     public static IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages(ModelBolt bolt)
     {
@@ -33,7 +33,8 @@ internal static class BoltReferenceFrameReader
         return passages.AsReadOnly();
     }
 
-    private static ModelBoltFrame? Resolve(ModelBolt bolt, out ModelBoltPenetration[] references)
+    private static ModelBoltFrame? Resolve(ModelBolt bolt, out ModelBoltPenetration[] references,
+        bool allowRectangularMembers = false)
     {
         references = [];
         if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true, DepthOffset: 0 } position ||
@@ -43,20 +44,41 @@ internal static class BoltReferenceFrameReader
 
         references = bolt.Penetrations.Where(pass => pass.FirstLocalPoint.HasValue && pass.SecondLocalPoint.HasValue &&
             pass.First.Part?.CenteredPlateGeometry is { Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 }).ToArray();
-        if (references.Length == 0) return null;
-
-        var normal = references[0].First.Part!.CenteredPlateGeometry!.Normal;
-        if (!(Math.Abs(x.Dot(normal)) <= AxisTolerance) || normal.Cross(x).Unit() is not { } y)
+        var origin = new ModelVector3D(first.X, first.Y, first.Z);
+        if (references.Length != 0)
+        {
+            var plates = references;
+            return ResolveCandidates(origin, x, position, [plates[0].First.Part!.CenteredPlateGeometry!.Normal],
+                frame => plates.All(pass => Matches(frame, pass)));
+        }
+        if (!allowRectangularMembers)
             return null;
 
-        var z = x.Cross(y);
-        var origin = new ModelVector3D(first.X, first.Y, first.Z);
-        ModelBoltFrame forward = CreateFrame(origin, x, y, z, position);
-        ModelBoltFrame reverse = CreateFrame(origin, x, Negate(y), Negate(z), position);
-        bool forwardMatches = references.All(pass => Matches(forward, pass));
-        bool reverseMatches = references.All(pass => Matches(reverse, pass));
-        if (forwardMatches == reverseMatches) return null;
-        return forwardMatches ? forward : reverse;
+        var members = bolt.Penetrations.Select(RectangularBoltReference.Read).OfType<RectangularBoltReference>().ToArray();
+        return members.Length == 0 ? null :
+            ResolveCandidates(origin, x, position, members[0].Faces.Select(face => face.Normal),
+                frame => members.All(member => member.Matches(frame, FaceTolerance, AxisTolerance)));
+    }
+
+    private static ModelBoltFrame? ResolveCandidates(ModelVector3D origin, ModelVector3D x, PositioningRow position,
+        IEnumerable<ModelVector3D> normals, Func<ModelBoltFrame, bool> matches)
+    {
+        ModelBoltFrame? result = null;
+        foreach (var normal in normals)
+        {
+            if (!(Math.Abs(x.Dot(normal)) <= AxisTolerance) || normal.Cross(x).Unit() is not { } y)
+                continue;
+
+            var z = x.Cross(y);
+            var forward = CreateFrame(origin, x, y, z, position);
+            var reverse = CreateFrame(origin, x, Negate(y), Negate(z), position);
+            bool forwardMatches = matches(forward), reverseMatches = matches(reverse);
+            if (forwardMatches && reverseMatches || result.HasValue && (forwardMatches || reverseMatches))
+                return null;
+            if (forwardMatches || reverseMatches)
+                result = forwardMatches ? forward : reverse;
+        }
+        return result;
     }
 
     private static ModelBoltFrame CreateFrame(ModelVector3D origin, ModelVector3D x, ModelVector3D y, ModelVector3D z,

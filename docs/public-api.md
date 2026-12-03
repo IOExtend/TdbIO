@@ -470,10 +470,13 @@ span in table 108. The value at offset 280 remains available as `Field280`.
 
 `ModelBolt.ResolveLocalFrame()` resolves the frame for supported planar positioning
 when the reference penetration boundaries fit the faces of the available
-straight-edged plates in exactly one orientation. It uses the direction
-between the stored bolt references for X and includes the stored X and Y shifts
-in the transform origin. `ModelBoltFrame.ToModelPoint(localPoint)` then maps a
-stored local point into model coordinates.
+straight-edged plates in exactly one orientation. When there are no such
+plates in the reference penetration, it checks the opposite faces of the
+available straight rectangular members using their decoded section sizes and
+placements. The frame uses the direction between the stored bolt references
+for X and includes the stored X and Y shifts in the transform origin.
+`ModelBoltFrame.ToModelPoint(localPoint)` then maps a stored local point into
+model coordinates.
 
 `ModelBolt.ResolvePlatePassages()` intersects each supported point's bolt axis
 with the two faces of each straight-edged base plate confirmed by the reference
