@@ -656,6 +656,8 @@ the `taperedISection` object in native JSON. This includes the heights at the tw
 points, web and flange sizes, and the lower flange offset along local Y, all in millimetres.
 The lower flange runs parallel to the reference axis and the top flange thickness is measured
 perpendicular to the sloping surface.
+`ModelPart.ResolveTaperedISectionGeometry()` returns the two base contours with corresponding
+vertices in model millimetres. The scene adapter uses them to apply fittings and build the final mesh.
 
 `ModelPart.PolybeamPath` and native JSON `polybeamPath` expose ordered model-space path vertices in
 millimetres and one circular edge for supported polybeams and polybeam cut operands. The path resolves
@@ -682,6 +684,8 @@ can be projected onto it within the stored coordinate tolerance.
 For supported straight PRMD cutting operands, `ModelPart.TaperedRectangularSection` gives the
 height along local Y and width along local Z in millimetres at each stored endpoint.
 Native JSON uses the optional `taperedRectangularSection` object with `start` and `end` sections.
+`ModelPart.ResolveTaperedRectangularCutGeometry()` returns both placed contours in model millimetres.
+The adapter uses them for cavities whose opening meets the target face.
 For supported horizontal three-point arcs, `ModelPart.PolybeamRectangularPlacement` and the native
 JSON object `polybeamRectangularPlacement` give the center offsets along model Z and radially outward
 from the reference arc. `rectangularSection` gives the vertical height and radial width.

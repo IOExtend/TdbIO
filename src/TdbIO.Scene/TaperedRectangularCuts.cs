@@ -24,7 +24,7 @@ internal static class TaperedRectangularCuts
         var openings = new List<(Face Face, Cavity Cavity)>();
         foreach (var tool in tools)
         {
-            var mouthPlane = new Plane(tool.Frame.End, tool.Frame.Axis);
+            var mouthPlane = new Plane(tool.End, tool.Axis);
             var patch = triangles.Where(triangle => triangle.On(mouthPlane)).ToArray();
             if (patch.Length == 0) continue;
             int key = patch[0].Index;
@@ -74,22 +74,16 @@ internal static class TaperedRectangularCuts
 
     private static Tool? ReadTool(ModelPart part)
     {
-        if (part is not
-            {
-                Type: 11, Subtype: 0, HasDefaultPositioning: true, TaperedRectangularSection: { } section,
-                LocalFrame: { } local, StartPoint: { } start, EndPoint: { } end,
-            } ||
-            SectionExtrusionFrame.Create(local, start, end) is not { } frame ||
-            !IsUsable(section.Start) || !IsUsable(section.End))
+        if (part.ResolveTaperedRectangularCutGeometry() is not { } geometry)
             return null;
-        var origin = new Vector3d(local.Origin.X * Metres, local.Origin.Y * Metres, local.Origin.Z * Metres);
-        return (frame.Start - origin).Length <= Tolerance ? new(frame, section) : null;
 
-        static bool IsUsable(ModelRectangularSection value) =>
-            value.Height > 0 && value.Width > 0 && double.IsFinite(value.Height) && double.IsFinite(value.Width);
+        return new(geometry, ToMetres(geometry.StartReference), ToMetres(geometry.EndReference),
+            new(geometry.Axis.X, geometry.Axis.Y, geometry.Axis.Z));
     }
 
-    private sealed record Tool(SectionExtrusionFrame Frame, ModelTaperedRectangularSection Section);
+    private static Vector3d ToMetres(ModelVector3D point) => new(point.X * Metres, point.Y * Metres, point.Z * Metres);
+
+    private sealed record Tool(ModelTaperedSectionGeometry Geometry, Vector3d Start, Vector3d End, Vector3d Axis);
 
     private readonly record struct Plane(Vector3d Origin, Vector3d Normal)
     {
@@ -172,26 +166,18 @@ internal static class TaperedRectangularCuts
 
         internal static Cavity Create(Tool tool, Plane face)
         {
-            var frame = tool.Frame;
-            Vector3d[] start = Corners(frame.Start, tool.Section.Start);
-            Vector3d[] end = Corners(frame.End, tool.Section.End);
+            var start = tool.Geometry.StartContour.Select(ToMetres).ToArray();
+            var end = tool.Geometry.EndContour.Select(ToMetres).ToArray();
             // Align the contact edge with the actual face within the mesh tolerance.
             for (int i = 0; i < 4; i++)
-                end[i] -= frame.Axis * (face.Distance(end[i]) / Vector3d.Dot(frame.Axis, face.Normal));
-            Plane[] planes = [new(frame.Start, -frame.Axis), face, default, default, default, default];
+                end[i] -= tool.Axis * (face.Distance(end[i]) / Vector3d.Dot(tool.Axis, face.Normal));
+            Plane[] planes = [new(tool.Start, -tool.Axis), face, default, default, default, default];
             for (int i = 0; i < 4; i++)
             {
                 int next = (i + 1) % 4;
                 planes[i + 2] = new(start[i], Vector3d.Cross(start[next] - start[i], end[i] - start[i]).Normalized());
             }
             return new(start, end, planes, Box.FromPoints([.. start, .. end]));
-
-            Vector3d[] Corners(Vector3d center, ModelRectangularSection section)
-            {
-                double w = section.Width / 2, h = section.Height / 2;
-                return [frame.At(center, new(-w, -h)), frame.At(center, new(w, -h)),
-                    frame.At(center, new(w, h)), frame.At(center, new(-w, h))];
-            }
         }
 
         internal bool TouchesMouth(Vector3d a, Vector3d b)
@@ -251,13 +237,13 @@ internal static class TaperedRectangularCuts
 
         internal Cavity? ReadCavity(Tool tool, Triangle[] triangles)
         {
-            Vector3d center = tool.Frame.End;
+            Vector3d center = tool.End;
             if (Math.Abs(plane.Distance(center)) > ContactTolerance ||
                 !patch.Any(triangle => triangle.Contains(center, plane.Normal)))
                 return null;
             var cavity = Cavity.Create(tool, plane);
             // A contained mouth and a cavity free of other boundary faces put the pocket inside the solid.
-            if (cavity.Mouth.Any(point => Math.Abs(Vector3d.Dot(point - center, tool.Frame.Axis)) > ContactTolerance) ||
+            if (cavity.Mouth.Any(point => Math.Abs(Vector3d.Dot(point - center, tool.Axis)) > ContactTolerance) ||
                 perimeter.Any(edge => cavity.TouchesMouth(edge.Start, edge.End)) ||
                 triangles.Any(triangle => !Indices.Contains(triangle.Index) && triangle.Touches(cavity)))
                 return null;

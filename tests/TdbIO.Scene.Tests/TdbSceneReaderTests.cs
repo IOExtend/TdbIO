@@ -492,6 +492,11 @@ public sealed partial class TdbSceneReaderTests
         var frame = new ModelPartFrame(new(0, 60, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
         var model = SinglePartModel("PHI", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2, frame: frame,
             taperedISection: new(250, 160, 8, 12, 130, -20));
+        var native = Assert.IsType<ModelTaperedSectionGeometry>(Assert.Single(model.Parts).ResolveTaperedISectionGeometry());
+        Assert.Equal(12, native.StartContour.Count);
+        Assert.Equal(12, native.EndContour.Count);
+        Assert.Equal(new ModelVector3D(0, -20, -65), native.StartContour[0]);
+        Assert.Equal(new ModelVector3D(1000, 140, -65), native.EndContour[5]);
         double station = 0, tilt = 0;
         if (fittingSlope is double k)
         {
@@ -1734,6 +1739,16 @@ public sealed partial class TdbSceneReaderTests
             var operand = SinglePartModel("PRMD12*18-20*30", new(1, x, startY, centerZ), new(2, x, endY, centerZ),
                 type: 11, frame: toolFrame, taperedSection: new(new(12, 18), new(20, 30)),
                 defaultPosition: defaultPosition).Parts[0];
+            var geometry = operand.ResolveTaperedRectangularCutGeometry();
+            if (defaultPosition)
+            {
+                var cut = Assert.IsType<ModelTaperedSectionGeometry>(geometry);
+                Assert.Equal(new ModelVector3D(0, sign, 0), cut.Axis);
+                Assert.Equal(new ModelVector3D(x - sign * 9, startY, centerZ + 6), cut.StartContour[0]);
+                Assert.Equal(new ModelVector3D(x + sign * 15, endY, centerZ - 10), cut.EndContour[2]);
+            }
+            else
+                Assert.Null(geometry);
             return new(new(id, 11, 0, 0, "", 0), operand);
         }
     }

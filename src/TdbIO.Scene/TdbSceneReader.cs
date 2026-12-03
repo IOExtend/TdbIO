@@ -322,7 +322,7 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (TaperedISectionMesh.Create(nextGeomId, part, start, end) is { } taperedI)
+            if (TaperedISectionMesh.Create(nextGeomId, part) is { } taperedI)
             {
                 if (AddSolidGeometry(taperedI)) taperedISectionCount++;
                 continue;

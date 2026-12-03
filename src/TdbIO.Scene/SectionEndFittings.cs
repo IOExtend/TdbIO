@@ -59,17 +59,16 @@ internal static class SectionEndFittings
         geometry.Normals = normals;
     }
 
-    internal static bool TryFitTaperedRings(ModelPart part, SectionExtrusionFrame frame, Vector3d[] near, Vector3d[] far,
+    internal static bool TryFitTaperedRings(ModelPart part, Vector3d axis, double length, Vector3d[] near, Vector3d[] far,
         out Vector3d nearNormal, out Vector3d farNormal)
     {
-        nearNormal = farNormal = frame.Axis;
+        nearNormal = farNormal = axis;
         if (part.ResolveEndFittings() is not { } fittings) return false;
-        var first = EndPlane.Create(fittings.Start, frame.Axis);
-        var last = EndPlane.Create(fittings.End, frame.Axis);
+        var first = EndPlane.Create(fittings.Start, axis);
+        var last = EndPlane.Create(fittings.End, axis);
         if (first is null && last is null) return true;
-        nearNormal = first?.Normal ?? frame.Axis;
-        farNormal = last?.Normal ?? frame.Axis;
-        double length = (frame.End - frame.Start).Length;
+        nearNormal = first?.Normal ?? axis;
+        farNormal = last?.Normal ?? axis;
 
         // Follow each sloping edge of the loft to the fitting plane.
         for (int i = 0; i < near.Length; i++)

@@ -474,6 +474,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The dimensions and lower flange placement of a supported tapered PHI section.</summary>
     public ModelTaperedISection? TaperedISection { get; internal init; }
 
+    /// <summary>Resolves the base end contours of a supported straight tapered I-section in model millimetres.</summary>
+    public ModelTaperedSectionGeometry? ResolveTaperedISectionGeometry() => Internal.StraightMemberFrameReader.ReadTaperedI(this);
+
     /// <summary>The shape catalog GUID of a supported item, when the model stores one.</summary>
     public Guid? CatalogShapeId { get; internal init; }
 
@@ -521,6 +524,10 @@ public sealed class ModelPart : ModelObject
 
     /// <summary>The two rectangular end sections of a supported PRMD cutting operand.</summary>
     public ModelTaperedRectangularSection? TaperedRectangularSection { get; internal init; }
+
+    /// <summary>Resolves the placed end contours of a supported tapered rectangular cutting operand in model millimetres.</summary>
+    public ModelTaperedSectionGeometry? ResolveTaperedRectangularCutGeometry() =>
+        Internal.StraightMemberFrameReader.ReadTaperedRectangularCut(this);
 
     /// <summary>Offsets of the center and end faces for a supported rectangular section placement.</summary>
     public ModelRectangularSectionPlacement? RectangularSectionPlacement { get; internal init; }

@@ -88,6 +88,62 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static ModelTaperedSectionGeometry? ReadTaperedI(ModelPart part)
+    {
+        if (part.TaperedISection is not { } section || ReadReferenceFrame(part) is not { } frame)
+            return null;
+
+        double length = Distance(frame.Start, frame.End);
+        double slope = (section.EndHeight - section.StartHeight) / length;
+        double upperDepth = section.FlangeThickness * double.Hypot(1, slope);
+        if (!(Math.Min(section.StartHeight, section.EndHeight) > section.FlangeThickness + upperDepth))
+            return null;
+
+        return new(frame.Start, frame.End, frame.Axis,
+            Array.AsReadOnly(Contour(frame.Start, section.StartHeight)), Array.AsReadOnly(Contour(frame.End, section.EndHeight)));
+
+        ModelVector3D[] Contour(ModelVector3D origin, double height)
+        {
+            double flange = section.FlangeWidth / 2, web = section.WebThickness / 2;
+            double lower = section.FlangeThickness, upper = height - upperDepth;
+            return
+            [
+                At(0, -flange), At(lower, -flange), At(lower, -web), At(upper, -web), At(upper, -flange),
+                At(height, -flange), At(height, flange), At(upper, flange), At(upper, web), At(lower, web),
+                At(lower, flange), At(0, flange),
+            ];
+
+            ModelVector3D At(double y, double z) => frame.At(origin, z, -(y + section.LowerFlangeOffset));
+        }
+    }
+
+    internal static ModelTaperedSectionGeometry? ReadTaperedRectangularCut(ModelPart part)
+    {
+        const double originTolerance = 0.00001;
+        if (part is not { Type: 11, Subtype: 0, HasDefaultPositioning: true, TaperedRectangularSection: { } section,
+                LocalFrame: { } local, StartPoint: { } start, EndPoint: { } end } ||
+            Read(start, end, local.Axes, 0, 0, 0, 0) is not { } frame ||
+            !IsUsable(section.Start) || !IsUsable(section.End) ||
+            !(Distance(frame.Start, new(local.Origin.X, local.Origin.Y, local.Origin.Z)) <= originTolerance))
+            return null;
+
+        return new(frame.Start, frame.End, frame.Axis,
+            Array.AsReadOnly(Contour(frame.Start, section.Start)), Array.AsReadOnly(Contour(frame.End, section.End)));
+
+        ModelVector3D[] Contour(ModelVector3D center, ModelRectangularSection size)
+        {
+            double w = size.Width / 2, h = size.Height / 2;
+            return [frame.At(center, -w, -h), frame.At(center, w, -h),
+                frame.At(center, w, h), frame.At(center, -w, h)];
+        }
+
+        static bool IsUsable(ModelRectangularSection size) =>
+            size.Height > 0 && size.Width > 0 && double.IsFinite(size.Height) && double.IsFinite(size.Width);
+    }
+
+    private static double Distance(ModelVector3D a, ModelVector3D b) =>
+        double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z);
+
     internal static IReadOnlyDictionary<int, ModelRoundExtension> ReadRoundExtensions(IReadOnlyList<ModelPart> parts)
     {
         var owners = parts.SelectMany(part => part.GeometryOperations)
@@ -185,5 +241,11 @@ internal static class StraightMemberFrameReader
     internal static PlacedFrame? ReadReferenceFrame(ModelPart part) => Read(part, 0, 0, 0, 0);
 
     internal readonly record struct PlacedFrame(
-        ModelVector3D Start, ModelVector3D End, ModelVector3D Axis, ModelVector3D HeightAxis, ModelVector3D WidthAxis);
+        ModelVector3D Start, ModelVector3D End, ModelVector3D Axis, ModelVector3D HeightAxis, ModelVector3D WidthAxis)
+    {
+        internal ModelVector3D At(ModelVector3D origin, double width, double height) => new(
+            origin.X + WidthAxis.X * width + HeightAxis.X * height,
+            origin.Y + WidthAxis.Y * width + HeightAxis.Y * height,
+            origin.Z + WidthAxis.Z * width + HeightAxis.Z * height);
+    }
 }
