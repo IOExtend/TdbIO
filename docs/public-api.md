@@ -709,6 +709,12 @@ between an upper wall step and an end face with two splitters. The reader checks
 both wall contours and the splitter lines against the guide and saved group
 extent. Supply the profile catalog when the wall step uses a numeric cutter.
 
+`ResolveSplitCurvedLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+resolves a circular axis and vertical translations on a supported curved
+wall. The axis radius comes from the swept wall and the layer clearance.
+Its endpoints are the opposing corners of the saved group extent, checked
+against the side contour, the end fitting and a staggered splitter.
+
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
 supported U-shaped paths with layer-dependent side cover and a shared bridge

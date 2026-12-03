@@ -63,6 +63,14 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
         ProfileCatalogDocument? profileCatalog = null) =>
         Internal.GeneratedReinforcementLegSurfaceReader.ReadSplitWall(this, catalog, profileCatalog);
 
+    /// <summary>Resolves a translated circular bar group between a curved wall fitting and a staggered splitter.</summary>
+    /// <param name="catalog">The catalog that supplies the actual bar diameter in millimetres.</param>
+    /// <param name="profileCatalog">The optional profile catalog for numeric cutter profiles.</param>
+    /// <returns>The shared arc and translations in model millimetres, or null for an unsupported layout.</returns>
+    public ModelReinforcementBarGeometry? ResolveSplitCurvedLegSurfaceBarGeometry(ReinforcementCatalog? catalog,
+        ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.GeneratedReinforcementLegSurfaceReader.ReadSplitArc(this, catalog, profileCatalog);
+
     /// <summary>Resolves individual bar paths along a supported circular guide through stored RebarSet leg faces.</summary>
     /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
     /// <returns>Bar paths in increasing guide station and model millimetres, or null for an unsupported layout.</returns>

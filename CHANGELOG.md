@@ -52,6 +52,7 @@ API between minor releases.
 - Bar-count mode also reads the count stored directly in supported group definitions. The native model and scene adapter support hook-free U-shaped reinforcement and its confirmed groups.
 - The native reinforcing bar geometry exposes the actual catalog diameter, centerline and group translations together.
 - The native model, scene JSON and HTML resolve supported straight bar groups between a wall step and a split end face.
+- The native model, scene JSON and HTML resolve supported circular bar groups between a curved wall fitting and a staggered splitter.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 
