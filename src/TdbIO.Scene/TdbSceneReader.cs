@@ -778,6 +778,10 @@ public static class TdbSceneReader
                     AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                         geometry.ActualDiameter, geometry.CutAxes))
                     straightReinforcementGroupCount++;
+
+            foreach (var group in model.GeneratedReinforcementGroups)
+                if (group.ResolveSplitEndLoopGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
+                    AddIndividualReinforcementPaths(group, geometry);
         }
 
         void AddIndividualReinforcementPaths(ModelGeneratedReinforcementGroup group, ModelGeneratedReinforcementPaths geometry)

@@ -59,7 +59,8 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
             (!Near(min.X, left + sideInset) && !Near(min.X, right - sideInset)) ||
             corners.Any(point => !Near(point.Y, end.Y) || (!Near(point.X, left) && !Near(point.X, right)) ||
                 (!Near(point.Z, low) && !Near(point.Z, end.Z))) ||
-            !HasTerminalSplitters(modifiers, basis, bounds, left, right, end.Y, staggered))
+            ReadTerminalLap(modifiers, basis, bounds, left, right, end.Y, staggered) is not { } lap ||
+            lap >= max.Y - min.Y)
             return null;
 
         var walls = surfaces.Where(surface => surface.LayerNumber == 2 && surface.ParentPart == terminal.ParentPart).ToArray();
@@ -90,7 +91,7 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
         return new(grade, size, diameter, path, new(count, new(z.X * span, z.Y * span, z.Z * span)));
     }
 
-    private static bool HasTerminalSplitters(IReadOnlyList<ModelRebarModifier> modifiers, WallFrame basis,
+    private static double? ReadTerminalLap(IReadOnlyList<ModelRebarModifier> modifiers, WallFrame basis,
         ReinforcementGroupBounds bounds, double left, double right, double terminal, bool staggered)
     {
         double leftLap = 0, rightLap = 0;
@@ -99,35 +100,35 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
         {
             if (modifier.StoredSplitterSettings is not { LapLength: > 0 and var lap } settings ||
                 !double.IsFinite(lap) || modifier.ModelLine is not [var a, var b])
-                return false;
+                return null;
 
             var first = basis.ToLocal(a);
             var last = basis.ToLocal(b);
             if (!Finite(first) || !Finite(last) || !Near(first.X, last.X) || !Near(first.Y, last.Y))
-                return false;
+                return null;
             if (first.Y + lap < bounds.Min.Y - Tolerance)
             {
                 if (staggered)
                 {
                     if (!IsStaggeredSplitter(settings) || Math.Min(first.Z, last.Z) > bounds.Min.Z + Tolerance ||
                         Math.Max(first.Z, last.Z) < bounds.Max.Z - Tolerance)
-                        return false;
+                        return null;
                     staggeredCount++;
                 }
                 continue;
             }
-            if (!Near(first.Y, terminal) || settings.StaggerTypeCode != 0 || lap >= bounds.Max.Y - bounds.Min.Y ||
+            if (!Near(first.Y, terminal) || settings.StaggerTypeCode != 0 ||
                 Math.Min(first.Z, last.Z) > bounds.Min.Z + Tolerance ||
                 Math.Max(first.Z, last.Z) < bounds.Max.Z - Tolerance)
-                return false;
+                return null;
             if (Near(first.X, left) && settings.LapSideCode == 1 && leftLap == 0)
                 leftLap = lap;
             else if (Near(first.X, right) && settings.LapSideCode == 0 && rightLap == 0)
                 rightLap = lap;
             else
-                return false;
+                return null;
         }
-        return leftLap > 0 && Near(leftLap, rightLap) && (!staggered || staggeredCount == 2);
+        return leftLap > 0 && Near(leftLap, rightLap) && (!staggered || staggeredCount == 2) ? leftLap : null;
     }
 
     private static bool MatchesSplitWall(IReadOnlyList<ModelRebarLegSurface> walls, WallFrame basis,

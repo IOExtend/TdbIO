@@ -739,6 +739,11 @@ resolves straight axes on the far side of the corresponding staggered lap.
 The reader subtracts the stored lap length from the connected bar's leg
 length and uses the sloped cut to find the opposite endpoint for each station.
 
+`ResolveSplitEndLoopGeometry(reinforcementCatalog, profileCatalog)`
+resolves U-shaped axes at a supported split end face. The two neighboring
+straight groups identify the spacing phase change. Each leg projects its
+lap length on the corresponding side direction below the curved wall cutoff.
+
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
 supported U-shaped paths with layer-dependent side cover and a shared bridge
