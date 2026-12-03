@@ -615,6 +615,17 @@ point to the last. Supported contours are planar convex quadrilaterals with stra
 The resulting segments use stored coordinates. They describe sections through the saved
 contours before cover, bends or bar distribution.
 
+`TeklaModel.GeneratedReinforcementGroups` exposes the active type-10247, subtype-0
+objects. `FindGeneratedReinforcementGroup(id)` and `FindObject(id)` return the same
+group. Its `Source` is the subtype-9 reinforcement linked by a unique active table 16
+relationship of type 60005. `ModelReinforcement.GeneratedGroups` lists the groups
+linked to that source. Groups without a resolved source remain available on the model.
+`Members` follows active table 16 relationships of type 60003 in file order. It
+exposes the referenced identifiers, with GUIDs from table 131 and numbering from
+tables 105 and 96 where available. `StoredBounds` exposes the saved minimum and maximum
+triples linked from table 136 to table 52. For a resolved source the triples use its
+local coordinate frame. These bounds describe the saved group extent.
+
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and
 the JSON field `fabricationPositionNumber` contain `StartNumber + FPos - 1`.

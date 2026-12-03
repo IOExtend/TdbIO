@@ -468,6 +468,13 @@ internal static class ModelBuilder
                         NumericAttributeOffsets = numericOffsets,
                     };
                 }
+                else if (o is { Type: ModelGeneratedReinforcementGroup.TypeCode, Subtype: 0 })
+                {
+                    remainingObjectsById[o.Id] = new ModelGeneratedReinforcementGroup(o, phase, strAttrs, numAttrs)
+                    {
+                        NumericAttributeOffsets = numericOffsets,
+                    };
+                }
                 else
                 {
                     remainingObjectsById[o.Id] = new ModelObject(
@@ -541,6 +548,8 @@ internal static class ModelBuilder
         LinkReinforcementHosts(sections, reinforcements, FindObject);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
         ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
+        var generatedGroups = remainingObjectsById.Values.OfType<ModelGeneratedReinforcementGroup>().ToList();
+        GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering);
 
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
@@ -554,6 +563,7 @@ internal static class ModelBuilder
         {
             PlaneOperations = LinkPlaneOperations(sections, partAxes, FindObject),
             Reinforcements = reinforcements.AsReadOnly(),
+            GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),
         };
     }
 

@@ -68,6 +68,43 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsGeneratedReinforcementGroupsAndPreservesUnresolvedMemberIds()
+    {
+        var model = OpenGeneratedGroups().ReadModel();
+        Assert.Equal([30, 31, 32], model.GeneratedReinforcementGroups.Select(group => group.Id));
+
+        var group = Assert.IsType<ModelGeneratedReinforcementGroup>(model.FindObject(30));
+        Assert.Same(group, model.FindGeneratedReinforcementGroup(30));
+        Assert.Same(model.FindReinforcement(20), group.Source);
+        Assert.Same(group, Assert.Single(group.Source!.GeneratedGroups));
+        Assert.Empty(model.FindReinforcement(21)!.GeneratedGroups);
+        Assert.Equal(new ReinforcementGroupBounds(new ModelVector3D(-3, 0, 2), new ModelVector3D(8, 10, 12)),
+            group.StoredBounds);
+
+        Assert.Equal([62, 61], group.Members.Select(member => member.Id));
+        Assert.Equal(new ModelGeneratedReinforcementMember(62, null, null), group.Members[0]);
+        Assert.Equal(new ModelGeneratedReinforcementMember(61, new Guid("d43f510e-b462-4998-8366-9222914c86c3"),
+            new ReinforcementNumberingRow(80, 2, 52, 17, "R")), group.Members[1]);
+
+        var orphan = model.FindGeneratedReinforcementGroup(31)!;
+        Assert.Null(orphan.Source);
+        Assert.Null(orphan.StoredBounds);
+        Assert.Null(model.FindGeneratedReinforcementGroup(32)!.Source);
+        Assert.Null(model.FindGeneratedReinforcementGroup(33));
+        Assert.IsType<ModelObject>(model.FindObject(34));
+    }
+
+    [Fact]
+    public void ReportsANonFiniteGeneratedReinforcementBoundAtItsStoredOffset()
+    {
+        var doc = OpenGeneratedGroups(double.NaN);
+        TableRow bounds = Assert.Single(doc.ReadTables().Single(section => section.Key == 52).Rows);
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadModel());
+        Assert.Equal(bounds.Offset + 25, error.Offset);
+        Assert.Contains("finite", error.Message);
+    }
+
+    [Fact]
     public void ReadsSubtype9AttributesAndPointListsInLinkOrder()
     {
         var model = OpenSubtype9().ReadModel();
@@ -534,6 +571,53 @@ public sealed class ReinforcementTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("# synthetic catalog\n\n" + row));
         var error = Assert.Throws<InvalidDataException>(() => ReinforcementCatalog.Read(stream));
         Assert.Contains("line 3", error.Message);
+    }
+
+    private static Db1Document OpenGeneratedGroups(double minimumX = -3)
+    {
+        Guid groupGuid = new("ae29f753-7d48-451f-8985-537c52defc76");
+        Guid memberGuid = new("d43f510e-b462-4998-8366-9222914c86c3");
+        byte[] member = Body(20, (0, 61));
+        memberGuid.TryWriteBytes(member.AsSpan(4), bigEndian: true, out _);
+        byte[] points = Body(120, (0, 90), (8, 6));
+        WriteDoubles(points, 24, minimumX, 0, 2, 8, 10, 12);
+        byte[] bounds = Body(48, (0, 30), (44, 90));
+        Encoding.ASCII.GetBytes(groupGuid.ToString("D")).CopyTo(bounds, 4);
+        byte[] mismatchedBounds = (byte[])bounds.Clone();
+        BinaryPrimitives.WriteInt32LittleEndian(mismatchedBounds, 31);
+
+        byte[] data = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(20, 47, subtype: 9), 1, 2),
+                (4, Identity(21, 47, subtype: 9), 1, 2),
+                (4, Identity(22, 47), 1, 2),
+                (4, Identity(30, 10247, parent: 22, guid: groupGuid), 1, 2),
+                (4, Identity(31, 10247, guid: memberGuid), 1, 2),
+                (4, Identity(32, 10247), 1, 2),
+                (12, Identity(33, 10247), 1, 2),
+                (4, Identity(34, 10247, subtype: 1), 1, 2)),
+            Synthetic.Db1Section(16, 60, [1],
+                (4, Relation(100, 60005, 20, 30), 1, 2),
+                (4, Relation(101, 60005, 20, 30), 1, 2),
+                (12, Relation(102, 60005, 21, 30), 1, 2),
+                (4, Relation(103, 60005, 22, 30), 1, 2),
+                (4, Relation(104, 60005, 20, 32), 1, 2),
+                (4, Relation(105, 60005, 21, 32), 1, 2),
+                (4, Relation(106, 60003, 30, 62), 1, 2),
+                (12, Relation(107, 60003, 30, 63), 1, 2),
+                (4, Relation(108, 60003, 30, 61), 1, 2),
+                (4, Relation(109, 60003, 30, 62), 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, points, 1, 2)),
+            Synthetic.Db1Section(96, 44, [1], (4, Numbering(80, "R"), 1, 2)),
+            Synthetic.Db1Section(105, 12, [1], (4, Body(12, (0, 61), (4, 77), (8, 80)), 1, 2)),
+            Synthetic.Db1Section(131, 20, [1], (4, member, 1, 2)),
+            Synthetic.Db1Section(136, 48, [1], (4, bounds, 1, 2), (4, mismatchedBounds, 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+
+        static byte[] Relation(int id, int kind, int first, int second) =>
+            Body(60, (0, id), (4, kind), (8, first), (12, second));
     }
 
     private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42,

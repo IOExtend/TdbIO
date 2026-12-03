@@ -76,6 +76,9 @@ public sealed partial class TeklaModel
     /// <summary>All active reinforcement objects in the model.</summary>
     public IReadOnlyList<ModelReinforcement> Reinforcements { get; internal init; } = [];
 
+    /// <summary>All active type-10247, subtype-0 generated reinforcement groups in the model.</summary>
+    public IReadOnlyList<ModelGeneratedReinforcementGroup> GeneratedReinforcementGroups { get; internal init; } = [];
+
     /// <summary>All model objects, including parts, assemblies, bolts, welds, reinforcement and connections.</summary>
     public IReadOnlyList<ModelObject> Objects { get; }
 
@@ -108,6 +111,10 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds reinforcement by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelReinforcement? FindReinforcement(int id) => FindObject(id) as ModelReinforcement;
+
+    /// <summary>Finds a generated reinforcement group by its integer identifier, when present.</summary>
+    public ModelGeneratedReinforcementGroup? FindGeneratedReinforcementGroup(int id) =>
+        FindObject(id) as ModelGeneratedReinforcementGroup;
 
     /// <summary>Gets the active attribute references whose stored object identifier matches <paramref name="objectId"/>.</summary>
     /// <param name="objectId">The stored identifier of the object holding the attributes.</param>
