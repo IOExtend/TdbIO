@@ -8,28 +8,35 @@ internal static class BoltReferenceFrameReader
     public static ModelBoltFrame? Resolve(ModelBolt bolt) => Resolve(bolt, allowSectionMembers: true);
 
     public static IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages(ModelBolt bolt) =>
-        EnumeratePassages(bolt, includeRectangularMembers: false)
+        EnumeratePassages(bolt, includeSectionMembers: false)
             .Select(pass => new ModelBoltPlatePassage(pass.PatternPointIndex, pass.Part, pass.First, pass.Second))
             .ToList().AsReadOnly();
 
     public static IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages(ModelBolt bolt) =>
-        EnumeratePassages(bolt, includeRectangularMembers: true).ToList().AsReadOnly();
+        EnumeratePassages(bolt, includeSectionMembers: true).ToList().AsReadOnly();
 
-    private static IEnumerable<ModelBoltBasePassage> EnumeratePassages(ModelBolt bolt, bool includeRectangularMembers)
+    private static IEnumerable<ModelBoltBasePassage> EnumeratePassages(ModelBolt bolt, bool includeSectionMembers)
     {
         if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
-            Resolve(bolt, allowSectionMembers: includeRectangularMembers) is not { } frame)
+            Resolve(bolt, allowSectionMembers: includeSectionMembers) is not { } frame)
             yield break;
 
-        var parts = ReadPassageParts(bolt, frame, includeRectangularMembers);
+        var parts = ReadPassageParts(bolt, frame, includeSectionMembers);
         for (int index = 0; index < points.Count; index++)
         {
             var point = points[index];
             if (point is not { Code: 0, Position.Z: 0 } || point.Parameters != default)
                 continue;
 
-            foreach (var (part, plate, member) in parts)
+            foreach (var (part, plate, member, angle) in parts)
             {
+                if (angle is not null)
+                {
+                    foreach (var angleSegment in angle.Intersect(frame, point.Position, FaceTolerance))
+                        yield return new(index, part, angleSegment.First, angleSegment.Second);
+                    continue;
+                }
+
                 var segment = plate is null ? member?.Intersect(frame, point.Position, FaceTolerance) :
                     IntersectPlate(frame, point.Position, plate);
                 if (segment is { } ends)
@@ -38,10 +45,10 @@ internal static class BoltReferenceFrameReader
         }
     }
 
-    private static List<(ModelPart Part, ModelPlateGeometry? Plate, RectangularBoltReference? Member)> ReadPassageParts(
-        ModelBolt bolt, ModelBoltFrame frame, bool includeRectangularMembers)
+    private static List<(ModelPart Part, ModelPlateGeometry? Plate, RectangularBoltReference? Member, AngleBoltReference? Angle)>
+        ReadPassageParts(ModelBolt bolt, ModelBoltFrame frame, bool includeSectionMembers)
     {
-        var parts = new List<(ModelPart, ModelPlateGeometry?, RectangularBoltReference?)>();
+        var parts = new List<(ModelPart, ModelPlateGeometry?, RectangularBoltReference?, AngleBoltReference?)>();
         var includedIds = new HashSet<int>();
         foreach (var reference in bolt.Penetrations)
         {
@@ -50,10 +57,13 @@ internal static class BoltReferenceFrameReader
 
             // The resolved frame already agrees with every available straight plate reference.
             if (IsPlateReference(reference))
-                parts.Add((part, part.CenteredPlateGeometry!, null));
-            else if (includeRectangularMembers && RectangularBoltReference.Read(reference) is { } member &&
+                parts.Add((part, part.CenteredPlateGeometry!, null, null));
+            else if (includeSectionMembers && RectangularBoltReference.Read(reference) is { } member &&
                 member.Matches(frame, FaceTolerance, AxisTolerance))
-                parts.Add((part, null, member));
+                parts.Add((part, null, member, null));
+            else if (includeSectionMembers && AngleBoltReference.Read(reference) is { } angle &&
+                angle.Matches(frame, FaceTolerance, AxisTolerance))
+                parts.Add((part, null, null, angle));
             else
                 continue;
 

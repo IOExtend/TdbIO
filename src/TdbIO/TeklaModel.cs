@@ -617,9 +617,10 @@ public sealed class ModelBolt : ModelObject
         Internal.BoltReferenceFrameReader.ResolvePlatePassages(this);
 
     /// <summary>Intersects individual stored bolt axes with the uncut geometry of supported linked parts.</summary>
-    /// <remarks>Includes straight-edged plates and straight rectangular members confirmed by the reference penetration.
+    /// <remarks>Includes straight-edged plates, straight rectangular members and confirmed parametric angle members.
     /// Omits unsupported points, unresolved geometry and boundary-only contacts.</remarks>
-    /// <returns>The intersections in stored point order, then in first confirmed reference order within each point.</returns>
+    /// <returns>The intersections in stored point order, then in first confirmed reference order within each point.
+    /// Separate segments through one part follow descending local Z.</returns>
     public IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages() =>
         Internal.BoltReferenceFrameReader.ResolveBasePassages(this);
 

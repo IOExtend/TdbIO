@@ -489,11 +489,11 @@ Axes outside or touching the contour are omitted. The result describes the
 base plate geometry before any cuts and gives no hole diameter.
 
 `ModelBolt.ResolveBasePassages()` also intersects the saved bolt axes with
-supported straight rectangular members. A `ModelBoltBasePassage` gives the point
-index, linked part and the two endpoints in descending local Z. This uses the
-same positioned geometry that `ModelPart.ResolveRectangularMemberGeometry()`
-returns to the scene adapter. The member geometry is in model millimetres,
-before cuts and end fittings.
+supported straight rectangular and parametric angle members confirmed by the
+reference penetration. Angle passages follow the circular root profile.
+A `ModelBoltBasePassage` gives the point index, linked part and endpoints in
+descending local Z. Separate segments through a single part have the same
+point index. Member geometry is in model millimetres, before cuts and end fittings.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.

@@ -1,3 +1,4 @@
+using TdbIO.Internal;
 using Xunit;
 
 namespace TdbIO.Tests;
@@ -116,6 +117,54 @@ public class ModelBoltFrameTests
         var part = AngleMember();
         Assert.Null(Bolt(part, default, -4, 6, localX: 5, localY: 20).ResolveLocalFrame());
         Assert.Null(Bolt(part, default, -4, 6, localX: 9, localY: 50).ResolveLocalFrame());
+    }
+
+    [Fact]
+    public void IntersectsIndividualAxesWithTheFlatLegsAndRoundedRootOfAnAngle()
+    {
+        var part = AngleMember();
+        var bolt = Bolt(part, default, -4, 6, localX: 5, localY: 50,
+            extraPoints: [new(new(5, 16, 0), 0), new(new(5, 5, 0), 0), new(new(5, 11, 0), 0),
+                new(new(5, 1, 0), 0), new(new(5, 137, 0), 0), new(new(1.5, 50, 0), 0)]);
+
+        Assert.Collection(bolt.ResolveBasePassages(),
+            flat => Check(flat, 0, 50, 6),
+            root => Check(root, 1, 16, 21 - Math.Sqrt(125)),
+            toOppositeToe => Check(toOppositeToe, 2, 5, 81),
+            tangent => Check(tangent, 3, 11, 21));
+        Assert.Empty(bolt.ResolvePlatePassages());
+
+        void Check(ModelBoltBasePassage passage, int index, double y, double z)
+        {
+            Assert.Equal(index, passage.PatternPointIndex);
+            Assert.Same(part, passage.Part);
+            Assert.Equal(new ModelVector3D(5, y, -4), passage.Second);
+            Assert.Equal(5, passage.First.X, 12);
+            Assert.Equal(y, passage.First.Y, 12);
+            Assert.Equal(z, passage.First.Z, 12);
+        }
+    }
+
+    [Fact]
+    public void KeepsBothMaterialSegmentsWhenAnObliqueAxisCrossesTheRootOpening()
+    {
+        var bolt = Bolt(AngleMember(), default, -4, 6, localX: 5, localY: 50);
+        var reference = Assert.IsType<AngleBoltReference>(AngleBoltReference.Read(bolt.Penetrations[0]));
+        double d = Math.Sqrt(0.5);
+        var frame = new ModelBoltFrame(new(5, 31, -4), new(1, 0, 0), new(0, d, d), new(0, -d, d));
+        double halfGap = 5 * d;
+
+        Assert.Collection(reference.Intersect(frame, default, 1e-5),
+            upper =>
+            {
+                Assert.Equal(26, upper.First.Z, 12);
+                Assert.Equal(11 + halfGap, upper.Second.Z, 12);
+            },
+            lower =>
+            {
+                Assert.Equal(11 - halfGap, lower.First.Z, 12);
+                Assert.Equal(-4, lower.Second.Z, 12);
+            });
     }
 
     [Fact]

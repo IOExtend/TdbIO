@@ -42,25 +42,19 @@ internal sealed record RectangularBoltReference(
     internal (ModelVector3D First, ModelVector3D Second)? Intersect(ModelBoltFrame frame, ModelVector3D point, double tolerance)
     {
         var localOrigin = RelativeTo(frame.ToModelPoint(point), Origin);
-        double low = double.NegativeInfinity, high = double.PositiveInfinity;
+        var interval = BoltAxisInterval.Unbounded;
         foreach (var face in Faces)
         {
             double offset = localOrigin.Dot(face.Normal);
             double rate = frame.AxisZ.Dot(face.Normal);
-            if (rate == 0)
-            {
-                if (!(offset > face.Minimum + tolerance && offset < face.Maximum - tolerance))
-                    return null;
-                continue;
-            }
-
-            double a = (face.Minimum - offset) / rate, b = (face.Maximum - offset) / rate;
-            low = Math.Max(low, Math.Min(a, b));
-            high = Math.Min(high, Math.Max(a, b));
+            if (interval.Clip(offset, rate, face.Minimum, face.Maximum, tolerance) is not { } clipped)
+                return null;
+            interval = clipped;
         }
 
-        if (!double.IsFinite(low) || !double.IsFinite(high) || !(high - low > tolerance))
+        if (!interval.HasLength(tolerance))
             return null;
+        var (low, high) = interval;
 
         // A line that only touches an edge or runs along a face does not pass through the prism.
         var middle = RelativeTo(frame.ToModelPoint(point with { Z = low + (high - low) / 2 }), Origin);
