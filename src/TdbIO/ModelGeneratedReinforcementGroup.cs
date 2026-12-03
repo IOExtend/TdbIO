@@ -55,6 +55,12 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
         ProfileCatalogDocument? profileCatalog = null) =>
         Internal.GeneratedReinforcementLegSurfaceReader.Read(this, catalog, profileCatalog, curved: true);
 
+    /// <summary>Resolves individual bar paths along a supported circular guide through stored RebarSet leg faces.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <returns>Bar paths in increasing guide station and model millimetres, or null for an unsupported layout.</returns>
+    public ModelGeneratedReinforcementPaths? ResolveFacetedGuideBarGeometry(ReinforcementCatalog? catalog) =>
+        Internal.GeneratedReinforcementFacetedGuideReader.Read(this, catalog);
+
     /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
     /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
     /// <param name="actualDiameter">The actual bar diameter in millimetres.</param>
@@ -88,6 +94,14 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
 /// <param name="CutAxes">The individual axes from plane cuts or from leg surfaces, when applicable.</param>
 public sealed record ModelGeneratedReinforcementGeometry(string Grade, string Size, double ActualDiameter,
     ModelGeneratedReinforcementAxes? TranslatedAxes, IReadOnlyList<ModelStraightReinforcementAxis> CutAxes);
+
+/// <summary>Individual centerlines of a generated reinforcement group.</summary>
+/// <param name="Grade">The stored grade matched in the supplied catalog.</param>
+/// <param name="Size">The stored size matched in the supplied catalog.</param>
+/// <param name="ActualDiameter">The actual bar diameter in millimetres.</param>
+/// <param name="Paths">The centerlines in guide order and model millimetres.</param>
+public sealed record ModelGeneratedReinforcementPaths(string Grade, string Size, double ActualDiameter,
+    IReadOnlyList<ModelReinforcementPath> Paths);
 
 /// <summary>The first straight axis and its translations along a generated reinforcement group.</summary>
 /// <param name="ReferencePath">The two endpoints of the first axis in model millimetres.</param>

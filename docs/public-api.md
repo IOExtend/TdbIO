@@ -703,6 +703,13 @@ measures stations along the outer chord guide. It projects each station onto the
 inner side before applying the insets and assigns the axes to the paired groups
 using their stored bounds.
 
+`ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
+leg faces at radial stations along a circular table 117 guide. It resolves
+supported U-shaped paths with layer-dependent side cover and a shared bridge
+elevation, or a straight end bar at the first inset. The result includes the
+bend arcs in model millimetres. The reconstructed group extent must match the
+saved bounds. `TdbIO.Scene` consumes the individual paths in guide order.
+
 `TeklaModel.FindRebarModifier(id)` resolves end detail modifiers (type 96,
 subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.
 `StoredPoints` follows the saved table 36 reference, and `StoredFrame` uses the

@@ -736,6 +736,27 @@ public static class TdbSceneReader
                     AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                         geometry.ActualDiameter, geometry.CutAxes))
                     straightReinforcementGroupCount++;
+
+            foreach (var group in model.GeneratedReinforcementGroups)
+            {
+                if (group.ResolveFacetedGuideBarGeometry(reinforcementCatalog) is not { } geometry)
+                    continue;
+
+                if (geometry.Paths[0].Arcs.Count == 0)
+                {
+                    if (AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                        geometry.ActualDiameter, geometry.Paths.Select(path => new ModelStraightReinforcementAxis(
+                            path.Vertices[0], path.Vertices[^1]))))
+                        straightReinforcementGroupCount++;
+                    continue;
+                }
+
+                long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                    geometry.ActualDiameter, geometry.Paths.Count);
+                foreach (var centerline in geometry.Paths)
+                    AddReinforcementMesh(id, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
+                bentReinforcementGroupCount++;
+            }
         }
 
         void AddBentMesh(ModelReinforcement item, ModelReinforcementMeshGeometry geometry)
