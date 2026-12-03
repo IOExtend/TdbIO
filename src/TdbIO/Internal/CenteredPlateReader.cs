@@ -4,8 +4,6 @@ namespace TdbIO.Internal;
 
 internal static class CenteredPlateReader
 {
-    internal const int PositioningTableKey = 119;
-    internal const int PositioningRowSize = 52;
     private const int DepthModeOffset = 44;
     private const int DepthShiftOffset = 48;
     private const int PlaneModeOffset = 28;

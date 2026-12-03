@@ -50,7 +50,7 @@ internal static class ModelBuilder
         var partAxes = IndexActiveRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
         var geometryRoots = IndexActiveRows(sections, PartGeometryNodeRow.TableKey, PartGeometryNodeRow.ExpectedRowSize);
         var geometryPoints = IndexActiveRows(sections, GeometryPointListRow.TableKey, GeometryPointListRow.ExpectedRowSize);
-        var positioning = IndexActiveRows(sections, CenteredPlateReader.PositioningTableKey, CenteredPlateReader.PositioningRowSize);
+        var positioning = IndexActiveRows(sections, PositioningRow.TableKey, PositioningRow.ExpectedRowSize);
 
         var partAttrs = new Dictionary<int, PartAttrRow>(paRows.Count);
         foreach (var pa in paRows) partAttrs[pa.Id] = pa;
@@ -178,12 +178,13 @@ internal static class ModelBuilder
             ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, partAxes);
             ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
             ModelPolybeamPath? polybeamPath = PolybeamPathReader.Read(obj, startPt, endPt, geometry);
-            TableRow? position = FindUniqueRow(positioning, p.PositioningAttrId);
+            TableRow? positionRow = FindUniqueRow(positioning, p.PositioningAttrId);
+            PositioningRow? position = positionRow?.AsPositioning();
             ModelAngleSection? angle = ParametricSectionReader.ReadAngle(obj, pa, paramStr);
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
             var (sweptRectangle, sweptPlacement) =
                 ParametricSectionReader.ReadPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position);
-            var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position,
+            var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, positionRow,
                 startPt, endPt);
             Guid? catalogShapeId = obj is { Type: 2, Subtype: 5 } && pa is { ObjType: 2, FormType: 105, Profile: "" } &&
                 Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null;
@@ -226,7 +227,8 @@ internal static class ModelBuilder
                 HasCatalogShapeDepthTwo = catalogShapeId.HasValue && ParametricSectionReader.HasCatalogShapeDepthTwoPosition(position),
                 CatalogOutlineDepthMode = ParametricSectionReader.ReadCatalogOutlineDepthMode(obj, pa, position),
                 PolybeamPath = polybeamPath,
-                HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
+                HasDefaultPositioning = positionRow is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
+                StoredPositioning = position,
                 ISectionPlacement = sectionPlacement,
                 TaperedISection = ParametricSectionReader.ReadTaperedISection(obj, pa, paramStr, position, localFrame, startPt),
                 RoundSection = round,
@@ -309,6 +311,7 @@ internal static class ModelBuilder
                 numAttrs)
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
+                StoredPositioning = FindUniqueRow(positioning, b.PositioningAttrId)?.AsPositioning(),
                 StoredPointList = b.PolygonId > 0
                     ? new ModelBoltPointList(b.PolygonId, ReadGeometryPointList(geometryPoints[b.PolygonId], bodyOffset + 20))
                     : null
@@ -921,7 +924,7 @@ internal static class ModelBuilder
         {
             if (attributes is not { ObjType: 39, FormType: 2, Profile: "PL" } ||
                 points.Count != 3 || points.Any(p => p.Code != 0) ||
-                !ParametricSectionReader.HasUnshiftedSectionPosition(positioning) ||
+                !ParametricSectionReader.HasUnshiftedSectionPosition(row.AsPositioning()) ||
                 !CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double bevelDepth))
                 return default;
             return (CenteredPlateReader.Read(bevelDepth, basis, points), null);
@@ -962,22 +965,14 @@ internal static class ModelBuilder
         return default;
     }
 
-    private static ModelISectionPlacement? ReadISectionPlacement(ObjectRow part, TableRow? positioning)
+    private static ModelISectionPlacement? ReadISectionPlacement(ObjectRow part, PositioningRow? positioning)
     {
-        if (part is not { Type: 2, Subtype: 0 } || positioning is not { } row)
+        if (part is not { Type: 2, Subtype: 0 } || positioning is not
+            { Field4: 0, Field8: 0, Field12: 0, Field16: 0, Field20: 0, Field24: 0,
+              PlaneOffset: 0, Field36: 0, Field40: 0, DepthOffset: 0 } row)
             return null;
 
-        ReadOnlySpan<byte> body = row.Body.Span;
-        // The preceding slots can carry either sign bit on zero in otherwise supported records.
-        for (int offset = 4; offset < 28; offset += sizeof(float))
-            if (Bytes.F32(body, offset) != 0)
-                return null;
-
-        if (Bytes.F32(body, 32) != 0 || Bytes.I32(body, 36) != 0 ||
-            Bytes.F32(body, 40) != 0 || Bytes.F32(body, 48) != 0)
-            return null;
-
-        return (Bytes.I32(body, 28), Bytes.I32(body, 44)) switch
+        return (row.PlaneCode, row.DepthCode) switch
         {
             (0, 0) => new(0, 0),
             (1, 0) => new(0.5, 0),

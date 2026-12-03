@@ -119,6 +119,9 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as an <see cref="ObjectModificationRow"/> (table 132, size 20).</summary>
     public ObjectModificationRow AsObjectModification() => ObjectModificationRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="PositioningRow"/> (table 119, size 52).</summary>
+    public PositioningRow AsPositioning() => PositioningRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="ModelPlaneRow"/> (table 138, size 276).</summary>
     public ModelPlaneRow AsModelPlane() => ModelPlaneRow.Decode(this);
 

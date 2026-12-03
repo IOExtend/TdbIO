@@ -138,6 +138,9 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="ObjectModificationRow"/> (size 20).</summary>
     public IReadOnlyList<ObjectModificationRow> AsObjectModifications() => DecodeRows(ObjectModificationRow.ExpectedRowSize, r => r.AsObjectModification());
 
+    /// <summary>Decodes all rows of this section as <see cref="PositioningRow"/> (size 52).</summary>
+    public IReadOnlyList<PositioningRow> AsPositionings() => DecodeRows(PositioningRow.ExpectedRowSize, r => r.AsPositioning());
+
     /// <summary>Decodes all rows of this section as <see cref="ModelPlaneRow"/> (size 276).</summary>
     public IReadOnlyList<ModelPlaneRow> AsModelPlanes() =>
         DecodeRows(ModelPlaneRow.ExpectedRowSize, row => row.AsModelPlane());

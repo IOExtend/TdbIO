@@ -150,7 +150,7 @@ public readonly record struct CoordsysRow(int Id, int AttrId, double X, double Y
 /// <summary>Decoded row of table 10 (<c>part</c>, size 64): part reference points and local coordinate system.</summary>
 /// <param name="Id">The part identifier (primary key).</param>
 /// <param name="PartAttrId">The attribute identifier in table 44 (<c>part_attr</c>).</param>
-/// <param name="PositioningAttrId">The positioning attribute identifier.</param>
+/// <param name="PositioningAttrId">The positioning identifier in table 119 (<see cref="PositioningRow"/>).</param>
 /// <param name="StartPointId">The start point identifier in table 13 (<c>point</c>).</param>
 /// <param name="EndPointId">The end point identifier in table 13 (<c>point</c>).</param>
 /// <param name="GeometryTreeRootId">The root node identifier in table 127 (<see cref="PartGeometryNodeRow"/>).</param>
@@ -815,7 +815,7 @@ public readonly record struct ObjectNumberingRow(int Id, int NumberId, int Numbe
 /// <summary>Decoded row of table 107 (<c>bolt</c>, size 24): bolt group definition and reference points.</summary>
 /// <param name="Id">The bolt object identifier (primary key).</param>
 /// <param name="BoltAttrId">Identifier in table 108 (<c>bolt_attr</c>).</param>
-/// <param name="PositioningAttrId">Positioning attribute identifier.</param>
+/// <param name="PositioningAttrId">The positioning identifier in table 119 (<see cref="PositioningRow"/>).</param>
 /// <param name="FirstPointId">First reference point identifier in table 13 (<c>point</c>).</param>
 /// <param name="SecondPointId">Second reference point identifier in table 13 (<c>point</c>).</param>
 /// <param name="PolygonId">The stored point list identifier in table 36.</param>

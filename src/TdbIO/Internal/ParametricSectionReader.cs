@@ -5,7 +5,7 @@ namespace TdbIO.Internal;
 internal static class ParametricSectionReader
 {
     internal static ModelTaperedISection? ReadTaperedISection(ObjectRow part, PartAttrRow attributes, string parameters,
-        TableRow? positioning, ModelPartFrame? frame, ModelPoint? startPoint)
+        PositioningRow? positioning, ModelPartFrame? frame, ModelPoint? startPoint)
     {
         if (part is not { Type: 2, Subtype: 0 } || attributes is not { ObjType: 2, FormType: 0, Profile: "PHI" } ||
             frame is not { } local || startPoint is not { } start ||
@@ -62,7 +62,7 @@ internal static class ParametricSectionReader
     }
 
     internal static double? ReadRoundDepthOffset(PartAttrRow attributes, ModelRoundSection? section,
-        TableRow? positioning, ModelPartFrame? frame, ModelPoint? start)
+        PositioningRow? positioning, ModelPartFrame? frame, ModelPoint? start)
     {
         if (section is not { InnerDiameter: 0 } || attributes is not { ObjType: 2, Profile: "D", FormType: 50 } ||
             ReadSectionOffsets(positioning) is not { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0 } offsets ||
@@ -83,7 +83,7 @@ internal static class ParametricSectionReader
     }
 
     internal static ModelRoundSection? ReadPolybeamRound(ObjectRow part, PartAttrRow attributes,
-        string parameters, TableRow? positioning)
+        string parameters, PositioningRow? positioning)
     {
         if (part is not { Type: 2 or 11, Subtype: 2 } || attributes.ObjType != part.Type ||
             attributes is not { Profile: "O", FormType: 4 } ||
@@ -154,7 +154,7 @@ internal static class ParametricSectionReader
 
     internal static (ModelRectangularSection? Section, ModelPolybeamRectangularPlacement? Placement)
         ReadPolybeamRectangle(ObjectRow part, PartAttrRow attributes, string parameters, ModelPolybeamPath? path,
-            ModelPartFrame? frame, TableRow? positioning)
+            ModelPartFrame? frame, PositioningRow? positioning)
     {
         const double directionTolerance = 1e-8;
         const double frameTolerance = 0.001;
@@ -177,24 +177,24 @@ internal static class ParametricSectionReader
         return (section, new(height, radial));
     }
 
-    internal static ModelAngleSectionPlacement? ReadAnglePlacement(TableRow? positioning) =>
+    internal static ModelAngleSectionPlacement? ReadAnglePlacement(PositioningRow? positioning) =>
         ReadSectionOffsets(positioning) is { Plane: 1, Depth: 1, Start: >= 0, End: <= 0 } offsets
             ? new(offsets.Start, offsets.End, offsets.Height, offsets.Width)
             : null;
 
-    internal static bool HasUnshiftedSectionPosition(TableRow? positioning) =>
+    internal static bool HasUnshiftedSectionPosition(PositioningRow? positioning) =>
         ReadSectionOffsets(positioning) is { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 };
 
-    internal static bool HasCatalogShapeDepthTwoPosition(TableRow? positioning) =>
+    internal static bool HasCatalogShapeDepthTwoPosition(PositioningRow? positioning) =>
         ReadSectionOffsets(positioning) is { Plane: 0, Depth: 2, Start: 0, End: 0, Height: 0, Width: 0 };
 
-    internal static int? ReadCatalogOutlineDepthMode(ObjectRow part, PartAttrRow attributes, TableRow? positioning) =>
+    internal static int? ReadCatalogOutlineDepthMode(ObjectRow part, PartAttrRow attributes, PositioningRow? positioning) =>
         part is { Type: 2, Subtype: 0 } && attributes is { ObjType: 2, Profile: "P", FormType: 60 } &&
         ReadSectionOffsets(positioning) is { Plane: 1, Depth: 0 or 1, Start: 0, End: 0, Height: 0, Width: 0 } offsets
             ? offsets.Depth : null;
 
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
-        ModelRectangularSection section, bool flatBar, bool cutter, TableRow? positioning)
+        ModelRectangularSection section, bool flatBar, bool cutter, PositioningRow? positioning)
     {
         if (ReadSectionOffsets(positioning) is not { Plane: 0 or 1 or 2, Depth: 0 or 1 or 2 } offsets)
             return null;
@@ -230,7 +230,7 @@ internal static class ParametricSectionReader
     }
 
     internal static ModelChannelSectionPlacement? ReadChannelPlacement(
-        ObjectRow part, PartAttrRow attributes, string parameters, TableRow? positioning)
+        ObjectRow part, PartAttrRow attributes, string parameters, PositioningRow? positioning)
     {
         if (part is not { Type: 2, Subtype: 0 } ||
             attributes is not { ObjType: 2, Profile: "UPE", FormType: 0 or 10 } ||
@@ -247,23 +247,14 @@ internal static class ParametricSectionReader
         };
     }
 
-    private static SectionOffsets? ReadSectionOffsets(TableRow? positioning)
+    private static SectionOffsets? ReadSectionOffsets(PositioningRow? positioning)
     {
-        if (positioning is not { } row)
+        if (positioning is not { Field8: 0, Field12: 0, Field20: 0, Field24: 0, Field36: 0, Field40: 0 } row)
             return null;
 
-        ReadOnlySpan<byte> body = row.Body.Span;
-        if (Bytes.I32(body, 36) != 0 || Bytes.F32(body, 40) != 0 ||
-            Bytes.F32(body, 8) != 0 || Bytes.F32(body, 12) != 0 ||
-            Bytes.F32(body, 20) != 0 || Bytes.F32(body, 24) != 0)
-            return null;
-
-        float start = Bytes.F32(body, 4);
-        float end = Bytes.F32(body, 16);
-        float height = Bytes.F32(body, 32);
-        float width = Bytes.F32(body, 48);
-        return float.IsFinite(start) && float.IsFinite(end) && float.IsFinite(height) && float.IsFinite(width)
-            ? new(Bytes.I32(body, 28), Bytes.I32(body, 44), start, end, height, width)
+        return float.IsFinite(row.Field4) && float.IsFinite(row.Field16) &&
+            float.IsFinite(row.PlaneOffset) && float.IsFinite(row.DepthOffset)
+            ? new(row.PlaneCode, row.DepthCode, row.Field4, row.Field16, row.PlaneOffset, row.DepthOffset)
             : null;
     }
 

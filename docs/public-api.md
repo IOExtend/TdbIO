@@ -416,6 +416,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `ReinforcementNumberingRow` | 96 | 44 | `Id`, `PositionNumber`, `StartNumber`, `Prefix`, and `Field4` (raw). |
 | `ObjectNumberingRow` | 105 | 12 | `Id`, `Field4` (raw), `NumberingEntryId` (offset 8). `NumberId` and `NumberingGroup` retain their positional values. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
+| `PositioningRow` | 119 | 52 | `Id`, plane and depth codes and offsets, and the remaining stored fields by body offset. |
 | `PartGeometryNodeRow` | 127 | 24 | `Id`, `KindCode` and `Field16`. For codes 1 and 3, `PointListId` resolves the field as a table 36 reference. |
 | `ObjectModificationRow` | 132 | 20 | `ModificationId`, `Id`, `ModType`, `DependencyId`, `ModTime`. |
 | `BoltHoleRow` | 140 | 48 | `BoltId`, `No`, `PartId`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
@@ -451,6 +452,11 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 Its points are in table 36 block order and use the stored coordinate frame.
 `StoredPointList` is null when the bolt row has no positive list ID. A positive
 ID with no active blocks has a null `Points` collection.
+
+`ModelPart.StoredPositioning` and `ModelBolt.StoredPositioning` return the
+unique active table 119 record for the saved positioning ID, when available.
+The properties give the stored values. Bolt placement in model coordinates
+requires a separate interpretation of these values.
 
 `ModelReinforcement.ReferencePath` stores the reference vertices in model millimetres, in their original order.
 For a group, the path describes the stored reference even when the group contains several bars.

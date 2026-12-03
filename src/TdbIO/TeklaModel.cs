@@ -455,6 +455,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>True when one active table 119 positioning record resolves and all fields after its ID are zero.</summary>
     public bool HasDefaultPositioning { get; internal init; }
 
+    /// <summary>The unique active table 119 record referenced by the part, or null when unavailable.</summary>
+    public PositioningRow? StoredPositioning { get; internal init; }
+
     /// <summary>The center shift for supported positioning of a straight symmetric I-section, or null if unresolved.</summary>
     public ModelISectionPlacement? ISectionPlacement { get; internal init; }
 
@@ -581,6 +584,9 @@ public sealed class ModelBolt : ModelObject
 
     /// <summary>The saved table 36 point list reference, or null when the bolt row has no positive list identifier.</summary>
     public ModelBoltPointList? StoredPointList { get; internal init; }
+
+    /// <summary>The unique active table 119 record referenced by the bolt group, or null when unavailable.</summary>
+    public PositioningRow? StoredPositioning { get; internal init; }
 
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
