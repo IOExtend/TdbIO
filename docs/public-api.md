@@ -400,7 +400,10 @@ model millimetres. It requires a part of stored type 2 and subtype 1, a
 thickness-only `PL` profile, a supported active positioning record in table 119, and an
 planar contour from node kind 1. The contour already lies on the positioned midplane for the
 supported depth settings. The reader supports stored depth codes 0 and 1 with zero offset, and
-code 2 with a finite offset, when the other positioning fields are zero. Plain corners contribute
+code 2 with a finite offset, when the other positioning fields are zero. For a straight-edged form-2
+`PL` contour with those fields zero, code 1 also supports a finite signed offset when the K10 origin
+lies half a thickness plus that offset along the plate normal from the K13 reference point.
+Plain corners contribute
 one vertex. A supported line chamfer (code 10) contributes two vertices in boundary order. The
 line chamfer requires equal positive distances along the adjacent edges and zero height parameters.
 Chamfers must leave room on their adjacent edges. The reconstructed midplane projects local

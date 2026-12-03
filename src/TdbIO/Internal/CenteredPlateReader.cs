@@ -6,6 +6,8 @@ internal static class CenteredPlateReader
 {
     internal const int PositioningTableKey = 119;
     internal const int PositioningRowSize = 52;
+    private const int DepthModeOffset = 44;
+    private const int DepthShiftOffset = 48;
 
     internal static bool TryReadPlateProfile(string profile, out double thickness)
     {
@@ -20,12 +22,11 @@ internal static class CenteredPlateReader
 
     internal static bool HasSupportedPositioning(ReadOnlySpan<byte> body, bool allowCenteredOffset = false)
     {
-        const int depthModeOffset = 44;
-        if (body[sizeof(int)..depthModeOffset].IndexOfAnyExcept((byte)0) >= 0)
+        if (!HasOnlyDepthPositioning(body))
             return false;
 
-        int mode = Bytes.I32(body, depthModeOffset);
-        float depthOffset = Bytes.F32(body, depthModeOffset + sizeof(int));
+        int mode = Bytes.I32(body, DepthModeOffset);
+        float depthOffset = Bytes.F32(body, DepthShiftOffset);
         // In these variants the saved contour is already on the positioned midplane.
         return mode switch
         {
@@ -36,22 +37,42 @@ internal static class CenteredPlateReader
         };
     }
 
+    private static bool HasOnlyDepthPositioning(ReadOnlySpan<byte> body) =>
+        body[sizeof(int)..DepthModeOffset].IndexOfAnyExcept((byte)0) < 0;
+
+    internal static ModelPlateGeometry? ReadShiftedDepthPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    {
+        float depthOffset = Bytes.F32(positioning, DepthShiftOffset);
+        if (Bytes.I32(positioning, DepthModeOffset) != 1 || !HasOnlyDepthPositioning(positioning) ||
+            !float.IsFinite(depthOffset) || start is not { } anchor || contour.Any(point => point.Code != 0) ||
+            Read(thickness, frame, contour) is not { } plate)
+            return null;
+
+        // K10 already places the midplane half a thickness plus the signed depth offset from K13.
+        return MatchesAnchor(frame.Origin, plate.Normal, anchor, thickness / 2 + depthOffset) ? plate : null;
+    }
+
     internal static ModelPlateGeometry? ReadPolygonalCut(ReadOnlySpan<char> parameters, ModelPartFrame frame,
         IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
     {
-        const double anchorTolerance = 0.001;
-        if (Bytes.I32(positioning, 44) != 0 || !HasSupportedPositioning(positioning, allowCenteredOffset: true) ||
+        if (Bytes.I32(positioning, DepthModeOffset) != 0 || !HasSupportedPositioning(positioning, allowCenteredOffset: true) ||
             start is not { } anchor || !TryReadThickness(parameters, out double thickness) ||
             Read(thickness, frame, contour) is not { } cutter)
             return null;
 
         // K10 stores the positioned contour origin. K13 retains its reference point before the depth offset.
-        double offset = Bytes.F32(positioning, 48);
-        ModelVector3D origin = frame.Origin, normal = cutter.Normal;
+        double offset = Bytes.F32(positioning, DepthShiftOffset);
+        return MatchesAnchor(frame.Origin, cutter.Normal, anchor, offset) ? cutter : null;
+    }
+
+    private static bool MatchesAnchor(ModelVector3D origin, ModelVector3D normal, ModelPoint anchor, double offset)
+    {
+        const double anchorTolerance = 0.001;
         double x = origin.X - anchor.X - normal.X * offset;
         double y = origin.Y - anchor.Y - normal.Y * offset;
         double z = origin.Z - anchor.Z - normal.Z * offset;
-        return double.Hypot(double.Hypot(x, y), z) <= anchorTolerance ? cutter : null;
+        return double.Hypot(double.Hypot(x, y), z) <= anchorTolerance;
     }
 
     internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame, IReadOnlyList<GeometryListPoint> contour)

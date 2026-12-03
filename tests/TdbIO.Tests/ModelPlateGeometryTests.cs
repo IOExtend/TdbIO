@@ -192,6 +192,30 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(2f, 8.25, false, 0, true)]
+    [InlineData(-2f, 4.25, false, 0, true)]
+    [InlineData(2f, 6.25, false, 0, false)]
+    [InlineData(2f, null, false, 0, false)]
+    [InlineData(2f, 8.25, true, 0, false)]
+    [InlineData(2f, 8.25, false, 10, false)]
+    [InlineData(float.PositiveInfinity, 8.25, false, 0, false)]
+    public void ResolvesShiftedDepthFromTheStoredPlateOrigin(
+        float depthOffset, double? referenceOffset, bool moved, int pointCode, bool resolved)
+    {
+        var part = Assert.Single(Open(objType: 2, form: 2, depthMode: 1, depthOffset: depthOffset,
+            moved: moved, pointCode: pointCode, referenceOffset: referenceOffset).ReadModel().Parts);
+        if (!resolved)
+        {
+            Assert.Null(part.CenteredPlateGeometry);
+            return;
+        }
+
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+        Assert.All(plate.PositiveFace, point => Assert.Equal(16.25, point.X));
+    }
+
+    [Theory]
     [InlineData(2, 1, 82, 0, true)]
     [InlineData(2, 2, 82, 0, true)]
     [InlineData(2, 2, 82, 1, false)]

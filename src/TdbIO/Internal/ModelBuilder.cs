@@ -758,7 +758,12 @@ internal static class ModelBuilder
             return (CenteredPlateReader.ReadPolygonalCut(parameters.AsSpan(), basis, points, row.Body.Span, start), null);
 
         if (!CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
+        {
+            if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 2, Profile: "PL" } &&
+                CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double positionedThickness))
+                return (CenteredPlateReader.ReadShiftedDepthPlate(positionedThickness, basis, points, row.Body.Span, start), null);
             return default;
+        }
 
         bool numericForm = attributes.FormType == 82 ||
             (obj.Type == 11 && attributes.FormType == 2 && row.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0);
