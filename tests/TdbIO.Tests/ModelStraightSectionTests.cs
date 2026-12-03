@@ -169,13 +169,25 @@ public sealed class ModelStraightSectionTests
     public void ReadsTheCatalogShapeIdFromAnItemProfile(int form, int subtype, bool recognized)
     {
         const string shape = "d682c4b0-9364-47e7-8003-d65430ab4bfe";
-        var model = Open("", shape, form, 0, 0, 0, 0, 0, subtype: subtype).ReadModel();
+        var model = Open("", shape, form, 0, 0, 0, 0, 0, startOffset: -0f, endOffset: 0,
+            frameHeight: 27, subtype: subtype).ReadModel();
         var item = Assert.Single(model.Parts);
         Assert.Equal(shape, item.Profile);
         Assert.Equal(recognized ? Guid.Parse(shape) : null, item.CatalogShapeId);
+        Assert.Equal(recognized ? item.LocalFrame : null, item.CatalogShapeFrame);
         using var json = JsonDocument.Parse(model.ToJson());
         Assert.Equal(recognized, json.RootElement.GetProperty("parts")[0].TryGetProperty("catalogShapeId", out var id));
         if (recognized) Assert.Equal(shape, id.GetString());
+    }
+
+    [Fact]
+    public void UnresolvedItemDepthKeepsItsShapeId()
+    {
+        const string shape = "d682c4b0-9364-47e7-8003-d65430ab4bfe";
+        var item = Assert.Single(Open("", shape, 105, 0, 2, 0, 0, 0, startOffset: 0, endOffset: 0,
+            frameHeight: 27, subtype: 5).ReadModel().Parts);
+        Assert.Equal(Guid.Parse(shape), item.CatalogShapeId);
+        Assert.Null(item.CatalogShapeFrame);
     }
 
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,

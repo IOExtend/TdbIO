@@ -5,13 +5,15 @@ namespace TdbIO.Scene;
 
 internal static class PolygonCapTriangulation
 {
-    internal static int[]? TriangulateCap(Paths64 rings, Int128 remainingArea, bool useDelaunay = false)
+    internal static int[]? TriangulateCap(Paths64 rings, Int128 remainingArea, bool useDelaunay = false,
+        bool allowSharedVertices = false)
     {
         var nodes = new Dictionary<Point64, int>();
+        int index = 0;
         foreach (Point64 p in rings.SelectMany(path => path))
         {
-            // A shared or repeated vertex would pinch the closed boundary.
-            if (!nodes.TryAdd(p, nodes.Count)) return null;
+            // Solid caps reject pinches. A catalog face can record the same vertex in more than one boundary.
+            if (!nodes.TryAdd(p, index++) && !allowSharedVertices) return null;
         }
         var edges = new HashSet<(int Start, int End)>();
         var indices = new List<int>();
@@ -37,14 +39,12 @@ internal static class PolygonCapTriangulation
         if (capArea != remainingArea) return null;
 
         // Every wall edge needs a cap edge. All other cap edges must be paired in reverse.
-        int offset = 0;
         foreach (var path in rings)
         {
             for (int i = 0; i < path.Count; i++)
             {
-                if (!edges.Remove((offset + i, offset + (i + 1) % path.Count))) return null;
+                if (!edges.Remove((nodes[path[i]], nodes[path[(i + 1) % path.Count]]))) return null;
             }
-            offset += path.Count;
         }
         return edges.All(edge => edges.Contains((edge.End, edge.Start))) ? indices.ToArray() : null;
 

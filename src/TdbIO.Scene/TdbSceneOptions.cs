@@ -30,4 +30,7 @@ public sealed class TdbSceneOptions
 
     /// <summary>Optional catalog for fixed section geometry and rectangular proxy dimensions by exact profile name.</summary>
     public ProfileCatalogDocument? ProfileCatalog { get; set; }
+
+    /// <summary>Optional shape catalog for item geometry by shape GUID.</summary>
+    public ShapeCatalog? ShapeCatalog { get; set; }
 }

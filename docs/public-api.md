@@ -553,6 +553,11 @@ matches `ShapeId` for supported catalog items.
 each face's zero-based outer and inner loops, and the explicit stored edges. Both document types expose the
 unpacked XML and can write native JSON with `ToJson()` or `WriteJson()`.
 
+`ShapeCatalog.Open(modelFolder)` resolves that folder's definitions and geometry files. Set
+`TdbSceneOptions.ShapeCatalog` to use it for an item whose `CatalogShapeFrame` is available. The adapter triangulates
+polygon faces and holes, and places each mesh from the stored frame. It applies solid cuts to closed meshes and
+draws open shapes as surfaces.
+
 ## Files next to the model
 
 | Type | Use |

@@ -14,6 +14,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio text <file> [--json]
        tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
+              [--shape-catalog <model-folder>]
        tdbio --help | -h | --version
 ```
 
@@ -38,6 +39,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
+| `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
 
 An option given twice is a usage error.
 
@@ -79,7 +81,14 @@ tdbio export geometry.tez geometry.json --indent
 
 Definition JSON gives the shape GUID and the separate geometry storage GUID. Geometry JSON preserves the stored
 points, zero-based outer and inner face loops, and explicit edges. Supported item parts include `catalogShapeId`
-in model JSON. Scene export still uses a proxy for items.
+in model JSON.
+
+```sh
+tdbio export model.db1 model.html --shape-catalog .
+```
+
+The viewer draws the shape mesh for items with a resolved geometry and a supported local frame. An item with an
+unresolved shape or placement can still use the rectangular proxy. Open catalog meshes are displayed as surfaces.
 
 ## Drawing snapshot export
 

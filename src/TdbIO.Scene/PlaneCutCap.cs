@@ -47,8 +47,13 @@ internal static class PlaneCutCap
         }
     }
 
+    internal static bool AppendShapeFace(IReadOnlyList<Vector3d> points, Vector3d normal, List<int[]> loops,
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices) =>
+        AppendOnGrid(points, normal, loops, vertices, normals, indices, forShapeFace: true);
+
     private static bool AppendOnGrid(IReadOnlyList<Vector3d> points, Vector3d normal, List<int[]> loops,
-        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool preserveSubdivisions = true)
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool preserveSubdivisions = true,
+        bool forShapeFace = false)
     {
         Vector3d origin = points[loops[0][0]];
         Vector3d basis = Math.Abs(normal.X) < 0.9 ? Vector3d.UnitX : Vector3d.UnitY;
@@ -56,7 +61,8 @@ internal static class PlaneCutCap
         var rings = new Paths64();
         var capPoints = new List<int>();
         var subdivisions = new Dictionary<(int, int), List<int>>();
-        var occupied = new HashSet<Point64>();
+        var occupied = new Dictionary<Point64, int>();
+        bool hasSharedVertices = false;
         foreach (int[] source in loops)
         {
             var loop = new List<int>(source.Length);
@@ -78,7 +84,14 @@ internal static class PlaneCutCap
                 loop.RemoveAt(loop.Count - 1);
                 projected.RemoveAt(projected.Count - 1);
             }
-            if (loop.Count < 3 || projected.Any(point => !occupied.Add(point))) return false;
+            if (loop.Count < 3) return false;
+            for (int i = 0; i < projected.Count; i++)
+            {
+                if (occupied.TryAdd(projected[i], loop[i])) continue;
+                // A stored catalog boundary can visit the common vertex of an outer and inner contour twice.
+                if (!forShapeFace || points[occupied[projected[i]]] != points[loop[i]]) return false;
+                hasSharedVertices = true;
+            }
 
             Point64[] grid = projected.ToArray();
             List<int> corners = FindCorners(grid);
@@ -101,7 +114,8 @@ internal static class PlaneCutCap
         }
 
         Int128 area = TwiceArea(rings);
-        if (area <= 0 || TriangulateCap(rings, area, useDelaunay: !preserveSubdivisions) is not { } triangles)
+        bool useDelaunay = !preserveSubdivisions || (forShapeFace && (hasSharedVertices || rings.Count > 1));
+        if (area <= 0 || TriangulateCap(rings, area, useDelaunay, hasSharedVertices) is not { } triangles)
             return false;
         for (int i = 0; i < triangles.Length; i += 3)
         {

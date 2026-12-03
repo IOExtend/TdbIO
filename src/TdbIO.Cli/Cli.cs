@@ -22,6 +22,7 @@ internal static class Cli
                tdbio text <file> [--json]
                tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
+                      [--shape-catalog <model-folder>]
                tdbio --help | -h | --version
 
         Commands:
@@ -44,6 +45,7 @@ internal static class Cli
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
+          --shape-catalog <model-folder>  Use Shapes and ShapeGeometries to draw items in scene JSON or HTML.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
                         drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
 
@@ -65,7 +67,8 @@ internal static class Cli
         bool Ifc,
         bool Html,
         Encoding? Encoding,
-        string? ProfileCatalogPath);
+        string? ProfileCatalogPath,
+        string? ShapeCatalogPath);
 
     // A usage error found while parsing or after the kind is known.
     private sealed class UsageException(string message) : Exception(message);
@@ -144,6 +147,7 @@ internal static class Cli
         string? outputPath = null;
         string? encodingName = null;
         string? profileCatalogPath = null;
+        string? shapeCatalogPath = null;
         bool json = false;
         bool indent = false;
         bool sceneJson = false;
@@ -184,6 +188,13 @@ internal static class Cli
                 if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
                     throw new UsageException("Option '--profile-catalog' needs a file path.");
                 profileCatalogPath = args[++i];
+            }
+            else if (arg == "--shape-catalog" && name == "export")
+            {
+                if (shapeCatalogPath != null) throw new UsageException("Option '--shape-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--shape-catalog' needs a model folder.");
+                shapeCatalogPath = args[++i];
             }
             else if (arg == "--encoding" && name is ("info" or "export"))
             {
@@ -234,9 +245,11 @@ internal static class Cli
             throw new UsageException("Option '--profile-catalog' applies to scene JSON and HTML exports.");
         if (profileCatalogPath != null && outputPath != null && AreSameFile(profileCatalogPath, outputPath))
             throw new UsageException("The output file path must not be the same as the profile catalog.");
+        if (shapeCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
 
         return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html,
-            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath);
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -491,7 +504,7 @@ internal static class Cli
             }
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
             WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => HtmlViewerExporter.Save(sceneResult.Document, tmp),
-                cmd.ProfileCatalogPath);
+                cmd.ProfileCatalogPath, cmd.ShapeCatalogPath);
         }
         else if (cmd.SceneJson)
         {
@@ -517,7 +530,7 @@ internal static class Cli
                     {
                         SceneJson.Save(sceneResult.Document, tmp);
                     }
-                }, cmd.ProfileCatalogPath);
+                }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath);
             }
             else if (cmd.Indent)
             {
@@ -554,6 +567,8 @@ internal static class Cli
         if (cmd.ProfileCatalogPath is { } path)
             options.ProfileCatalog = TdbFile.Open(path) as ProfileCatalogDocument
                 ?? throw new WrongKindException("Option '--profile-catalog' needs a supported profile catalog.");
+        if (cmd.ShapeCatalogPath is { } modelFolder)
+            options.ShapeCatalog = ShapeCatalog.Open(modelFolder);
         return options;
     }
 
@@ -631,7 +646,7 @@ internal static class Cli
     private static string Noun(int count, string singular, string plural) => count == 1 ? singular : plural;
 
     private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
-        string? catalogPath = null)
+        string? catalogPath = null, string? shapeCatalogPath = null)
     {
         CheckInputPaths();
 
@@ -674,7 +689,13 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as the input file.");
             if (catalogPath != null && AreSameFile(catalogPath, outputPath))
                 throw new UsageException("The output file path must not be the same as the profile catalog.");
+            if (shapeCatalogPath is { } root && File.Exists(outputPath) &&
+                (OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")))
+                throw new UsageException("The output file path must not be the same as a shape catalog file.");
         }
+
+        bool OverwritesShapeFile(string root, string folder) =>
+            Directory.EnumerateFiles(Path.Combine(root, folder)).Any(path => AreSameFile(path, outputPath));
     }
 
     internal static string ResolveCanonicalPath(string path)

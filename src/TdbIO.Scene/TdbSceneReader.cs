@@ -109,6 +109,8 @@ public static class TdbSceneReader
         int rectangularSectionCount = 0;
         int catalogChannelSectionCount = 0;
         int taperedISectionCount = 0;
+        int catalogShapeCount = 0;
+        var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         int partCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
@@ -266,6 +268,25 @@ public static class TdbSceneReader
             }
 
             if (!options.GenerateGeometry) continue;
+            if (part.CatalogShapeId is Guid shapeId && part.CatalogShapeFrame is { } shapeFrame &&
+                options.ShapeCatalog?.TryGetGeometry(shapeId, out var shape) == true)
+            {
+                if (!catalogMeshes.TryGetValue(shape, out var catalogMesh))
+                    catalogMeshes.Add(shape, catalogMesh = CatalogShapeMesh.Create(shape));
+                if (catalogMesh?.Place(nextGeomId, shapeFrame) is { } itemMesh)
+                {
+                    if (catalogMesh.IsClosed)
+                    {
+                        if (AddSolidGeometry(itemMesh)) catalogShapeCount++;
+                    }
+                    else
+                    {
+                        AddGeometry(itemMesh);
+                        catalogShapeCount++;
+                    }
+                    continue;
+                }
+            }
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, options.ProfileCatalog, out var plateMesh))
             {
@@ -528,7 +549,8 @@ public static class TdbSceneReader
         var diagnostics = scene.Validate();
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
-            catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount);
+            catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
+            catalogShapeCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch

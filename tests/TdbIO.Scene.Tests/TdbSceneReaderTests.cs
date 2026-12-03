@@ -1574,6 +1574,68 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(false, 91)]
+    [InlineData(true, 89.5)]
+    public void PlacesACatalogFaceWithAHoleAtTheStoredOrigin(bool touching, double remainingArea)
+    {
+        var folder = Directory.CreateTempSubdirectory("tdbio-catalog-");
+        try
+        {
+            const string shapeId = "437b03fa-ebe9-4463-98e0-c119f31e2cad";
+            const string geometryId = "ccdeb7ca-82d2-44b9-ab8f-a62b9c823a02";
+            string definitions = Directory.CreateDirectory(Path.Combine(folder.FullName, "Shapes")).FullName;
+            string geometries = Directory.CreateDirectory(Path.Combine(folder.FullName, "ShapeGeometries")).FullName;
+            File.WriteAllText(Path.Combine(definitions, "test.xml"), $"""
+                <ImportPart version="1.0"><Info>
+                <Name>Shape</Name><BrepStorageId>{geometryId}</BrepStorageId><Guid>{shapeId}</Guid>
+                <Extrema><MinPoint X="0" Y="0" Z="0"/><MaxPoint X="10" Y="10" Z="0"/></Extrema>
+                <BrepGeomType>2</BrepGeomType><Fingerprint />
+                </Info></ImportPart>
+                """);
+            (int X, int Y)[] outline = [(0, 0), (10, 0), (10, 10), (0, 10)];
+            (int X, int Y)[] hole = touching ? [(2, 5), (5, 2)] : [(3, 3), (3, 6), (6, 6), (6, 3)];
+            string nodes = string.Concat(outline.Concat(hole).Select(p => $"<Point><X>{p.X}</X><Y>{p.Y}</Y><Z>0</Z></Point>"));
+            string outer = touching ? Loop(0, 1, 2, 3, 0, 4, 5) : Loop(0, 1, 2, 3);
+            string inner = touching ? "" : $"<Loop>{Loop(4, 5, 6, 7)}</Loop>";
+            File.WriteAllText(Path.Combine(geometries, geometryId + ".xml"), $"""
+                <Polymesh><Points>{nodes}</Points><Faces><Face>
+                <OuterLoop>{outer}</OuterLoop><InnerLoops>{inner}</InnerLoops>
+                </Face></Faces><Edges /></Polymesh>
+                """);
+
+            var frame = new ModelPartFrame(new(900, 1000, 200), new(17, new(0, 1, 0), new(0, 0, 1)));
+            var model = SinglePartModel(shapeId, new(1, 100, 200, 300), new(2, 200, 200, 300),
+                catalogShape: (Guid.Parse(shapeId), frame));
+            var result = TdbSceneReader.Read(model, new TdbSceneOptions { ShapeCatalog = ShapeCatalog.Open(folder.FullName) });
+            var mesh = Assert.Single(result.Document.Geometries);
+            Assert.Equal(1, result.CatalogShapeCount);
+            Assert.Equal(0, result.ProxyBoxCount);
+            Assert.All(mesh.Vertices, p => Assert.Equal(0.9, p.X, 12));
+            Assert.Equal(1, mesh.Vertices.Min(p => p.Y), 12);
+            Assert.Equal(1.01, mesh.Vertices.Max(p => p.Y), 12);
+            Assert.Equal(0.2, mesh.Vertices.Min(p => p.Z), 12);
+            Assert.Equal(0.21, mesh.Vertices.Max(p => p.Z), 12);
+            double area = 0;
+            for (int i = 0; i < mesh.Indices.Count; i += 3)
+            {
+                var a = mesh.Vertices[mesh.Indices[i]];
+                var b = mesh.Vertices[mesh.Indices[i + 1]];
+                var c = mesh.Vertices[mesh.Indices[i + 2]];
+                double triangleArea = Vector3d.Cross(b - a, c - a).X / 2;
+                Assert.True(triangleArea > 0);
+                area += triangleArea;
+            }
+            Assert.Equal(remainingArea * 1e-6, area, 12);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        static string Loop(params int[] indices) => string.Concat(indices.Select(i => $"<Index>{i}</Index>"));
+    }
+
+    [Theory]
     [InlineData(190, 210, 10, 0)]
     [InlineData(-10, 10, 20, 0)]
     [InlineData(-300, 300, 400, 0)]
@@ -1631,7 +1693,7 @@ public sealed class TdbSceneReaderTests
         ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null,
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
-        ModelTaperedISection? taperedISection = null)
+        ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -1658,6 +1720,8 @@ public sealed class TdbSceneReaderTests
             HasDefaultPositioning = defaultPosition,
             NumericPlateGeometry = numericPlate,
             LocalFrame = frame,
+            CatalogShapeId = catalogShape?.Id,
+            CatalogShapeFrame = catalogShape?.Frame,
             ISectionPlacement = placement,
             TaperedISection = taperedISection,
             RoundSection = roundSection,

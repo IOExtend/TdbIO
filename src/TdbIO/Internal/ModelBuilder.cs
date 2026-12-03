@@ -262,6 +262,8 @@ internal static class ModelBuilder
             var (sweptRectangle, sweptPlacement) =
                 ParametricSectionReader.ReadPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position);
             var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position, startPt);
+            Guid? catalogShapeId = obj is { Type: 2, Subtype: 5 } && pa is { ObjType: 2, FormType: 105, Profile: "" } &&
+                Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null;
 
             var part = new ModelPart(
                 p.Id,
@@ -290,8 +292,9 @@ internal static class ModelBuilder
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
                 LocalFrame = localFrame,
                 StoredGeometry = geometry,
-                CatalogShapeId = obj is { Type: 2, Subtype: 5 } && pa is { ObjType: 2, FormType: 105, Profile: "" } &&
-                    Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null,
+                CatalogShapeId = catalogShapeId,
+                CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedCatalogShapePosition(position)
+                    ? localFrame : null,
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
                 ISectionPlacement = ReadISectionPlacement(obj, position),

@@ -434,6 +434,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The shape catalog GUID of a supported item, when the model stores one.</summary>
     public Guid? CatalogShapeId { get; internal init; }
 
+    /// <summary>The local frame for an unshifted catalog item, when its saved placement is supported.</summary>
+    public ModelPartFrame? CatalogShapeFrame { get; internal init; }
+
     /// <summary>The circular dimensions of a supported straight section or centered round polybeam.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 
