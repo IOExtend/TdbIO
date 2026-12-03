@@ -160,8 +160,89 @@ public sealed class GeneratedReinforcementAxesTests
         Assert.Null(group.ResolveBentBarGeometry(catalog));
 
         static ReinforcementSubtype9Element Face(int id, params ModelVector3D[] points) =>
-            new(id, id, points.Select(point => new GeometryListPoint(point, 0)).ToArray()) { LegFaceLayerCode = 1 };
+            new(id, id, points.Select(point => new GeometryListPoint(point, 0)).ToArray()) { LegFacePlacement = new(1, 0, false) };
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvesCountedLegFacesAtTheInsetGuideStations(bool bent)
+    {
+        var group = CreateGroup(385);
+        var source = group.Source!;
+        var original = source.StoredSubtype9Definition!;
+        var guide = original.Elements12[0] with
+        {
+            StoredSettings = original.Elements12[0].StoredSettings! with { RequestedBarCount = 4, Values = [10, 15] },
+        };
+        var leg = ExtrudedFace(100, new(0, 20, 0), new(0, 20, bent ? 50 : 100), new(2, 0, false));
+        var incline = ExtrudedFace(101, new(0, 20, 50), new(0, 70, 100), new(2, 0, false));
+        source.StoredSubtype9Definition = original with
+        {
+            Elements8 = bent ? [leg, incline] : [leg],
+            Elements12 = [guide],
+        };
+        double upperY = bent ? 70 - 5 / Math.Sqrt(2) : 25;
+        double upperZ = bent ? 100 - 15 / Math.Sqrt(2) : 95;
+        group.StoredBounds = new(new(10, 25, 5), new(385, upperY, upperZ));
+
+        using var input = new MemoryStream("TEST Undefined 8 U 8 20"u8.ToArray());
+        var geometry = Assert.IsType<ModelReinforcementBarGeometry>(group.ResolveLegFaceBarGeometry(ReinforcementCatalog.Read(input)));
+        Assert.Equal(bent ? 1 : 0, geometry.Path.Arcs.Count);
+        Assert.Equal(new ModelVector3D(975, 2010, 3005), geometry.Path.Vertices[0]);
+        Assert.Equal(1000 - upperY, geometry.Path.Vertices[^1].X, 9);
+        Assert.Equal(3000 + upperZ, geometry.Path.Vertices[^1].Z, 9);
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(geometry.Placement);
+        Assert.Equal(4, placement.BarCount);
+        Assert.Equal(new ModelVector3D(0, 125, 0), placement.GetOffset(1));
+        Assert.Equal(new ModelVector3D(0, 375, 0), placement.LastOffset);
+    }
+
+    [Fact]
+    public void JoinsTheOffsetPlanesOfAnExtrudedLegFaceChain()
+    {
+        var group = CreateGroup(285);
+        var source = group.Source!;
+        var original = source.StoredSubtype9Definition!;
+        var guide = original.Elements12[0] with
+        {
+            StoredSettings = original.Elements12[0].StoredSettings! with { Field20 = 0, Values = [10, 0, 100] },
+        };
+        source.StoredSubtype9Definition = original with
+        {
+            Elements12 = [guide],
+            Elements8 =
+            [
+                ExtrudedFace(100, new(0, 0, 0), new(0, 0, 200), new(1, 5, false)),
+                ExtrudedFace(101, new(0, 0, 200), new(0, 150, 200), new(1, 7, true)),
+                ExtrudedFace(102, new(0, 150, 200), new(0, 150, 0), new(1, -4, false)),
+                ExtrudedFace(103, new(0, 150, 0), new(0, 340, 0), new(1, 6, false)),
+                ExtrudedFace(104, new(0, 340, 0), new(0, 340, 200), new(1, 0, false)),
+            ],
+        };
+        group.StoredBounds = new(new(10, -5, 0), new(285, 340, 200));
+        using var input = new MemoryStream("TEST Undefined 8 U 8 20"u8.ToArray());
+        var catalog = ReinforcementCatalog.Read(input);
+        var geometry = Assert.IsType<ModelReinforcementBarGeometry>(group.ResolveLegFaceBarGeometry(catalog));
+        Assert.Equal(4, geometry.Path.Arcs.Count);
+        Assert.Equal(new ModelVector3D(1005, 2010, 3000), geometry.Path.Vertices[0]);
+        Assert.Equal(new ModelVector3D(660, 2010, 3200), geometry.Path.Vertices[^1]);
+        Assert.Equal(new ModelVector3D(979, 2010, 3167), geometry.Path.Arcs[0].Center);
+        Assert.Equal(new ModelVector3D(0, 275, 0), geometry.Placement!.LastOffset);
+
+        source.HasAttachedLegSurfaceOrModifier = true;
+        Assert.Null(group.ResolveLegFaceBarGeometry(catalog));
+        source.HasAttachedLegSurfaceOrModifier = false;
+        group.StoredBounds = new(new(10, -5, 0), new(285, 341, 200));
+        Assert.Null(group.ResolveLegFaceBarGeometry(catalog));
+    }
+
+    private static ReinforcementSubtype9Element ExtrudedFace(int id, ModelVector3D first, ModelVector3D last,
+        ReinforcementLegFacePlacement placement) =>
+        new(id, id, [new(first, 0), new(first with { X = 400 }, 0), new(last with { X = 400 }, 0), new(last, 0)])
+        {
+            LegFacePlacement = placement,
+        };
 
     private static ModelGeneratedReinforcementGroup CreateGroup(double endX)
     {

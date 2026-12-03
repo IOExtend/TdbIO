@@ -30,7 +30,7 @@ internal static class ReinforcementContourSectionReader
         return result.AsReadOnly();
     }
 
-    private static bool TryReadQuadrilateral(IReadOnlyList<GeometryListPoint>? points, Span<ModelVector3D> vertices)
+    internal static bool TryReadQuadrilateral(IReadOnlyList<GeometryListPoint>? points, Span<ModelVector3D> vertices)
     {
         if (points is not { Count: 4 }) return false;
         for (int i = 0; i < vertices.Length; i++)

@@ -702,6 +702,10 @@ resolve a supported plane cut.
 for supported open U-shaped groups on a straight guide. The reader uses the stored
 leg-face sections and group bounds to resolve the open ends, the web and any
 inclination across the group. The catalog diameter contributes to the bend radius.
+`ResolveLegFaceBarGeometry(catalog)` resolves supported straight and single-bend
+profiles on leg faces with a stored bar count. It also resolves supported chains
+of offset leg faces with a common sweep direction. The result provides the centerline
+and translations of the bars in model millimetres.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and

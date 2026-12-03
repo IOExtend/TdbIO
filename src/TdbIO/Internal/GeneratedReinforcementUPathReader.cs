@@ -41,7 +41,7 @@ internal static class GeneratedReinforcementUPathReader
 
         var faces = definition.Elements8;
         foreach (var face in faces)
-            if (face is not { LegFaceLayerCode: 1, Points.Count: >= 4 } ||
+            if (face is not { LegFacePlacement: { Layer: 1, Reversed: false }, Points.Count: >= 4 } ||
                 face.Points.Any(point => !ReinforcementContourSectionReader.IsStraightVertex(point)))
                 return null;
 

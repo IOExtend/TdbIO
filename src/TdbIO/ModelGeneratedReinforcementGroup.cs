@@ -33,6 +33,12 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     public ModelReinforcementBarGeometry? ResolveBentBarGeometry(ReinforcementCatalog? catalog) =>
         Internal.GeneratedReinforcementUPathReader.Read(this, catalog);
 
+    /// <summary>Resolves a supported counted or explicitly offset profile from the source leg faces.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <returns>The common path and translations in model millimetres, or null for an unsupported layout.</returns>
+    public ModelReinforcementBarGeometry? ResolveLegFaceBarGeometry(ReinforcementCatalog? catalog) =>
+        Internal.GeneratedReinforcementLegFaceReader.Read(this, catalog);
+
     /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
     /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
     /// <param name="actualDiameter">The actual bar diameter in millimetres.</param>

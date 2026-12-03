@@ -45,6 +45,8 @@ public sealed class ModelReinforcement : ModelObject
 
     internal ModelVector3D? PolylineReferenceNormal { get; set; }
 
+    internal bool HasAttachedLegSurfaceOrModifier { get; set; }
+
     internal Internal.ReinforcementBentMesh? BentMesh { get; set; }
 
     /// <summary>The stored dimensions and spacing of a supported bent mesh, when present.</summary>

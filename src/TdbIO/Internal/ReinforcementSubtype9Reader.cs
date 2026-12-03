@@ -26,9 +26,16 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
         if (definitions.Count == 0 && associations.Count == 0) return;
 
         var reader = new ReinforcementSubtype9Reader(sections, stringPool, geometryPoints, directions);
+        var attachmentOwners = sections
+            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is 96 or 97)
+            .Select(row => Bytes.I32(row.Body.Span, 8))
+            .ToHashSet();
         foreach (var reinforcement in reinforcements)
         {
             if (reinforcement.Subtype != 9) continue;
+            reinforcement.HasAttachedLegSurfaceOrModifier = attachmentOwners.Contains(reinforcement.Id);
             if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is { } definition)
                 reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition);
             if (TableRowIndex.FindUnique(associations, reinforcement.Id) is { } association)
@@ -90,9 +97,10 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
             result.Add(new ReinforcementSubtype9Element(elementId, pointListId, points)
             {
                 StoredSettings = hasSettingsLink ? ReadSettings(Bytes.I32(element.Body.Span, settingsOffset)) : null,
-                LegFaceLayerCode = !hasSettingsLink && body.Length == 32 && Bytes.I32(body, 12) == 0 &&
-                    body[24..].IndexOfAnyExcept((byte)0) < 0 && double.IsFinite(Bytes.F64(body, 16))
-                        ? Bytes.I32(body, 8) : null,
+                LegFacePlacement = !hasSettingsLink && body.Length == 32 && Bytes.I32(body, 12) == 0 &&
+                    Bytes.I32(body, 24) == 0 && Bytes.I32(body, 28) is var reversed && reversed is 0 or 1 &&
+                    Bytes.F64(body, 16) is var faceOffset && double.IsFinite(faceOffset)
+                        ? new(Bytes.I32(body, 8), faceOffset, reversed == 1) : null,
             });
         }
         return result.AsReadOnly();
@@ -144,6 +152,15 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
         return new ReinforcementSubtype9Settings(id, settingsId, valueListId,
             setting is { } first ? Bytes.I32(first.Body.Span, ReinforcementPathReader.SpacingModeOffset) : null,
             setting is { } second ? Bytes.I32(second.Body.Span, ReinforcementPathReader.OtherSpacingModeOffset) : null,
-            ReinforcementPathReader.ReadScalarValues(valueListId, row.Offset + 1 + valueListOffset, valueBlocks));
+            ReinforcementPathReader.ReadScalarValues(valueListId, row.Offset + 1 + valueListOffset, valueBlocks))
+        {
+            RequestedBarCount = setting is { } stored ? ReadRequestedCount(stored.Body.Span) : null,
+        };
     }
+
+    private static int? ReadRequestedCount(ReadOnlySpan<byte> body) =>
+        Bytes.I32(body, 4) == 0 && Bytes.I32(body, 8) == 5 && Bytes.I32(body, 16) == 0 &&
+        Bytes.I32(body, 20) == 1 && Bytes.I32(body, 24) == 1 && Bytes.I32(body, 28) == 2 &&
+        Bytes.I32(body, 32) == 1 && Bytes.I32(body, 36) is > 0 and var count &&
+        body[40..].IndexOfAnyExcept((byte)0) < 0 ? count : null;
 }

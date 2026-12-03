@@ -720,6 +720,10 @@ public static class TdbSceneReader
             foreach (var group in model.GeneratedReinforcementGroups)
                 if (group.ResolveBentBarGeometry(reinforcementCatalog) is { } geometry)
                     AddReinforcementBar(group, group.Source?.HostId, geometry);
+
+            foreach (var group in model.GeneratedReinforcementGroups)
+                if (group.ResolveLegFaceBarGeometry(reinforcementCatalog) is { } geometry)
+                    AddReinforcementBar(group, group.Source?.HostId, geometry);
         }
 
         void AddBentMesh(ModelReinforcement item, ModelReinforcementMeshGeometry geometry)

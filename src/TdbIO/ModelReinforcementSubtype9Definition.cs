@@ -43,11 +43,13 @@ public readonly record struct ReinforcementSubtype9Attributes(
 /// <param name="Points">The points in stored order and in their stored coordinate frame, when resolved.</param>
 public readonly record struct ReinforcementSubtype9Element(int Id, int PointListId, IReadOnlyList<GeometryListPoint>? Points)
 {
-    internal int? LegFaceLayerCode { get; init; }
+    internal ReinforcementLegFacePlacement? LegFacePlacement { get; init; }
 
     /// <summary>The resolved table 150 link and its inputs, when present on a table 117 element.</summary>
     public ReinforcementSubtype9Settings? StoredSettings { get; internal init; }
 }
+
+internal readonly record struct ReinforcementLegFacePlacement(int Layer, double Offset, bool Reversed);
 
 /// <summary>Stored settings and scalar inputs referenced by a table 117 element through table 150.</summary>
 /// <param name="Id">The table 150 row identifier.</param>
@@ -57,7 +59,11 @@ public readonly record struct ReinforcementSubtype9Element(int Id, int PointList
 /// <param name="Field24">The raw integer at byte 24 of the table 51 row, when resolved.</param>
 /// <param name="Values">The stored scalars across all table 52 blocks, in link order.</param>
 public sealed record ReinforcementSubtype9Settings(int Id, int SettingsId, int ValueListId, int? Field20,
-    int? Field24, IReadOnlyList<double> Values);
+    int? Field24, IReadOnlyList<double> Values)
+{
+    /// <summary>The requested bar count for a supported count-based guideline, when stored.</summary>
+    public int? RequestedBarCount { get; internal init; }
+}
 
 /// <summary>The object associations stored for a subtype-9 reinforcement in table 145.</summary>
 /// <param name="RelatedSetIds">The related subtype-9 reinforcement identifiers reached from byte 4, in link order.</param>
