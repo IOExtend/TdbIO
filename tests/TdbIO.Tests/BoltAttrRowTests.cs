@@ -14,7 +14,7 @@ public class BoltAttrRowTests
         var section = doc.ReadTables().Single(table => table.Key == 108);
         var expected = new BoltAttrRow(45, 6, "PIN", "", "CAT-É", 17.5f)
         {
-            HoleTolerance = 2.25f, Field280 = 42, PenetrationSpan = 21
+            HoleTolerance = 2.25f, PenetrationCenter = -3.25f, Field280 = 42, PenetrationSpan = 21
         };
 
         Assert.Equal(expected, section.AsBoltAttrs()[0]);
@@ -55,6 +55,7 @@ public class BoltAttrRowTests
         standard.CopyTo(row, 156);
         Le32(BitConverter.SingleToInt32Bits(17.5f)).CopyTo(row, 252);
         Le32(BitConverter.SingleToInt32Bits(2.25f)).CopyTo(row, 256);
+        Le32(BitConverter.SingleToInt32Bits(-3.25f)).CopyTo(row, 268);
         Le32(BitConverter.SingleToInt32Bits(42)).CopyTo(row, 280);
         Le32(BitConverter.SingleToInt32Bits(21)).CopyTo(row, 288);
         return row;

@@ -465,8 +465,9 @@ more than one pair. `FirstLocalPoint` and `SecondLocalPoint` give the boundaries
 along the reference axis in the bolt group's stored local frame. They use X
 and Y from the first table 36 point when both table 142 endpoints agree within
 1e-8 mm, and Z from the table 140 offsets when their range matches table 142.
-`BoltAttrRow.PenetrationSpan` exposes the separately stored
-span in table 108. The value at offset 280 remains available as `Field280`.
+`BoltAttrRow.PenetrationSpan` and `PenetrationCenter` expose the stored span and
+its center along local Z in table 108. The value at offset 280 remains available
+as `Field280`.
 
 `ModelBolt.ResolveLocalFrame()` resolves the frame for supported planar positioning
 when the reference penetration boundaries fit the faces of the available
@@ -523,6 +524,9 @@ at that center agree. The view plane does not specify depth along the bolt axis.
 arrays of an explicitly supplied JSON `.bass` export. `FindScrews(attributes)`
 matches the model's stored standard to a unique assembly, follows its screw
 standard, and returns every screw of the stored diameter in catalog order.
+`FindScrewAtStoredLength(attributes)` returns a unique screw whose length
+matches `Field280` at the model's single-precision storage resolution. An
+unknown or ambiguous standard or length yields null.
 The catalog retains the element dimensions, type codes and six numeric
 parameters, and the assembly's nut and washer standard references.
 

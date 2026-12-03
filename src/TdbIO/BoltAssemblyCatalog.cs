@@ -78,6 +78,27 @@ public sealed class BoltAssemblyCatalog
             : _screwsBySize[(screwStandard, attributes.Diameter)];
     }
 
+    /// <summary>Finds the unique catalog screw matching the saved value at offset 280.</summary>
+    /// <remarks>The search uses the stored standard and diameter. Lengths are compared at model precision.</remarks>
+    /// <returns>The matching catalog screw, or null when the assembly or length is missing or ambiguous.</returns>
+    public BoltCatalogElement? FindScrewAtStoredLength(BoltAttrRow attributes)
+    {
+        float length = attributes.Field280;
+        if (!float.IsFinite(length) || length <= 0)
+            return null;
+
+        BoltCatalogElement? match = null;
+        foreach (var candidate in FindScrews(attributes))
+        {
+            if ((float)candidate.Length != length)
+                continue;
+            if (match.HasValue)
+                return null;
+            match = candidate;
+        }
+        return match;
+    }
+
     /// <summary>Reads the specified JSON bolt assembly catalog file.</summary>
     public static BoltAssemblyCatalog Read(string path)
     {
