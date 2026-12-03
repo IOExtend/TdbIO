@@ -11,11 +11,32 @@ internal static class PlaneCutCap
 
     internal static bool Append(IReadOnlyList<Vector3d> points, Vector3d normal,
         IReadOnlyCollection<(int Start, int End)> boundary,
-        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices)
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool allowUnrounded = false)
     {
         if (boundary.Count == 0) return true;
         if (TraceLoops(boundary) is not { } loops) return false;
+        int firstVertex = vertices.Count, firstNormal = normals.Count, firstIndex = indices.Count;
+        if (AppendOnGrid(points, normal, loops, vertices, normals, indices)) return true;
+        if (!allowUnrounded || loops.Count != 1) return false;
 
+        // A very short edge or nearly collinear corner can change the winding on the clipping grid.
+        // A simple loop can be triangulated in its original coordinates without rounding its vertices.
+        Vector3d[] ring = loops[0].Select(i => points[i]).ToArray();
+        if (PlateBoundaryTriangulation.Triangulate(ring, normal, out int winding) is not { } triangles || winding != 1)
+            return false;
+        vertices.RemoveRange(firstVertex, vertices.Count - firstVertex);
+        normals.RemoveRange(firstNormal, normals.Count - firstNormal);
+        indices.RemoveRange(firstIndex, indices.Count - firstIndex);
+        for (int i = 0; i < triangles.Length; i += 3)
+            if (!AppendTriangle(ring[triangles[i]], ring[triangles[i + 1]], ring[triangles[i + 2]],
+                    normal, vertices, normals, indices))
+                return false;
+        return true;
+    }
+
+    private static bool AppendOnGrid(IReadOnlyList<Vector3d> points, Vector3d normal, List<int[]> loops,
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices)
+    {
         Vector3d origin = points[loops[0][0]];
         Vector3d basis = Math.Abs(normal.X) < 0.9 ? Vector3d.UnitX : Vector3d.UnitY;
         Vector3d x = Vector3d.Cross(basis, normal).Normalized(), y = Vector3d.Cross(normal, x);
@@ -68,7 +89,7 @@ internal static class PlaneCutCap
                 if (!AppendFan(center, a, b) || !AppendFan(center, b, c) || !AppendFan(center, c, a))
                     return false;
             }
-            else if (!AppendTriangle(points[a], points[b], points[c]))
+            else if (!AppendTriangle(points[a], points[b], points[c], normal, vertices, normals, indices))
             {
                 return false;
             }
@@ -82,23 +103,26 @@ internal static class PlaneCutCap
             {
                 foreach (int next in chain)
                 {
-                    if (!AppendTriangle(center, points[previous], points[next])) return false;
+                    if (!AppendTriangle(center, points[previous], points[next], normal, vertices, normals, indices))
+                        return false;
                     previous = next;
                 }
             }
-            return AppendTriangle(center, points[previous], points[last]);
+            return AppendTriangle(center, points[previous], points[last], normal, vertices, normals, indices);
         }
 
-        bool AppendTriangle(Vector3d a, Vector3d b, Vector3d c)
-        {
-            double area = Vector3d.Dot(Vector3d.Cross(b - a, c - a), normal);
-            if (!(area > 0) || !double.IsFinite(area)) return false;
-            int start = vertices.Count;
-            vertices.AddRange([a, b, c]);
-            normals.AddRange([normal, normal, normal]);
-            indices.AddRange([start, start + 1, start + 2]);
-            return true;
-        }
+    }
+
+    private static bool AppendTriangle(Vector3d a, Vector3d b, Vector3d c, Vector3d normal,
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices)
+    {
+        double area = Vector3d.Dot(Vector3d.Cross(b - a, c - a), normal);
+        if (!(area > 0) || !double.IsFinite(area)) return false;
+        int start = vertices.Count;
+        vertices.AddRange([a, b, c]);
+        normals.AddRange([normal, normal, normal]);
+        indices.AddRange([start, start + 1, start + 2]);
+        return true;
     }
 
     private static List<int[]>? TraceLoops(IReadOnlyCollection<(int Start, int End)> boundary)

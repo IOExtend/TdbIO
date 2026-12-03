@@ -300,7 +300,7 @@ internal static class ModelBuilder
                 RectangularSection = rectangle ?? sweptRectangle,
                 TaperedRectangularSection = ParametricSectionReader.ReadTaperedRectangle(obj, pa, paramStr),
                 RectangularSectionPlacement = rectangle is { } section
-                    ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", position)
+                    ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", obj.Type == 11, position)
                     : null,
                 PolybeamRectangularPlacement = sweptPlacement,
                 ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),

@@ -43,6 +43,7 @@ API between minor releases.
 - The native model reads positioned BL polygonal cutters. Scene JSON and HTML apply supported horizontal cutters to slabs and handle overlapping cuts at different heights.
 - Scene JSON and HTML apply convex vertical BL and PL through cuts to straight rectangular sections after end fittings and horizontal cuts.
 - The native model and JSON expose the start and end dimensions of supported tapered rectangular PRMD cutting tools.
+- The native model reads supported straight PL cutting tools. Scene JSON and HTML apply their finite rectangular cuts.
 - Scene JSON and HTML render supported independent PRMD pockets opening on one planar face of a straight rectangular part.
 - Scene JSON and HTML apply supported numeric form 2 contour cutters with an unambiguous profile catalog.
 - Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.

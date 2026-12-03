@@ -67,11 +67,11 @@ internal static class ParametricSectionReader
 
     internal static ModelRectangularSection? ReadRectangle(ObjectRow part, PartAttrRow attributes, string parameters)
     {
-        if (part is not { Type: 2, Subtype: 0 } || attributes.ObjType != 2)
+        if (part is not { Type: 2 or 11, Subtype: 0 } || attributes.ObjType != part.Type)
             return null;
 
         bool flatBar = attributes is { Profile: "PL", FormType: 0 or 10 };
-        bool numeric = attributes is { Profile: "", FormType: 0 or 10 or 30 or 40 or 50 or 70 };
+        bool numeric = part.Type == 2 && attributes is { Profile: "", FormType: 0 or 10 or 30 or 40 or 50 or 70 };
         if (!flatBar && !numeric)
             return null;
 
@@ -126,12 +126,18 @@ internal static class ParametricSectionReader
             : null;
 
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
-        ModelRectangularSection section, bool flatBar, TableRow? positioning)
+        ModelRectangularSection section, bool flatBar, bool cutter, TableRow? positioning)
     {
         if (ReadSectionOffsets(positioning) is not { Plane: 0 or 1 or 2, Depth: 0 or 1 or 2 } offsets)
             return null;
 
-        if (flatBar ? offsets.Depth == 0 : offsets.Start != 0 || offsets.End != 0)
+        if (cutter)
+        {
+            if (offsets is not ({ Plane: 0, Depth: 0 } or { Plane: 1 or 2, Depth: 1 }) ||
+                offsets is not { Start: 0, End: 0, Height: 0, Width: 0 })
+                return null;
+        }
+        else if (flatBar ? offsets.Depth == 0 : offsets.Start != 0 || offsets.End != 0)
             return null;
 
         return new(offsets.Start, offsets.End,

@@ -110,6 +110,27 @@ public sealed class ModelStraightSectionTests
     }
 
     [Theory]
+    [InlineData(0, 0, 0, 0, 0, true)]
+    [InlineData(10, 1, 1, 65, 7, true)]
+    [InlineData(10, 2, 1, -65, 7, true)]
+    [InlineData(10, 1, 0, 0, 0, false)]
+    [InlineData(10, 0, 2, 0, 0, false)]
+    public void ReadsStraightPlCuttersAndTheirConfirmedPositions(
+        int form, int plane, int depth, double height, double width, bool positioned)
+    {
+        var model = Open("PL", "14*130", form, plane, depth, 0, 0, 0, 0, 0, type: 11).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.Equal(new ModelRectangularSection(130, 14), part.RectangularSection);
+        Assert.Equal(positioned ? new ModelRectangularSectionPlacement(0, 0, height, width) : null,
+            part.RectangularSectionPlacement);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var item = json.RootElement.GetProperty("parts")[0];
+        Assert.Equal(130, item.GetProperty("rectangularSection").GetProperty("height").GetDouble());
+        Assert.Equal(positioned, item.TryGetProperty("rectangularSectionPlacement", out _));
+    }
+
+    [Theory]
     [InlineData("PRMD", "14*24-16*27", 60, 2)]
     [InlineData("PRMD", "14*24-16*27", 10, 11)]
     [InlineData("PL", "14*24-16*27", 60, 11)]

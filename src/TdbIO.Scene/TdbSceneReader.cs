@@ -382,7 +382,7 @@ public static class TdbSceneReader
                 }
                 if (part.Subtype == 0)
                 {
-                    var trimmed = ThroughPrismCuts.Apply(geometry, part.GeometryOperations, options.ProfileCatalog);
+                    var trimmed = ConvexPrismCuts.ApplyThroughContours(geometry, part.GeometryOperations, options.ProfileCatalog);
                     if (trimmed is null) return false;
                     geometry = trimmed;
                 }
@@ -393,6 +393,9 @@ public static class TdbSceneReader
             {
                 if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
                     return false;
+                if (ConvexPrismCuts.ApplyStraightRectangles(cut, part.GeometryOperations) is not { } clipped)
+                    return false;
+                cut = clipped;
                 if (applyTaperedCuts)
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
                 AddGeometry(cut);

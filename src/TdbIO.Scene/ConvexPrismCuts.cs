@@ -2,12 +2,12 @@ using IOScene;
 
 namespace TdbIO.Scene;
 
-internal static class ThroughPrismCuts
+internal static class ConvexPrismCuts
 {
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
     private const double PlaneTolerance = 1e-9;
 
-    internal static SceneGeometry? Apply(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
+    internal static SceneGeometry? ApplyThroughContours(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
         ProfileCatalogDocument? catalog)
     {
         var cutters = new List<CutPlane[]>();
@@ -19,18 +19,52 @@ internal static class ThroughPrismCuts
                 continue;
             cutters.Add(planes);
         }
+        return Apply(mesh, cutters, bounded: false);
+    }
+
+    internal static SceneGeometry? ApplyStraightRectangles(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations)
+    {
+        if (operations.Count == 0) return mesh;
+        var cutters = new List<CutPlane[]>();
+        foreach (var operation in operations)
+        {
+            if (operation.IsCut && ReadRectanglePlanes(operation.Operand) is { } planes &&
+                !planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
+                cutters.Add(planes);
+        }
+        return Apply(mesh, cutters, bounded: true);
+    }
+
+    private static SceneGeometry? Apply(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded)
+    {
         if (cutters.Count == 0) return mesh;
-        if (TrySubtract(mesh, cutters, out var result)) return result;
+        if (TrySubtract(mesh, cutters, bounded, out var result)) return result;
         if (cutters.Count == 1) return mesh;
 
         // An unresolvable combined boundary can still have independently applicable cuts.
         foreach (var planes in cutters)
         {
-            if (!TrySubtract(mesh, [planes], out result)) continue;
+            if (!TrySubtract(mesh, [planes], bounded, out result)) continue;
             if (result is null) return null;
             mesh = result;
         }
         return mesh;
+    }
+
+    private static CutPlane[]? ReadRectanglePlanes(ModelPart part)
+    {
+        if (part is not { Type: 11, Subtype: 0, LocalFrame: { } local, StartPoint: { } start, EndPoint: { } end,
+                RectangularSection: { } section, RectangularSectionPlacement: { } placement } ||
+            SectionExtrusionFrame.Create(local, start, end)?.WithOffsets(
+                placement.StartOffset, placement.EndOffset, placement.HeightOffset, placement.WidthOffset) is not { } frame ||
+            (frame.Start - ToMetres(local.Origin)).Length > 1e-6)
+            return null;
+
+        Vector3d width = frame.WidthAxis * (section.Width * Metres / 2);
+        Vector3d height = frame.HeightAxis * (section.Height * Metres / 2);
+        return [new(frame.Start - width, -frame.WidthAxis), new(frame.Start + width, frame.WidthAxis),
+            new(frame.Start - height, -frame.HeightAxis), new(frame.Start + height, frame.HeightAxis),
+            new(frame.Start, -frame.Axis), new(frame.End, frame.Axis)];
     }
 
     private static CutPlane[]? ReadPlanes(SceneGeometry mesh, ModelPlateGeometry tool)
@@ -65,7 +99,7 @@ internal static class ThroughPrismCuts
         return planes;
     }
 
-    private static bool TrySubtract(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, out SceneGeometry? result)
+    private static bool TrySubtract(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded, out SceneGeometry? result)
     {
         result = mesh;
         var facets = new List<Facet>();
@@ -80,30 +114,39 @@ internal static class ThroughPrismCuts
         {
             var outside = new List<Facet>();
             foreach (var facet in facets)
-                removed |= SubtractFacet(facet, planes, outside, removeSharedWall: false);
+                removed |= SubtractFacet(facet, planes, outside, removeSharedWall: false, skipSeparated: bounded);
             facets = outside;
         }
-        if (!removed) return false;
+        if (!removed && !bounded) return false;
 
         // Take every cut wall from the original solid. Trim overlapping walls before assembling the mesh.
+        bool hasWalls = false;
         for (int tool = 0; tool < cutters.Count; tool++)
         {
-            if (!ReadWalls(mesh, cutters[tool], out var walls)) return false;
+            if (!ReadWalls(mesh, cutters[tool], bounded, out var walls)) return false;
             for (int other = 0; other < cutters.Count && walls.Count != 0; other++)
             {
                 if (other == tool) continue;
                 var outside = new List<Facet>();
                 foreach (var wall in walls)
-                    SubtractFacet(wall, cutters[other], outside, removeSharedWall: other < tool);
+                    SubtractFacet(wall, cutters[other], outside, removeSharedWall: other < tool, skipSeparated: bounded);
                 walls = outside;
             }
             facets.AddRange(walls);
+            hasWalls |= walls.Count > 0;
         }
+        if (!removed && !hasWalls) return true;
         return TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result);
     }
 
-    private static bool SubtractFacet(Facet facet, CutPlane[] planes, List<Facet> outside, bool removeSharedWall)
+    private static bool SubtractFacet(Facet facet, CutPlane[] planes, List<Facet> outside, bool removeSharedWall,
+        bool skipSeparated)
     {
+        if (skipSeparated && planes.Any(plane => facet.Vertices.All(p => plane.Distance(p) > 0)))
+        {
+            outside.Add(facet);
+            return false;
+        }
         Vector3d[]? inside = facet.Vertices;
         foreach (var plane in planes)
         {
@@ -121,13 +164,14 @@ internal static class ThroughPrismCuts
         return inside is not null;
     }
 
-    private static bool ReadWalls(SceneGeometry mesh, CutPlane[] planes, out List<Facet> walls)
+    private static bool ReadWalls(SceneGeometry mesh, CutPlane[] planes, bool bounded, out List<Facet> walls)
     {
         walls = [];
         for (int i = 0; i < planes.Length; i++)
         {
             var plane = planes[i];
-            if (!PlaneCutMesh.TryClip(mesh, plane.Origin, plane.Normal, out var section, out int firstCap))
+            if (!PlaneCutMesh.TryClip(mesh, plane.Origin, plane.Normal, out var section, out int firstCap,
+                    allowUnroundedCap: bounded))
                 return false;
             if (section is null || firstCap < 0) continue;
             for (int index = firstCap; index < section.Indices.Count; index += 3)

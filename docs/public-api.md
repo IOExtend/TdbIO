@@ -441,6 +441,8 @@ In supported straight numeric profiles the first dimension is along local Y and 
 `ModelPart.RectangularSectionPlacement` gives the center offsets along Y and Z and the signed end
 offsets along X for supported positioning.
 Native JSON uses the optional `rectangularSection` and `rectangularSectionPlacement` objects.
+Straight PL cutting operands of form 0 or 10 use the same objects. Placement is available
+for supported centered and side-aligned cutters without rotation or offsets.
 For supported straight PRMD cutting operands, `ModelPart.TaperedRectangularSection` gives the
 height along local Y and width along local Z in millimetres at each stored endpoint.
 Native JSON uses the optional `taperedRectangularSection` object with `start` and `end` sections.

@@ -365,6 +365,30 @@ public sealed class TdbSceneReaderTests
         }
     }
 
+    [Fact]
+    public void AppliesAdjacentStraightPlCutsToACatalogISection()
+    {
+        const string name = "SECTION";
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(name))],
+            [Synthetic.CatalogProperty(7, 2, 200), Synthetic.CatalogProperty(7, 3, 100), Synthetic.CatalogProperty(7, 4, 6),
+             Synthetic.CatalogProperty(7, 5, 10), Synthetic.CatalogProperty(7, 6, 10), Synthetic.CatalogProperty(7, 7, 3166)],
+            [Synthetic.CatalogDefinition(name)])));
+        var options = new TdbSceneOptions { ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) };
+        var frame = new ModelPartFrame(default, new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel(name, new(1, 0, 0, 0), new(2, 4000, 0, 0), type: 2, frame: frame, placement: new(0, 0));
+        double original = ClosedVolume(Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries));
+        Assert.Single(model.Parts).GeometryOperations =
+        [
+            StraightPlCutter(1, 800, 95, 110, 0, new(65, 40), new(0, 0, -32.5, 20)),
+            StraightPlCutter(2, 800, 95, 110, 0, new(65, 40), new(0, 0, 32.5, 20)),
+        ];
+
+        var result = TdbSceneReader.Read(model, options);
+        Assert.Equal(1, result.CatalogISectionCount);
+        Assert.Equal(original - 40 * 5 * 100 / 1e9, ClosedVolume(Assert.Single(result.Document.Geometries)), 10);
+    }
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(60, false)]
@@ -1465,6 +1489,33 @@ public sealed class TdbSceneReaderTests
             volume += Vector3d.Dot(a, Vector3d.Cross(b, c)) / 6;
         }
         return volume;
+    }
+
+    [Theory]
+    [InlineData(190, 210, 10)]
+    [InlineData(-10, 10, 20)]
+    [InlineData(-300, 300, 400)]
+    [InlineData(-310, -290, 0)]
+    public void ClipsTheFiniteExtentOfStraightPlTools(double startY, double endY, double removedWidth)
+    {
+        var frame = new ModelPartFrame(default, new(9, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("100*400", new(1, 0, 0, 0), new(2, 1000, 0, 0),
+            type: 2, frame: frame, rectangularSection: new(100, 400), rectangularPlacement: new(0, 0, 50, 0));
+        Assert.Single(model.Parts).GeometryOperations =
+            [StraightPlCutter(1, 500, startY, endY, 50, new(40, 20), default)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0.04 - 20 * 40 * removedWidth / 1e9, ClosedVolume(mesh), 12);
+    }
+
+    private static ModelPartGeometryOperation StraightPlCutter(int id, double x, double startY, double endY, double z,
+        ModelRectangularSection section, ModelRectangularSectionPlacement placement)
+    {
+        var frame = new ModelPartFrame(new(x + placement.WidthOffset, startY, z + placement.HeightOffset),
+            new(7, new(0, 1, 0), new(0, 0, 1)));
+        var model = SinglePartModel("PL", new(1, x, startY, z), new(2, x, endY, z), type: 11,
+            frame: frame, rectangularSection: section, rectangularPlacement: placement);
+        return new(new(id, 11, 0, 0, "", 0), Assert.Single(model.Parts));
     }
 
     private static ModelPlateGeometry TestPlate(ModelVector3D[] boundary) =>

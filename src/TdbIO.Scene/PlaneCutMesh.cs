@@ -24,10 +24,10 @@ internal static class PlaneCutMesh
     }
 
     internal static bool TryClip(SceneGeometry mesh, Vector3d origin, Vector3d normal, out SceneGeometry? result,
-        out int firstCapIndex)
+        out int firstCapIndex, bool allowUnroundedCap = false)
     {
         if (mesh.Normals is { } normals)
-            return new ClipBuilder(mesh, normals, origin, normal).TryClip(out result, out firstCapIndex);
+            return new ClipBuilder(mesh, normals, origin, normal).TryClip(out result, out firstCapIndex, allowUnroundedCap);
         result = null;
         firstCapIndex = -1;
         return false;
@@ -45,7 +45,7 @@ internal static class PlaneCutMesh
         private readonly List<Vector3d> vertexNormals = [];
         private readonly List<int> indices = [];
 
-        internal bool TryClip(out SceneGeometry? output, out int firstCapIndex)
+        internal bool TryClip(out SceneGeometry? output, out int firstCapIndex, bool allowUnroundedCap)
         {
             output = mesh;
             firstCapIndex = -1;
@@ -92,7 +92,7 @@ internal static class PlaneCutMesh
                 if (!AppendPolygon(polygon[..ClipTriangle(triangle, polygon)])) return false;
             }
             firstCapIndex = indices.Count;
-            if (!PlaneCutCap.Append(points, normal, boundary, vertices, vertexNormals, indices))
+            if (!PlaneCutCap.Append(points, normal, boundary, vertices, vertexNormals, indices, allowUnroundedCap))
                 return false;
 
             output = indices.Count == 0 ? null : new SceneGeometry
