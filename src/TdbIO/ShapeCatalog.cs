@@ -28,6 +28,24 @@ public sealed class ShapeCatalog
         return true;
     }
 
+    /// <summary>Resolves the catalogue geometry and a verified right-handed placement in model millimetres.</summary>
+    public bool TryGetPlacedGeometry(ModelPart part, [NotNullWhen(true)] out ShapeGeometryDocument? geometry,
+        out ModelShapePlacement placement)
+    {
+        geometry = null;
+        placement = default;
+        const double directionTolerance = 1e-8;
+        if (!TryGetGeometry(part, out var shape, out var frame) ||
+            frame.Axes.FirstDirection.Unit() is not { } x || frame.Axes.SecondDirection.Unit() is not { } y ||
+            !(Math.Abs(x.Dot(y)) <= directionTolerance) || x.Cross(y).Unit() is not { } z ||
+            !double.IsFinite(frame.Origin.X) || !double.IsFinite(frame.Origin.Y) || !double.IsFinite(frame.Origin.Z))
+            return false;
+
+        geometry = shape;
+        placement = new(frame.Origin, x, z.Cross(x), z);
+        return true;
+    }
+
     internal static ModelPartFrame? ResolveDepthTwo(ModelPart part, ShapeGeometryDocument geometry)
     {
         if (!part.HasCatalogShapeDepthTwo || part.LocalFrame is not { } frame ||

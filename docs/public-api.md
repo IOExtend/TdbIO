@@ -827,9 +827,11 @@ unpacked XML and can write native JSON with `ToJson()` or `WriteJson()`.
 overload that takes a `ModelPart` returns the exact catalogue geometry together with its model placement.
 It accepts the stored `CatalogShapeFrame` or checks depth code 2 with neutral positioning fields. In that
 case, the shape must be centred along local Z and the K10 origin must lie half the shape depth behind
-the K13 reference point along Z. The returned frame already contains the shift. Set
-`TdbSceneOptions.ShapeCatalog` to triangulate and place those shapes in scene or HTML output. The adapter
-applies solid cuts to closed meshes and draws open shapes as surfaces.
+the K13 reference point along Z. The returned frame already contains the shift.
+`TryGetPlacedGeometry` also verifies the axes and returns a right-handed `ModelShapePlacement`
+with unit axes and helpers for transforming shape points and directions into model space.
+Set `TdbSceneOptions.ShapeCatalog` to triangulate and place those shapes in scene or HTML output.
+The adapter applies solid cuts to closed meshes and draws open shapes as surfaces.
 
 ## Files next to the model
 

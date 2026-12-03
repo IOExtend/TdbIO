@@ -72,6 +72,65 @@ public sealed class ShapeDocumentTests
     }
 
     [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(2, false, true)]
+    [InlineData(2, true, false)]
+    [InlineData(1, false, false)]
+    public void ResolvesPlacedGeometryFromNeutralAndConfirmedDepthTwoOrigins(int depth, bool wrongOrigin, bool resolved)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var catalog = WritePlacementCatalog(folder);
+            var origin = new ModelVector3D(10, 20, depth == 2 && !wrongOrigin ? 27 : 30);
+            var frame = new ModelPartFrame(origin, new(1, new(0, 2, 0), new(-3, 0, 0)));
+            var part = Item(frame, depth);
+            Assert.Equal(resolved, catalog.TryGetGeometry(part, out _, out _));
+            Assert.Equal(resolved, catalog.TryGetPlacedGeometry(part, out var geometry, out var placement));
+            if (!resolved)
+            {
+                Assert.Null(geometry);
+                Assert.Equal(default, placement);
+                return;
+            }
+
+            Assert.True(catalog.TryGetGeometry(part.CatalogShapeId!.Value, out var stored));
+            Assert.Same(stored, geometry);
+            Assert.Equal(new ModelShapePlacement(origin, new(0, 1, 0), new(-1, 0, 0), new(0, 0, 1)), placement);
+            Assert.Equal(new ModelVector3D(7, 22, origin.Z + 4), placement.ToModelPoint(new(2, 3, 4)));
+            Assert.Equal(new ModelVector3D(-3, 2, 4), placement.ToModelDirection(new(2, 3, 4)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 10)]
+    [InlineData(1, 1, 0, 10)]
+    [InlineData(0, 1, 0, double.NaN)]
+    public void AStoredShapeFrameCanExistWithoutAValidPlacement(double x, double y, double z, double originX)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var catalog = WritePlacementCatalog(folder);
+            var frame = new ModelPartFrame(new(originX, 20, 30), new(1, new(1, 0, 0), new(x, y, z)));
+            var part = Item(frame, 0);
+            Assert.True(catalog.TryGetGeometry(part, out _, out var stored));
+            Assert.Equal(frame, stored);
+            Assert.False(catalog.TryGetPlacedGeometry(part, out var geometry, out var placement));
+            Assert.Null(geometry);
+            Assert.Equal(default, placement);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("<Index>5</Index>", "<Index>6</Index>", "shape vertex index")]
     [InlineData("<Index>5</Index>", "", "at least three")]
     [InlineData("<X>2.5</X>", "<X>NaN</X>", "finite coordinate")]
@@ -89,5 +148,33 @@ public sealed class ShapeDocumentTests
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<PolymeshTable />"));
         Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(stream));
+    }
+
+    private static ModelPart Item(ModelPartFrame frame, int depth) =>
+        new(1, Guid.Empty, 2, 5, 1, null, null, "", "", "", "", 1, 1, 1, "", new(2, 10, 20, 30), null, 0, null)
+        {
+            LocalFrame = frame,
+            CatalogShapeId = new("d682c4b0-9364-47e7-8003-d65430ab4bfe"),
+            CatalogShapeFrame = depth == 0 ? frame : null,
+            HasCatalogShapeDepthTwo = depth == 2,
+        };
+
+    private static ShapeCatalog WritePlacementCatalog(DirectoryInfo folder)
+    {
+        var definitions = folder.CreateSubdirectory("Shapes");
+        var geometries = folder.CreateSubdirectory("ShapeGeometries");
+        File.WriteAllText(Path.Combine(definitions.FullName, "definition.xml"), """
+            <ImportPart version="1.0"><Info>
+              <Name>Test shape</Name>
+              <BrepStorageId>e2a016f7-c480-4c34-8db9-c89d8f9b2164</BrepStorageId>
+              <Guid>d682c4b0-9364-47e7-8003-d65430ab4bfe</Guid>
+              <Extrema><MinPoint X="0" Y="0" Z="-3"/><MaxPoint X="2.5" Y="3" Z="3"/></Extrema>
+              <BrepGeomType>2</BrepGeomType><Fingerprint>ABC</Fingerprint>
+            </Info></ImportPart>
+            """);
+        File.WriteAllText(Path.Combine(geometries.FullName, "e2a016f7-c480-4c34-8db9-c89d8f9b2164.xml"),
+            Geometry.Replace("<X>2.5</X><Y>0</Y><Z>0</Z>", "<X>2.5</X><Y>0</Y><Z>3</Z>")
+                .Replace("<X>0</X><Y>3</Y><Z>0</Z>", "<X>0</X><Y>3</Y><Z>-3</Z>"));
+        return ShapeCatalog.Open(folder.FullName);
     }
 }

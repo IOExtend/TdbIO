@@ -64,17 +64,9 @@ internal sealed class CatalogShapeMesh(List<Vector3d> vertices, List<Vector3d> n
         }
     }
 
-    internal SceneGeometry? Place(int id, ModelPartFrame frame)
+    internal SceneGeometry Place(int id, ModelShapePlacement placement)
     {
-        Vector3d x = ToVector(frame.Axes.FirstDirection).Normalized();
-        Vector3d y = ToVector(frame.Axes.SecondDirection).Normalized();
-        if (x == Vector3d.Zero || y == Vector3d.Zero || !(Math.Abs(Vector3d.Dot(x, y)) <= 1e-8))
-            return null;
-        Vector3d z = Vector3d.Cross(x, y).Normalized();
-        y = Vector3d.Cross(z, x);
-        Vector3d origin = ToVector(frame.Origin) * SectionExtrusionFrame.MetresPerMillimetre;
-        if (!double.IsFinite(origin.X) || !double.IsFinite(origin.Y) || !double.IsFinite(origin.Z))
-            return null;
+        Vector3d origin = ToVector(placement.Origin) * SectionExtrusionFrame.MetresPerMillimetre;
         return new SceneGeometry
         {
             Id = id,
@@ -84,7 +76,8 @@ internal sealed class CatalogShapeMesh(List<Vector3d> vertices, List<Vector3d> n
             Indices = meshIndices,
         };
 
-        Vector3d Rotate(Vector3d p) => x * p.X + y * p.Y + z * p.Z;
+        Vector3d Rotate(Vector3d vector) =>
+            ToVector(placement.ToModelDirection(new(vector.X, vector.Y, vector.Z)));
     }
 
     private static Vector3d ToVector(ModelVector3D p) => new(p.X, p.Y, p.Z);

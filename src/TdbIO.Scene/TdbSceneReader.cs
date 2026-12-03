@@ -289,12 +289,13 @@ public static class TdbSceneReader
                 continue;
             }
             if (options.ShapeCatalog is { } shapeCatalog &&
-                shapeCatalog.TryGetGeometry(part, out var shape, out var shapeFrame))
+                shapeCatalog.TryGetPlacedGeometry(part, out var shape, out var shapePlacement))
             {
                 if (!catalogMeshes.TryGetValue(shape, out var catalogMesh))
                     catalogMeshes.Add(shape, catalogMesh = CatalogShapeMesh.Create(shape));
-                if (catalogMesh?.Place(nextGeomId, shapeFrame) is { } itemMesh)
+                if (catalogMesh is not null)
                 {
+                    var itemMesh = catalogMesh.Place(nextGeomId, shapePlacement);
                     if (catalogMesh.IsClosed)
                     {
                         if (AddSolidGeometry(itemMesh)) catalogShapeCount++;
