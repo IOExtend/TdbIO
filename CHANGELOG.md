@@ -26,6 +26,7 @@ API between minor releases.
 - `DbvDocument.ReadOptions()` reads the two stored values of recognized Boolean, integer, real and text options.
 - `DbvDocument.ReadAttributeSchema()` reads stored attribute definitions, object type assignments and option lists from the environment database.
 - `Db1Document.ReadAttributeChoices()` matches stored model attributes to choice labels in a supplied environment schema.
+- `Db1Document.ReadAttributeReferences()` reads active attribute associations and recovers names by their stored name code.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.

@@ -18,6 +18,13 @@ public sealed partial class Db1Document
     /// <returns>A new <see cref="TeklaModel"/> representing the decoded model object graph.</returns>
     public TeklaModel ReadModel() => ModelBuilder.Build(this);
 
+    /// <summary>Reads active attribute references from tables 38 and 39 and resolves their names.</summary>
+    /// <param name="schema">An optional schema from the model's environment database, used as an additional source of names.</param>
+    /// <returns>The references in file order, including those without a resolved name or value row.</returns>
+    /// <exception cref="InvalidDataException">The model tables or an attribute name cannot be read.</exception>
+    public IEnumerable<Db1AttributeReference> ReadAttributeReferences(DbvAttributeSchema? schema = null) =>
+        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1AttributeReferenceReader.Read(Payload, ReadTables(), schema);
+
     /// <summary>Matches stored numeric attributes to option list entries in the model's environment schema.</summary>
     /// <param name="schema">The user-defined attribute schema from the corresponding environment database.</param>
     /// <returns>Unambiguous matches in active attribute association order.</returns>

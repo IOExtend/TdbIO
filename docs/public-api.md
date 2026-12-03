@@ -359,6 +359,14 @@ integer matching the choice's `ValueCode`. A match includes the model object ID 
 `Assignment.FatherId`, the stored numeric value and the definition and label from
 the schema. The method returns only unambiguous matches for explicitly stored values.
 
+`Db1Document.ReadAttributeReferences(schema)` reads active numeric and string attribute
+associations. `ValueRow` is the unique active row linked from table 48 or 49, when
+available. A name in that row takes precedence. Otherwise a unique name with the
+same `NameCode` is used, considering stored names in the model and names in the optional
+environment schema. The code starts at zero and adds each stored name byte to the
+previous code multiplied by 65,599, modulo 2^32. Unresolved or ambiguous names have a
+null `Name`. A name match supplies a name only. The linked value row may still be null.
+
 After the GUID records of a DBV@ file come little-endian 32-bit words, from offset
 `52 + Name.Length + 24 * GuidRecords.Count` of `Payload`: `B`, `C`, the length `K`, the `K` words of `L1`, the `K`
 signed words of `L2` and the six words `T[0]` to `T[5]`. Warnings and errors name them like this. `BaseOffset` is `B`,
