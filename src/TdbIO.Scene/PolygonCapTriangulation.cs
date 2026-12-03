@@ -1,4 +1,5 @@
 using Clipper2Lib;
+using IOScene;
 
 namespace TdbIO.Scene;
 
@@ -12,23 +13,26 @@ internal static class PolygonCapTriangulation
             // A shared or repeated vertex would pinch the closed boundary.
             if (!nodes.TryAdd(p, nodes.Count)) return null;
         }
-        if (Clipper.Triangulate(rings, out Paths64 triangles, useDelaunay: false) != TriangulateResult.success)
-            return null;
-
         var edges = new HashSet<(int Start, int End)>();
-        var indices = new List<int>(triangles.Count * 3);
+        var indices = new List<int>();
         Int128 capArea = 0;
-        foreach (var triangle in triangles)
+        if (rings.Count == 1)
         {
-            if (triangle.Count != 3 || !nodes.TryGetValue(triangle[0], out int a) ||
-                !nodes.TryGetValue(triangle[1], out int b) || !nodes.TryGetValue(triangle[2], out int c))
+            // Use bounded ear clipping for a simple ring, including nearly collinear grid edges.
+            Path64 ring = rings[0];
+            var points = ring.Select(p => new Vector3d(p.X, p.Y, 0)).ToArray();
+            if (PlateBoundaryTriangulation.Triangulate(points, Vector3d.UnitZ, out int winding) is not { } cap ||
+                winding != 1)
                 return null;
-            Int128 area = TwiceArea(triangle);
-            if (area == 0) return null;
-            if (area < 0) (b, c) = (c, b);
-            capArea += Int128.Abs(area);
-            if (!edges.Add((a, b)) || !edges.Add((b, c)) || !edges.Add((c, a))) return null;
-            indices.AddRange([a, b, c]);
+            for (int i = 0; i < cap.Length; i += 3)
+                if (!AddTriangle(ring[cap[i]], ring[cap[i + 1]], ring[cap[i + 2]])) return null;
+        }
+        else
+        {
+            if (Clipper.Triangulate(rings, out Paths64 triangles, useDelaunay: false) != TriangulateResult.success)
+                return null;
+            foreach (var triangle in triangles)
+                if (triangle.Count != 3 || !AddTriangle(triangle[0], triangle[1], triangle[2])) return null;
         }
         if (capArea != remainingArea) return null;
 
@@ -43,6 +47,21 @@ internal static class PolygonCapTriangulation
             offset += path.Count;
         }
         return edges.All(edge => edges.Contains((edge.End, edge.Start))) ? indices.ToArray() : null;
+
+        bool AddTriangle(Point64 first, Point64 second, Point64 third)
+        {
+            if (!nodes.TryGetValue(first, out int a) || !nodes.TryGetValue(second, out int b) ||
+                !nodes.TryGetValue(third, out int c))
+                return false;
+            Int128 area = ((Int128)second.X - first.X) * ((Int128)third.Y - first.Y)
+                - ((Int128)second.Y - first.Y) * ((Int128)third.X - first.X);
+            if (area == 0) return false;
+            if (area < 0) (b, c) = (c, b);
+            capArea += Int128.Abs(area);
+            if (!edges.Add((a, b)) || !edges.Add((b, c)) || !edges.Add((c, a))) return false;
+            indices.AddRange([a, b, c]);
+            return true;
+        }
     }
 
     internal static Int128 TwiceArea(Paths64 paths)

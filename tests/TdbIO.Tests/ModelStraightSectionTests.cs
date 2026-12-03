@@ -92,19 +92,53 @@ public sealed class ModelStraightSectionTests
             Assert.Equal(height, placement.GetProperty("heightFactor").GetDouble());
     }
 
+    [Fact]
+    public void ReadsBothStoredPrmdSectionsInEndpointOrder()
+    {
+        var model = Open("PRMD", "14.5*24-16*27", 60, 0, 0, 0, 0, 0, type: 11).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.Null(part.RectangularSection);
+        Assert.Equal(new ModelTaperedRectangularSection(new(14.5, 24), new(16, 27)),
+            part.TaperedRectangularSection);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var section = json.RootElement.GetProperty("parts")[0].GetProperty("taperedRectangularSection");
+        Assert.Equal(14.5, section.GetProperty("start").GetProperty("height").GetDouble());
+        Assert.Equal(24, section.GetProperty("start").GetProperty("width").GetDouble());
+        Assert.Equal(16, section.GetProperty("end").GetProperty("height").GetDouble());
+        Assert.Equal(27, section.GetProperty("end").GetProperty("width").GetDouble());
+    }
+
+    [Theory]
+    [InlineData("PRMD", "14*24-16*27", 60, 2)]
+    [InlineData("PRMD", "14*24-16*27", 10, 11)]
+    [InlineData("PL", "14*24-16*27", 60, 11)]
+    [InlineData("PRMD", "14*24", 60, 11)]
+    [InlineData("PRMD", "14*24-16*27*4", 60, 11)]
+    [InlineData("PRMD", "14*24-16*0", 60, 11)]
+    public void OmitsTaperedSectionWhenSignatureOrDimensionsAreUnsupported(
+        string prefix, string parameters, int form, int type)
+    {
+        var model = Open(prefix, parameters, form, 0, 0, 0, 0, 0, type: type).ReadModel();
+        Assert.Null(Assert.Single(model.Parts).TaperedRectangularSection);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        Assert.False(json.RootElement.GetProperty("parts")[0].TryGetProperty("taperedRectangularSection", out _));
+    }
+
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
-        float heightShift, float depthShift, float startOffset = -25, float endOffset = 12)
+        float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
-        Le32(2).CopyTo(identity, 28);
+        Le32(type).CopyTo(identity, 28);
         var part = new byte[64];
         Le32(15).CopyTo(part, 0);
         Le32(33).CopyTo(part, 4);
         Le32(52).CopyTo(part, 8);
         var attributes = new byte[372];
         Le32(33).CopyTo(attributes, 0);
-        Le32(2).CopyTo(attributes, 4);
+        Le32(type).CopyTo(attributes, 4);
         Le32(form).CopyTo(attributes, 8);
         Ascii(prefix).CopyTo(attributes, 116);
         Le32(51).CopyTo(attributes, 180);

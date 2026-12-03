@@ -176,10 +176,13 @@ internal static class ModelJsonWriter
             }
 
             if (p.RectangularSection is { } rectangle)
+                WriteRectangularSection(writer, "rectangularSection", rectangle);
+
+            if (p.TaperedRectangularSection is { } tapered)
             {
-                writer.WriteStartObject("rectangularSection");
-                writer.WriteNumber("height", rectangle.Height);
-                writer.WriteNumber("width", rectangle.Width);
+                writer.WriteStartObject("taperedRectangularSection");
+                WriteRectangularSection(writer, "start", tapered.Start);
+                WriteRectangularSection(writer, "end", tapered.End);
                 writer.WriteEndObject();
             }
 
@@ -369,6 +372,14 @@ internal static class ModelJsonWriter
         WriteFiniteNumber(writer, "x", pt.X, ptOff > 0 ? ptOff + 8 : 0);
         WriteFiniteNumber(writer, "y", pt.Y, ptOff > 0 ? ptOff + 16 : 0);
         WriteFiniteNumber(writer, "z", pt.Z, ptOff > 0 ? ptOff + 24 : 0);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteRectangularSection(Utf8JsonWriter writer, string name, ModelRectangularSection section)
+    {
+        writer.WriteStartObject(name);
+        writer.WriteNumber("height", section.Height);
+        writer.WriteNumber("width", section.Width);
         writer.WriteEndObject();
     }
 

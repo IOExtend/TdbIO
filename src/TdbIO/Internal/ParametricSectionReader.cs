@@ -82,6 +82,19 @@ internal static class ParametricSectionReader
             : section;
     }
 
+    internal static ModelTaperedRectangularSection? ReadTaperedRectangle(ObjectRow part, PartAttrRow attributes,
+        string parameters)
+    {
+        if (part is not { Type: 11, Subtype: 0 } || attributes is not { ObjType: 11, FormType: 60, Profile: "PRMD" })
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        int separator = values.IndexOf('-');
+        return separator >= 0 &&
+            ReadRectangleDimensions(values[..separator], allowX: false) is { } start &&
+            ReadRectangleDimensions(values[(separator + 1)..], allowX: false) is { } end ? new(start, end) : null;
+    }
+
     internal static (ModelRectangularSection? Section, ModelPolybeamRectangularPlacement? Placement)
         ReadPolybeamRectangle(ObjectRow part, PartAttrRow attributes, string parameters, ModelPolybeamPath? path,
             ModelPartFrame? frame, TableRow? positioning)

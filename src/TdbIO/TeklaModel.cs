@@ -440,6 +440,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The dimensions of a supported straight or swept solid rectangular section.</summary>
     public ModelRectangularSection? RectangularSection { get; internal init; }
 
+    /// <summary>The two rectangular end sections of a supported PRMD cutting operand.</summary>
+    public ModelTaperedRectangularSection? TaperedRectangularSection { get; internal init; }
+
     /// <summary>Offsets of the center and end faces for a supported rectangular section placement.</summary>
     public ModelRectangularSectionPlacement? RectangularSectionPlacement { get; internal init; }
 

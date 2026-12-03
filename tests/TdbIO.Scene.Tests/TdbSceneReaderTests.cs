@@ -1267,6 +1267,22 @@ public sealed class TdbSceneReaderTests
     }
 
     [Fact]
+    public void ClosesALayerWithAShallowAngleAlongTheSideOfThePrism()
+    {
+        var model = RectangularPrismWithCut(100, 900, 350, 40, 70, numeric: false);
+        ModelVector3D[] lower = [new(100, 199.999, 40), new(900, 199.998, 40),
+            new(900, 350, 40), new(100, 350, 40)];
+        var tool = new ModelPlateGeometry(30, new(0, 0, 1), lower,
+            lower.Select(p => p with { Z = 70 }).ToArray());
+        var operand = SinglePartModel("BL30", null, null, type: 11, plate: tool).Parts[0];
+        var part = Assert.Single(model.Parts);
+        part.GeometryOperations = [part.GeometryOperations[0] with { Operand = operand }];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0.04 - 800 * 0.0015 * 30 / 1e9, ClosedVolume(mesh), 12);
+    }
+
+    [Fact]
     public void AppliesAShallowLayerAfterAThroughCutOnAPlate()
     {
         ModelVector3D[] lower = [new(0, -200, 0), new(1000, -200, 0), new(1000, 200, 0), new(0, 200, 0)];

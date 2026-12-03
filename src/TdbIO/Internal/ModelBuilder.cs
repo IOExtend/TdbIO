@@ -298,6 +298,7 @@ internal static class ModelBuilder
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
                 RectangularSection = rectangle ?? sweptRectangle,
+                TaperedRectangularSection = ParametricSectionReader.ReadTaperedRectangle(obj, pa, paramStr),
                 RectangularSectionPlacement = rectangle is { } section
                     ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", position)
                     : null,
@@ -739,7 +740,9 @@ internal static class ModelBuilder
         if (!CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
             return default;
 
-        if (attributes is { FormType: 82, Profile: "" } && attributes.ObjType == obj.Type &&
+        bool numericForm = attributes.FormType == 82 ||
+            (obj.Type == 11 && attributes.FormType == 2 && row.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0);
+        if (numericForm && attributes is { Profile: "" } && attributes.ObjType == obj.Type &&
             CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double numericThickness))
             return (null, CenteredPlateReader.Read(numericThickness, basis, points));
 

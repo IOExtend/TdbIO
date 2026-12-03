@@ -441,6 +441,9 @@ In supported straight numeric profiles the first dimension is along local Y and 
 `ModelPart.RectangularSectionPlacement` gives the center offsets along Y and Z and the signed end
 offsets along X for supported positioning.
 Native JSON uses the optional `rectangularSection` and `rectangularSectionPlacement` objects.
+For supported straight PRMD cutting operands, `ModelPart.TaperedRectangularSection` gives the
+height along local Y and width along local Z in millimetres at each stored endpoint.
+Native JSON uses the optional `taperedRectangularSection` object with `start` and `end` sections.
 For supported horizontal three-point arcs, `ModelPart.PolybeamRectangularPlacement` and the native
 JSON object `polybeamRectangularPlacement` give the center offsets along model Z and radially outward
 from the reference arc. `rectangularSection` gives the vertical height and radial width.

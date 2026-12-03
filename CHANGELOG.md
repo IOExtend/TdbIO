@@ -42,6 +42,8 @@ API between minor releases.
 - Scene JSON and HTML subtract horizontal plate tools from supported straight and curved rectangular prisms, including partial cuts within the height. A supplied catalog can resolve numeric plate thicknesses for these tools.
 - The native model reads positioned BL polygonal cutters. Scene JSON and HTML apply supported horizontal cutters to slabs and handle overlapping cuts at different heights.
 - Scene JSON and HTML apply convex vertical BL and PL through cuts to straight rectangular sections after end fittings and horizontal cuts.
+- The native model and JSON expose the start and end dimensions of supported tapered rectangular PRMD cutting tools.
+- Scene JSON and HTML apply supported numeric form 2 contour cutters with an unambiguous profile catalog.
 - Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.
 - The native model reads straight L section dimensions and supported placement offsets. A matching fixed profile in the supplied catalog adds root and toe radii for scene and HTML export.
 - Straight PL sections expose native dimensions and supported positioning. Scene and HTML export place the flat bar using its saved axes and end offsets.

@@ -176,6 +176,10 @@ public sealed class ModelPlateGeometryTests
     [InlineData(11, 1, 82, 0, true)]
     [InlineData(11, 1, 82, 1, false)]
     [InlineData(11, 1, 82, 2, false)]
+    [InlineData(11, 0, 2, 0, true)]
+    [InlineData(11, 0, 2, 1, false)]
+    [InlineData(11, 0, 2, 2, false)]
+    [InlineData(11, 1, 2, 0, false)]
     public void ResolvesNumericSlabThicknessWithAnUnambiguousCatalog(
         int type, int mode, int form, int collision, bool resolved)
     {
