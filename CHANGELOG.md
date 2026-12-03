@@ -8,6 +8,8 @@ API between minor releases.
 
 ### Added
 
+- `Db1Document.ReadTransactionIndex()` reads model TimeId counter steps and their id-map sequence references.
+
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.
 - Reinforcement exposes catalog grade and size. Scene JSON and HTML can draw verified straight single bars from an explicitly supplied `rebar_database.inp`.

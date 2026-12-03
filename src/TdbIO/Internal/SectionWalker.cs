@@ -71,6 +71,10 @@ internal static class SectionWalker
         return first;
     }
 
+    /// <summary>The end of the transaction index immediately before the first section's 40-byte lead.</summary>
+    public static int FindTransactionIndexEnd(ReadOnlySpan<byte> payload) =>
+        FindFirstSection(payload) - FirstSectionLead.Length;
+
     /// <summary>Reads sections from <paramref name="start"/> to the end of <paramref name="data"/>, which they must fill
     /// exactly. In <see cref="SectionMode.Db1"/> a section without a key after one with a key is an error.
     /// <paramref name="textEncoding"/> is kept for the typed decoders of the rows (<see cref="TableRow.TextEncoding"/>);

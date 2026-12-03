@@ -79,6 +79,14 @@ offset or line number. A warning never contains text from the file. Warnings are
 | `Db2Document` | A model records file (`.db2`, `xslib.db2` and their `.bak` copies): `Version`, `ModelGuid`, `Records` (in file order, ending exactly at the end of the file) and `Payload`. |
 | `Db2Record` | `Offset`, `Key`, `Count`, `RowSize` and `Rows`: `Count` times one marker byte and `RowSize` bytes, raw. |
 
+`Db1Document.ReadTransactionIndex()` reads the TimeId counter preceding the model tables.
+The `Db1TransactionIndex` exposes `FirstTimeId`, `EndTimeIdExclusive`, the signed counter `Steps` and
+`TrailingSequences`. Each `Db1TransactionStep` contains its starting and next TimeId and the sequence
+number of the associated entry in `IdMap` (zero for an unassociated step). Steps can advance, stay in
+place or move backward. Positive steps can cover overlapping ranges. Keep steps in file order when
+reconstructing the counter. The trailing sequence
+numbers keep repeats. The method returns null for a file without a readable id map or table area.
+
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
