@@ -485,7 +485,7 @@ top-level `planeOperations` array with these links and their geometry. The store
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
 | `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
@@ -497,7 +497,8 @@ values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an ac
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
-placement. The scene also builds straight rectangular parts from their native dimensions and supported placement.
+placement. Without catalog radii the adapter also supports the parametric `L135×85×10` angle. The scene builds
+straight rectangular parts from their native dimensions and supported placement.
 For these reconstructed straight profiles the adapter applies `ModelPlaneOperation.IsFitting` operations by
 projecting an end ring along the reference axis onto the fitting plane. The nearer end of the stored reference
 axis selects the ring. Coincident fittings are combined, conflicting fittings leave the end ring at its base

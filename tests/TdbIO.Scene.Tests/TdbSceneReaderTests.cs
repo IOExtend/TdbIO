@@ -555,6 +555,7 @@ public sealed class TdbSceneReaderTests
         var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
         var mesh = Assert.Single(result.Document.Geometries);
         Assert.Equal(resolved ? 1 : 0, result.CatalogAngleSectionCount);
+        Assert.Equal(0, result.ParametricAngleSectionCount);
         Assert.Equal(resolved ? 0 : 1, result.ProxyBoxCount);
         if (!resolved)
         {
@@ -570,6 +571,30 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(0.087, mesh.Vertices.Max(v => v.Z), 12);
         double expectedArea = (8 * (100 + 80 - 8) + (1 - 9 * Math.Sin(Math.PI / 36)) * (12 * 12 - 2 * 5 * 5)) * 1e-6;
         Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh, endX: 3.75), 12);
+    }
+
+    [Theory]
+    [InlineData(85, true, true)]
+    [InlineData(86, true, false)]
+    [InlineData(85, false, false)]
+    public void ExtrudesTheConfirmedParametricAngleWithSquareToes(double width, bool positioned, bool reconstructed)
+    {
+        var frame = new ModelPartFrame(default, new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("L", new(1, 0, 0, 0), new(2, 3000, 0, 0), type: 2, frame: frame,
+            angleSection: new(135, width, 10), anglePlacement: positioned ? new(20, -50, -35, 5) : null);
+
+        var result = TdbSceneReader.Read(model);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(reconstructed ? 1 : 0, result.ParametricAngleSectionCount);
+        Assert.Equal(reconstructed ? 0 : 1, result.ProxyBoxCount);
+        Assert.Equal(0, result.CatalogAngleSectionCount);
+        if (!reconstructed) return;
+
+        Assert.Equal(0.02, mesh.Vertices.Min(v => v.X), 12);
+        Assert.Equal(2.95, mesh.Vertices.Max(v => v.X), 12);
+        Assert.Contains(mesh.Vertices, v => (v - new Vector3d(0.02, 0.1, 0.015)).Length < 1e-12);
+        double area = (2100 + 225 * (1 - 9 * Math.Sin(Math.PI / 36))) * 1e-6;
+        Assert.Equal(area, MeasureClosedMeshEndArea(mesh, endX: 2.95), 12);
     }
 
     [Theory]

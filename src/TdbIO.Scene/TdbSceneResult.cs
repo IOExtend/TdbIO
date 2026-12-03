@@ -22,7 +22,8 @@ public sealed class TdbSceneResult
         int rectangularSectionCount,
         int catalogChannelSectionCount,
         int taperedISectionCount,
-        int catalogShapeCount)
+        int catalogShapeCount,
+        int parametricAngleSectionCount)
     {
         Document = document;
         Diagnostics = diagnostics;
@@ -39,6 +40,7 @@ public sealed class TdbSceneResult
         CatalogChannelSectionCount = catalogChannelSectionCount;
         TaperedISectionCount = taperedISectionCount;
         CatalogShapeCount = catalogShapeCount;
+        ParametricAngleSectionCount = parametricAngleSectionCount;
     }
 
     /// <summary>The scene, in metres with Z up.</summary>
@@ -75,6 +77,9 @@ public sealed class TdbSceneResult
     /// <summary>Number of parts extruded from a supported angle section of the supplied profile catalog.</summary>
     public int CatalogAngleSectionCount { get; }
 
+    /// <summary>Number of parts extruded from a supported parametric angle without catalog radii.</summary>
+    public int ParametricAngleSectionCount { get; }
+
     /// <summary>Number of parts whose native solid rectangular sections were extruded or swept.</summary>
     public int RectangularSectionCount { get; }
 
@@ -91,7 +96,7 @@ public sealed class TdbSceneResult
     public int ProxyBoxCount =>
         ElementsWithGeometry - CenteredPlateCount - CatalogISectionCount - RoundSectionCount
             - RectangularHollowSectionCount - CatalogAngleSectionCount - RectangularSectionCount - CatalogChannelSectionCount
-            - TaperedISectionCount - CatalogShapeCount;
+            - TaperedISectionCount - CatalogShapeCount - ParametricAngleSectionCount;
 
     /// <summary>Number of converted parts, with or without geometry.</summary>
     public int PartCount { get; }

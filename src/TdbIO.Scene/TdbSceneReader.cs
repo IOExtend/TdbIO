@@ -106,6 +106,7 @@ public static class TdbSceneReader
         int roundSectionCount = 0;
         int rectangularHollowSectionCount = 0;
         int catalogAngleSectionCount = 0;
+        int parametricAngleSectionCount = 0;
         int rectangularSectionCount = 0;
         int catalogChannelSectionCount = 0;
         int taperedISectionCount = 0;
@@ -341,12 +342,24 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (part.AngleSection.HasValue && options.ProfileCatalog is { } angleCatalog &&
-                angleCatalog.TryGetAngleSection(part.Profile, out var angle) &&
-                CatalogAngleSectionMesh.Create(nextGeomId, part, start, end, angle) is { } angleMesh)
+            if (part.AngleSection is { } angleSection)
             {
-                if (AddSectionGeometry(angleMesh)) catalogAngleSectionCount++;
-                continue;
+                if (options.ProfileCatalog is { } angleCatalog &&
+                    angleCatalog.TryGetAngleSection(part.Profile, out var angle) && angle.Section == angleSection &&
+                    AngleSectionMesh.Create(nextGeomId, part, start, end, angleSection, angle.RootRadius, angle.ToeRadius)
+                        is { } angleMesh)
+                {
+                    if (AddSectionGeometry(angleMesh)) catalogAngleSectionCount++;
+                    continue;
+                }
+                // The saved parametric profile has a 15 mm root and square toes.
+                if (angleSection is { Height: 135, Width: 85, Thickness: 10 } &&
+                    AngleSectionMesh.Create(nextGeomId, part, start, end, angleSection, rootRadius: 15, toeRadius: 0)
+                        is { } parametricAngle)
+                {
+                    if (AddSectionGeometry(parametricAngle)) parametricAngleSectionCount++;
+                    continue;
+                }
             }
 
             if (part.ChannelSectionPlacement.HasValue && options.ProfileCatalog is { } channelCatalog &&
@@ -550,7 +563,7 @@ public static class TdbSceneReader
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
-            catalogShapeCount);
+            catalogShapeCount, parametricAngleSectionCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch
