@@ -76,6 +76,7 @@ public sealed class ReinforcementTests
         Assert.Equal(new ReinforcementSubtype9Attributes(70, "bar family", "unknown", "size label", "", 25.5),
             definition.Attributes);
         Assert.Equal([42, 41], definition.Elements8.Select(element => element.Id));
+        Assert.All(definition.Elements8, element => Assert.Null(element.StoredSettings));
         Assert.Null(definition.Elements8[0].Points);
         var element = definition.Elements8[1];
         Assert.Equal(91, element.PointListId);
@@ -84,6 +85,13 @@ public sealed class ReinforcementTests
         Assert.Equal(43, second.Id);
         Assert.Equal(92, second.PointListId);
         Assert.Equal(new GeometryListPoint(new ModelVector3D(5, 6, 7), 40), Assert.Single(second.Points!));
+        var saved = Assert.IsType<ReinforcementSubtype9Settings>(second.StoredSettings);
+        Assert.Equal(80, saved.Id);
+        Assert.Equal(81, saved.SettingsId);
+        Assert.Equal(82, saved.ValueListId);
+        Assert.Equal(7, saved.Field20);
+        Assert.Equal(11, saved.Field24);
+        Assert.Equal([15.5, 0, -7.25], saved.Values);
 
         var withoutFirstList = Assert.IsType<ModelReinforcementSubtype9Definition>(
             model.FindReinforcement(21)?.StoredSubtype9Definition);
@@ -92,6 +100,28 @@ public sealed class ReinforcementTests
         Assert.Null(model.FindReinforcement(22)?.StoredSubtype9Definition);
         Assert.Empty(model.FindReinforcement(20)!.ReferencePath);
         Assert.Null(model.FindReinforcement(20)!.Size);
+    }
+
+    [Fact]
+    public void ReadsSubtype9PointsWhenTheLinkedSettingsAreInactive()
+    {
+        var document = OpenSubtype9(settingsMarker: 12);
+        var definition = document.ReadModel().FindReinforcement(20)!.StoredSubtype9Definition!;
+        var element = Assert.Single(definition.Elements12);
+        Assert.Null(element.StoredSettings);
+        Assert.Single(element.Points!);
+    }
+
+    [Theory]
+    [InlineData(82, "cycle")]
+    [InlineData(90, "missing reinforcement point block")]
+    public void ReportsMalformedSubtype9ValueListsAtTheContinuation(int continuation, string message)
+    {
+        var document = OpenSubtype9(valueContinuation: continuation);
+        TableRow block = document.ReadTables().Single(section => section.Key == 52).Rows[1];
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(block.Offset + 5, error.Offset);
+        Assert.Contains(message, error.Message);
     }
 
     [Theory]
@@ -480,10 +510,15 @@ public sealed class ReinforcementTests
         Assert.Contains("line 3", error.Message);
     }
 
-    private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42)
+    private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42,
+        int valueContinuation = 83, byte settingsMarker = 4)
     {
         byte[] attributes = Body(58, (0, 70), (8, 71), (12, 72), (16, 73), (20, 74));
         WriteDoubles(attributes, 24, 25.5);
+        byte[] firstValues = Body(120, (0, 82), (4, valueContinuation), (8, 2));
+        WriteDoubles(firstValues, 24, 15.5, 0);
+        byte[] lastValues = Body(120, (0, 83), (8, 1));
+        WriteDoubles(lastValues, 24, -7.25);
         byte[] data = Synthetic.Db1TablesPayload(
             Synthetic.Db1Section(null, 4, [1]),
             Synthetic.Db1Section(1, 72, [1],
@@ -498,6 +533,8 @@ public sealed class ReinforcementTests
                 (4, Synthetic.StringPoolChunk(72, 0, "unknown"u8), 1, 2),
                 (4, Synthetic.StringPoolChunk(73, 0, "size label"u8), 1, 2),
                 (4, Synthetic.StringPoolChunk(74, 0, ""u8), 1, 2)),
+            Synthetic.Db1Section(51, 60, [1], (4, Body(60, (0, 81), (20, 7), (24, 11)), 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, lastValues, 1, 2), (4, firstValues, 1, 2)),
             Synthetic.Db1Section(102, 60, [1],
                 (4, Body(60, (0, 50), (8, 1), (20, 41)), 1, 2),
                 (4, Body(60, (0, 51), (4, next), (8, count), (20, elementId)), 1, 2),
@@ -511,7 +548,8 @@ public sealed class ReinforcementTests
             Synthetic.Db1Section(115, 32, [1],
                 (4, Body(32, (0, 42), (4, 99)), 1, 2),
                 (12, Body(32, (0, 42), (4, 91)), 1, 2)),
-            Synthetic.Db1Section(117, 32, [1], (4, Body(32, (0, 43), (4, 92)), 1, 2)));
+            Synthetic.Db1Section(117, 32, [1], (4, Body(32, (0, 43), (4, 92), (28, 80)), 1, 2)),
+            Synthetic.Db1Section(150, 12, [1], (settingsMarker, Body(12, (0, 80), (4, 81), (8, 82)), 1, 2)));
         using var stream = new MemoryStream(Synthetic.Gzip(data));
         return Assert.IsType<Db1Document>(TdbFile.Open(stream));
 

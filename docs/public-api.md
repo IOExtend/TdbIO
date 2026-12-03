@@ -603,6 +603,9 @@ two table 102 chains in stored order to the table 115 and 117 elements. Each ele
 its referenced table 36 points in their stored coordinate frame. The field names with numeric
 suffixes refer to byte positions in the definition or attribute row. This API exposes the
 stored definition for interoperability. Bar placement and final geometry remain unresolved.
+Each table 117 element can also expose `StoredSettings`. It gives the table 150 link,
+the referenced table 51 settings identifiers and raw fields at bytes 20 and 24, and the
+table 52 scalars in their original order, including zero entries and linked continuation blocks.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and

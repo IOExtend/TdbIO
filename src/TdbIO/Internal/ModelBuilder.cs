@@ -47,10 +47,10 @@ internal static class ModelBuilder
         var coords = new Dictionary<int, ModelCoordsys>(csysRows.Count);
         foreach (var (cs, offset) in csysRows) coords[cs.Id] = new ModelCoordsys(cs.Id, cs.X, cs.Y, cs.Z, cs.Length) { Offset = offset };
 
-        var partAxes = IndexActiveRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
-        var geometryRoots = IndexActiveRows(sections, PartGeometryNodeRow.TableKey, PartGeometryNodeRow.ExpectedRowSize);
-        var geometryPoints = IndexActiveRows(sections, GeometryPointListRow.TableKey, GeometryPointListRow.ExpectedRowSize);
-        var positioning = IndexActiveRows(sections, PositioningRow.TableKey, PositioningRow.ExpectedRowSize);
+        var partAxes = TableRowIndex.Create(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
+        var geometryRoots = TableRowIndex.Create(sections, PartGeometryNodeRow.TableKey, PartGeometryNodeRow.ExpectedRowSize);
+        var geometryPoints = TableRowIndex.Create(sections, GeometryPointListRow.TableKey, GeometryPointListRow.ExpectedRowSize);
+        var positioning = TableRowIndex.Create(sections, PositioningRow.TableKey, PositioningRow.ExpectedRowSize);
 
         var partAttrs = new Dictionary<int, PartAttrRow>(paRows.Count);
         foreach (var pa in paRows) partAttrs[pa.Id] = pa;
@@ -178,7 +178,7 @@ internal static class ModelBuilder
             ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, partAxes);
             ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
             ModelPolybeamPath? polybeamPath = PolybeamPathReader.Read(obj, startPt, endPt, geometry);
-            TableRow? positionRow = FindUniqueRow(positioning, p.PositioningAttrId);
+            TableRow? positionRow = TableRowIndex.FindUnique(positioning, p.PositioningAttrId);
             PositioningRow? position = positionRow?.AsPositioning();
             ModelAngleSection? angle = ParametricSectionReader.ReadAngle(obj, pa, paramStr);
             ModelRectangularSection? rectangle = ParametricSectionReader.ReadRectangle(obj, pa, paramStr);
@@ -252,7 +252,7 @@ internal static class ModelBuilder
         LinkGeometryOperations(sections, partsById);
 
         // 6. Build Bolts and Bolt Holes
-        var boltAttributes = IndexActiveRows(sections, BoltAttrRow.TableKey, BoltAttrRow.ExpectedRowSize);
+        var boltAttributes = TableRowIndex.Create(sections, BoltAttrRow.TableKey, BoltAttrRow.ExpectedRowSize);
         var holesByBolt = new Dictionary<int, List<ModelBoltHole>>();
         foreach (var (h, offset) in holeRows)
         {
@@ -303,7 +303,7 @@ internal static class ModelBuilder
             var numAttrs = numAttrsByObj.GetValueOrDefault(b.Id);
             var strAttrs = strAttrsByObj.GetValueOrDefault(b.Id);
             ModelBoltPointList? pointList = b.PolygonId > 0
-                ? new ModelBoltPointList(b.PolygonId, ReadGeometryPointList(geometryPoints[b.PolygonId], bodyOffset + 20))
+                ? new ModelBoltPointList(b.PolygonId, GeometryPointListReader.Read(geometryPoints[b.PolygonId], bodyOffset + 20))
                 : null;
 
             var bolt = new ModelBolt(
@@ -324,8 +324,8 @@ internal static class ModelBuilder
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
                 HoleSpans = spans,
                 Penetrations = BoltPenetrationReader.Read(holes, spans, pointList),
-                StoredAttributes = FindUniqueRow(boltAttributes, b.BoltAttrId)?.AsBoltAttr(),
-                StoredPositioning = FindUniqueRow(positioning, b.PositioningAttrId)?.AsPositioning(),
+                StoredAttributes = TableRowIndex.FindUnique(boltAttributes, b.BoltAttrId)?.AsBoltAttr(),
+                StoredPositioning = TableRowIndex.FindUnique(positioning, b.PositioningAttrId)?.AsPositioning(),
                 StoredPointList = pointList
             };
 
@@ -540,7 +540,7 @@ internal static class ModelBuilder
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         LinkReinforcementHosts(sections, reinforcements, FindObject);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
-        LinkReinforcementSubtype9(sections, reinforcements, stringPool, geometryPoints);
+        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints);
 
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
@@ -584,109 +584,26 @@ internal static class ModelBuilder
         }
     }
 
-    private static void LinkReinforcementSubtype9(IReadOnlyList<TableSection> sections,
-        IReadOnlyList<ModelReinforcement> reinforcements, IReadOnlyDictionary<int, string> stringPool,
-        ILookup<int, TableRow> geometryPoints)
-    {
-        if (!reinforcements.Any(reinforcement => reinforcement.Subtype == 9)) return;
-        var definitions = IndexActiveRows(sections, 113, 28, alternateRowSize: 36);
-        if (definitions.Count == 0) return;
-
-        var attributes = IndexActiveRows(sections, 114, 58);
-        var blocks = IndexActiveRows(sections, 102, 60);
-        var elements8 = IndexActiveRows(sections, 115, 28, alternateRowSize: 32);
-        var elements12 = IndexActiveRows(sections, 117, 32);
-        foreach (var reinforcement in reinforcements)
-        {
-            if (reinforcement.Subtype != 9 || FindUniqueRow(definitions, reinforcement.Id) is not { } definition)
-                continue;
-
-            const int elements8Offset = 8;
-            const int elements12Offset = 12;
-            var body = definition.Body.Span;
-            if (body[16..].IndexOfAnyExcept((byte)0) >= 0) continue;
-            long offset = definition.Offset + 1;
-            var attribute = ReadReinforcementSubtype9Attributes(FindUniqueRow(attributes, Bytes.I32(body, 4)), stringPool);
-            reinforcement.StoredSubtype9Definition = new ModelReinforcementSubtype9Definition(attribute,
-                ReadReinforcementSubtype9Elements(Bytes.I32(body, elements8Offset), offset + elements8Offset,
-                    blocks, elements8, geometryPoints),
-                ReadReinforcementSubtype9Elements(Bytes.I32(body, elements12Offset), offset + elements12Offset,
-                    blocks, elements12, geometryPoints));
-        }
-    }
-
-    private static ReinforcementSubtype9Attributes? ReadReinforcementSubtype9Attributes(TableRow? row,
-        IReadOnlyDictionary<int, string> stringPool)
-    {
-        if (row is not { } attribute) return null;
-        var body = attribute.Body.Span;
-        double value = Bytes.F64(body, 24);
-        if (!double.IsFinite(value))
-            throw FormatError.At("reinforcement subtype-9 attribute value must be finite", attribute.Offset + 25);
-
-        return new ReinforcementSubtype9Attributes(Bytes.I32(body, 0),
-            stringPool.GetValueOrDefault(Bytes.I32(body, 8)), stringPool.GetValueOrDefault(Bytes.I32(body, 12)),
-            stringPool.GetValueOrDefault(Bytes.I32(body, 16)), stringPool.GetValueOrDefault(Bytes.I32(body, 20)), value);
-    }
-
-    private static IReadOnlyList<ReinforcementSubtype9Element> ReadReinforcementSubtype9Elements(int id, long linkOffset,
-        ILookup<int, TableRow> blocks, ILookup<int, TableRow> elements, ILookup<int, TableRow> geometryPoints)
-    {
-        if (id == 0) return [];
-        const int nextOffset = 4;
-        const int countOffset = 8;
-        const int firstElementOffset = 20;
-        const int pointsOffset = 4;
-        var seen = new HashSet<int>();
-        var result = new List<ReinforcementSubtype9Element>();
-        while (id != 0)
-        {
-            if (!seen.Add(id))
-                throw FormatError.At("cycle in reinforcement subtype-9 list blocks", linkOffset);
-            if (FindUniqueRow(blocks, id) is not { } block)
-                throw FormatError.At("missing or ambiguous reinforcement subtype-9 list block", linkOffset);
-            var body = block.Body.Span;
-            long offset = block.Offset + 1;
-            int count = Bytes.I32(body, countOffset);
-            if (count < 0 || count > (body.Length - firstElementOffset) / sizeof(int))
-                throw FormatError.At("invalid reinforcement subtype-9 list count", offset + countOffset);
-            for (int i = 0; i < count; i++)
-            {
-                int at = firstElementOffset + i * sizeof(int);
-                int elementId = Bytes.I32(body, at);
-                if (FindUniqueRow(elements, elementId) is not { } element)
-                    throw FormatError.At("missing or ambiguous reinforcement subtype-9 element", offset + at);
-
-                int pointListId = Bytes.I32(element.Body.Span, pointsOffset);
-                var points = ReadGeometryPointList(geometryPoints[pointListId], element.Offset + 1 + pointsOffset);
-                result.Add(new ReinforcementSubtype9Element(elementId, pointListId, points));
-            }
-            id = Bytes.I32(body, nextOffset);
-            linkOffset = offset + nextOffset;
-        }
-        return result.AsReadOnly();
-    }
-
     private static void LinkReinforcementGeometry(IReadOnlyList<TableSection> sections,
         IReadOnlyList<ModelReinforcement> reinforcements, ILookup<int, TableRow> directions,
         IReadOnlyDictionary<int, string> stringPool)
     {
         if (reinforcements.Count == 0) return;
-        var definitions = IndexActiveRows(sections, ReinforcementPathReader.DefinitionTableKey,
+        var definitions = TableRowIndex.Create(sections, ReinforcementPathReader.DefinitionTableKey,
             ReinforcementPathReader.DefinitionRowSize);
         if (definitions.Count == 0) return;
 
-        var origins = IndexActiveRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
-        var points = IndexActiveRows(sections, ReinforcementPathReader.PointTableKey, ReinforcementPathReader.PointRowSize);
-        var attributes = IndexActiveRows(sections, ReinforcementPathReader.AttributeTableKey, ReinforcementPathReader.AttributeRowSize);
-        var settings = IndexActiveRows(sections, ReinforcementPathReader.SettingsTableKey, ReinforcementPathReader.SettingsRowSize);
+        var origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
+        var points = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey, ReinforcementPathReader.PointRowSize);
+        var attributes = TableRowIndex.Create(sections, ReinforcementPathReader.AttributeTableKey, ReinforcementPathReader.AttributeRowSize);
+        var settings = TableRowIndex.Create(sections, ReinforcementPathReader.SettingsTableKey, ReinforcementPathReader.SettingsRowSize);
         foreach (var reinforcement in reinforcements)
         {
-            if (FindUniqueRow(definitions, reinforcement.Id) is not { } definition) continue;
-            TableRow? attribute = FindUniqueRow(attributes,
+            if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is not { } definition) continue;
+            TableRow? attribute = TableRowIndex.FindUnique(attributes,
                 Bytes.I32(definition.Body.Span, ReinforcementPathReader.AttributeIdOffset));
             TableRow? setting = attribute is { } stored
-                ? FindUniqueRow(settings, Bytes.I32(stored.Body.Span, ReinforcementPathReader.SettingsIdOffset))
+                ? TableRowIndex.FindUnique(settings, Bytes.I32(stored.Body.Span, ReinforcementPathReader.SettingsIdOffset))
                 : null;
             if (reinforcement.Subtype is 0 or 1)
             {
@@ -705,11 +622,11 @@ internal static class ModelBuilder
             }
             if (reinforcement.Subtype == 1)
                 reinforcement.Distribution = ReadReinforcementDistribution(definition, attribute, setting, points);
-            if (FindUniqueRow(origins, reinforcement.Id) is not { } origin) continue;
+            if (TableRowIndex.FindUnique(origins, reinforcement.Id) is not { } origin) continue;
             const int idOffset = ReinforcementPathReader.ReferencePathIdOffset;
             int first = Bytes.I32(definition.Body.Span, idOffset);
             CoordsysRow frame = origin.AsCoordsys();
-            if (first == 0 || FindUniqueRow(directions, frame.AttrId) is not { } basis)
+            if (first == 0 || TableRowIndex.FindUnique(directions, frame.AttrId) is not { } basis)
                 continue;
 
             reinforcement.ReferencePath = ReinforcementPathReader.Read(first, definition.Offset + 1 + idOffset,
@@ -832,7 +749,7 @@ internal static class ModelBuilder
     }
 
     private static bool IsZeroReinforcementBlock(ILookup<int, TableRow> blocks, int id, int size) =>
-        FindUniqueRow(blocks, id) is { } block &&
+        TableRowIndex.FindUnique(blocks, id) is { } block &&
         Bytes.I32(block.Body.Span, ReinforcementPathReader.NextBlockIdOffset) == 0 &&
         Bytes.I32(block.Body.Span, ReinforcementPathReader.ComponentCountOffset) == size &&
         block.Body.Span[ReinforcementPathReader.CoordinatesOffset..].IndexOfAnyExcept((byte)0) < 0;
@@ -844,7 +761,7 @@ internal static class ModelBuilder
         long offset = definition.Offset + 1;
         int spacingOffset = ReinforcementPathReader.SpacingValuesIdOffset;
         int placementOffset = ReinforcementPathReader.PlacementPointsIdOffset;
-        var values = ReinforcementPathReader.ReadSpacingValues(Bytes.I32(body, spacingOffset), offset + spacingOffset, blocks);
+        var values = ReinforcementPathReader.ReadScalarValues(Bytes.I32(body, spacingOffset), offset + spacingOffset, blocks);
         var placement = ReinforcementPathReader.ReadPlacementPoints(Bytes.I32(body, placementOffset), offset + placementOffset, blocks);
 
         int? mode = null;
@@ -878,18 +795,18 @@ internal static class ModelBuilder
             .ToArray();
         if (rows.Length == 0) return [];
 
-        var origins = IndexActiveRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
+        var origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
         var operations = new List<ModelPlaneOperation>();
         var byTarget = new Dictionary<ModelObject, List<ModelPlaneOperation>>();
         foreach (var row in rows)
         {
             RelationRow relation = row.AsRelation();
             if (findObject(relation.Id1) is not { } target || findObject(relation.Id2) is not { } operand ||
-                operand.Type != relation.Type || FindUniqueRow(origins, operand.Id) is not { } origin)
+                operand.Type != relation.Type || TableRowIndex.FindUnique(origins, operand.Id) is not { } origin)
                 continue;
 
             CoordsysRow coordinates = origin.AsCoordsys();
-            if (FindUniqueRow(directions, coordinates.AttrId) is not { } basis)
+            if (TableRowIndex.FindUnique(directions, coordinates.AttrId) is not { } basis)
                 continue;
 
             long bodyOffset = origin.Offset + 1;
@@ -979,32 +896,9 @@ internal static class ModelBuilder
 
         PartGeometryNodeRow root = rootRow.AsPartGeometryNode();
         IReadOnlyList<GeometryListPoint>? list = root.PointListId is int id
-            ? ReadGeometryPointList(points[id], rootRow.Offset + 1 + 16)
+            ? GeometryPointListReader.Read(points[id], rootRow.Offset + 1 + 16)
             : null;
         return new ModelPartGeometry(root, list);
-    }
-
-    private static IReadOnlyList<GeometryListPoint>? ReadGeometryPointList(IEnumerable<TableRow> rows, long linkOffset)
-    {
-        TableRow[] blocks = rows.OrderBy(row => Bytes.I32(row.Body.Span, GeometryPointListRow.BlockIndexOffset)).ToArray();
-        if (blocks.Length == 0) return null;
-
-        var points = new List<GeometryListPoint>();
-        for (int i = 0; i < blocks.Length; i++)
-        {
-            TableRow row = blocks[i];
-            GeometryPointListRow block = row.AsGeometryPointList();
-            if (block.BlockIndex != i)
-                throw FormatError.At("geometry point list block indices must be consecutive", row.Offset + 1 + GeometryPointListRow.BlockIndexOffset);
-
-            points.AddRange(block.Points);
-            if (!block.HasEndMarker) continue;
-            if (i != blocks.Length - 1)
-                throw FormatError.At("geometry point list ends before its last block",
-                    row.Offset + 1 + GeometryPointListRow.CodeOffset + block.Points.Count * sizeof(int));
-            return points.AsReadOnly();
-        }
-        throw FormatError.At("geometry point list has no end marker", linkOffset);
     }
 
     private static (ModelPlateGeometry? ExplicitPlate, ModelPlateGeometry? NumericPlate) ReadPlateGeometry(
@@ -1077,22 +971,6 @@ internal static class ModelBuilder
             _ => null,
         };
     }
-
-    private static TableRow? FindUniqueRow(ILookup<int, TableRow> rows, int id)
-    {
-        if (id <= 0) return null;
-        using var matches = rows[id].GetEnumerator();
-        if (!matches.MoveNext()) return null;
-        TableRow row = matches.Current;
-        return matches.MoveNext() ? null : row;
-    }
-
-    private static ILookup<int, TableRow> IndexActiveRows(IReadOnlyList<TableSection> sections, int key,
-        int rowSize, int idOffset = 0, int? alternateRowSize = null) =>
-        sections.Where(section => section.Key == key && (section.RowSize == rowSize || section.RowSize == alternateRowSize))
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive)
-            .ToLookup(row => Bytes.I32(row.Body.Span, idOffset));
 
     private static TableRow? FindLinkedRow(ILookup<int, TableRow> index, int id, long offset, string name)
     {

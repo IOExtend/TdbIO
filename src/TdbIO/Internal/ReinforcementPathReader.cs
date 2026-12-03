@@ -64,7 +64,7 @@ internal static class ReinforcementPathReader
         return (x, y, z);
     }
 
-    internal static IReadOnlyList<double> ReadSpacingValues(int id, long linkOffset, ILookup<int, TableRow> blocks) =>
+    internal static IReadOnlyList<double> ReadScalarValues(int id, long linkOffset, ILookup<int, TableRow> blocks) =>
         id == 0 ? [] : ReadScalars(id, linkOffset, blocks).Select(component => component.Value).ToList().AsReadOnly();
 
     internal static IReadOnlyList<double> ReadBendRadii(int id, long linkOffset, ILookup<int, TableRow> blocks)

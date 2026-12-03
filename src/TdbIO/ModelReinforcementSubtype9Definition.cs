@@ -23,4 +23,18 @@ public readonly record struct ReinforcementSubtype9Attributes(
 /// <param name="Id">The element identifier in table 115 or 117.</param>
 /// <param name="PointListId">The referenced table 36 point-list identifier.</param>
 /// <param name="Points">The points in stored order and in their stored coordinate frame, when resolved.</param>
-public readonly record struct ReinforcementSubtype9Element(int Id, int PointListId, IReadOnlyList<GeometryListPoint>? Points);
+public readonly record struct ReinforcementSubtype9Element(int Id, int PointListId, IReadOnlyList<GeometryListPoint>? Points)
+{
+    /// <summary>The resolved table 150 link and its inputs, when present on a table 117 element.</summary>
+    public ReinforcementSubtype9Settings? StoredSettings { get; internal init; }
+}
+
+/// <summary>Stored settings and scalar inputs referenced by a table 117 element through table 150.</summary>
+/// <param name="Id">The table 150 row identifier.</param>
+/// <param name="SettingsId">The stored table 51 settings identifier.</param>
+/// <param name="ValueListId">The first table 52 block identifier, or zero when absent.</param>
+/// <param name="Field20">The raw integer at byte 20 of the table 51 row, when resolved.</param>
+/// <param name="Field24">The raw integer at byte 24 of the table 51 row, when resolved.</param>
+/// <param name="Values">The stored scalars across all table 52 blocks, in link order.</param>
+public sealed record ReinforcementSubtype9Settings(int Id, int SettingsId, int ValueListId, int? Field20,
+    int? Field24, IReadOnlyList<double> Values);
