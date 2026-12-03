@@ -15,6 +15,7 @@ public sealed partial class TeklaModel
     private readonly Dictionary<int, ModelWeld> _weldsById;
     private readonly Lazy<ILookup<int, Db1AttributeReference>> _attributeReferences;
     private readonly Lazy<ILookup<int, Db1NumberingReference>> _numberingReferences;
+    private readonly Lazy<ILookup<int, Db1ModificationEvent>> _modificationEvents;
     private readonly Lazy<Dictionary<int, ModelGeneratedReinforcementMember>> _generatedMembersById;
     private readonly Lazy<ILookup<Guid, ModelGeneratedReinforcementMember>> _generatedMembersByGuid;
 
@@ -36,6 +37,7 @@ public sealed partial class TeklaModel
         Objects = objects ?? Array.Empty<ModelObject>();
         _attributeReferences = new(() => Document.ReadAttributeReferences().ToLookup(reference => reference.ObjectId));
         _numberingReferences = new(() => Document.ReadNumberingReferences().ToLookup(reference => reference.Association.Id));
+        _modificationEvents = new(() => Document.ReadModificationEvents().ToLookup(item => item.Modification.Id));
         _generatedMembersById = new(() => GeneratedReinforcementGroups.SelectMany(group => group.Members)
             .DistinctBy(member => member.Id).ToDictionary(member => member.Id));
         _generatedMembersByGuid = new(() => _generatedMembersById.Value.Values
@@ -178,6 +180,12 @@ public sealed partial class TeklaModel
     /// <remarks>The first call indexes the saved table 105 rows of the source document.</remarks>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
     public IEnumerable<Db1NumberingReference> GetNumberingReferences(int objectId) => _numberingReferences.Value[objectId];
+
+    /// <summary>Gets saved modification events by the object identifier in the event body.</summary>
+    /// <returns>The matching events in file order, including superseded rows.</returns>
+    /// <remarks>The first call indexes the saved table 132 rows of the source document.</remarks>
+    /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
+    public IEnumerable<Db1ModificationEvent> GetModificationEvents(int objectId) => _modificationEvents.Value[objectId];
 
     /// <summary>Serializes the decoded model to a JSON string.</summary>
     /// <param name="indented">Whether to format the JSON with indentation.</param>

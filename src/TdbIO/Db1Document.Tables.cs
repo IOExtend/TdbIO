@@ -31,6 +31,12 @@ public sealed partial class Db1Document
     public IEnumerable<Db1NumberingReference> ReadNumberingReferences() =>
         SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1NumberingReferenceReader.Read(ReadTables());
 
+    /// <summary>Reads saved table 132 modification events, including superseded rows.</summary>
+    /// <returns>The events in file order with their supported object and dependency references.</returns>
+    /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
+    public IEnumerable<Db1ModificationEvent> ReadModificationEvents() =>
+        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ModificationEventReader.Read(ReadTables());
+
     /// <summary>Reads active owner records from the 164- and 180-byte layouts of table 62.</summary>
     /// <returns>The supported owner records in file order, or an empty list when there are none.</returns>
     /// <remarks>The text fields may contain personal information.</remarks>

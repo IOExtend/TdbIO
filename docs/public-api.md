@@ -100,6 +100,13 @@ positive identifier resolves to a unique table 94, 95 or 96 row. Use
 `TeklaModel.GetNumberingReferences(objectId)` to select the rows for a stored identifier,
 including for a generated member. The association's `Field4` remains the original value.
 
+`Db1Document.ReadModificationEvents()` returns table 132 events with their markers and
+transaction bounds. `TeklaModel.GetModificationEvents(objectId)` selects the rows for
+a saved object identifier. The event can resolve an object row with the same marker.
+Codes 5 and 52 reference another table 132 event when the dependency ID resolves uniquely.
+For code 53, a table 38 or 39 row must match the dependency ID, object ID, marker,
+and a TimeId one less than the saved time reference. Other codes expose their stored values.
+
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.

@@ -1,0 +1,90 @@
+using System.Buffers.Binary;
+using Xunit;
+using static TdbIO.Tests.Synthetic;
+
+namespace TdbIO.Tests;
+
+public sealed class Db1ModificationEventTests
+{
+    [Fact]
+    public void ResolvesSavedObjectAndDependencyRowsInEventOrder()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30), 1, 4), (12, Body(72, 31), 2, 7)),
+            Db1Section(38, 24, [1], (4, Body(24, 500, 0, 30), 81, 83)),
+            Db1Section(39, 24, [1], (12, Body(24, 501, 0, 31), 21, 34)),
+            Db1Section(132, 20, [1],
+                (12, Body(20, 17, 31, 98, 0, 15), 18, 20),
+                (4, Body(20, 18, 30, 52, 17, 50), 19, 19),
+                (4, Body(20, 19, 30, 5, 18, 51), 20, 20),
+                (4, Body(20, 20, 30, 53, 500, 82), 21, 21),
+                (12, Body(20, 21, 31, 53, 501, 35), 22, 25),
+                (4, Body(20, 22, 30, 54, 18, 28), 23, 23),
+                (4, Body(20, 23, 30, 101, 0, 27), 24, 24)));
+
+        var events = document.ReadModificationEvents().ToArray();
+        Assert.Equal([17, 18, 19, 20, 21, 22, 23], events.Select(item => item.Modification.ModificationId));
+        Assert.True(events[0].Row.IsDeleted);
+        Assert.Equal(20L, events[0].Row.DeletionTimeId);
+        Assert.Equal(31, events[0].ObjectRow!.Value.AsObject().Id);
+        Assert.True(events[0].ObjectRow!.Value.IsDeleted);
+        Assert.Equal(30, events[1].ObjectRow!.Value.AsObject().Id);
+        Assert.Equal(132, events[1].DependencyTableKey);
+        Assert.Equal(events[0].Row, events[1].DependencyRow);
+        Assert.Equal(events[1].Row, events[2].DependencyRow);
+        Assert.Equal(38, events[3].DependencyTableKey);
+        Assert.Equal(500, events[3].DependencyRow!.Value.AsNumAttr().Id);
+        Assert.Equal(39, events[4].DependencyTableKey);
+        Assert.True(events[4].DependencyRow!.Value.IsDeleted);
+        Assert.Null(events[5].DependencyRow);
+        Assert.Null(events[6].ObjectRow);
+
+        var model = document.ReadModel();
+        Assert.Equal(events.Where(item => item.Modification.Id == 30), model.GetModificationEvents(30));
+        Assert.Empty(model.GetModificationEvents(999));
+    }
+
+    [Fact]
+    public void KeepsUnresolvedRowsWithAmbiguousOrInconsistentReferences()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30), 1, 4), (4, Body(72, 30), 3, 5)),
+            Db1Section(38, 24, [1],
+                (4, Body(24, 500, 0, 30), 81, 83),
+                (4, Body(24, 501, 0, 99), 81, 83),
+                (12, Body(24, 502, 0, 30), 81, 83)),
+            Db1Section(39, 24, [1], (4, Body(24, 500, 0, 30), 81, 83)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 50, 30, 53, 500, 82), 70, 70),
+                (4, Body(20, 50, 30, 53, 500, 92), 71, 71),
+                (4, Body(20, 51, 30, 52, 50, 82), 72, 72),
+                (4, Body(20, 52, 30, 53, 501, 82), 73, 73),
+                (4, Body(20, 53, 30, 53, 502, 82), 74, 74),
+                (4, Body(20, 54, 30, 5, 900, 82), 75, 75)));
+
+        var events = document.ReadModificationEvents().ToArray();
+
+        Assert.Equal(6, events.Length);
+        Assert.All(events, item =>
+        {
+            Assert.Null(item.ObjectRow);
+            Assert.Null(item.DependencyRow);
+            Assert.Null(item.DependencyTableKey);
+        });
+    }
+
+    private static Db1Document Model(params byte[][] sections)
+    {
+        byte[] data = Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]);
+        using var stream = new MemoryStream(Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
+    private static byte[] Body(int size, params int[] values)
+    {
+        var body = new byte[size];
+        for (int index = 0; index < values.Length; index++)
+            BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(index * sizeof(int)), values[index]);
+        return body;
+    }
+}

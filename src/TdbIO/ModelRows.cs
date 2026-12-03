@@ -847,10 +847,10 @@ public readonly record struct BoltRow(int Id, int BoltAttrId, int PositioningAtt
 
 /// <summary>Decoded row of table 132 (<c>object_modification</c>, size 20): object modification timestamp and dependency.</summary>
 /// <param name="ModificationId">The modification event identifier (primary key).</param>
-/// <param name="Id">The object identifier that was modified.</param>
+/// <param name="Id">The stored object identifier or the sentinel value in initialization events.</param>
 /// <param name="ModType">The modification type code.</param>
-/// <param name="DependencyId">The dependency object identifier.</param>
-/// <param name="ModTime">The modification timestamp identifier.</param>
+/// <param name="DependencyId">The stored dependency identifier. Its target table depends on the type code.</param>
+/// <param name="ModTime">The stored time reference at byte 16.</param>
 public readonly record struct ObjectModificationRow(int ModificationId, int Id, int ModType, int DependencyId, int ModTime)
 {
     /// <summary>The expected row body size in bytes: 20.</summary>
