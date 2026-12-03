@@ -11,6 +11,20 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static ModelRectangularMemberGeometry? ReadRectangularCut(ModelPart part)
+    {
+        const double toolFrameTolerance = 0.001;
+        if (part is not { Type: 11, Subtype: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame: { } local,
+                RectangularSection: { } section, RectangularSectionPlacement: { } placement } ||
+            Read(start, end, local.Axes, placement.StartOffset, placement.EndOffset, placement.HeightOffset,
+                placement.WidthOffset, toolFrameTolerance) is not { } frame ||
+            !(double.Hypot(double.Hypot(frame.Start.X - local.Origin.X, frame.Start.Y - local.Origin.Y),
+                frame.Start.Z - local.Origin.Z) <= toolFrameTolerance))
+            return null;
+
+        return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+    }
+
     internal static ModelAngleMemberGeometry? ReadAngle(ModelPart part)
     {
         if (part is not { AngleSection: { } section, AngleSectionPlacement: { } placement } ||
@@ -129,7 +143,7 @@ internal static class StraightMemberFrameReader
     }
 
     private static PlacedFrame? Read(ModelPoint start, ModelPoint end, CoordsysAxesRow axes,
-        double startOffset, double endOffset, double heightOffset, double widthOffset)
+        double startOffset, double endOffset, double heightOffset, double widthOffset, double referenceEndTolerance = 0)
     {
         var direction = new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z);
         if (direction.Unit() is not { } along || axes.FirstDirection.Unit() is not { } savedAlong ||
@@ -139,8 +153,23 @@ internal static class StraightMemberFrameReader
         const double directionTolerance = 1e-8;
         const double minimumLength = 0.001;
         double length = direction.Dot(along);
-        if (!(length >= minimumLength) || !(length + endOffset - startOffset >= minimumLength) ||
-            !(along.Dot(savedAlong) >= 1 - directionTolerance) || !(Math.Abs(along.Dot(savedHeight)) <= directionTolerance) ||
+        if (!(length >= minimumLength))
+            return null;
+
+        if (!(along.Dot(savedAlong) >= 1 - directionTolerance) || !(Math.Abs(along.Dot(savedHeight)) <= directionTolerance))
+        {
+            // A straight cutting operand can store a reference end just off the saved extrusion axis.
+            length = direction.Dot(savedAlong);
+            var axial = new ModelVector3D(savedAlong.X * length, savedAlong.Y * length, savedAlong.Z * length);
+            if (!(referenceEndTolerance > 0 && length >= minimumLength &&
+                  double.Hypot(double.Hypot(direction.X - axial.X, direction.Y - axial.Y), direction.Z - axial.Z) <= referenceEndTolerance &&
+                  Math.Abs(savedAlong.Dot(savedHeight)) <= directionTolerance))
+                return null;
+            end = end with { X = start.X + axial.X, Y = start.Y + axial.Y, Z = start.Z + axial.Z };
+            along = savedAlong;
+        }
+
+        if (!(length + endOffset - startOffset >= minimumLength) ||
             along.Cross(savedHeight).Unit() is not { } widthAxis)
             return null;
 

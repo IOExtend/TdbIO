@@ -6,7 +6,6 @@ internal static class ConvexPrismCuts
 {
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
     private const double PlaneTolerance = 1e-9;
-    private const double ToolFrameToleranceMetres = 1e-6;
 
     internal static SceneGeometry? ApplyThroughContours(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
         ProfileCatalogDocument? catalog)
@@ -57,18 +56,18 @@ internal static class ConvexPrismCuts
 
     private static CutPlane[]? ReadRectanglePlanes(ModelPart part)
     {
-        if (part is not { Type: 11, Subtype: 0, LocalFrame: { } local, StartPoint: { } start, EndPoint: { } end,
-                RectangularSection: { } section, RectangularSectionPlacement: { } placement } ||
-            SectionExtrusionFrame.Create(local, start, end, ToolFrameToleranceMetres)?.WithOffsets(
-                placement.StartOffset, placement.EndOffset, placement.HeightOffset, placement.WidthOffset) is not { } frame ||
-            (frame.Start - ToMetres(local.Origin)).Length > ToolFrameToleranceMetres)
+        if (part.ResolveRectangularCutGeometry() is not { } tool)
             return null;
 
-        Vector3d width = frame.WidthAxis * (section.Width * Metres / 2);
-        Vector3d height = frame.HeightAxis * (section.Height * Metres / 2);
-        return [new(frame.Start - width, -frame.WidthAxis), new(frame.Start + width, frame.WidthAxis),
-            new(frame.Start - height, -frame.HeightAxis), new(frame.Start + height, frame.HeightAxis),
-            new(frame.Start, -frame.Axis), new(frame.End, frame.Axis)];
+        Vector3d start = ToMetres(tool.StartCenter), end = ToMetres(tool.EndCenter);
+        var axis = new Vector3d(tool.Axis.X, tool.Axis.Y, tool.Axis.Z);
+        var widthAxis = new Vector3d(tool.WidthAxis.X, tool.WidthAxis.Y, tool.WidthAxis.Z);
+        var heightAxis = new Vector3d(tool.HeightAxis.X, tool.HeightAxis.Y, tool.HeightAxis.Z);
+        Vector3d width = widthAxis * (tool.Section.Width * Metres / 2);
+        Vector3d height = heightAxis * (tool.Section.Height * Metres / 2);
+        return [new(start - width, -widthAxis), new(start + width, widthAxis),
+            new(start - height, -heightAxis), new(start + height, heightAxis),
+            new(start, -axis), new(end, axis)];
     }
 
     private static CutPlane[]? ReadPlanes(SceneGeometry mesh, ModelPlateGeometry tool, bool bounded = false)

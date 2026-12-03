@@ -528,6 +528,10 @@ public sealed class ModelPart : ModelObject
     /// <summary>Resolves the base geometry of a supported straight rectangular member before cuts and fittings.</summary>
     public ModelRectangularMemberGeometry? ResolveRectangularMemberGeometry() => Internal.StraightMemberFrameReader.ReadRectangle(this);
 
+    /// <summary>Resolves the finite prism of a supported straight rectangular cutting operand in model millimetres.</summary>
+    /// <returns>The placed prism, or null when the stored section and reference geometry do not agree.</returns>
+    public ModelRectangularMemberGeometry? ResolveRectangularCutGeometry() => Internal.StraightMemberFrameReader.ReadRectangularCut(this);
+
     /// <summary>Resolves a centered straight rectangular tube using an exact section from the supplied catalog.</summary>
     /// <returns>The base geometry in model millimetres, or null when the section or placement is unresolved.</returns>
     public ModelRectangularHollowMemberGeometry? ResolveRectangularHollowMemberGeometry(ProfileCatalogDocument? profileCatalog) =>

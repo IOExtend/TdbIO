@@ -418,6 +418,26 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0.0005, 0, true)]
+    [InlineData(0.002, 0, false)]
+    [InlineData(0, 0.002, false)]
+    public void ResolvesRectangularCutOnlyWhenTheToolReferencesAgree(double endDrift, double originDrift, bool resolved)
+    {
+        var model = SinglePartModel("PL70*14", new(1, 100, 0, 0), new(2, 110, endDrift, 0), type: 11,
+            frame: new(new(100, 5 + originDrift, 0), new(3, new(1, 0, 0), new(0, 1, 0))),
+            rectangularSection: new(70, 14), rectangularPlacement: new(0, 0, 5, 0));
+        var geometry = Assert.Single(model.Parts).ResolveRectangularCutGeometry();
+        if (!resolved)
+        {
+            Assert.Null(geometry);
+            return;
+        }
+
+        Assert.Equal(new ModelRectangularMemberGeometry(new(70, 14), new(100, 5, 0), new(110, 5, 0),
+            new(1, 0, 0), new(0, -1, 0), new(0, 0, 1)), geometry);
+    }
+
+    [Theory]
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(16)]
