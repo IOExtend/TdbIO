@@ -27,7 +27,7 @@ public sealed record ModelReinforcementSubtype9Definition(
 /// <param name="Second">The second endpoint in boundary order.</param>
 public readonly record struct ReinforcementContourSectionSegment(int ElementId, ModelVector3D First, ModelVector3D Second);
 
-/// <summary>The resolved text values and a stored scalar of a table 114 row.</summary>
+/// <summary>The resolved text values and bend radius of a table 114 row.</summary>
 /// <param name="Id">The attribute row identifier.</param>
 /// <param name="Text8">The string referenced at byte 8, when resolved.</param>
 /// <param name="Text12">The string referenced at byte 12, when resolved.</param>
@@ -35,7 +35,20 @@ public readonly record struct ReinforcementContourSectionSegment(int ElementId, 
 /// <param name="Text20">The string referenced at byte 20, when resolved.</param>
 /// <param name="Field24">The raw double-precision value stored at byte 24.</param>
 public readonly record struct ReinforcementSubtype9Attributes(
-    int Id, string? Text8, string? Text12, string? Text16, string? Text20, double Field24);
+    int Id, string? Text8, string? Text12, string? Text16, string? Text20, double Field24)
+{
+    /// <summary>The name stored at byte 8, when resolved.</summary>
+    public string? Name => Text8;
+
+    /// <summary>The reinforcing steel grade stored at byte 12, when resolved.</summary>
+    public string? Grade => Text12;
+
+    /// <summary>The size label stored at byte 16, when resolved.</summary>
+    public string? Size => Text16;
+
+    /// <summary>The stored inner bend radius in millimetres.</summary>
+    public double BendingRadius => Field24;
+}
 
 /// <summary>One element of a stored subtype-9 reinforcement definition.</summary>
 /// <param name="Id">The element identifier in table 115 or 117.</param>

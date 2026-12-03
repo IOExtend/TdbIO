@@ -652,11 +652,11 @@ Supported splice chains can include straight groups of both layouts. The stored
 `ReferencePath` still contains the original coordinates.
 
 `ModelReinforcement.StoredSubtype9Definition` exposes the stored definition for supported
-type-47, subtype-9 objects. It resolves the table 114 text fields and scalar, and follows the
-two table 102 chains in stored order to the table 115 and 117 elements. Each element exposes
-its referenced table 36 points in their stored coordinate frame. The field names with numeric
-suffixes refer to byte positions in the definition or attribute row. This API exposes the
-stored definition for interoperability. Bar placement and final geometry remain unresolved.
+type-47, subtype-9 objects. Its table 114 attributes expose `Name`, `Grade`, `Size` and
+`BendingRadius` (inner radius in millimetres). Native JSON includes these fields and the model
+also exposes the grade and size on `ModelReinforcement`. The original offset-based field names
+are still available. The definition follows the two table 102 chains in stored order to the table 115
+and 117 elements. Each element exposes its referenced table 36 points in their stored coordinate frame.
 Each table 117 element can also expose `StoredSettings`. It gives the table 150 link,
 the referenced table 51 settings identifiers and raw fields at bytes 20 and 24, and the
 table 52 scalars in their original order, including zero entries and linked continuation blocks.

@@ -506,8 +506,8 @@ public sealed class ReinforcementTests
         var model = OpenSubtype9().ReadModel();
         var definition = Assert.IsType<ModelReinforcementSubtype9Definition>(
             model.FindReinforcement(20)?.StoredSubtype9Definition);
-        Assert.Equal(new ReinforcementSubtype9Attributes(70, "bar family", "unknown", "size label", "", 25.5),
-            definition.Attributes);
+        var attributes = Assert.IsType<ReinforcementSubtype9Attributes>(definition.Attributes);
+        Assert.Equal(new ReinforcementSubtype9Attributes(70, "bar family", "unknown", "size label", "", 25.5), attributes);
         Assert.Equal([42, 41], definition.Elements8.Select(element => element.Id));
         Assert.All(definition.Elements8, element => Assert.Null(element.StoredSettings));
         Assert.Null(definition.Elements8[0].Points);
@@ -531,8 +531,21 @@ public sealed class ReinforcementTests
         Assert.Empty(withoutFirstList.Elements8);
         Assert.Equal(43, Assert.Single(withoutFirstList.Elements12).Id);
         Assert.Null(model.FindReinforcement(22)?.StoredSubtype9Definition);
-        Assert.Empty(model.FindReinforcement(20)!.ReferencePath);
-        Assert.Null(model.FindReinforcement(20)!.Size);
+        var source = model.FindReinforcement(20)!;
+        Assert.Empty(source.ReferencePath);
+        Assert.Equal("bar family", attributes.Name);
+        Assert.Equal("unknown", source.Grade);
+        Assert.Equal("size label", source.Size);
+        Assert.Equal(25.5, attributes.BendingRadius);
+        Assert.Null(model.FindReinforcement(22)!.Size);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var exported = json.RootElement.GetProperty("reinforcements").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetInt32() == 20);
+        Assert.Equal("bar family", exported.GetProperty("name").GetString());
+        Assert.Equal("unknown", exported.GetProperty("grade").GetString());
+        Assert.Equal("size label", exported.GetProperty("size").GetString());
+        Assert.Equal(25.5, exported.GetProperty("bendingRadius").GetDouble());
     }
 
     [Fact]

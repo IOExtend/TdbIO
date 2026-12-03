@@ -28,7 +28,14 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
         {
             if (reinforcement.Subtype != 9) continue;
             if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is { } definition)
+            {
                 reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition);
+                if (reinforcement.StoredSubtype9Definition?.Attributes is { } stored)
+                {
+                    reinforcement.Grade = stored.Grade;
+                    reinforcement.Size = stored.Size;
+                }
+            }
             if (TableRowIndex.FindUnique(associations, reinforcement.Id) is { } association)
                 reinforcement.StoredSubtype9Associations = new ReinforcementSubtype9Associations(
                     reader.ReadAssociationIds(association, 4), reader.ReadAssociationIds(association, 8));
