@@ -91,6 +91,9 @@ public sealed partial class TeklaModel
     /// <summary>All active type-90, subtype-0 pour objects in the model.</summary>
     public IReadOnlyList<ModelPourObject> PourObjects { get; internal init; } = [];
 
+    /// <summary>All active type-101, subtype-0 pour units in the model.</summary>
+    public IReadOnlyList<ModelPourUnit> PourUnits { get; internal init; } = [];
+
     /// <summary>All model objects, including parts, assemblies, bolts, welds, reinforcement and connections.</summary>
     public IReadOnlyList<ModelObject> Objects { get; }
 
@@ -123,6 +126,9 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds a pour object by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelPourObject? FindPourObject(int id) => FindObject(id) as ModelPourObject;
+
+    /// <summary>Finds a pour unit by its integer identifier, or returns <c>null</c> if not found.</summary>
+    public ModelPourUnit? FindPourUnit(int id) => FindObject(id) as ModelPourUnit;
 
     /// <summary>Finds reinforcement by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelReinforcement? FindReinforcement(int id) => FindObject(id) as ModelReinforcement;
@@ -244,6 +250,11 @@ public sealed partial class TeklaModel
             CheckAttributes(pour);
         }
 
+        foreach (var unit in PourUnits)
+        {
+            CheckAttributes(unit);
+        }
+
         foreach (var surface in RebarLegSurfaces)
         {
             CheckAttributes(surface);
@@ -305,7 +316,8 @@ public class ModelObject
     public string IfcGuid => Guid != Guid.Empty
         ? Internal.IfcGuid.ToIfcGuid(Guid)
         // Keep derived IDs stable for types previously represented by ModelObject.
-        : Internal.IfcGuid.FromElementId(Id, this is ModelReinforcement or ModelPourObject ? nameof(ModelObject) : GetType().Name);
+        : Internal.IfcGuid.FromElementId(Id,
+            this is ModelReinforcement or ModelPourObject or ModelPourUnit ? nameof(ModelObject) : GetType().Name);
 
     /// <summary>The stored database object type code (e.g. 2 for part, 9 for fitting or 12 for plane cut).</summary>
     public int Type { get; }

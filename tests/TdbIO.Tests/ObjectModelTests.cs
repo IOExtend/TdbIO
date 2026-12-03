@@ -556,6 +556,66 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void PourUnitsResolveReciprocalLinksAndExposeStoredMembers()
+    {
+        byte[] payload = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Body(72, (0, 31), (28, 90)), 1, 1),
+                (4, Body(72, (0, 32), (28, 90)), 1, 1),
+                (4, Body(72, (0, 33), (28, 90)), 1, 1),
+                (4, Body(72, (0, 41), (28, 101)), 1, 1),
+                (4, Body(72, (0, 42), (28, 101)), 1, 1)),
+            Synthetic.Db1Section(16, 60, [1],
+                (4, Body(60, (4, 99), (8, 71), (12, 31)), 1, 1),
+                (4, Body(60, (4, 99), (8, 72), (12, 31)), 1, 1)),
+            Synthetic.Db1Section(100, 90, [1],
+                (4, Body(90, (0, 31), (20, 41)), 1, 1),
+                (4, Body(90, (0, 32), (20, 42)), 1, 1),
+                (4, Body(90, (0, 33), (20, 43)), 1, 1)),
+            Synthetic.Db1Section(135, 70, [1],
+                (12, Body(70, (0, 41), (4, 32)), 1, 2),
+                (4, Body(70, (0, 41), (4, 31)), 2, 2),
+                (4, Body(70, (0, 42), (4, 31)), 1, 1)));
+        using var stream = new MemoryStream(Synthetic.Gzip(payload));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+
+        Assert.Equal(2, model.PourUnits.Count);
+        var unit = model.FindPourUnit(41)!;
+        var pour = model.FindPourObject(31)!;
+        Assert.Same(model.FindObject(41), unit);
+        Assert.Equal(41, pour.PourUnitId);
+        Assert.Same(unit, pour.PourUnit);
+        Assert.Equal(31, unit.PourObjectId);
+        Assert.Same(pour, unit.PourObject);
+        Assert.Equal<int>([71, 72], unit.RelatedObjectIds);
+        Assert.Null(model.FindObject(71));
+        Assert.Equal(new ModelObject(41, Guid.Empty, 101, 0, 0, null, null).IfcGuid, unit.IfcGuid);
+
+        Assert.Equal(42, model.FindPourObject(32)!.PourUnitId);
+        Assert.Null(model.FindPourObject(32)!.PourUnit);
+        Assert.Equal(43, model.FindPourObject(33)!.PourUnitId);
+        Assert.Null(model.FindPourObject(33)!.PourUnit);
+        Assert.Equal(31, model.FindPourUnit(42)!.PourObjectId);
+        Assert.Null(model.FindPourUnit(42)!.PourObject);
+        Assert.Empty(model.FindPourUnit(42)!.RelatedObjectIds);
+
+        using var json = System.Text.Json.JsonDocument.Parse(model.ToJson());
+        var root = json.RootElement;
+        Assert.Equal(2, root.GetProperty("counts").GetProperty("pourUnits").GetInt32());
+        Assert.Equal(41, root.GetProperty("pourObjects")[0].GetProperty("pourUnitId").GetInt32());
+        Assert.Equal(31, root.GetProperty("pourUnits")[0].GetProperty("pourObjectId").GetInt32());
+
+        static byte[] Body(int length, params (int Offset, int Value)[] fields)
+        {
+            var body = new byte[length];
+            foreach (var (offset, value) in fields)
+                BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(offset), value);
+            return body;
+        }
+    }
+
+    [Fact]
     public void PourDetailsRequireAUniqueRecordAndATerminatedType()
     {
         var section = MakeSection(72, 1, Object(31, 0), Object(32, 0), Object(33, 0), Object(34, 1));

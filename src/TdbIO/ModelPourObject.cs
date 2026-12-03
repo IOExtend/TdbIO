@@ -18,6 +18,12 @@ public sealed class ModelPourObject : ModelObject
     /// <summary>The saved pour type name, when available.</summary>
     public string? PourType { get; internal set; }
 
+    /// <summary>The saved pour unit identifier from table 100, when present.</summary>
+    public int? PourUnitId { get; internal set; }
+
+    /// <summary>The pour unit, when both saved references agree.</summary>
+    public ModelPourUnit? PourUnit { get; internal set; }
+
     /// <summary>The distinct saved object identifiers from relationships of type 99, in file order.</summary>
     /// <remarks>These identifiers can include generated members without an entry in <see cref="TeklaModel.Objects"/>.</remarks>
     public IReadOnlyList<int> RelatedObjectIds { get; internal set; } = [];

@@ -444,7 +444,8 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
 | `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
-| `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class` and `PourType` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
+| `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class`, `PourType` and `PourUnitId` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
+| `ModelPourUnit` | An active type-101, subtype-0 object from `TeklaModel.PourUnits` or `FindPourUnit(id)`. Exposes `PourObjectId` from table 135, when present. |
 | `ModelPoint` | 3D coordinate point in millimeters: `Id`, `X`, `Y`, `Z`. |
 | `ModelCoordsys` | Local coordinate system origin and scale: `Id`, `X`, `Y`, `Z`, `Length`. |
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
@@ -452,7 +453,10 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 
 `ModelPourObject.RelatedObjectIds` lists the distinct saved identifiers in relationship row order.
 The list can include generated reinforcement members without a corresponding `FindObject(id)` result.
-Native JSON includes `pourObjects` when the model contains pour objects.
+When table 100 and table 135 reference each other's objects, `ModelPourObject.PourUnit`
+and `ModelPourUnit.PourObject` resolve the pair. In that case the unit exposes the same saved
+member identifiers as the pour object. Native JSON writes each collection when present and
+includes the saved `pourUnitId` and `pourObjectId` links, including unresolved identifiers.
 
 `ModelBolt.StoredPointList` follows the list ID stored in `BoltRow.PolygonId`.
 Its points are in table 36 block order and use the stored coordinate frame.

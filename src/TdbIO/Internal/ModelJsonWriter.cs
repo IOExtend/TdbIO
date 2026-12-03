@@ -42,6 +42,7 @@ internal static class ModelJsonWriter
         if (model.RebarLegSurfaces.Count > 0) writer.WriteNumber("rebarLegSurfaces", model.RebarLegSurfaces.Count);
         if (model.RebarModifiers.Count > 0) writer.WriteNumber("rebarModifiers", model.RebarModifiers.Count);
         if (model.PourObjects.Count > 0) writer.WriteNumber("pourObjects", model.PourObjects.Count);
+        if (model.PourUnits.Count > 0) writer.WriteNumber("pourUnits", model.PourUnits.Count);
         writer.WriteNumber("objects", model.Objects.Count);
         writer.WriteEndObject();
 
@@ -359,6 +360,7 @@ internal static class ModelJsonWriter
         WriteRebarLegSurfaces(writer, model.RebarLegSurfaces);
         WriteRebarModifiers(writer, model.RebarModifiers);
         WritePourObjects(writer, model.PourObjects);
+        WritePourUnits(writer, model.PourUnits);
         writer.WriteEndObject();
     }
 
@@ -373,10 +375,27 @@ internal static class ModelJsonWriter
             writer.WriteString("guid", pour.Guid.ToString("D"));
             if (pour.Class is int @class) writer.WriteNumber("class", @class);
             if (pour.PourType is string type) writer.WriteString("pourType", type);
+            if (pour.PourUnitId is int unitId) writer.WriteNumber("pourUnitId", unitId);
             writer.WriteStartArray("relatedObjectIds");
             foreach (int id in pour.RelatedObjectIds) writer.WriteNumberValue(id);
             writer.WriteEndArray();
             WriteAttributes(writer, pour);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+    }
+
+    private static void WritePourUnits(Utf8JsonWriter writer, IReadOnlyList<ModelPourUnit> units)
+    {
+        if (units.Count == 0) return;
+        writer.WriteStartArray("pourUnits");
+        foreach (var unit in units)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("id", unit.Id);
+            writer.WriteString("guid", unit.Guid.ToString("D"));
+            if (unit.PourObjectId is int pourId) writer.WriteNumber("pourObjectId", pourId);
+            WriteAttributes(writer, unit);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
