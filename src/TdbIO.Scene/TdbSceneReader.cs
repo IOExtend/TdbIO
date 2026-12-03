@@ -586,30 +586,25 @@ public static class TdbSceneReader
         {
             foreach (var bar in model.Reinforcements)
             {
-                if (bar is not { PlaneOperations.Count: 0, Grade: { } grade, Size: { } size } ||
-                    !reinforcementCatalog.TryGetActualDiameter(grade, size, out double diameter))
+                if (bar.ResolveBarGeometry(reinforcementCatalog) is not { } geometry)
                     continue;
 
-                var placement = bar.GroupPlacement;
+                var (grade, size, diameter, centerline, placement) = geometry;
                 SceneGeometry mesh;
-                if ((bar.IsStraightBar || bar.StraightGroup is not null) && bar.ReferencePath is [var start, var end] &&
-                    RoundSectionMesh.CreateStraightBar(nextGeomId, start, end, diameter) is { } cylinder)
+                if (centerline.Arcs.Count == 0)
                 {
+                    if (RoundSectionMesh.CreateStraightBar(nextGeomId, centerline.Vertices[0], centerline.Vertices[1], diameter) is not { } cylinder)
+                        continue;
                     mesh = cylinder;
                     if (placement is null) straightReinforcementCount++;
                     else straightReinforcementGroupCount++;
                 }
-                else if (bar.GetBentPath(diameter) is { } bentPath)
+                else
                 {
-                    mesh = RoundReinforcementMesh.Create(nextGeomId, bentPath, diameter);
+                    mesh = RoundReinforcementMesh.Create(nextGeomId, centerline, diameter);
                     if (placement is null) bentReinforcementCount++;
                     else bentReinforcementGroupCount++;
                 }
-                else
-                {
-                    continue;
-                }
-
                 long elementId = nextElemId++;
                 long parentId = bar.HostId is int host && partElementMap.TryGetValue(host, out long partElementId)
                     ? partElementId

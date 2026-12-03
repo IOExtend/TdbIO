@@ -571,6 +571,9 @@ For supported single-bend or hook-free U-shaped groups, it reconstructs the refe
 `ModelReinforcementPath` gives the ordered segment endpoints and circular segments in model
 coordinates. Each `ModelReinforcementArc` gives the center, centerline radius, unit normal and
 positive sweep angle. Unsupported configurations return `null`.
+`ModelReinforcement.ResolveBarGeometry(catalog)` combines the catalog's actual
+diameter with the supported straight or bent centerline and any group translations.
+The path, diameter and translations use model millimetres.
 `ModelReinforcement.Distribution` and its JSON counterpart `distribution` expose the stored group spacing
 mode, spacing values and local placement points. For code 2, `RequestedBarCount` reads the
 positive integral value in the spacing list or the count stored directly in the supported definition layout. The placement list keeps the original order and zero entries. It describes the

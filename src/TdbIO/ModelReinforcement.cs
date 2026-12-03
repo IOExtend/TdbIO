@@ -45,6 +45,29 @@ public sealed class ModelReinforcement : ModelObject
     public ModelReinforcementPath? GetBentPath(double actualDiameter) =>
         Internal.ReinforcementBendPath.Create(this, actualDiameter);
 
+    /// <summary>Resolves a supported bar section, centerline and any group translations in model millimetres.</summary>
+    /// <param name="catalog">The catalog used to match the exact stored grade and size.</param>
+    /// <returns>The geometry, or null when the diameter, layout or plane operations are unresolved.</returns>
+    public ModelReinforcementBarGeometry? ResolveBarGeometry(ReinforcementCatalog? catalog)
+    {
+        if (catalog is null || this is not { PlaneOperations.Count: 0, Grade: { } grade, Size: { } size } ||
+            !catalog.TryGetActualDiameter(grade, size, out double diameter))
+            return null;
+
+        ModelReinforcementPath? path;
+        if ((IsStraightBar || StraightGroup is not null) && ReferencePath is [var start, var end])
+        {
+            var direction = new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z);
+            path = direction.Unit() is null ? null : new([start, end], []);
+        }
+        else
+        {
+            path = GetBentPath(diameter);
+        }
+
+        return path is null ? null : new(grade, size, diameter, path, GroupPlacement);
+    }
+
     /// <summary>The stored distribution inputs, when present for the reinforcement group.</summary>
     public ReinforcementDistribution? Distribution { get; internal set; }
 

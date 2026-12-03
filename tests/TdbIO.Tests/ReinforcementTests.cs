@@ -235,6 +235,42 @@ public sealed class ReinforcementTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvesOneNativeBarShapeWithItsCatalogDiameterAndTranslations(bool group)
+    {
+        using var stream = new MemoryStream(group ? Synthetic.ElbowReinforcementDb1(true) : Synthetic.StraightReinforcementDb1());
+        var bar = Assert.Single(Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel().Reinforcements);
+        using var source = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var catalog = ReinforcementCatalog.Read(source);
+
+        Assert.Null(bar.ResolveBarGeometry(null));
+        var shape = Assert.IsType<ModelReinforcementBarGeometry>(bar.ResolveBarGeometry(catalog));
+        Assert.Equal("GRADE", shape.Grade);
+        Assert.Equal("SIZE", shape.Size);
+        Assert.Equal(20, shape.ActualDiameter);
+        Assert.Equal(bar.ReferencePath[0], shape.Path.Vertices[0]);
+        Assert.Equal(bar.ReferencePath[^1], shape.Path.Vertices[^1]);
+        if (group)
+        {
+            Assert.Equal(25, Assert.Single(shape.Path.Arcs).Radius);
+            Assert.Same(bar.GroupPlacement, shape.Placement);
+            Assert.Equal(4, shape.Placement!.BarCount);
+        }
+        else
+        {
+            Assert.Empty(shape.Path.Arcs);
+            Assert.Null(shape.Placement);
+            Assert.Equal(bar.ReferencePath, shape.Path.Vertices);
+        }
+
+        using var conflict = new MemoryStream("TEST GRADE SIZE U 16 20\nTEST GRADE SIZE V 16 21"u8.ToArray());
+        Assert.Null(bar.ResolveBarGeometry(ReinforcementCatalog.Read(conflict)));
+        bar.PlaneOperations = [new(new(1, 12, bar.Id, bar.Id, "", 0), bar, bar, default, default, new(1, 0, 0))];
+        Assert.Null(bar.ResolveBarGeometry(catalog));
+    }
+
+    [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 1)]
     [InlineData(true, 2)]
