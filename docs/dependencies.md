@@ -73,6 +73,8 @@ errors and XML documentation off. The library, the adapter, the tool and the tes
 
 `dotnet pack` of the library compares its public API, for both target frameworks, with the last published version
 (`PackageValidationBaselineVersion` in `src/TdbIO/TdbIO.csproj`). An unintended difference fails the pack.
+The release script checks that the engine package has no runtime package dependencies and that each
+framework shipped by the adapter depends on the exact engine version and a stable IOScene lower bound.
 
 With `BuildNativeCoreOnly=true` the library is compiled without the IFC output (`src/TdbIO/Ifc`) and produces no
 package. CI compiles it this way together with `TdbIO.Scene`, which must build on the native engine alone.

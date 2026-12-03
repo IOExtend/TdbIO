@@ -29,6 +29,13 @@ jobs:
       - run: dotnet test tests/TdbIO.Scene.Tests/TdbIO.Scene.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path native-core-check
       - if: matrix.os == 'windows-latest'
         run: dotnet pack TdbIO.slnx -c Release --no-build -o artifacts
+      - name: Check packaged dependencies
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $version = dotnet msbuild src/TdbIO/TdbIO.csproj -getProperty:Version -nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tests/PackageDependencies.Tests.ps1 -Output artifacts -Version $version.Trim()
       - if: matrix.os == 'windows-latest'
         uses: actions/upload-artifact@v7
         with:
