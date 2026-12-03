@@ -767,6 +767,8 @@ public class ObjectModelTests
         Assert.Equal(storedPrefix, part.Prefix);
         Assert.Equal(50, part.StartNumber);
         Assert.Equal(12, part.PositionNumber);
+        Assert.Equal(61, part.FabricationPositionNumber);
+        Assert.Equal(storedPrefix + "61", part.Mark);
 
         var assembly = Assert.Single(model.Assemblies);
         Assert.Equal(300, assembly.Id);

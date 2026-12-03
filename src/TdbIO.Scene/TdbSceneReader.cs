@@ -202,10 +202,10 @@ public static class TdbSceneReader
                 : rootElemId;
 
             string partName = string.IsNullOrEmpty(part.Name) ? "Part" : part.Name;
-            string partMark = $"{part.Prefix}{part.PositionNumber}".Trim();
-            if (!string.IsNullOrEmpty(partMark))
+            string partMark = part.Mark;
+            if (!string.IsNullOrWhiteSpace(partMark))
             {
-                partName = $"{partMark} {partName}";
+                partName = $"{partMark.Trim()} {partName}";
             }
 
             var partElement = new SceneElement
@@ -226,7 +226,7 @@ public static class TdbSceneReader
             void AddPartProp(string name, string? keyNamespace, SceneValue val) =>
                 partProps.Add(new SceneProperty { Name = name, Key = keyNamespace, Value = val });
 
-            AddPartProp("Part Mark", "tekla:part:mark", SceneValue.FromText($"{part.Prefix}{part.PositionNumber}"));
+            AddPartProp("Part Mark", "tekla:part:mark", SceneValue.FromText(partMark));
             AddPartProp("Profile", "tekla:part:profile", SceneValue.FromText(part.Profile));
             AddPartProp("Material", "tekla:part:material", SceneValue.FromText(part.Material));
             AddPartProp("Class", "tekla:part:class", SceneValue.FromInteger(part.Class, part.Class.ToString(CultureInfo.InvariantCulture)));

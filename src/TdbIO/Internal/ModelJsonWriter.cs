@@ -95,10 +95,12 @@ internal static class ModelJsonWriter
             writer.WriteString("profile", p.Profile);
             if (p.CatalogShapeId is { } shapeId) writer.WriteString("catalogShapeId", shapeId);
             writer.WriteString("material", p.Material);
-            writer.WriteString("mark", $"{p.Prefix}{p.PositionNumber}");
+            writer.WriteString("mark", p.Mark);
             writer.WriteString("prefix", p.Prefix);
             writer.WriteNumber("startNumber", p.StartNumber);
             writer.WriteNumber("positionNumber", p.PositionNumber);
+            if (p.FabricationPositionNumber is long fabricationPosition)
+                writer.WriteNumber("fabricationPositionNumber", fabricationPosition);
             writer.WriteNumber("class", p.Class);
             writer.WriteString("finish", p.Finish);
             WriteFiniteNumber(writer, "length", p.Length, p.LengthOffset);

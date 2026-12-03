@@ -125,6 +125,8 @@ API between minor releases.
 
 ### Fixed
 
+- Part marks now apply the series start number in native JSON, scene and IFC. The stored position remains available, and native JSON includes the resolved fabrication position when available.
+
 - The object model follows the numbering entry ID at offset 8 of table 105 to resolve part and assembly marks.
 
 - Finite straight PL cuts can rebuild thin cut-wall caps and use the stored tool axis when the reference end is slightly displaced.

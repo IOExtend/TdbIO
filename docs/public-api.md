@@ -400,7 +400,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Reinforcements`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`, `FindReinforcement(id)`. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
 | `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
-| `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
+| `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
 | `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
@@ -448,6 +448,11 @@ use a matching stored gap count and perpendicular span.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
+
+For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
+When the series start and `FPos` are positive, `FabricationPositionNumber` and
+the JSON field `fabricationPositionNumber` contain `StartNumber + FPos - 1`.
+The native JSON, scene and IFC use this number in the part mark. If it is unavailable, the mark uses the stored position.
 
 Use `ModelPart.LocalFrame` for the part's stored coordinate frame. It resolves the direction ID
 in table 10 against active rows of table 47. Native JSON includes `localFrame` with the origin,

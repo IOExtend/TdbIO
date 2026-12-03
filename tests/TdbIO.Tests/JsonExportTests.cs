@@ -1,10 +1,38 @@
 using System.Text.Json;
+using TdbIO.Scene;
 using Xunit;
 
 namespace TdbIO.Tests;
 
 public class JsonExportTests
 {
+    [Theory]
+    [InlineData(250, 7, 256L, "B256")]
+    [InlineData(1, 7, 7L, "B7")]
+    [InlineData(250, 0, null, "B0")]
+    [InlineData(0, 7, null, "B7")]
+    [InlineData(int.MaxValue, int.MaxValue, 4294967293L, "B4294967293")]
+    public void PartMarkUsesTheSeriesStartAndKeepsTheStoredPosition(
+        int startNumber, int storedPosition, long? expectedPosition, string expectedMark)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var part = new ModelPart(1, Guid.Empty, 2, 0, 1, null, null, "BEAM", "HEA300", "S355", "B",
+            startNumber, storedPosition, 1, "", new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 1000, 0, 0), 1000, null);
+        var model = new TeklaModel(doc, doc.ModelGuid, [], [part], [], [], [part]);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var record = Assert.Single(json.RootElement.GetProperty("parts").EnumerateArray());
+        Assert.Equal(expectedMark, record.GetProperty("mark").GetString());
+        Assert.Equal(storedPosition, record.GetProperty("positionNumber").GetInt32());
+        long? actualPosition = record.TryGetProperty("fabricationPositionNumber", out var number) ? number.GetInt64() : null;
+        Assert.Equal(expectedPosition, actualPosition);
+
+        var scene = TdbSceneReader.Read(model).Document;
+        var properties = Assert.Single(scene.PropertySets, set => set.Key == "tekla:part").Properties;
+        Assert.Equal(expectedMark, Assert.Single(properties, property => property.Key == "tekla:part:mark").Value.Text);
+        Assert.Contains($"'Tekla_PartMark',$,IFCLABEL('{expectedMark}'),$", model.ToIfc(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WriteJsonThrowsOnNull()
     {

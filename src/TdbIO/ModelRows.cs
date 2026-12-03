@@ -653,7 +653,7 @@ public readonly record struct StringPoolRow(int Id, int NextId, int HashId, int 
 /// <param name="Id">The numbering identifier (primary key).</param>
 /// <param name="SeriesId">Numbering series identifier.</param>
 /// <param name="StartNumber">Start number of the numbering series.</param>
-/// <param name="FPos">Fabrication position number.</param>
+/// <param name="FPos">The stored one-based position within the numbering series.</param>
 /// <param name="MultiFPos">Multi-position number.</param>
 /// <param name="Prefix">Part mark prefix string.</param>
 public readonly record struct PartNumberingRow(int Id, int SeriesId, int StartNumber, int FPos, int MultiFPos, string Prefix)

@@ -479,7 +479,7 @@ internal static class IfcExporter
             props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str(name)},$,IFCREAL({StepWriter.RealExact(val)}),$"));
         }
 
-        AddLabel("Tekla_PartMark", $"{part.Prefix}{part.PositionNumber}");
+        AddLabel("Tekla_PartMark", part.Mark);
         AddLabel("Tekla_Profile", part.Profile);
         AddLabel("Tekla_Material", part.Material);
         AddLabel("Tekla_Finish", part.Finish);

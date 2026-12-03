@@ -404,8 +404,16 @@ public sealed class ModelPart : ModelObject
     /// <summary>The start number for part numbering.</summary>
     public int StartNumber { get; }
 
-    /// <summary>The part mark position number.</summary>
+    /// <summary>The stored one-based position within the numbering series.</summary>
     public int PositionNumber { get; }
+
+    /// <summary>The fabrication position used in the part mark, when the series start and stored position are positive.</summary>
+    public long? FabricationPositionNumber => StartNumber > 0 && PositionNumber > 0
+        ? (long)StartNumber + PositionNumber - 1
+        : null;
+
+    /// <summary>The numbering prefix followed by the fabrication position, or the stored position if it cannot be resolved.</summary>
+    public string Mark => Prefix + (FabricationPositionNumber ?? PositionNumber).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The part display class / color index.</summary>
     public int Class { get; }
@@ -517,7 +525,7 @@ public sealed class ModelPart : ModelObject
     public IReadOnlyList<ModelWeld> Welds { get; internal set; }
 
     /// <inheritdoc/>
-    public override string ToString() => $"Part #{Id} '{Name}' {Profile} ({Material}) Mark={Prefix}{PositionNumber}";
+    public override string ToString() => $"Part #{Id} '{Name}' {Profile} ({Material}) Mark={Mark}";
 }
 
 /// <summary>Represents a bolt group connecting two or more parts.</summary>
