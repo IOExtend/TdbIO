@@ -594,8 +594,9 @@ public static class TdbSceneReader
                     additionalStraightGroups.Add(bar);
                     continue;
                 }
-                if (bar.GroupPlacement is not null &&
-                    (bar.Distribution?.SpacingModeCode == 6 || bar is { Distribution.SpacingModeCode: 3, ReferencePath.Count: 3 }))
+                if (bar.GroupPlacement is not null && bar is
+                    ({ Distribution.SpacingModeCode: 6 } or { Distribution.SpacingModeCode: 3, ReferencePath.Count: 3 } or
+                     { Distribution.SpacingModeCode: 1, ReferencePath.Count: 5 }))
                 {
                     additionalBentGroups.Add(bar);
                     continue;
@@ -684,9 +685,13 @@ public static class TdbSceneReader
         }
         foreach (var group in additionalStraightGroups)
             AddReinforcementBar(group);
-        // Keep the established order for flexible groups before appending covered elbows.
-        foreach (var group in additionalBentGroups.OrderBy(group => group.Distribution?.SpacingModeCode == 3)
-                     .ThenBy(group => group.ReferencePath.Count))
+        // Keep the established order before appending the stirrups with exact spacing.
+        foreach (var group in additionalBentGroups.OrderBy(group => group.Distribution?.SpacingModeCode switch
+                 {
+                     6 => 0,
+                     3 => 1,
+                     _ => 2,
+                 }).ThenBy(group => group.ReferencePath.Count))
             AddReinforcementBar(group);
 
         void AddReinforcementBar(ModelReinforcement bar)

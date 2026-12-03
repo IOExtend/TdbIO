@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
+using TdbIO.Internal;
 using Xunit;
 
 namespace TdbIO.Tests;
@@ -609,6 +610,50 @@ public sealed class ReinforcementTests
         {
             var firstInterior = json.GetProperty("firstInteriorOffset").GetProperty("z").GetDouble();
             Assert.Equal(placement.GetOffset(1).Z, firstInterior);
+        }
+    }
+
+    [Theory]
+    [InlineData(90, false)]
+    [InlineData(90, true)]
+    [InlineData(135, false)]
+    public void ResolvesRectangularStirrupsAtExactOffsets(int angle, bool hasCover)
+    {
+        List<ModelVector3D> points = [new(0, 0, 35), new(0, 0, -415)];
+        if (hasCover)
+            points.AddRange([new(30, 30, 0), new(30, 30, 0), new(30, 30, 0), new(30, 30, 0), new(25, 25, 0)]);
+        else
+            points.AddRange([default, default]);
+        var bar = new ModelReinforcement(default(ObjectRow) with { Id = 1, Type = 47, Subtype = 1 }, 0, null, null, null)
+        {
+            BendRadii = [16],
+            Hooks = [new(angle, 16, 40), new(angle, 16, 40)],
+            ReferencePath = [default, new(0, -420, 0), new(600, -420, 0), new(600, 0, 0), default],
+            Distribution = new(1, [60, 130, 80], points),
+        };
+        var frame = new ModelReinforcementFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+        byte[] axes = new byte[52];
+        BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
+        var basis = new TableRow(0, 4, axes, 1, 1);
+        bar.Stirrup = Assert.IsType<ReinforcementStirrup>(ReinforcementStirrup.Read(bar, frame, 1));
+        bar.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(bar, basis);
+        Assert.Equal([0d, -60, -190, -270], bar.ExactSpacingOffsets.Select(offset => offset.Z));
+        bar.GroupPlacementCandidate = new ModelReinforcementGroupPlacement(bar.ExactSpacingCandidates);
+        var path = Assert.IsType<ModelReinforcementPath>(bar.GetBentPath(10));
+        Assert.Equal(angle == 90 ? 5 : 7, path.Arcs.Count);
+        Assert.Equal(0, path.Vertices[0].Z);
+        Assert.Equal(-11, path.Vertices[^1].Z);
+        if (angle == 135)
+        {
+            Assert.Equal(path.Arcs[0].StartVertexIndex + 1, path.Arcs[1].StartVertexIndex);
+            Assert.Equal(path.Arcs[^2].StartVertexIndex + 1, path.Arcs[^1].StartVertexIndex);
+        }
+        else
+        {
+            double cover = hasCover ? 30 : 0;
+            Assert.Equal(new ModelVector3D(61 + cover, -cover, 0), path.Vertices[0]);
+            Assert.Equal(new ModelVector3D(cover, -61 - cover, -11), path.Vertices[^1]);
         }
     }
 

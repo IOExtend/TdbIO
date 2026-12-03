@@ -3,6 +3,7 @@ namespace TdbIO;
 /// <summary>The stored distribution inputs for a reinforcement group.</summary>
 public sealed class ReinforcementDistribution
 {
+    internal const int ByExactSpacing = 1;
     internal const int ByBarCount = 2;
     internal const int FlexibleEnds = 6;
 

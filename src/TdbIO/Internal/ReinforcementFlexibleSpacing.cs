@@ -16,7 +16,7 @@ internal static class ReinforcementFlexibleSpacing
             Math.Abs(last.X - first.X) > Tolerance || Math.Abs(last.Y - first.Y) > Tolerance)
             return null;
 
-        var covered = group.CoveredStirrup;
+        var covered = group.Stirrup;
         if (covered is null && (group is not { ReferencePath.Count: 4, Hooks: [var firstHook, var lastHook] } ||
             firstHook != default || lastHook != default ||
             distribution.PlacementPoints is not [_, _, var third, var fourth] || third != default || fourth != default))

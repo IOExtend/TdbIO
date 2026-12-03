@@ -2,12 +2,11 @@ namespace TdbIO.Internal;
 
 internal static class ReinforcementExactSpacing
 {
-    private const int ExactSpacingMode = 1;
     private const double LengthTolerance = 1e-6;
 
     internal static IReadOnlyList<ModelVector3D> Resolve(ModelReinforcement reinforcement, TableRow basis)
     {
-        if (reinforcement.Distribution is not { SpacingModeCode: ExactSpacingMode } distribution ||
+        if (reinforcement.Distribution is not { SpacingModeCode: ReinforcementDistribution.ByExactSpacing } distribution ||
             reinforcement.ReferencePath.Count < 2 || distribution.SpacingValues.Count == 0)
             return [];
 

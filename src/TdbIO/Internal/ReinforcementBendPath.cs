@@ -16,8 +16,8 @@ internal static class ReinforcementBendPath
         if (!(double.IsFinite(radius) && radius > halfDiameter))
             return null;
 
-        if (bar is { CoveredStirrup: { } stirrup, GroupPlacement: not null })
-            return CreateCoveredStirrup(stirrup, radius, halfDiameter, first, last);
+        if (bar is { Stirrup: { } stirrup, GroupPlacement: not null })
+            return CreateStirrup(stirrup, radius, halfDiameter, first, last);
         if (bar.CoveredElbow is { } elbow)
             return bar.GroupPlacement is not null ? CreateElbow(elbow.Start, elbow.Corner, elbow.End, radius) : null;
         if ((bar.HasPlainBendDefinition || bar.GroupPlacement is not null) && first == default && last == default)
@@ -69,11 +69,11 @@ internal static class ReinforcementBendPath
             [new(1, first.Center, first.Normal, radius, first.Sweep), new(3, last.Center, last.Normal, radius, last.Sweep)]);
     }
 
-    private static ModelReinforcementPath? CreateCoveredStirrup(ReinforcementCoveredStirrup stirrup, double radius,
+    private static ModelReinforcementPath? CreateStirrup(ReinforcementStirrup stirrup, double radius,
         double halfDiameter, ReinforcementHook first, ReinforcementHook last)
     {
-        if (Math.Abs(stirrup.FirstHookClearance - halfDiameter) > 0.0001 ||
-            Math.Abs(stirrup.LastHookClearance - halfDiameter) > 0.0001)
+        if (stirrup.HookClearance is { } clearance && (Math.Abs(clearance.First - halfDiameter) > 0.0001 ||
+            Math.Abs(clearance.Last - halfDiameter) > 0.0001))
             return null;
 
         var corners = stirrup.Corners;
@@ -86,29 +86,32 @@ internal static class ReinforcementBendPath
                 UnitSegment(corners[0], overlap.End) is not { } endLeg)
                 return null;
 
-            // A 135-degree hook uses a 45-degree and a 90-degree arc meeting tangentially.
-            double diagonal = Math.Sqrt(2);
             var startSide = Cross(stirrup.PlaneNormal, startLeg.Axis);
             var endSide = Cross(stirrup.PlaneNormal, endLeg.Axis);
             var end = Add(overlap.End, Scale(stirrup.PlaneNormal, -22));
-            var startKnee = Add(overlap.Start, Scale(startSide, diagonal * firstRadius));
-            var endKnee = Add(end, Scale(endSide, diagonal * lastRadius));
-            var startTip = Add(startKnee, Scale(Add(startSide, startLeg.Axis),
-                (first.StraightLength + (diagonal - 1) * firstRadius) / diagonal));
-            var endTip = Add(endKnee, Scale(Subtract(endSide, endLeg.Axis),
-                (last.StraightLength + (diagonal - 1) * lastRadius) / diagonal));
+            var (startTip, startKnee) = Hook135(overlap.Start, startSide, startLeg.Axis, firstRadius, first.StraightLength);
+            var (endTip, endKnee) = Hook135(end, endSide, Scale(endLeg.Axis, -1), lastRadius, last.StraightLength);
             return CreateFilletedPath(
                 [startTip, startKnee, overlap.Start, corners[1], corners[2], corners[3], corners[0], end, endKnee, endTip],
-                radius, firstRadius, lastRadius, stirrup.PlaneNormal);
+                radius, firstRadius, lastRadius, hookCorners: 2, overlapPlane: stirrup.PlaneNormal);
         }
 
         var a = corners[0];
         if (UnitSegment(a, corners[1]) is not { } firstLeg || UnitSegment(corners[3], a) is not { } lastLeg)
             return null;
 
-        // The overlapping 90-degree hooks use adjacent planes with a millimetre of edge clearance.
+        // Closed stirrups use adjacent planes with a millimetre of edge clearance.
         var shift = Scale(stirrup.PlaneNormal, -(2 * halfDiameter + 1));
         var lastCorner = Add(a, shift);
+        if (first.AngleDegrees == 135)
+        {
+            var inward = Scale(lastLeg.Axis, -1);
+            var (startTip, startKnee) = Hook135(a, inward, firstLeg.Axis, firstRadius, first.StraightLength);
+            var (endTip, endKnee) = Hook135(lastCorner, firstLeg.Axis, inward, lastRadius, last.StraightLength);
+            return CreateFilletedPath(
+                [startTip, startKnee, a, corners[1], corners[2], corners[3], lastCorner, endKnee, endTip],
+                radius, firstRadius, lastRadius, hookCorners: 2);
+        }
         return CreateFilletedPath([
             Subtract(a, Scale(lastLeg.Axis, firstRadius + first.StraightLength)),
             a, corners[1], corners[2], Add(corners[3], shift), lastCorner,
@@ -116,10 +119,19 @@ internal static class ReinforcementBendPath
         ], radius, firstRadius, lastRadius);
     }
 
-    private static ModelReinforcementPath? CreateFilletedPath(ModelVector3D[] points, double radius,
-        double firstRadius, double lastRadius, ModelVector3D? overlapPlane = null)
+    private static (ModelVector3D Tip, ModelVector3D Knee) Hook135(ModelVector3D joint, ModelVector3D side,
+        ModelVector3D tailAxis, double radius, double length)
     {
-        int hookCorners = overlapPlane.HasValue ? 2 : 1;
+        // The 45- and 90-degree arcs share a tangent at the knee.
+        double diagonal = Math.Sqrt(2);
+        var knee = Add(joint, Scale(side, diagonal * radius));
+        var tip = Add(knee, Scale(Add(side, tailAxis), (length + (diagonal - 1) * radius) / diagonal));
+        return (tip, knee);
+    }
+
+    private static ModelReinforcementPath? CreateFilletedPath(ModelVector3D[] points, double radius,
+        double firstRadius, double lastRadius, int hookCorners = 1, ModelVector3D? overlapPlane = null)
+    {
         var vertices = new List<ModelVector3D> { points[0] };
         var arcs = new List<ModelReinforcementArc>();
         double previousSetback = 0;

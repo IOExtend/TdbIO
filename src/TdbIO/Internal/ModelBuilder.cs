@@ -697,7 +697,7 @@ internal static class ModelBuilder
                     } ? step : null;
                 if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition, family, overlapSpacing))
                 {
-                    reinforcement.CoveredStirrup = ReinforcementCoveredStirrup.Read(reinforcement, localFrame, family);
+                    reinforcement.Stirrup = ReinforcementStirrup.Read(reinforcement, localFrame, family);
                     var coveredElbow = ReinforcementCoveredElbow.Read(reinforcement, basis);
                     reinforcement.CoveredElbow = coveredElbow?.Shape;
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);

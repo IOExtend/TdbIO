@@ -82,7 +82,7 @@ public sealed class FlexibleReinforcementTests
             Distribution = new(6, [300], offsets),
         };
         var frame = new ModelReinforcementFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
-        group.CoveredStirrup = Assert.IsType<ReinforcementCoveredStirrup>(ReinforcementCoveredStirrup.Read(group, frame, family));
+        group.Stirrup = Assert.IsType<ReinforcementStirrup>(ReinforcementStirrup.Read(group, frame, family));
         group.GroupPlacementCandidate = ReinforcementFlexibleSpacing.Resolve(group, frame);
         var placement = Assert.IsType<ModelReinforcementGroupPlacement>(group.GroupPlacement);
         Assert.Equal(count, placement.BarCount);
@@ -107,7 +107,7 @@ public sealed class FlexibleReinforcementTests
             Distribution = new(6, [200], [default, new(0, 0, 3000), new(30, 30, 30), new(25, 25, 30)]),
         };
         var frame = new ModelReinforcementFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
-        group.CoveredStirrup = Assert.IsType<ReinforcementCoveredStirrup>(ReinforcementCoveredStirrup.Read(group, frame, 1));
+        group.Stirrup = Assert.IsType<ReinforcementStirrup>(ReinforcementStirrup.Read(group, frame, 1));
         group.GroupPlacementCandidate = ReinforcementFlexibleSpacing.Resolve(group, frame);
         var placement = Assert.IsType<ModelReinforcementGroupPlacement>(group.GroupPlacement);
         Assert.Equal(16, placement.BarCount);

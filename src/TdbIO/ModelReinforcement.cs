@@ -39,7 +39,7 @@ public sealed class ModelReinforcement : ModelObject
 
     internal bool HasPlainBendDefinition { get; set; }
 
-    internal Internal.ReinforcementCoveredStirrup? CoveredStirrup { get; set; }
+    internal Internal.ReinforcementStirrup? Stirrup { get; set; }
 
     internal Internal.ReinforcementCoveredElbow? CoveredElbow { get; set; }
 
@@ -107,7 +107,7 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The translations of a supported reinforcement group without plane operations.</summary>
     public ModelReinforcementGroupPlacement? GroupPlacement =>
         PlaneOperations.Count == 0 &&
-        (Distribution?.SpacingModeCode != ReinforcementDistribution.FlexibleEnds && CoveredElbow is null ||
+        (Distribution?.SpacingModeCode != ReinforcementDistribution.FlexibleEnds && CoveredElbow is null && Stirrup is null ||
             StoredPlaneOperationCount == 0)
             ? GroupPlacementCandidate : null;
 

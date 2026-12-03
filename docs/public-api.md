@@ -603,6 +603,9 @@ For the supported U-shaped bars and covered stirrups with two flexible end space
 included outer stations. The native bend path uses the saved concrete cover, separates
 the 90-degree hooks of rectangular stirrups and reconstructs the tangent arcs of the
 supported overlapping 135-degree hooks for 10 mm bars.
+Supported closed rectangular stirrups with explicit intervals (code 1) use the saved
+offsets and reconstruct 90-degree hooks with or without cover and 135-degree hooks
+for the layout without cover.
 Use `GetOffset(index)` for each bar. For flexible groups and covered single-bend groups,
 the `groupPlacement` JSON adds `firstOffset`,
 `firstInteriorOffset` when there are interior bars, and `interiorStep` when there are at
