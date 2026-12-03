@@ -1,3 +1,4 @@
+using System.Text.Json;
 using IOViewer.Exporters;
 using TdbIO.CommandLine;
 using Xunit;
@@ -41,6 +42,20 @@ public sealed partial class TdbSceneReaderTests
         {
             if (File.Exists(tempPath)) File.Delete(tempPath);
         }
+    }
+
+    [Fact]
+    public void HtmlViewerExporter_WritesBoltPassagesAsLineGeometry()
+    {
+        var scene = TdbSceneReader.Read(CreateModelWithBoltPassages()).Document;
+        string html = HtmlViewerExporter.ExportToString(scene);
+        const string startTag = "<script id=\"ioviewer-meta\" type=\"application/json\">";
+        int start = html.IndexOf(startTag, StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        start += startTag.Length;
+        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+        using var meta = JsonDocument.Parse(html[start..end]);
+        Assert.Equal(1, meta.RootElement.GetProperty("lines").GetProperty("count").GetInt32());
     }
 
     [Theory]

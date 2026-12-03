@@ -9,6 +9,82 @@ namespace TdbIO.Scene.Tests;
 public sealed partial class TdbSceneReaderTests
 {
     [Fact]
+    public void DrawsTheConfirmedBoltPassagesInMetresWithoutBridgingSeparatedParts()
+    {
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages());
+        var resolved = Assert.Single(result.Document.Elements, e => e.SourceId == "bolt:201");
+        var unresolved = Assert.Single(result.Document.Elements, e => e.SourceId == "bolt:202");
+        var instance = Assert.Single(result.Document.Instances, i => i.ElementId == resolved.Id);
+        var lines = Assert.Single(result.Document.Geometries, g => g.Id == instance.GeometryId);
+
+        Assert.Equal(1, result.BoltPassageGroupCount);
+        Assert.Equal(1, result.ProxyBoxCount);
+        Assert.Equal(4, result.ElementsWithGeometry);
+        Assert.DoesNotContain(result.Document.Instances, i => i.ElementId == unresolved.Id);
+        Assert.Equal(SceneTopology.Lines, lines.Topology);
+        Assert.Empty(lines.Indices);
+        Assert.Equal(
+            [new(0.2, 0.04, -0.01), new(0.2, 0.04, -0.02), new(0.2, 0.04, -0.04), new(0.2, 0.04, -0.05),
+                new(0.3, 0.06, -0.01), new(0.3, 0.06, -0.02), new(0.3, 0.06, -0.04), new(0.3, 0.06, -0.05)],
+            lines.Vertices);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void RespectsBoltInclusionAndSceneGeometryOptions(bool includeBolts, bool generateGeometry)
+    {
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(), new()
+        {
+            IncludeBolts = includeBolts,
+            GenerateGeometry = generateGeometry,
+        });
+
+        Assert.Equal(includeBolts ? 2 : 0, result.Document.Elements.Count(e => e.Category == "Bolt"));
+        Assert.Equal(0, result.BoltPassageGroupCount);
+        Assert.DoesNotContain(result.Document.Geometries, g => g.Topology == SceneTopology.Lines);
+    }
+
+    private static TeklaModel CreateModelWithBoltPassages()
+    {
+        var upper = Plate(101, -20, -10);
+        var lower = Plate(102, -50, -40);
+        var proxy = Part(103);
+        var holes = new[]
+        {
+            new ModelBoltHole(1, upper.Id, upper, -10, 0, 0, 0, 0),
+            new ModelBoltHole(2, upper.Id, upper, -20, -10, 0, 0, 0),
+            new ModelBoltHole(3, lower.Id, lower, -40, 0, 0, 0, 0),
+            new ModelBoltHole(4, lower.Id, lower, -50, -10, 0, 0, 0),
+        };
+        var bolt = new ModelBolt(201, Guid.Empty, 9, 0, 1, null, null, new(1, 0, 0, 0), new(2, 1000, 0, 0), holes, [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(31, [new(new(200, 40, 0), 0), new(new(300, 60, 0), 0), new(new(700, 0, 0), 0)]),
+            Penetrations =
+            [
+                new(holes[0], holes[1]) { FirstLocalPoint = new(200, 40, -10), SecondLocalPoint = new(200, 40, -20) },
+                new(holes[2], holes[3]) { FirstLocalPoint = new(200, 40, -40), SecondLocalPoint = new(200, 40, -50) },
+            ],
+        };
+        var unresolved = new ModelBolt(202, Guid.Empty, 9, 0, 1, null, null, null, null, [], []);
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        return new TeklaModel(doc, Guid.Empty, [], [upper, lower, proxy], [bolt, unresolved], [], [upper, lower, proxy, bolt, unresolved]);
+
+        static ModelPart Part(int id) => new(id, Guid.Empty, 2, 0, 1, null, null, "", "PL10X40", "", "", 0, 0, 0, "",
+            new(1, 0, 0, 0), new(2, 1000, 0, 0), 1000, null);
+
+        static ModelPart Plate(int id, double low, double high) =>
+            new(id, Guid.Empty, 2, 1, 1, null, null, "", "PL10", "", "", 0, 0, 0, "", null, null, 0, null)
+            {
+                CenteredPlateGeometry = new(high - low, new(0, 0, 1), Face(low), Face(high)),
+            };
+
+        static ModelVector3D[] Face(double z) => [new(100, -100, z), new(500, -100, z), new(500, 100, z), new(100, 100, z)];
+    }
+
+    [Fact]
     public void ResolvesSolidOperationsAndOmitsLinkedCutOperandsFromScene()
     {
         var model = CreateModelWithSolidOperations();

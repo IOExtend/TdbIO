@@ -11,7 +11,8 @@ namespace TdbIO.Scene;
 /// <summary>
 /// Converts Tekla Structures models (<see cref="TeklaModel"/>) or model files into an <see cref="SceneDocument"/>.
 /// The scene uses reconstructed meshes for supported convex centered base plates and rectangular proxy boxes for
-/// other parts with usable axes. <see cref="TdbSceneResult.GeometryDiagnostics"/> reports default proxy dimensions
+/// other parts with usable axes. Confirmed bolt passages are represented by line segments.
+/// <see cref="TdbSceneResult.GeometryDiagnostics"/> reports default proxy dimensions
 /// and parts without a mesh.
 /// </summary>
 public static class TdbSceneReader
@@ -118,6 +119,8 @@ public static class TdbSceneReader
         int bentReinforcementCount = 0;
         int straightReinforcementGroupCount = 0;
         int bentReinforcementGroupCount = 0;
+        int boltPassageGroupCount = 0;
+        var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? RoundSectionMesh.FindExtensions(model) : [];
         var joinedOperands = roundExtensions.Values.Select(extension => extension.OperandId).ToHashSet();
@@ -528,6 +531,8 @@ public static class TdbSceneReader
                 boltElement.PropertySetIds.Add(boltPset.Id);
 
                 scene.Elements.Add(boltElement);
+                if (options.GenerateGeometry)
+                    boltElements.Add((boltId, bolt));
             }
         }
 
@@ -679,12 +684,43 @@ public static class TdbSceneReader
             }
         }
 
+        // Append bolt passages so existing part and reinforcement geometry keeps its IDs.
+        foreach (var (elementId, bolt) in boltElements)
+        {
+            var passages = bolt.ResolveBasePassages(options.ProfileCatalog);
+            if (passages.Count == 0)
+                continue;
+
+            var vertices = new List<Vector3d>(passages.Count * 2);
+            foreach (var passage in passages)
+            {
+                vertices.Add(ToMetres(passage.First));
+                vertices.Add(ToMetres(passage.Second));
+            }
+            int geometryId = nextGeomId++;
+            scene.Geometries.Add(new SceneGeometry
+            {
+                Id = geometryId,
+                Topology = SceneTopology.Lines,
+                Vertices = vertices,
+            });
+            scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = geometryId });
+            boltPassageGroupCount++;
+            elementsWithGeometry++;
+        }
+
         var diagnostics = scene.Validate();
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
             catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
-            straightReinforcementGroupCount, bentReinforcementGroupCount);
+            straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount);
+    }
+
+    private static Vector3d ToMetres(ModelVector3D coordinate)
+    {
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        return new(coordinate.X * metres, coordinate.Y * metres, coordinate.Z * metres);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch

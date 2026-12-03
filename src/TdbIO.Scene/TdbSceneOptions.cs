@@ -24,7 +24,7 @@ public sealed class TdbSceneOptions
     public bool IncludeWelds { get; set; } = true;
 
     /// <summary>
-    /// Whether to generate 3D mesh geometry for parts with start and end points. Default is true.
+    /// Whether to generate supported scene geometry, including bolt passage lines. Default is true.
     /// </summary>
     public bool GenerateGeometry { get; set; } = true;
 
