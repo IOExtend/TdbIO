@@ -284,6 +284,8 @@ public class ModelObject
     /// <summary>The resolved fittings and plane cuts that target this object in relationship row order.</summary>
     public IReadOnlyList<ModelPlaneOperation> PlaneOperations { get; internal set; } = [];
 
+    internal int StoredPlaneOperationCount { get; set; }
+
     /// <summary>Gets a string attribute value by name, or <c>null</c> if not set.</summary>
     public string? GetStringAttribute(string name) =>
         StringAttributes.TryGetValue(name, out var value) ? value : null;

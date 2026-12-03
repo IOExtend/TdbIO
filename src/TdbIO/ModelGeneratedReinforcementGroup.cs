@@ -21,7 +21,17 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
 
     /// <summary>The distinct member identifiers from table 16 in file order, with their available details.</summary>
     public IReadOnlyList<ModelGeneratedReinforcementMember> Members { get; internal set; } = [];
+
+    /// <summary>Resolves straight axes and their translations for the supported single-face arrangement.</summary>
+    /// <returns>Axes in model millimetres, or null when the stored contour, spacing or cuts prevent resolution.</returns>
+    public ModelGeneratedReinforcementAxes? ResolveStraightAxes() =>
+        Internal.GeneratedReinforcementAxesReader.Read(this);
 }
+
+/// <summary>The first straight axis and its translations along a generated reinforcement group.</summary>
+/// <param name="ReferencePath">The two endpoints of the first axis in model millimetres.</param>
+/// <param name="Placement">Translations of the axes along the guide, in model millimetres.</param>
+public sealed record ModelGeneratedReinforcementAxes(ModelReinforcementPath ReferencePath, ModelReinforcementGroupPlacement Placement);
 
 /// <summary>Two opposing corners of a saved generated reinforcement extent.</summary>
 /// <param name="Min">The smallest coordinate along each stored axis.</param>

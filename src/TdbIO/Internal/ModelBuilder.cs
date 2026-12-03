@@ -811,7 +811,9 @@ internal static class ModelBuilder
         foreach (var row in rows)
         {
             RelationRow relation = row.AsRelation();
-            if (findObject(relation.Id1) is not { } target || findObject(relation.Id2) is not { } operand ||
+            if (findObject(relation.Id1) is not { } target) continue;
+            target.StoredPlaneOperationCount++;
+            if (findObject(relation.Id2) is not { } operand ||
                 operand.Type != relation.Type || TableRowIndex.FindUnique(origins, operand.Id) is not { } origin)
                 continue;
 

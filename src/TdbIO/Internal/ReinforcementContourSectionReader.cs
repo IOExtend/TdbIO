@@ -86,7 +86,7 @@ internal static class ReinforcementContourSectionReader
         return count <= 2;
     }
 
-    private static bool IsStraightVertex(GeometryListPoint point) => point.Code == 0 && point.Parameters == default;
+    internal static bool IsStraightVertex(GeometryListPoint point) => point.Code == 0 && point.Parameters == default;
 
     private static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
 

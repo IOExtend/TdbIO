@@ -625,6 +625,13 @@ exposes the referenced identifiers, with GUIDs from table 131 and numbering from
 tables 105 and 96 where available. `StoredBounds` exposes the saved minimum and maximum
 triples linked from table 136 to table 52. For a resolved source the triples use its
 local coordinate frame. These bounds describe the saved group extent.
+`ResolveStraightAxes()` reconstructs the axes of supported groups on a single
+rectangular contour with a straight guide. The group's saved bounds and member
+count constrain the spacing and the last axis. The final interval can be
+shorter than the regular intervals. The result gives a reference centerline
+and translations in model millimetres. Both full and shortened intervals
+describe axes only. If an active source cut intersects the saved axis extent,
+the group is left unresolved.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and
