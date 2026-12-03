@@ -594,7 +594,19 @@ applies solid cuts to closed meshes and draws open shapes as surfaces.
 | `GuidPair` | `First` and `Second`; no two lines share `First`. The meaning of the columns is not known. |
 | `IdRangeDocument` | An id range file (`.idrm`): `Next` and `Ranges`. |
 | `IdRange` | `Start`, `Id`, `Field20` (raw) and `Length`. |
-| `HistoryDocument` | A `history.db` file, an SQLite 3 database of which only the header is read: `PageSize` (raw), `PageCount` and `Length`. The rest of the file is not loaded. |
+| `HistoryDocument` | The SQLite 3 header of a `history.db` file, with `PageSize` (raw), `PageCount` and `Length`. |
+
+### Model history
+
+`TdbFile.Open` reads the history header. To load the revision and object action rows, call
+`HistoryDocument.ReadChanges(path)` or `HistoryDocument.ReadChanges(stream)`. The reader supports the known
+UTF-8 Tekla history schema for `revision`, `model_item`, and `model_item_revision`. It reads a saved copy of the
+main database file. Journal and write-ahead log contents are outside this snapshot.
+
+`HistoryChanges.Revisions` lists the revision ID, raw stored time and commit flag. `HistoryChanges.ObjectActions`
+links each action with its revision ID and item ID and exposes the object's model GUID, type and raw action code.
+Use the model GUID to link actions to object records. The API preserves missing values as `null`. The optional
+`TdbReadOptions.MaxUnpackedLength` caps how many bytes are read.
 
 ## DSTV NC files
 

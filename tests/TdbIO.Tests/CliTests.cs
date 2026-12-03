@@ -48,6 +48,27 @@ public sealed class CliTests : IDisposable
 
     private string Dbv() => File("d.db5", Gzip(new DbvParts { Sections = [DbvSection(4, [1], (1, Counting(4), 0x401, 0x402))] }.Build()));
 
+    [Fact]
+    public void HistoryJsonIncludesLinksAndKeepsPrivateColumnsOut()
+    {
+        string file = File("history.db", HistoryChangeTests.Database());
+        var (exit, stdout, stderr) = Run("history", file, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        Assert.DoesNotContain("Private test comment", stdout);
+        using JsonDocument json = JsonDocument.Parse(stdout);
+        var revisions = json.RootElement.GetProperty("revisions").EnumerateArray().ToArray();
+        Assert.Equal(-2, revisions[0].GetProperty("storedTime").GetInt64());
+        var actions = json.RootElement.GetProperty("objectActions").EnumerateArray().ToArray();
+        Assert.Equal(HistoryChangeTests.ItemGuid, actions[0].GetProperty("objectGuid").GetGuid());
+        Assert.Equal(3, actions[0].GetProperty("actionCode").GetInt64());
+        Assert.Equal(JsonValueKind.Null, actions[1].GetProperty("actionCode").ValueKind);
+
+        var malformed = Run("history", File("unrelated.db", [1, 2, 3]));
+        Assert.Equal(Cli.ExitInput, malformed.Exit);
+        Assert.Empty(malformed.Out);
+    }
+
     // Usage errors
 
     [Theory]

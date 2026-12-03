@@ -20,6 +20,7 @@ internal static class Cli
         Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
                tdbio tables <file> [--json]
                tdbio text <file> [--json] [--pool-save-stamps]
+               tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>]
@@ -29,6 +30,7 @@ internal static class Cli
           info      The kind of the file and its main values.
           tables    The table sections of a model database (.db1) or a DBV@ file, one line each.
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
+          history   Revisions and object actions in a main history.db file.
           export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
                     Drawing snapshots (.dg.dpm), profile catalogs (profdb.bin) and shape files (.xml, .tez)
                     export as native JSON.
@@ -39,7 +41,7 @@ internal static class Cli
                     If omitted, JSON is written to stdout.
 
         Options:
-          --json        Write one JSON object instead of text (info, tables, text).
+          --json        Write one JSON object instead of text (info, tables, text, history).
           --pool-save-stamps  List save times from the model's string pool instead of text sections (text only).
           --indent      Format the JSON output with indentation (export only).
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
@@ -95,6 +97,12 @@ internal static class Cli
         try
         {
             Command command = Parse(args);
+            if (command.Name == "history")
+            {
+                WriteHistory(stdout, HistoryDocument.ReadChanges(command.Path), command.Json);
+                return ExitOk;
+            }
+
             if (command.Encoding != null)
             {
                 TdbFileKind kind = TdbFile.DetectKind(command.Path);
@@ -144,7 +152,7 @@ internal static class Cli
     {
         if (args.Length == 0) throw new UsageException("No command given.");
         string name = args[0];
-        if (name is not ("info" or "tables" or "text" or "export")) throw new UsageException($"Unknown command '{name}'.");
+        if (name is not ("info" or "tables" or "text" or "history" or "export")) throw new UsageException($"Unknown command '{name}'.");
 
         string? path = null;
         string? outputPath = null;
@@ -470,6 +478,29 @@ internal static class Cli
         {
             Output.WriteTsv(w, TextColumns, chains);
             foreach (var orphan in orphans) w.WriteLine($"{orphan[0]}\t-\torphan\t{orphan[1]}");
+        }
+    }
+
+    private static void WriteHistory(TextWriter w, HistoryChanges history, bool json)
+    {
+        string[] revisionColumns = ["id", "storedTime", "isCommitted"];
+        string[] actionColumns = ["revisionId", "itemId", "objectGuid", "objectType", "actionCode"];
+        var revisions = history.Revisions.Select(r => new object?[] { r.Id, r.StoredTime, r.IsCommitted });
+        var actions = history.ObjectActions.Select(a =>
+            new object?[] { a.RevisionId, a.ItemId, a.ObjectGuid, a.ObjectType, a.ActionCode });
+        if (json)
+        {
+            Output.WriteJson(w, writer =>
+            {
+                Output.WriteObjects(writer, "revisions", revisionColumns, revisions);
+                Output.WriteObjects(writer, "objectActions", actionColumns, actions);
+            });
+        }
+        else
+        {
+            Output.WriteTsv(w, revisionColumns, revisions);
+            w.WriteLine();
+            Output.WriteTsv(w, actionColumns, actions);
         }
     }
 
