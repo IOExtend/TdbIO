@@ -51,6 +51,7 @@ API between minor releases.
 - A common placement API covers supported reinforcement groups. The scene and HTML exports draw supported single-bend groups with an explicit count of two.
 - Bar-count mode also reads the count stored directly in supported group definitions. The native model and scene adapter support hook-free U-shaped reinforcement and its confirmed groups.
 - The native reinforcing bar geometry exposes the actual catalog diameter, centerline and group translations together.
+- The native model, scene JSON and HTML resolve supported straight bar groups between a wall step and a split end face.
 
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

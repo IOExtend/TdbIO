@@ -703,6 +703,12 @@ measures stations along the outer chord guide. It projects each station onto the
 inner side before applying the insets and assigns the axes to the paired groups
 using their stored bounds.
 
+`ResolveSplitLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+resolves a shared straight axis and vertical translations for a supported group
+between an upper wall step and an end face with two splitters. The reader checks
+both wall contours and the splitter lines against the guide and saved group
+extent. Supply the profile catalog when the wall step uses a numeric cutter.
+
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
 supported U-shaped paths with layer-dependent side cover and a shared bridge
