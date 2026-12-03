@@ -23,7 +23,34 @@ public class Db1TransactionIndexTests
             ],
             index.Steps);
         Assert.Equal([2u, 2u, 1u], index.TrailingSequences);
+        Assert.Equal(
+            [new Db1TransactionRange(2, 896, 928), new Db1TransactionRange(1, 928, 1024)],
+            index.Ranges);
+        Assert.Equal(index.Ranges[0], index.FindRange(927));
+        Assert.Equal(index.Ranges[1], index.FindRange(928));
+        Assert.Null(index.FindRange(1024));
         Assert.Single(document.ReadTables());
+    }
+
+    [Fact]
+    public void RollbackCanRemoveSeveralRangesAndAllocateBelowTheInitialCounter()
+    {
+        int[] words = [6, 1, 2, 2, 1, 0, 2, 0, -32, 160, -64, 0, -64, 3, 1024, 0, 0, 992, 2];
+        var document = Db1Document.Create(Payload(words));
+        var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
+
+        Assert.Equal(832, index.FirstTimeId);
+        Assert.Equal(
+            [
+                new Db1TransactionRange(1, 800, 896),
+                new Db1TransactionRange(0, 896, 928),
+                new Db1TransactionRange(2, 928, 1024),
+            ],
+            index.Ranges);
+        Assert.Null(index.FindRange(799));
+        Assert.Equal(index.Ranges[0], index.FindRange(800));
+        Assert.Equal(index.Ranges[1], index.FindRange(896));
+        Assert.Equal(index.Ranges[2], index.FindRange(928));
     }
 
     [Fact]
@@ -34,6 +61,8 @@ public class Db1TransactionIndexTests
         var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
         Assert.Equal(index.FirstTimeId, index.EndTimeIdExclusive);
         Assert.Empty(index.Steps);
+        Assert.Empty(index.Ranges);
+        Assert.Null(index.FindRange(index.FirstTimeId));
         Assert.Empty(index.TrailingSequences);
     }
 
@@ -70,9 +99,12 @@ public class Db1TransactionIndexTests
     {
         int[] words = [4, 2, 0, 2, 1, -32, 32, 64, -64, 3, 1024, 2, 2, 1, 0, 992, 2];
         if (changedWord >= 0) words[changedWord] = value;
-        return Db1Payload(
+        return Payload(words);
+    }
+
+    private static byte[] Payload(int[] words) =>
+        Db1Payload(
             [(2, Guid.Parse("11111111-1111-4111-8111-111111111111"), 0),
              (1, Guid.Parse("22222222-2222-4222-8222-222222222222"), 0)],
             Concat(words.Select(Le32).ToArray()), FirstSectionLead(), Db1Section(null, 4, [1]));
-    }
 }

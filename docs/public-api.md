@@ -87,6 +87,12 @@ place or move backward. Positive steps can cover overlapping ranges. Keep steps 
 reconstructing the counter. The trailing sequence
 numbers keep repeats. The method returns null for a file without a readable id map or table area.
 
+`Ranges` contains the surviving half-open intervals after replaying the steps. Advances allocate
+intervals and backward steps trim them. The lowest surviving TimeId can precede `FirstTimeId`, the
+counter value before the first step. Use `FindRange(timeId)` with a row's `CreationTimeId` or
+`DeletionTimeId`. The method returns null outside the surviving ranges. A range can exist with
+`IdMapSequence` equal to zero when it has no associated entry in `IdMap`.
+
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
