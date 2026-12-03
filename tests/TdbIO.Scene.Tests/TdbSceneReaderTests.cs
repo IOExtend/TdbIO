@@ -390,6 +390,39 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(16)]
+    public void ClosesStraightPlCutsThroughAnObliqueISectionCap(int orientation)
+    {
+        const string name = "SECTION";
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(name))],
+            [Synthetic.CatalogProperty(7, 2, 200), Synthetic.CatalogProperty(7, 3, 100), Synthetic.CatalogProperty(7, 4, 6),
+             Synthetic.CatalogProperty(7, 5, 10), Synthetic.CatalogProperty(7, 6, 10), Synthetic.CatalogProperty(7, 7, 3166)],
+            [Synthetic.CatalogDefinition(name)])));
+        var options = new TdbSceneOptions { ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) };
+        var (sin, cos) = Math.SinCos(orientation * 0.019);
+        ModelVector3D origin = new(37000 + orientation * 1.3, 15000 + orientation * 0.17, -9000 + orientation * 0.89);
+        ModelVector3D yAxis = new(0, cos, sin), zAxis = new(0, -sin, cos);
+        var frame = new ModelPartFrame(origin, new(3, new(1, 0, 0), yAxis));
+        var model = SinglePartModel(name, Point(1, origin), Point(2, At(4000, 0)), type: 2, frame: frame,
+            placement: new(0, 0));
+        double before = ClosedVolume(Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries), Vector3d.UnitX);
+        double station = 200 + orientation * 0.37;
+        ModelVector3D start = At(station, 95);
+        var tool = SinglePartModel("PL", Point(1, start), Point(2, At(station, 110)), type: 11,
+            frame: new(start, new(7, yAxis, zAxis)), rectangularSection: new(40, 25),
+            rectangularPlacement: default(ModelRectangularSectionPlacement));
+        Assert.Single(model.Parts).GeometryOperations = [new(new(1, 11, 0, 0, "", 0), Assert.Single(tool.Parts))];
+
+        double after = ClosedVolume(Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries), Vector3d.UnitX);
+        Assert.InRange(Math.Abs(before - after - 40 * 25 * 5 / 1e9), 0, 1e-10);
+
+        ModelVector3D At(double x, double y) => new(origin.X + x, origin.Y + y * cos, origin.Z + y * sin);
+        static ModelPoint Point(int id, ModelVector3D p) => new(id, p.X, p.Y, p.Z);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(0.0)]
     [InlineData(0.2)]
@@ -1527,17 +1560,19 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(190, 210, 10)]
-    [InlineData(-10, 10, 20)]
-    [InlineData(-300, 300, 400)]
-    [InlineData(-310, -290, 0)]
-    public void ClipsTheFiniteExtentOfStraightPlTools(double startY, double endY, double removedWidth)
+    [InlineData(190, 210, 10, 0)]
+    [InlineData(-10, 10, 20, 0)]
+    [InlineData(-300, 300, 400, 0)]
+    [InlineData(-310, -290, 0, 0)]
+    [InlineData(-10, 10, 20, 0.0005)]
+    [InlineData(-10, 10, 0, 0.0015)]
+    public void ClipsTheFiniteExtentOfStraightPlTools(double startY, double endY, double removedWidth, double endHeightOffset)
     {
         var frame = new ModelPartFrame(default, new(9, new(1, 0, 0), new(0, 0, 1)));
         var model = SinglePartModel("100*400", new(1, 0, 0, 0), new(2, 1000, 0, 0),
             type: 2, frame: frame, rectangularSection: new(100, 400), rectangularPlacement: new(0, 0, 50, 0));
         Assert.Single(model.Parts).GeometryOperations =
-            [StraightPlCutter(1, 500, startY, endY, 50, new(40, 20), default)];
+            [StraightPlCutter(1, 500, startY, endY, 50, new(40, 20), default, endHeightOffset)];
 
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(0.04 - 20 * 40 * removedWidth / 1e9, ClosedVolume(mesh), 12);
@@ -1562,11 +1597,11 @@ public sealed class TdbSceneReaderTests
     }
 
     private static ModelPartGeometryOperation StraightPlCutter(int id, double x, double startY, double endY, double z,
-        ModelRectangularSection section, ModelRectangularSectionPlacement placement)
+        ModelRectangularSection section, ModelRectangularSectionPlacement placement, double endHeightOffset = 0)
     {
         var frame = new ModelPartFrame(new(x + placement.WidthOffset, startY, z + placement.HeightOffset),
             new(7, new(0, 1, 0), new(0, 0, 1)));
-        var model = SinglePartModel("PL", new(1, x, startY, z), new(2, x, endY, z), type: 11,
+        var model = SinglePartModel("PL", new(1, x, startY, z), new(2, x, endY, z + endHeightOffset), type: 11,
             frame: frame, rectangularSection: section, rectangularPlacement: placement);
         return new(new(id, 11, 0, 0, "", 0), Assert.Single(model.Parts));
     }

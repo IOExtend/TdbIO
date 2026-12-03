@@ -5,7 +5,7 @@ namespace TdbIO.Scene;
 
 internal static class PolygonCapTriangulation
 {
-    internal static int[]? TriangulateCap(Paths64 rings, Int128 remainingArea)
+    internal static int[]? TriangulateCap(Paths64 rings, Int128 remainingArea, bool useDelaunay = false)
     {
         var nodes = new Dictionary<Point64, int>();
         foreach (Point64 p in rings.SelectMany(path => path))
@@ -16,7 +16,7 @@ internal static class PolygonCapTriangulation
         var edges = new HashSet<(int Start, int End)>();
         var indices = new List<int>();
         Int128 capArea = 0;
-        if (rings.Count == 1)
+        if (rings.Count == 1 && !useDelaunay)
         {
             // Use bounded ear clipping for a simple ring, including nearly collinear grid edges.
             Path64 ring = rings[0];
@@ -29,7 +29,7 @@ internal static class PolygonCapTriangulation
         }
         else
         {
-            if (Clipper.Triangulate(rings, out Paths64 triangles, useDelaunay: false) != TriangulateResult.success)
+            if (Clipper.Triangulate(rings, out Paths64 triangles, useDelaunay) != TriangulateResult.success)
                 return null;
             foreach (var triangle in triangles)
                 if (triangle.Count != 3 || !AddTriangle(triangle[0], triangle[1], triangle[2])) return null;

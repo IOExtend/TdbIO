@@ -6,6 +6,7 @@ internal static class ConvexPrismCuts
 {
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
     private const double PlaneTolerance = 1e-9;
+    private const double ToolFrameToleranceMetres = 1e-6;
 
     internal static SceneGeometry? ApplyThroughContours(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
         ProfileCatalogDocument? catalog)
@@ -55,9 +56,9 @@ internal static class ConvexPrismCuts
     {
         if (part is not { Type: 11, Subtype: 0, LocalFrame: { } local, StartPoint: { } start, EndPoint: { } end,
                 RectangularSection: { } section, RectangularSectionPlacement: { } placement } ||
-            SectionExtrusionFrame.Create(local, start, end)?.WithOffsets(
+            SectionExtrusionFrame.Create(local, start, end, ToolFrameToleranceMetres)?.WithOffsets(
                 placement.StartOffset, placement.EndOffset, placement.HeightOffset, placement.WidthOffset) is not { } frame ||
-            (frame.Start - ToMetres(local.Origin)).Length > 1e-6)
+            (frame.Start - ToMetres(local.Origin)).Length > ToolFrameToleranceMetres)
             return null;
 
         Vector3d width = frame.WidthAxis * (section.Width * Metres / 2);
@@ -171,7 +172,7 @@ internal static class ConvexPrismCuts
         {
             var plane = planes[i];
             if (!PlaneCutMesh.TryClip(mesh, plane.Origin, plane.Normal, out var section, out int firstCap,
-                    allowUnroundedCap: bounded))
+                    forPrismWall: bounded))
                 return false;
             if (section is null || firstCap < 0) continue;
             for (int index = firstCap; index < section.Indices.Count; index += 3)

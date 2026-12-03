@@ -11,31 +11,44 @@ internal static class PlaneCutCap
 
     internal static bool Append(IReadOnlyList<Vector3d> points, Vector3d normal,
         IReadOnlyCollection<(int Start, int End)> boundary,
-        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool allowUnrounded = false)
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool forPrismWall = false)
     {
         if (boundary.Count == 0) return true;
         if (TraceLoops(boundary) is not { } loops) return false;
         int firstVertex = vertices.Count, firstNormal = normals.Count, firstIndex = indices.Count;
         if (AppendOnGrid(points, normal, loops, vertices, normals, indices)) return true;
-        if (!allowUnrounded || loops.Count != 1) return false;
+        if (!forPrismWall) return false;
+        if (loops.Count == 1 && AppendUnrounded()) return true;
+        ResetOutput();
+        // A prism wall is clipped again and its shared edges are subdivided during welding.
+        // Omitting the redundant vertices here avoids thin cap triangles along straight chains.
+        return AppendOnGrid(points, normal, loops, vertices, normals, indices, preserveSubdivisions: false);
 
         // A very short edge or nearly collinear corner can change the winding on the clipping grid.
         // A simple loop can be triangulated in its original coordinates without rounding its vertices.
-        Vector3d[] ring = loops[0].Select(i => points[i]).ToArray();
-        if (PlateBoundaryTriangulation.Triangulate(ring, normal, out int winding) is not { } triangles || winding != 1)
-            return false;
-        vertices.RemoveRange(firstVertex, vertices.Count - firstVertex);
-        normals.RemoveRange(firstNormal, normals.Count - firstNormal);
-        indices.RemoveRange(firstIndex, indices.Count - firstIndex);
-        for (int i = 0; i < triangles.Length; i += 3)
-            if (!AppendTriangle(ring[triangles[i]], ring[triangles[i + 1]], ring[triangles[i + 2]],
-                    normal, vertices, normals, indices))
+        bool AppendUnrounded()
+        {
+            Vector3d[] ring = loops[0].Select(i => points[i]).ToArray();
+            if (PlateBoundaryTriangulation.Triangulate(ring, normal, out int winding) is not { } triangles || winding != 1)
                 return false;
-        return true;
+            ResetOutput();
+            for (int i = 0; i < triangles.Length; i += 3)
+                if (!AppendTriangle(ring[triangles[i]], ring[triangles[i + 1]], ring[triangles[i + 2]],
+                        normal, vertices, normals, indices))
+                    return false;
+            return true;
+        }
+
+        void ResetOutput()
+        {
+            vertices.RemoveRange(firstVertex, vertices.Count - firstVertex);
+            normals.RemoveRange(firstNormal, normals.Count - firstNormal);
+            indices.RemoveRange(firstIndex, indices.Count - firstIndex);
+        }
     }
 
     private static bool AppendOnGrid(IReadOnlyList<Vector3d> points, Vector3d normal, List<int[]> loops,
-        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices)
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool preserveSubdivisions = true)
     {
         Vector3d origin = points[loops[0][0]];
         Vector3d basis = Math.Abs(normal.X) < 0.9 ? Vector3d.UnitX : Vector3d.UnitY;
@@ -44,20 +57,30 @@ internal static class PlaneCutCap
         var capPoints = new List<int>();
         var subdivisions = new Dictionary<(int, int), List<int>>();
         var occupied = new HashSet<Point64>();
-        foreach (int[] loop in loops)
+        foreach (int[] source in loops)
         {
-            var grid = new Point64[loop.Length];
-            for (int i = 0; i < loop.Length; i++)
+            var loop = new List<int>(source.Length);
+            var projected = new List<Point64>(source.Length);
+            foreach (int id in source)
             {
-                Vector3d p = points[loop[i]] - origin;
+                Vector3d p = points[id] - origin;
                 double u = Vector3d.Dot(p, x) * GridUnitsPerMetre;
                 double v = Vector3d.Dot(p, y) * GridUnitsPerMetre;
                 if (!(Math.Abs(u) <= MaxGridCoordinate && Math.Abs(v) <= MaxGridCoordinate))
                     return false;
-                grid[i] = new((long)Math.Round(u), (long)Math.Round(v));
-                if (!occupied.Add(grid[i])) return false;
+                var point = new Point64((long)Math.Round(u), (long)Math.Round(v));
+                if (!preserveSubdivisions && projected.Count != 0 && projected[^1] == point) continue;
+                loop.Add(id);
+                projected.Add(point);
             }
+            if (!preserveSubdivisions && projected.Count > 1 && projected[0] == projected[^1])
+            {
+                loop.RemoveAt(loop.Count - 1);
+                projected.RemoveAt(projected.Count - 1);
+            }
+            if (loop.Count < 3 || projected.Any(point => !occupied.Add(point))) return false;
 
+            Point64[] grid = projected.ToArray();
             List<int> corners = FindCorners(grid);
             var ring = new Path64(corners.Count);
             for (int i = 0; i < corners.Count; i++)
@@ -65,11 +88,12 @@ internal static class PlaneCutCap
                 int a = corners[i], b = corners[(i + 1) % corners.Count];
                 ring.Add(grid[a]);
                 capPoints.Add(loop[a]);
-                int j = (a + 1) % loop.Length;
+                if (!preserveSubdivisions) continue;
+                int j = (a + 1) % loop.Count;
                 if (j == b) continue;
 
                 var chain = new List<int>();
-                for (; j != b; j = (j + 1) % loop.Length)
+                for (; j != b; j = (j + 1) % loop.Count)
                     chain.Add(loop[j]);
                 subdivisions.Add((loop[a], loop[b]), chain);
             }
@@ -77,7 +101,8 @@ internal static class PlaneCutCap
         }
 
         Int128 area = TwiceArea(rings);
-        if (area <= 0 || TriangulateCap(rings, area) is not { } triangles) return false;
+        if (area <= 0 || TriangulateCap(rings, area, useDelaunay: !preserveSubdivisions) is not { } triangles)
+            return false;
         for (int i = 0; i < triangles.Length; i += 3)
         {
             int a = capPoints[triangles[i]], b = capPoints[triangles[i + 1]], c = capPoints[triangles[i + 2]];
