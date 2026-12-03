@@ -611,6 +611,10 @@ variable-length layout. It interpolates between two stored endpoint pairs, accou
 for supported chains of centred laps. It requires an exact grade and size match and
 returns null for ambiguous counts, unsupported splices or plane operations.
 `TdbIO.Scene` builds one cylinder per resolved axis.
+For supported straight groups of constant length, `ResolveBarGeometry(catalog)` applies
+the same splice adjustments and returns the adjusted reference axis and its translations.
+Supported splice chains can include straight groups of both layouts. The stored
+`ReferencePath` still contains the original coordinates.
 
 `ModelReinforcement.StoredSubtype9Definition` exposes the stored definition for supported
 type-47, subtype-9 objects. It resolves the table 114 text fields and scalar, and follows the

@@ -1,12 +1,13 @@
 namespace TdbIO.Internal;
 
-internal readonly record struct VariableReinforcementLayout(ModelVector3D AxisX, ModelVector3D AxisZ, int BarCount);
+internal readonly record struct StraightReinforcementLayout(ModelVector3D AxisX, ModelVector3D AxisZ, int BarCount,
+    ModelStraightReinforcementAxis First, ModelStraightReinforcementAxis Last);
 
-internal static class VariableReinforcementReader
+internal static class StraightReinforcementLayoutReader
 {
     private const double Tolerance = 0.0001;
 
-    internal static VariableReinforcementLayout? ReadLayout(ModelReinforcement group, ModelReinforcementFrame frame,
+    internal static StraightReinforcementLayout? ReadVariable(ModelReinforcement group, ModelReinforcementFrame frame,
         TableRow definition, TableRow attribute, TableRow settings)
     {
         ReadOnlySpan<byte> flags = settings.Body.Span;
@@ -33,7 +34,7 @@ internal static class VariableReinforcementReader
             GetBarCount(distribution.SpacingValues, span) is not int count)
             return null;
 
-        return new(frame.AxisX, frame.AxisZ, count);
+        return new(frame.AxisX, frame.AxisZ, count, new(firstStart, firstEnd), new(lastStart, lastEnd));
 
         bool OnLastStation(ModelVector3D start, ModelVector3D end)
         {
@@ -42,12 +43,40 @@ internal static class VariableReinforcementReader
         }
     }
 
+    internal static StraightReinforcementLayout? ReadSplicedUniform(ModelReinforcement group, ModelReinforcementFrame frame)
+    {
+        if (group is not
+            {
+                ReferencePath: [var start, var end],
+                Distribution: { PlacementPoints: [var first, var last, var third, var fourth] } distribution,
+                Hooks: [var firstHook, var lastHook],
+            } || firstHook != default || lastHook != default || third != default || fourth != default ||
+            Math.Abs(frame.AxisX.Dot(frame.AxisY)) > 1e-6 || !AlongBarAxis(start, end, frame.AxisX))
+            return null;
+
+        var axis = new ModelStraightReinforcementAxis(start, end);
+        if (distribution.SpacingModeCode == ReinforcementDistribution.ByBarCount &&
+            distribution.SpacingValues is [1])
+            return new(frame.AxisX, frame.AxisZ, 1, axis, axis);
+
+        var delta = Difference(last, first);
+        if (distribution.SpacingModeCode != 3 || distribution.SpacingValues.Count != 1 ||
+            !(delta.Z < -Tolerance) || Math.Abs(delta.Y) > Tolerance ||
+            GetBarCount(distribution.SpacingValues, double.Hypot(delta.X, delta.Z)) is not int count)
+            return null;
+
+        var translation = Offset(default, frame.AxisX, frame.AxisZ, delta.X, delta.Z);
+        var lastAxis = new ModelStraightReinforcementAxis(Add(start, translation), Add(end, translation));
+        return AlongBarAxis(lastAxis.Start, lastAxis.End, frame.AxisX)
+            ? new(frame.AxisX, frame.AxisZ, count, axis, lastAxis) : null;
+    }
+
     private static int? GetBarCount(IReadOnlyList<double> spacing, double span)
     {
         if (spacing.Count == 0 || !(spacing[0] > 0) || spacing.Skip(1).Any(value => value != 0))
             return null;
         double target = spacing[0], ratio = span / target;
-        if (!(ratio < int.MaxValue - 1)) return null;
+        if (!(ratio > 0 && ratio < int.MaxValue - 1)) return null;
         int lower = Math.Max(1, (int)Math.Floor(ratio));
         int upper = Math.Max(1, (int)Math.Ceiling(ratio));
         int nearestIntervals = Math.Max(1, (int)Math.Round(ratio, MidpointRounding.AwayFromZero));
@@ -63,15 +92,11 @@ internal static class VariableReinforcementReader
         return closestSpacing + 1;
     }
 
-    internal static ModelVariableReinforcementGeometry? Resolve(ModelReinforcement group, ReinforcementCatalog? catalog)
+    internal static StraightReinforcementLayout? Resolve(ModelReinforcement group, double diameter)
     {
-        if (catalog is null || group is not
-            {
-                VariableLayout: { } layout, Grade: { } grade, Size: { } size,
-                ReferencePath: [var firstStart, var firstEnd, var lastStart, var lastEnd],
-                StoredPlaneOperationCount: 0,
-            } || !catalog.TryGetActualDiameter(grade, size, out double diameter))
+        if (group is not { StraightLayout: { } layout, StoredPlaneOperationCount: 0 })
             return null;
+        if (group.Splices.Count == 0) return layout;
 
         double startLap = 0, endLap = 0;
         bool shifted = false;
@@ -87,28 +112,22 @@ internal static class VariableReinforcementReader
             }
             if (incoming is null)
             {
-                ModelStraightReinforcementAxis first = Shift(firstStart, firstEnd);
-                ModelStraightReinforcementAxis last = Shift(lastStart, lastEnd);
+                var first = Shift(layout.First);
+                var last = Shift(layout.Last);
                 return AlongBarAxis(first.Start, first.End, layout.AxisX) && AlongBarAxis(last.Start, last.End, layout.AxisX)
-                    ? new(grade, size, diameter, layout.BarCount, first, last) : null;
+                    ? layout with { First = first, Last = last } : null;
             }
 
-            ModelReinforcement previous = incoming.FirstReinforcement!;
-            if (previous is not { VariableLayout: { } previousLayout, StoredPlaneOperationCount: 0 } ||
-                current.VariableLayout is not { } currentLayout ||
-                previousLayout.BarCount != currentLayout.BarCount ||
-                !Near(previousLayout.AxisX, currentLayout.AxisX) || !Near(previousLayout.AxisZ, currentLayout.AxisZ))
-                return null;
-
-            current = previous;
+            current = incoming.FirstReinforcement!;
             shifted = !shifted;
         }
         return null;
 
-        ModelStraightReinforcementAxis Shift(ModelVector3D start, ModelVector3D end)
+        ModelStraightReinforcementAxis Shift(ModelStraightReinforcementAxis axis)
         {
             double lateral = shifted ? -diameter : 0;
-            return new(Offset(start, layout, -startLap, lateral), Offset(end, layout, endLap, lateral));
+            return new(Offset(axis.Start, layout.AxisX, layout.AxisZ, -startLap, lateral),
+                Offset(axis.End, layout.AxisX, layout.AxisZ, endLap, lateral));
         }
     }
 
@@ -122,13 +141,12 @@ internal static class VariableReinforcementReader
                 {
                     StoredSplice: { SpliceTypeCode: 2, LapLength: > 0 and < double.PositiveInfinity,
                         Field12: 0, Field16: 1, Field32: 0, Field40: 0, Field48: 1 },
-                    FirstReinforcement: { } first,
-                    SecondReinforcement: { } second,
+                    FirstReinforcement: { StraightLayout: { } left, StoredPlaneOperationCount: 0 } first,
+                    SecondReinforcement: { StraightLayout: { } right, StoredPlaneOperationCount: 0 } second,
                 } || first == second || first.Grade != second.Grade || first.Size != second.Size ||
-                first.ReferencePath is not [_, var endOfFirst, _, var lastEndOfFirst] ||
-                second.ReferencePath.Count is not (2 or 4) || !Near(endOfFirst, second.ReferencePath[0]))
+                left.BarCount != right.BarCount || !Near(left.AxisX, right.AxisX) || !Near(left.AxisZ, right.AxisZ) ||
+                !Near(left.First.End, right.First.Start) || !Near(left.Last.End, right.Last.Start))
                 return false;
-            if (second.ReferencePath.Count == 4 && !Near(lastEndOfFirst, second.ReferencePath[2])) return false;
             if (group == first && outgoing is null) outgoing = splice;
             else if (group == second && incoming is null) incoming = splice;
             else return false;
@@ -148,8 +166,10 @@ internal static class VariableReinforcementReader
 
     private static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
 
-    private static ModelVector3D Offset(ModelVector3D point, VariableReinforcementLayout layout, double axial, double lateral) =>
-        new(point.X + axial * layout.AxisX.X + lateral * layout.AxisZ.X,
-            point.Y + axial * layout.AxisX.Y + lateral * layout.AxisZ.Y,
-            point.Z + axial * layout.AxisX.Z + lateral * layout.AxisZ.Z);
+    private static ModelVector3D Add(ModelVector3D a, ModelVector3D b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+
+    private static ModelVector3D Offset(ModelVector3D point, ModelVector3D axisX, ModelVector3D axisZ, double axial, double lateral) =>
+        new(point.X + axial * axisX.X + lateral * axisZ.X,
+            point.Y + axial * axisX.Y + lateral * axisZ.Y,
+            point.Z + axial * axisX.Z + lateral * axisZ.Z);
 }

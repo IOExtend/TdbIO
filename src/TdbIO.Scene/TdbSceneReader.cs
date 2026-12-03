@@ -582,31 +582,18 @@ public static class TdbSceneReader
             }
         }
 
+        var additionalStraightGroups = new List<ModelReinforcement>();
         if (reinforcementCatalog != null && partElementMap != null)
         {
             foreach (var bar in model.Reinforcements)
             {
-                if (bar.ResolveBarGeometry(reinforcementCatalog) is not { } geometry)
+                // Append newly supported groups without renumbering existing scene elements.
+                if (bar is { Subtype: 1, Splices.Count: > 0, ReferencePath.Count: 2, GroupPlacement: null })
+                {
+                    additionalStraightGroups.Add(bar);
                     continue;
-
-                var (grade, size, diameter, centerline, placement) = geometry;
-                SceneGeometry mesh;
-                if (centerline.Arcs.Count == 0)
-                {
-                    if (RoundSectionMesh.CreateStraightBar(nextGeomId, centerline.Vertices[0], centerline.Vertices[1], diameter) is not { } cylinder)
-                        continue;
-                    mesh = cylinder;
-                    if (placement is null) straightReinforcementCount++;
-                    else straightReinforcementGroupCount++;
                 }
-                else
-                {
-                    mesh = RoundReinforcementMesh.Create(nextGeomId, centerline, diameter);
-                    if (placement is null) bentReinforcementCount++;
-                    else bentReinforcementGroupCount++;
-                }
-                long elementId = AddReinforcementElement(bar, bar.HostId, grade, size, diameter, placement?.BarCount);
-                AddReinforcementMesh(elementId, mesh, placement);
+                AddReinforcementBar(bar);
             }
         }
 
@@ -687,6 +674,33 @@ public static class TdbSceneReader
                         Enumerable.Range(0, geometry.BarCount).Select(geometry.GetAxis)))
                     straightReinforcementGroupCount++;
             }
+        }
+        foreach (var group in additionalStraightGroups)
+            AddReinforcementBar(group);
+
+        void AddReinforcementBar(ModelReinforcement bar)
+        {
+            if (bar.ResolveBarGeometry(reinforcementCatalog) is not { } geometry)
+                return;
+
+            var (grade, size, diameter, centerline, placement) = geometry;
+            SceneGeometry mesh;
+            if (centerline.Arcs.Count == 0)
+            {
+                if (RoundSectionMesh.CreateStraightBar(nextGeomId, centerline.Vertices[0], centerline.Vertices[1], diameter) is not { } cylinder)
+                    return;
+                mesh = cylinder;
+                if (placement is null) straightReinforcementCount++;
+                else straightReinforcementGroupCount++;
+            }
+            else
+            {
+                mesh = RoundReinforcementMesh.Create(nextGeomId, centerline, diameter);
+                if (placement is null) bentReinforcementCount++;
+                else bentReinforcementGroupCount++;
+            }
+            long elementId = AddReinforcementElement(bar, bar.HostId, grade, size, diameter, placement?.BarCount);
+            AddReinforcementMesh(elementId, mesh, placement);
         }
 
         bool AddIndividualReinforcementAxes(ModelObject group, int? hostId, string grade, string size, double diameter,

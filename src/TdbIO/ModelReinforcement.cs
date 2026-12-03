@@ -54,6 +54,16 @@ public sealed class ModelReinforcement : ModelObject
             !catalog.TryGetActualDiameter(grade, size, out double diameter))
             return null;
 
+        if (Subtype == 1 && ReferencePath.Count == 2 && Splices.Count > 0)
+        {
+            if (Internal.StraightReinforcementLayoutReader.Resolve(this, diameter) is not { } layout)
+                return null;
+            var first = layout.First;
+            var offset = new ModelVector3D(layout.Last.Start.X - first.Start.X, layout.Last.Start.Y - first.Start.Y,
+                layout.Last.Start.Z - first.Start.Z);
+            return new(grade, size, diameter, new([first.Start, first.End], []), new(layout.BarCount, offset));
+        }
+
         ModelReinforcementPath? path;
         if ((IsStraightBar || StraightGroup is not null) && ReferencePath is [var start, var end])
         {
@@ -71,13 +81,19 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The stored distribution inputs, when present for the reinforcement group.</summary>
     public ReinforcementDistribution? Distribution { get; internal set; }
 
-    internal Internal.VariableReinforcementLayout? VariableLayout { get; set; }
+    internal Internal.StraightReinforcementLayout? StraightLayout { get; set; }
 
     /// <summary>Resolves the individual straight axes of a supported variable-length group in model millimetres.</summary>
     /// <param name="catalog">The catalog used to match the exact stored grade and size.</param>
     /// <returns>The geometry, or null when the catalog, layout or splices cannot be resolved.</returns>
-    public ModelVariableReinforcementGeometry? ResolveVariableBarGeometry(ReinforcementCatalog? catalog) =>
-        Internal.VariableReinforcementReader.Resolve(this, catalog);
+    public ModelVariableReinforcementGeometry? ResolveVariableBarGeometry(ReinforcementCatalog? catalog)
+    {
+        if (catalog is null || this is not { ReferencePath.Count: 4, Grade: { } grade, Size: { } size } ||
+            !catalog.TryGetActualDiameter(grade, size, out double diameter) ||
+            Internal.StraightReinforcementLayoutReader.Resolve(this, diameter) is not { } layout)
+            return null;
+        return new(grade, size, diameter, layout.BarCount, layout.First, layout.Last);
+    }
 
     /// <summary>The resolved bar translations for supported groups with explicitly stored intervals.</summary>
     public IReadOnlyList<ModelVector3D> ExactSpacingOffsets => PlaneOperations.Count == 0 ? ExactSpacingCandidates : [];

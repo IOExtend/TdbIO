@@ -553,10 +553,10 @@ internal static class ModelBuilder
 
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         LinkReinforcementHosts(sections, reinforcements, FindObject);
-        LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
-        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
         var reinforcementSplices = remainingObjectsById.Values.OfType<ModelReinforcementSplice>().ToList();
         LinkReinforcementSplices(sections, reinforcementSplices, FindObject);
+        LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
+        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
         var generatedGroups = remainingObjectsById.Values.OfType<ModelGeneratedReinforcementGroup>().ToList();
         GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering);
 
@@ -697,9 +697,11 @@ internal static class ModelBuilder
                         reinforcement.ReferencePath.Count == 2 &&
                         reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)
                         reinforcement.StraightGroupCandidate = new ModelStraightReinforcementGroup(placement);
+                    if (reinforcement.Splices.Count > 0 && !countInDefinition)
+                        reinforcement.StraightLayout = StraightReinforcementLayoutReader.ReadSplicedUniform(reinforcement, localFrame);
                 }
                 else
-                    reinforcement.VariableLayout = VariableReinforcementReader.ReadLayout(
+                    reinforcement.StraightLayout = StraightReinforcementLayoutReader.ReadVariable(
                         reinforcement, localFrame, definition, attributeRow, settingRow);
                 continue;
             }
