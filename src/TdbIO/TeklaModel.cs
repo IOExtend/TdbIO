@@ -522,6 +522,14 @@ public sealed class ModelPart : ModelObject
     /// <returns>The start and end operations, or null when the reference axis or assignment is unresolved.</returns>
     public ModelEndFittings? ResolveEndFittings() => Internal.SectionEndFittingReader.Read(this);
 
+    /// <summary>Resolves displacements for both ends of a placed straight polygonal extrusion.</summary>
+    /// <param name="endVertices">All boundary vertices of both base end faces in model millimetres, including inner
+    /// contours if present. Vertices may repeat or be supplied in any order.</param>
+    /// <returns>The fit if the vertices lie on two end faces and the assigned planes move them without crossing;
+    /// otherwise null.</returns>
+    public ModelStraightSectionFit? ResolveStraightSectionFit(IReadOnlyList<ModelVector3D> endVertices) =>
+        Internal.SectionEndFittingReader.ReadStraightSection(this, endVertices);
+
     /// <summary>The nominal dimensions of a supported parametric L section on a straight part.</summary>
     public ModelAngleSection? AngleSection { get; internal init; }
 

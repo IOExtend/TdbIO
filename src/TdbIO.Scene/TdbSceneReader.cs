@@ -431,7 +431,7 @@ public static class TdbSceneReader
 
             bool AddSectionGeometry(SceneGeometry geometry)
             {
-                SectionEndFittings.Apply(geometry, part, start, end);
+                SectionEndFittings.Apply(geometry, part);
                 return AddSolidGeometry(geometry);
             }
 

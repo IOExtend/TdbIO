@@ -10,7 +10,11 @@ internal static class SectionEndFittingReader
     {
         if (StraightMemberFrameReader.ReadReferenceFrame(part) is not { } frame)
             return null;
+        return Assign(part, frame);
+    }
 
+    private static ModelEndFittings? Assign(ModelPart part, StraightMemberFrameReader.PlacedFrame frame)
+    {
         double middle = Difference(frame.End, frame.Start).Dot(frame.Axis) / 2;
         EndFitting first = default, last = default;
         foreach (var operation in part.PlaneOperations)
@@ -26,6 +30,55 @@ internal static class SectionEndFittingReader
         }
 
         return new(first.Resolved, last.Resolved);
+    }
+
+    internal static ModelStraightSectionFit? ReadStraightSection(ModelPart part, IReadOnlyList<ModelVector3D> vertices)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        if (vertices.Count == 0 || StraightMemberFrameReader.ReadReferenceFrame(part) is not { } frame ||
+            Assign(part, frame) is not { } fittings || fittings is { Start: null, End: null })
+            return null;
+
+        var axis = frame.Axis;
+        var stations = new double[vertices.Count];
+        double first = double.PositiveInfinity, last = double.NegativeInfinity;
+        for (int i = 0; i < stations.Length; i++)
+        {
+            double station = Difference(vertices[i], frame.Start).Dot(axis);
+            if (!double.IsFinite(station)) return null;
+            stations[i] = station;
+            first = Math.Min(first, station);
+            last = Math.Max(last, station);
+        }
+        if (!(last - first >= MinimumLength)) return null;
+
+        var firstNormal = ForwardNormal(fittings.Start, axis);
+        var lastNormal = ForwardNormal(fittings.End, axis);
+        var displacements = new ModelStraightSectionDisplacement[stations.Length];
+        bool moved = false;
+        for (int i = 0; i < stations.Length; i++)
+        {
+            double station = stations[i];
+            bool atStart = Math.Abs(station - first) <= PositionTolerance;
+            if (!atStart && Math.Abs(station - last) > PositionTolerance) return null;
+
+            var point = vertices[i];
+            double a = AlongAxis(fittings.Start, firstNormal, point, axis, first - station);
+            double b = AlongAxis(fittings.End, lastNormal, point, axis, last - station);
+            // The least separation of the fitted planes over a polygon is attained at a corner.
+            if (!double.IsFinite(a) || !double.IsFinite(b) || !(b - a >= MinimumLength))
+                return null;
+
+            double shift = atStart ? (fittings.Start is null ? 0 : a) : (fittings.End is null ? 0 : b);
+            if (!IsFinite(At(point, axis, shift))) return null;
+            displacements[i] = new(shift, atStart);
+            moved |= Math.Abs(shift) > PositionTolerance;
+        }
+
+        return moved
+            ? new(axis, fittings.Start is null ? null : Negate(firstNormal), fittings.End is null ? null : lastNormal,
+                Array.AsReadOnly(displacements))
+            : null;
     }
 
     internal static ModelFittedRectangularMemberGeometry? ReadRectangle(ModelPart part)
@@ -53,8 +106,8 @@ internal static class SectionEndFittingReader
             var (x, y) = corners[i];
             var start = Corner(member.StartCenter, x, y);
             var end = Corner(member.EndCenter, x, y);
-            double a = Offset(fittings.Start, firstNormal, start, axis);
-            double b = Offset(fittings.End, lastNormal, end, axis);
+            double a = AlongAxis(fittings.Start, firstNormal, start, axis);
+            double b = AlongAxis(fittings.End, lastNormal, end, axis);
             if (!double.IsFinite(a) || !double.IsFinite(b) || !(stockLength + b - a >= MinimumLength))
                 return null;
 
@@ -68,9 +121,6 @@ internal static class SectionEndFittingReader
 
         ModelVector3D Corner(ModelVector3D center, double x, double y) =>
             At(At(center, member.WidthAxis, x), member.HeightAxis, y);
-
-        static double Offset(ModelPlaneOperation? fitting, ModelVector3D normal, ModelVector3D point, ModelVector3D axis) =>
-            fitting is null ? 0 : Difference(fitting.Origin, point).Dot(normal) / axis.Dot(normal);
     }
 
     internal static ModelFittedTaperedSectionGeometry? ReadTaperedI(ModelPart part)
@@ -159,6 +209,10 @@ internal static class SectionEndFittingReader
 
     private static ModelVector3D At(ModelVector3D start, ModelVector3D direction, double t) =>
         new(start.X + direction.X * t, start.Y + direction.Y * t, start.Z + direction.Z * t);
+
+    private static double AlongAxis(ModelPlaneOperation? fitting, ModelVector3D normal, ModelVector3D point,
+        ModelVector3D axis, double whenAbsent = 0) =>
+        fitting is null ? whenAbsent : Difference(fitting.Origin, point).Dot(normal) / axis.Dot(normal);
 
     private static ModelVector3D ForwardNormal(ModelPlaneOperation? fitting, ModelVector3D axis)
     {

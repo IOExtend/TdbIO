@@ -742,6 +742,11 @@ top-level `planeOperations` array with these links and their geometry. The store
 axis in model millimetres. Coincident planes at one end share the first stored operation, and conflicting planes
 leave that end unassigned. A fitting through the midpoint makes the assignment unresolved. Projection onto the
 section and verification of the separation between end faces depend on the section geometry.
+`ModelPart.ResolveStraightSectionFit(endVertices)` accepts the placed boundary vertices of both base
+ends of a straight polygonal extrusion in model millimetres. It returns signed axial displacements in
+input order and outward normals for the fitted caps. Include the vertices of all contours. The method
+returns null if a fitting cannot be assigned, does not move the section, or leaves less than 0.001 mm
+of axial separation at any vertex.
 
 ## Scene adapter
 
@@ -786,9 +791,8 @@ straight rectangular parts from their native dimensions and supported placement.
 The adapter uses `TeklaModel.ResolveRoundExtensions()` to build a single stepped mesh for each
 resolved type-38 relationship.
 For straight round and rectangular parts and tapered I-sections the adapter triangulates the fitted contours from the
-native model. For the other reconstructed straight profiles it projects the corresponding end rings along the
-reference axis to planes from `ModelPart.ResolveEndFittings()`. The fitted end faces must stay separated
-across the section. The fitting updates cap normals while retaining the cross-section and longitudinal wall normals.
+native model. For the other reconstructed straight profiles it uses `ModelPart.ResolveStraightSectionFit()`
+to position the end rings and set cap normals. The longitudinal wall normals follow the base section.
 Other parts with usable axes get rectangular proxies. The adapter subtracts supported straight-edged PL tools
 that span both faces of a straight-edged centered plate. Parallel cuts use a plate-local grid with a spacing of
 0.00001 mm. Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding

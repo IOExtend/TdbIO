@@ -911,6 +911,12 @@ public sealed partial class TdbSceneReaderTests
         double inner = Math.Max(0, radius - 8);
         double expectedArea = (2944 - (4 - 36 * Math.Sin(Math.PI / 36)) * (radius * radius - inner * inner)) * 1e-6;
         Assert.Equal(expectedArea, MeasureClosedMeshEndArea(mesh), 12);
+
+        SetPlaneOperations(model, (9, new(500, 0, 0), new(0.8, -0.6, 0)));
+        var fitted = Assert.Single(TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog }).Document.Geometries);
+        Assert.Equal(0.455, fitted.Vertices.Min(vertex => vertex.X), 12);
+        Assert.Equal(expectedArea / 0.8, AssertClosedAndMeasureCap(fitted, new(-0.8, 0.6, 0)), 12);
+        Assert.Equal(expectedArea * 3.5, ClosedVolume(fitted, Vector3d.UnitX), 12);
     }
 
     [Theory]
@@ -1098,6 +1104,32 @@ public sealed partial class TdbSceneReaderTests
         Assert.NotNull(part.ResolveEndFittings()?.Start);
         Assert.NotNull(part.ResolveEndFittings()?.End);
         Assert.Equal(resolved, part.ResolveFittedRectangularMemberGeometry().HasValue);
+    }
+
+    [Fact]
+    public void FitsAnUnorderedStraightSectionBoundaryInInputOrder()
+    {
+        var model = SectionWithFittings(shifted: false, (9, new(100, 0, 0), new(0.8, -0.6, 0)));
+        var part = Assert.Single(model.Parts);
+        ModelVector3D[] vertices =
+        [
+            new(1000, -50, -40), new(0, -50, -40), new(0, 50, 40), new(1000, 50, 40),
+            new(0, -50, 40), new(0, 50, -40), new(1000, -50, 40), new(1000, 50, -40), new(0, 50, -40),
+        ];
+
+        var fit = Assert.IsType<ModelStraightSectionFit>(part.ResolveStraightSectionFit(vertices));
+        Assert.Equal(new ModelVector3D(-0.8, 0.6, 0), fit.StartNormal);
+        Assert.Null(fit.EndNormal);
+        foreach (var (vertex, displacement) in vertices.Zip(fit.Displacements))
+        {
+            Assert.Equal(vertex.X == 0, displacement.IsStart);
+            Assert.Equal(vertex.X == 0 ? 100 + 0.75 * vertex.Y : 0, displacement.Millimetres, 10);
+        }
+
+        Assert.Null(part.ResolveStraightSectionFit([.. vertices, new(500, 0, 0)]));
+        Assert.Null(part.ResolveStraightSectionFit([.. vertices, new(double.NaN, 0, 0)]));
+        SetPlaneOperations(model, (9, new(490, 0, 0), new(0.6, -0.8, 0)), (9, new(510, 0, 0), new(1, 0, 0)));
+        Assert.Null(part.ResolveStraightSectionFit(vertices));
     }
 
     [Fact]
