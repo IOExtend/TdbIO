@@ -155,6 +155,8 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The targets of active RebarSet leg-surface relationships, in relation row order.</summary>
     public IReadOnlyList<int> LegSurfaceIds { get; internal set; } = [];
 
+    internal IReadOnlyList<ModelRebarLegSurface> LegSurfaces { get; set; } = [];
+
     /// <summary>The targets of active RebarSet modifier relationships, in relation row order.</summary>
     public IReadOnlyList<int> ModifierIds { get; internal set; } = [];
 }

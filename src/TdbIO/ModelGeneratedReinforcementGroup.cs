@@ -39,6 +39,14 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     public ModelReinforcementBarGeometry? ResolveLegFaceBarGeometry(ReinforcementCatalog? catalog) =>
         Internal.GeneratedReinforcementLegFaceReader.Read(this, catalog);
 
+    /// <summary>Resolves individual vertical bar axes from a supported planar RebarSet leg surface.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <param name="profileCatalog">The optional profile catalog for the surface parent's numeric cutters.</param>
+    /// <returns>The vertical axes in model millimetres, or null for an unsupported layout or surface.</returns>
+    public ModelGeneratedReinforcementGeometry? ResolveLegSurfaceBarGeometry(ReinforcementCatalog? catalog,
+        ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.GeneratedReinforcementLegSurfaceReader.Read(this, catalog, profileCatalog);
+
     /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
     /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
     /// <param name="actualDiameter">The actual bar diameter in millimetres.</param>
@@ -69,7 +77,7 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
 /// <param name="Size">The stored size matched in the supplied catalog.</param>
 /// <param name="ActualDiameter">The actual bar diameter in millimetres.</param>
 /// <param name="TranslatedAxes">The common axis and bar positions for a translated group, when applicable.</param>
-/// <param name="CutAxes">The individual axes of a plane-cut group, when applicable.</param>
+/// <param name="CutAxes">The individual axes from plane cuts or from a planar leg surface, when applicable.</param>
 public sealed record ModelGeneratedReinforcementGeometry(string Grade, string Size, double ActualDiameter,
     ModelGeneratedReinforcementAxes? TranslatedAxes, IReadOnlyList<ModelStraightReinforcementAxis> CutAxes);
 

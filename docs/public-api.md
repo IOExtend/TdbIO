@@ -692,6 +692,13 @@ polybeam. For a curved side, the saved pick must identify a unique chord subdivi
 of the stored arc. The method resolves the connected facets after the supported cuts
 and returns an empty list when it cannot resolve that surface.
 
+`ModelGeneratedReinforcementGroup.ResolveLegSurfaceBarGeometry(reinforcementCatalog, profileCatalog)`
+resolves vertical axes on a supported planar leg surface without modifiers. It uses the
+stored spacing and group bounds for the stations and sections the resolved wall contour
+for the elevations. The upper and lower end insets are relative to the contour and come
+from the stored group elevations. The result exposes the individual axes in `CutAxes`.
+`TdbIO.Scene` uses the result to add one bar per resolved axis.
+
 `TeklaModel.FindRebarModifier(id)` resolves end detail modifiers (type 96,
 subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.
 `StoredPoints` follows the saved table 36 reference, and `StoredFrame` uses the
