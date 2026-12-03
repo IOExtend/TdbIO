@@ -498,6 +498,35 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(16, 0, true)]
+    [InlineData(16, 5, false)]
+    [InlineData(22, 0, false)]
+    public void JoinsAConfirmedNarrowerRoundOperandAtTheHostEnd(double diameter, double gap, bool joined)
+    {
+        var axes = new CoordsysAxesRow(3, new(1, 0, 0), new(0, 1, 0));
+        var host = Assert.Single(SinglePartModel("D20", new(1, 0, 0, 0), new(2, 400, 0, 0), type: 2,
+            frame: new(default, axes), placement: new(0, 0), roundSection: new(20, 0)).Parts);
+        var operand = Assert.Single(SinglePartModel("D", new(2, 400 + gap, 0, 0), new(3, 600, 0, 0), type: 38,
+            frame: new(new(400 + gap, 0, 0), axes), placement: new(0, 0), roundSection: new(diameter, 0),
+            id: 102).Parts);
+        host.GeometryOperations = [new(new(1, 38, host.Id, operand.Id, "", 0), operand)];
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = new TeklaModel(doc, Guid.NewGuid(), assemblies: [], parts: [operand, host], bolts: [], welds: [],
+            objects: [operand, host]);
+
+        var result = TdbSceneReader.Read(model);
+        Assert.Equal(1, result.RoundSectionCount);
+        Assert.Equal(joined ? 1 : 2, result.PartCount);
+        Assert.Equal(joined ? 0 : 1, result.ProxyBoxCount);
+        if (!joined) return;
+
+        var mesh = Assert.Single(result.Document.Geometries);
+        double factor = 36 * Math.Sin(Math.Tau / 72);
+        Assert.Equal(.600, mesh.Vertices.Max(p => p.X), 12);
+        Assert.Equal(factor * (100 * 400 + 64 * 200) / 1e9, ClosedVolume(mesh, Vector3d.UnitX), 12);
+    }
+
+    [Theory]
     [InlineData(16, 2779.19, 372531, 4957719, 2604799, true)]
     [InlineData(4, 2930.27, 393133, 5472735, 2827073, true)]
     [InlineData(0, 2944, 400000, 5520725, 2848085, true)]
@@ -1718,10 +1747,10 @@ public sealed class TdbSceneReaderTests
         ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null,
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
-        ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null)
+        ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null, int id = 101)
     {
         var part = new ModelPart(
-            id: 101,
+            id: id,
             guid: Guid.NewGuid(),
             type: type,
             subtype: polybeamPath is null ? 0 : 2,

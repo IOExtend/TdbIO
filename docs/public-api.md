@@ -499,6 +499,8 @@ from native D and PD profiles. The optional catalog also provides circular and r
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
 placement. Without catalog radii the adapter also supports the parametric `L135×85×10` angle. The scene builds
 straight rectangular parts from their native dimensions and supported placement.
+For a supported type-38 relationship, a centered solid round operand that meets the end of its round host
+on the same axis forms a single stepped mesh. Both records remain in the native model and JSON.
 For these reconstructed straight profiles the adapter applies `ModelPlaneOperation.IsFitting` operations by
 projecting an end ring along the reference axis onto the fitting plane. The nearer end of the stored reference
 axis selects the ring. Coincident fittings are combined, conflicting fittings leave the end ring at its base

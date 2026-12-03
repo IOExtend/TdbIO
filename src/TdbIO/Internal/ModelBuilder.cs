@@ -264,6 +264,11 @@ internal static class ModelBuilder
             var (explicitPlate, numericPlate) = ReadPlateGeometry(obj, pa, profile, paramStr, localFrame, geometry, position, startPt);
             Guid? catalogShapeId = obj is { Type: 2, Subtype: 5 } && pa is { ObjType: 2, FormType: 105, Profile: "" } &&
                 Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null;
+            ModelRoundSection? round = polybeamPath is null ? ParametricSectionReader.ReadRound(obj, pa, paramStr) :
+                ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position);
+            ModelISectionPlacement? sectionPlacement = ReadISectionPlacement(obj, position);
+            if (obj.Type == 38 && round.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position))
+                sectionPlacement = new(0, 0);
 
             var part = new ModelPart(
                 p.Id,
@@ -293,14 +298,13 @@ internal static class ModelBuilder
                 LocalFrame = localFrame,
                 StoredGeometry = geometry,
                 CatalogShapeId = catalogShapeId,
-                CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedCatalogShapePosition(position)
+                CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position)
                     ? localFrame : null,
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
-                ISectionPlacement = ReadISectionPlacement(obj, position),
+                ISectionPlacement = sectionPlacement,
                 TaperedISection = ParametricSectionReader.ReadTaperedISection(obj, pa, paramStr, position, localFrame, startPt),
-                RoundSection = polybeamPath is null ? ParametricSectionReader.ReadRound(obj, pa, paramStr) :
-                    ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position),
+                RoundSection = round,
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
                 RectangularSection = rectangle ?? sweptRectangle,

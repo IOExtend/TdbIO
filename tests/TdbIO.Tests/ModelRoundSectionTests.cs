@@ -36,28 +36,46 @@ public sealed class ModelRoundSectionTests
         Assert.Null(Assert.Single(model.Parts).RoundSection);
     }
 
-    private static Db1Document Open(string family, string parameters, int form)
+    [Theory]
+    [InlineData("D", 10, 0, true, true)]
+    [InlineData("D", 10, 2, true, false)]
+    [InlineData("D", 0, 0, false, false)]
+    [InlineData("PD", 10, 0, false, false)]
+    public void ReadsRoundOperandsAndTheirConfirmedCenteredPlacement(string family, int form, int depth,
+        bool section, bool centered)
+    {
+        var part = Assert.Single(Open(family, "16", form, type: 38, depth: depth).ReadModel().Parts);
+        Assert.Equal(section ? new ModelRoundSection(16, 0) : null, part.RoundSection);
+        Assert.Equal(centered ? new ModelISectionPlacement(0, 0) : null, part.ISectionPlacement);
+    }
+
+    private static Db1Document Open(string family, string parameters, int form, int type = 2, int depth = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
-        Le32(2).CopyTo(identity, 28);
+        Le32(type).CopyTo(identity, 28);
         var part = new byte[64];
         Le32(15).CopyTo(part, 0);
         Le32(33).CopyTo(part, 4);
         var attributes = new byte[372];
         Le32(33).CopyTo(attributes, 0);
-        Le32(2).CopyTo(attributes, 4);
+        Le32(type).CopyTo(attributes, 4);
         Le32(form).CopyTo(attributes, 8);
         Ascii(family).CopyTo(attributes, 116);
         Le32(51).CopyTo(attributes, 180);
         byte[] pool = TextRow(51, 0, 0, Ascii(parameters))[1..46];
+        var position = new byte[52];
+        Le32(52).CopyTo(position, 0);
+        Le32(depth).CopyTo(position, 44);
+        if (type == 38) Le32(52).CopyTo(part, 8);
 
         byte[] data = Db1TablesPayload(
             Db1Section(null, 4, [1]),
             Db1Section(1, 72, [1], (4, identity, 1, 2)),
             Db1Section(10, 64, [1], (4, part, 1, 2)),
             Db1Section(44, 372, [1], (4, attributes, 1, 2)),
-            Db1Section(50, 45, [1], (4, pool, 1, 2)));
+            Db1Section(50, 45, [1], (4, pool, 1, 2)),
+            Db1Section(119, 52, [1], (4, position, 1, 2)));
         using var stream = new MemoryStream(Gzip(data));
         return Assert.IsType<Db1Document>(TdbFile.Open(stream));
     }

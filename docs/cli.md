@@ -111,6 +111,7 @@ Scene JSON and HTML build meshes for supported centered base plates with simple 
 the native model JSON. Scene JSON and HTML also reconstruct supported straight I-sections
 and round sections, solid rectangular sections, and the supported parametric angle. The optional profile catalog
 adds fixed angles, parallel channels and rectangular hollow sections.
+When a narrower type-38 round operand meets the end of its host on the same axis, the scene shows one stepped solid.
 Supported native tapered PHI sections with equal flanges are extruded from their two end heights.
 Centered hollow round polybeams use their reconstructed straight and circular path edges. Supported rectangular polybeams
 follow a horizontal circular arc at their saved height and radial offsets.

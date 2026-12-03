@@ -12,10 +12,10 @@ internal static class HollowExtrusionMesh
         var vertices = new List<Vector3d>(8 * count);
         var normals = new List<Vector3d>(8 * count);
         var indices = new List<int>(24 * count);
-        AddBand(outerStart, outerEnd, outerNormals);
-        AddBand(innerEnd, innerStart, innerNormals);
-        AddBand(outerEnd, innerEnd, Enumerable.Repeat(axis, count).ToArray());
-        AddBand(innerStart, outerStart, Enumerable.Repeat(-axis, count).ToArray());
+        AppendBand(vertices, normals, indices, outerStart, outerEnd, outerNormals);
+        AppendBand(vertices, normals, indices, innerEnd, innerStart, innerNormals);
+        AppendBand(vertices, normals, indices, outerEnd, innerEnd, Enumerable.Repeat(axis, count).ToArray());
+        AppendBand(vertices, normals, indices, innerStart, outerStart, Enumerable.Repeat(-axis, count).ToArray());
 
         return new SceneGeometry
         {
@@ -25,32 +25,34 @@ internal static class HollowExtrusionMesh
             Normals = normals,
             Indices = indices,
         };
+    }
 
-        void AddBand(Vector3d[] first, Vector3d[] second, Vector3d[] ringNormals)
+    internal static void AppendBand(List<Vector3d> vertices, List<Vector3d> normals, List<int> indices,
+        Vector3d[] first, Vector3d[] second, Vector3d[] ringNormals)
+    {
+        int count = first.Length;
+        int a = vertices.Count;
+        int b = a + count;
+        vertices.AddRange(first);
+        vertices.AddRange(second);
+        normals.AddRange(ringNormals);
+        normals.AddRange(ringNormals);
+
+        // At a sharp corner adjacent samples may share a point on one or both rings.
+        for (int i = 0; i < count; i++)
         {
-            int a = vertices.Count;
-            int b = a + count;
-            vertices.AddRange(first);
-            vertices.AddRange(second);
-            normals.AddRange(ringNormals);
-            normals.AddRange(ringNormals);
-
-            // At a sharp corner adjacent samples may share a point on one or both rings.
-            for (int i = 0; i < count; i++)
+            int j = (i + 1) % count;
+            if (!first[i].Equals(first[j]))
             {
-                int j = (i + 1) % count;
-                if (!first[i].Equals(first[j]))
-                {
-                    indices.Add(a + i);
-                    indices.Add(a + j);
-                    indices.Add(b + j);
-                }
-                if (!second[i].Equals(second[j]))
-                {
-                    indices.Add(a + i);
-                    indices.Add(b + j);
-                    indices.Add(b + i);
-                }
+                indices.Add(a + i);
+                indices.Add(a + j);
+                indices.Add(b + j);
+            }
+            if (!second[i].Equals(second[j]))
+            {
+                indices.Add(a + i);
+                indices.Add(b + j);
+                indices.Add(b + i);
             }
         }
     }

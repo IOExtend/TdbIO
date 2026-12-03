@@ -11,6 +11,7 @@ API between minor releases.
 - Native readers and JSON export for shape definitions and polygon geometry (`.xml`, `.tez`). Model parts expose the catalog shape GUID for supported items.
 - Scene JSON and HTML can draw catalog items from a supplied shape catalog, including polygon faces with holes and open surfaces.
 - Scene JSON and HTML extrude the confirmed parametric L135×85×10 angle with a rounded root and square toes.
+- The model reads supported round type-38 operands. Scene JSON and HTML join a confirmed coaxial operand to its round host as one stepped solid.
 - `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
   `ReadTextSection()` joins drawing text chains, including embedded XML.

@@ -112,6 +112,8 @@ public static class TdbSceneReader
         int taperedISectionCount = 0;
         int catalogShapeCount = 0;
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
+        var roundExtensions = options.GenerateGeometry ? RoundSectionMesh.FindExtensions(model) : [];
+        var joinedOperands = roundExtensions.Values.Select(extension => extension.OperandId).ToHashSet();
         int partCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
@@ -180,7 +182,7 @@ public static class TdbSceneReader
         // 2. Parts
         foreach (var part in model.Parts)
         {
-            if (part.IsCuttingOperand)
+            if (part.IsCuttingOperand || joinedOperands.Contains(part.Id))
                 continue;
 
             partCount++;
@@ -269,6 +271,12 @@ public static class TdbSceneReader
             }
 
             if (!options.GenerateGeometry) continue;
+            if (roundExtensions.TryGetValue(part.Id, out var roundExtension))
+            {
+                AddGeometry(roundExtension.Create(nextGeomId));
+                roundSectionCount++;
+                continue;
+            }
             if (part.CatalogShapeId is Guid shapeId && part.CatalogShapeFrame is { } shapeFrame &&
                 options.ShapeCatalog?.TryGetGeometry(shapeId, out var shape) == true)
             {

@@ -37,6 +37,11 @@ internal static class ParametricSectionReader
 
     internal static ModelRoundSection? ReadRound(ObjectRow part, PartAttrRow attributes, string parameters)
     {
+        if (part is { Type: 38, Subtype: 0 })
+            return attributes is { ObjType: 38, FormType: 10, Profile: "D" } &&
+                ReadPositiveNumber(parameters.AsSpan(), out double extensionDiameter)
+                ? new(extensionDiameter, 0) : null;
+
         if (part is not { Type: 2, Subtype: 0 } || attributes.ObjType != 2)
             return null;
 
@@ -156,7 +161,7 @@ internal static class ParametricSectionReader
             ? new(offsets.Start, offsets.End, offsets.Height, offsets.Width)
             : null;
 
-    internal static bool HasUnshiftedCatalogShapePosition(TableRow? positioning) =>
+    internal static bool HasUnshiftedSectionPosition(TableRow? positioning) =>
         ReadSectionOffsets(positioning) is { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 };
 
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
