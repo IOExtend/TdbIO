@@ -60,17 +60,11 @@ public sealed class Nc1Block
     /// <summary>Enumerates the text marks of a standard <c>SI</c> or numbered <c>Sn</c> block.</summary>
     /// <returns>The text marks in file order, or an empty sequence for other block codes.</returns>
     /// <exception cref="InvalidDataException">A text mark row is malformed.</exception>
-    public IEnumerable<Nc1TextMark> ReadTextMarks()
+    public IEnumerable<Nc1TextMark> ReadTextMarks() => Code switch
     {
-        if (Code is not ("SI" or ['S', >= '0' and <= '9'])) yield break;
-        long offset = _offset + Code.Length + 2;
-        for (int i = 0; i < RawLines.Count; i++)
-        {
-            string row = RawLines[i];
-            yield return Nc1Reader.ReadTextMark(row, LineNumber + i + 1, offset, Code == "SI");
-            offset += row.Length + 2;
-        }
-    }
+        "SI" or ['S', >= '0' and <= '9'] => ReadRawRows((row, line, offset) => Nc1Reader.ReadTextMark(row, line, offset, Code == "SI")),
+        _ => [],
+    };
 
     /// <summary>Enumerates the closed cross-section contours stored in a <c>PR</c> block.</summary>
     /// <returns>The contours in file order, or an empty sequence for other block codes.</returns>
@@ -81,14 +75,30 @@ public sealed class Nc1Block
     /// <summary>Enumerates the bends stored in a <c>KA</c> block.</summary>
     /// <returns>The bends in file order, or an empty sequence for other block codes.</returns>
     /// <exception cref="InvalidDataException">A bend row is malformed or its axis endpoints coincide.</exception>
-    public IEnumerable<Nc1Bend> ReadBends()
+    public IEnumerable<Nc1Bend> ReadBends() => Code == "KA" ? ReadRawRows(Nc1Reader.ReadBend) : [];
+
+    /// <summary>Enumerates the cut planes stored in an <c>SC</c> block.</summary>
+    /// <returns>The planes in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">A row is malformed or has a zero normal vector.</exception>
+    public IEnumerable<Nc1CutPlane> ReadCutPlanes() => Code == "SC" ? ReadRawRows(Nc1Reader.ReadCutPlane) : [];
+
+    /// <summary>Enumerates the length tolerance ranges stored in a <c>TO</c> block.</summary>
+    /// <returns>The ranges in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">A row is malformed or its minimum exceeds its maximum.</exception>
+    public IEnumerable<Nc1LengthTolerance> ReadLengthTolerances() => Code == "TO" ? ReadRawRows(Nc1Reader.ReadLengthTolerance) : [];
+
+    /// <summary>Enumerates the camber points stored in a <c>UE</c> block.</summary>
+    /// <returns>The points in file order, or an empty sequence for other block codes.</returns>
+    /// <exception cref="InvalidDataException">A row does not contain a standard face and two coordinates.</exception>
+    public IEnumerable<Nc1CamberPoint> ReadCamberPoints() => Code == "UE" ? ReadRawRows(Nc1Reader.ReadCamberPoint) : [];
+
+    private IEnumerable<T> ReadRawRows<T>(Func<string, int, long, T> readRow)
     {
-        if (Code != "KA") yield break;
         long offset = _offset + Code.Length + 2;
         for (int i = 0; i < RawLines.Count; i++)
         {
             string row = RawLines[i];
-            yield return Nc1Reader.ReadBend(row, LineNumber + i + 1, offset);
+            yield return readRow(row, LineNumber + i + 1, offset);
             offset += row.Length + 2;
         }
     }

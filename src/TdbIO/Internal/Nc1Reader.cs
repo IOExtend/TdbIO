@@ -292,6 +292,51 @@ internal static class Nc1Reader
             ParseDecimal(fields[2], line)));
     }
 
+    internal static Nc1CutPlane ReadCutPlane(string row, int number, long offset)
+    {
+        var line = new Line(row, offset, number);
+        var fields = Tokens(line);
+        if (fields.Length != 6 || !fields.All(static token => IsDecimal(token)))
+            throw Error("an SC row must hold an XYZ point and three normal components", line);
+
+        var point = new Nc1PlanePoint(ParseDecimal(fields[0], line), ParseDecimal(fields[1], line), ParseDecimal(fields[2], line));
+        decimal normalX = ParseDecimal(fields[3], line);
+        decimal normalY = ParseDecimal(fields[4], line);
+        decimal normalZ = ParseDecimal(fields[5], line);
+        if (normalX == 0 && normalY == 0 && normalZ == 0)
+            throw Error("the SC normal vector is zero", line);
+
+        return new Nc1CutPlane(point, normalX, normalY, normalZ);
+    }
+
+    internal static Nc1LengthTolerance ReadLengthTolerance(string row, int number, long offset)
+    {
+        var line = new Line(row, offset, number);
+        var fields = Tokens(line);
+        if (fields.Length != 2 || !fields.All(static token => IsDecimal(token)))
+            throw Error("a TO row must hold a minimum and maximum tolerance", line);
+
+        decimal minimum = ParseDecimal(fields[0], line);
+        decimal maximum = ParseDecimal(fields[1], line);
+        if (minimum > maximum)
+            throw Error("the TO minimum exceeds its maximum", line);
+
+        return new Nc1LengthTolerance(minimum, maximum);
+    }
+
+    internal static Nc1CamberPoint ReadCamberPoint(string row, int number, long offset)
+    {
+        var line = new Line(row, offset, number);
+        var fields = FaceTokens(line);
+        if (fields.Length != 3 || !IsLabel(fields[0]) || !IsDecimal(fields[1]) || !IsDecimal(fields[2]))
+            throw Error("a UE row must hold a face letter and two camber coordinates", line);
+
+        var face = DecodeFace(fields[0][0]);
+        if (face == Nc1Face.Unknown)
+            throw Error("a UE row must use a standard face", line);
+        return new Nc1CamberPoint(face, ParseDecimal(fields[1], line), ParseDecimal(fields[2], line));
+    }
+
     internal static Nc1Bend ReadBend(string row, int number, long offset)
     {
         var line = new Line(row, offset, number);

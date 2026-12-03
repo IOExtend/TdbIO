@@ -17,6 +17,7 @@ API between minor releases.
 - DSTV NC reads text marks with positioning, angle, height, mode and the original text.
 - DSTV NC decodes the exterior and interior cross-section contours of user-defined profiles.
 - DSTV NC reads bending axes, signed angles and optional bend radii from `KA` blocks.
+- DSTV NC reads section cut planes, length tolerance ranges and camber points from `SC`, `TO` and `UE`.
 
 - `Db1Document.ReadTransactionIndex()` reads model TimeId counter steps and their id-map sequence references.
 - The model transaction index replays advances and rollbacks into surviving ranges and supports lookup by TimeId.

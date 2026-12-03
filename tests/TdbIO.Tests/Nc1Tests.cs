@@ -568,6 +568,66 @@ public class Nc1Tests
         Assert.EndsWith(" line 29", exception.Message);
     }
 
+    [Fact]
+    public void ReadsCutPlanesToleranceRangesAndCamberPointsInFileOrder()
+    {
+        byte[] data = Synthetic.Nc1File(
+            ["SC", "  1.5 -2 3 -20 0 10", "  90 4 -5  20.5 0.25 0"],
+            ["TO", "  -1.25 2.5", "  0 0"],
+            ["UE", "  o20 3.125", "  v 25 -2", "  u 38 1", "  h 50 -0.5"]);
+        var doc = Read(data);
+        Assert.Equal(["ST", "SC", "TO", "UE", "EN"], doc.Blocks.Select(block => block.Code));
+        Assert.Equal(
+            [
+                new Nc1CutPlane(new Nc1PlanePoint(1.5m, -2, 3), -20, 0, 10),
+                new Nc1CutPlane(new Nc1PlanePoint(90, 4, -5), 20.5m, 0.25m, 0),
+            ],
+            doc.Blocks[1].ReadCutPlanes());
+        Assert.Equal([new Nc1LengthTolerance(-1.25m, 2.5m), new Nc1LengthTolerance(0, 0)],
+            doc.Blocks[2].ReadLengthTolerances());
+        Assert.Equal(
+            [
+                new Nc1CamberPoint(Nc1Face.Top, 20, 3.125m),
+                new Nc1CamberPoint(Nc1Face.Front, 25, -2),
+                new Nc1CamberPoint(Nc1Face.Bottom, 38, 1),
+                new Nc1CamberPoint(Nc1Face.Rear, 50, -0.5m),
+            ],
+            doc.Blocks[3].ReadCamberPoints());
+        Assert.All(doc.Blocks, block => Assert.Empty(block.Lines));
+        Assert.Empty(doc.Blocks[2].ReadCutPlanes());
+        Assert.Empty(doc.Blocks[3].ReadLengthTolerances());
+        Assert.Empty(doc.Blocks[1].ReadCamberPoints());
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(block => block.RawLines.Prepend(block.Code)).Select(line => line + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Theory]
+    [InlineData("SC", "  0 0 0 -1 0 0", "  1 2 3 0 0 -0", "normal vector is zero")]
+    [InlineData("SC", "  0 0 0 -1 0 0", "  1 2 3 4 5", "three normal components")]
+    [InlineData("TO", "  -2 5", "  5 -2", "minimum exceeds its maximum")]
+    [InlineData("TO", "  -2 5", "  -2 5o", "minimum and maximum tolerance")]
+    [InlineData("UE", "  o 10 2", "  q10 2", "must use a standard face")]
+    [InlineData("UE", "  o 10 2", "  10 2", "face letter and two camber coordinates")]
+    public void InvalidSectionDataKeepsTheRawRowAndReportsItsLocation(string code, string validRow, string row, string message)
+    {
+        string[] lines = [.. Synthetic.Nc1Header(), code, validRow, row, "EN"];
+        var block = Read(Synthetic.Nc1(lines)).Blocks[1];
+
+        Assert.Equal(row, block.RawLines[1]);
+        var entries = code switch
+        {
+            "SC" => block.ReadCutPlanes().Cast<object>(),
+            "TO" => block.ReadLengthTolerances().Cast<object>(),
+            _ => block.ReadCamberPoints().Cast<object>(),
+        };
+        using var enumerator = entries.GetEnumerator();
+        Assert.True(enumerator.MoveNext());
+        var exception = Assert.Throws<InvalidDataException>(() => enumerator.MoveNext());
+        Assert.Contains(message, exception.Message);
+        Assert.Equal(LineOffset(lines, 29), exception.Offset);
+        Assert.EndsWith(" line 29", exception.Message);
+    }
+
     [Theory]
     [InlineData("A9")]
     [InlineData("B9")]

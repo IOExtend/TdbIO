@@ -84,6 +84,24 @@ public readonly record struct Nc1ProfileVertex(decimal Y, decimal Z, decimal Sig
 /// <param name="Vertices">The stored vertices in file order, including the closing row.</param>
 public sealed record Nc1ProfileContour(bool IsInterior, IReadOnlyList<Nc1ProfileVertex> Vertices);
 
+/// <summary>A section cut specified by a DSTV <c>SC</c> row.</summary>
+/// <param name="Point">The stored point on the section.</param>
+/// <param name="NormalX">The stored X component of the outward normal.</param>
+/// <param name="NormalY">The stored Y component of the outward normal.</param>
+/// <param name="NormalZ">The stored Z component of the outward normal.</param>
+public readonly record struct Nc1CutPlane(Nc1PlanePoint Point, decimal NormalX, decimal NormalY, decimal NormalZ);
+
+/// <summary>A length tolerance range stored in a DSTV <c>TO</c> row.</summary>
+/// <param name="Minimum">The stored minimum tolerance in millimetres.</param>
+/// <param name="Maximum">The stored maximum tolerance in millimetres.</param>
+public readonly record struct Nc1LengthTolerance(decimal Minimum, decimal Maximum);
+
+/// <summary>A camber point stored in a DSTV <c>UE</c> row.</summary>
+/// <param name="Face">The standard face to which the camber applies.</param>
+/// <param name="X">The stored camber X dimension in millimetres.</param>
+/// <param name="Y">The stored camber Y dimension in millimetres.</param>
+public readonly record struct Nc1CamberPoint(Nc1Face Face, decimal X, decimal Y);
+
 /// <summary>A bend in a DSTV <c>KA</c> block, with its axis in the flat part's XY plane.</summary>
 /// <param name="StartX">The first axis point's X coordinate, in millimetres.</param>
 /// <param name="StartY">The first axis point's Y coordinate, in millimetres.</param>

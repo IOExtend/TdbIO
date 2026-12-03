@@ -758,6 +758,13 @@ is null and an explicit zero is preserved. A malformed row or coincident endpoin
 throws `InvalidDataException` with the row's source location. `RawLines` gives the
 stored text. See the [DSTV bending block](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=18).
 
+`ReadCutPlanes()` decodes `SC` rows into a point on each cut section and the three
+stored components of its outward normal. `ReadLengthTolerances()` returns the minimum
+and maximum tolerance of each `TO` row. `ReadCamberPoints()` returns the face and stored
+XY dimensions of each `UE` row. The methods decode on enumeration, report invalid rows
+with their source locations and preserve the source text in `RawLines`. See the
+[DSTV cut, tolerance and camber blocks](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=15).
+
 ## Templates and reports
 
 | Type | Use |
