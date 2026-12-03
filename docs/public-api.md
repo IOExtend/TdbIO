@@ -855,6 +855,13 @@ missing or ambiguous. Resolve a positive value with `FindPourObject(id)`, then f
 with members and the same saved assignment values. `StoredBounds` exposes the saved minimum and maximum
 triples linked from table 136 to table 52. For a resolved source the triples use its
 local coordinate frame. These bounds describe the saved group extent.
+
+`TeklaModel.ResolveGeneratedReinforcementGeometry(catalog, modelOptions, profileCatalog)`
+resolves supported geometry across the model in millimetres. Each result names its
+source group and contains a straight layout, a shared path, individual axes or
+individual paths. Basic straight layouts are returned first. Unsupported layouts
+yield no result. The method uses the same readers as the following group methods.
+
 `ResolveStraightAxes()` reconstructs the axes of supported groups on a single
 rectangular contour with a straight guide. The group's saved bounds and member
 count constrain the spacing and the last axis. The final interval can be

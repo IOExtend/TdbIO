@@ -669,13 +669,14 @@ public static class TdbSceneReader
         }
 
         // Preserve IDs for previously supported elements and geometries.
+        using var generated = model.ResolveGeneratedReinforcementGeometry(reinforcementCatalog,
+            options.ReinforcementModelOptions, options.ProfileCatalog).GetEnumerator();
+        bool hasGenerated = generated.MoveNext();
         if (reinforcementCatalog != null)
         {
-            foreach (var group in model.GeneratedReinforcementGroups)
+            for (; hasGenerated && generated.Current is ModelResolvedGeneratedReinforcement.StraightGroup(var group, var geometry);
+                 hasGenerated = generated.MoveNext())
             {
-                if (group.ResolveBarGeometry(reinforcementCatalog, options.ReinforcementModelOptions) is not { } geometry)
-                    continue;
-
                 if (geometry.TranslatedAxes is { } translated)
                 {
                     var vertices = translated.ReferencePath.Vertices;
@@ -717,75 +718,23 @@ public static class TdbSceneReader
                 if (mesh.ResolveMeshGeometry(reinforcementCatalog) is { } geometry)
                     AddBentMesh(mesh, geometry);
 
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveBentBarGeometry(reinforcementCatalog) is { } geometry)
-                    AddReinforcementBar(group, group.Source?.HostId, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveLegFaceBarGeometry(reinforcementCatalog) is { } geometry)
-                    AddReinforcementBar(group, group.Source?.HostId, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry &&
-                    AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
-                        geometry.ActualDiameter, geometry.CutAxes))
-                    straightReinforcementGroupCount++;
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveCurvedLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry &&
-                    AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
-                        geometry.ActualDiameter, geometry.CutAxes))
-                    straightReinforcementGroupCount++;
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveFacetedGuideBarGeometry(reinforcementCatalog) is { } geometry)
-                    AddIndividualReinforcementPaths(group, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveCurvedLegFaceBarGeometry(reinforcementCatalog) is { } geometry)
-                    AddIndividualReinforcementPaths(group, geometry);
-
-            // Keep element and geometry IDs stable for groups on the source axis.
-            var hookedStirrups = model.GeneratedReinforcementGroups
-                .Select(group => (Group: group, Geometry: group.ResolveHookedStirrupGeometry(reinforcementCatalog, options.ProfileCatalog)))
-                .OrderBy(item => IsObliqueHookedGuide(item.Group, item.Geometry));
-            foreach (var (group, geometry) in hookedStirrups)
-                if (geometry is not null)
-                    AddReinforcementBar(group, group.Source?.HostId, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveSplitLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
-                    AddReinforcementBar(group, group.Source?.HostId, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveSplitCurvedLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
-                    AddReinforcementBar(group, group.Source?.HostId, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveStaggeredLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
-                    AddReinforcementBar(group, group.Source?.HostId, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveJoinedSplitLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
-                    AddIndividualReinforcementPaths(group, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveLappedSplitLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
-                    AddIndividualReinforcementPaths(group, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveCutStaggeredLegSurfaceBarGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry &&
-                    AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
-                        geometry.ActualDiameter, geometry.CutAxes))
-                    straightReinforcementGroupCount++;
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveSplitEndLoopGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
-                    AddIndividualReinforcementPaths(group, geometry);
-
-            foreach (var group in model.GeneratedReinforcementGroups)
-                if (group.ResolveCurvedHookedStirrupGeometry(reinforcementCatalog, options.ProfileCatalog) is { } geometry)
-                    AddIndividualReinforcementPaths(group, geometry);
+            for (; hasGenerated; hasGenerated = generated.MoveNext())
+            {
+                switch (generated.Current)
+                {
+                    case ModelResolvedGeneratedReinforcement.SharedPath(var group, var geometry):
+                        AddReinforcementBar(group, group.Source?.HostId, geometry);
+                        break;
+                    case ModelResolvedGeneratedReinforcement.IndividualAxes(var group, var geometry):
+                        if (AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                            geometry.ActualDiameter, geometry.CutAxes))
+                            straightReinforcementGroupCount++;
+                        break;
+                    case ModelResolvedGeneratedReinforcement.IndividualPaths(var group, var geometry):
+                        AddIndividualReinforcementPaths(group, geometry);
+                        break;
+                }
+            }
         }
 
         void AddIndividualReinforcementPaths(ModelGeneratedReinforcementGroup group, ModelGeneratedReinforcementPaths geometry)
@@ -989,14 +938,6 @@ public static class TdbSceneReader
         return false;
 
         static double Length(double x, double y, double z) => double.Hypot(double.Hypot(x, y), z);
-    }
-
-    private static bool IsObliqueHookedGuide(ModelGeneratedReinforcementGroup group, ModelReinforcementBarGeometry? geometry)
-    {
-        if (geometry?.Placement is not { } positions || group.Source?.StoredSubtype9Definition?.StoredFrame is not { } frame)
-            return false;
-        var cross = Vector3d.Cross(ToMetres(positions.LastOffset).Normalized(), ToMetres(frame.AxisX).Normalized());
-        return Vector3d.Dot(cross, cross) > 1e-12;
     }
 
     private static Vector3d ToMetres(ModelVector3D coordinate)

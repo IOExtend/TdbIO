@@ -14,6 +14,10 @@ public sealed partial class TdbSceneReaderTests
         using var input = new MemoryStream("TEST GRADE SIZE U 2 2"u8.ToArray());
         var catalog = ReinforcementCatalog.Read(input);
         var geometry = Assert.IsType<ModelGeneratedReinforcementPaths>(group.ResolveCurvedLegFaceBarGeometry(catalog));
+        var nativeGroup = Assert.IsType<ModelResolvedGeneratedReinforcement.IndividualPaths>(
+            Assert.Single(model.ResolveGeneratedReinforcementGeometry(catalog)));
+        Assert.Same(group, nativeGroup.Group);
+        Assert.Equal(geometry.Paths.Count, nativeGroup.Geometry.Paths.Count);
         var result = TdbSceneReader.Read(model, new TdbSceneOptions { ReinforcementCatalog = catalog });
 
         Assert.Equal(1, result.BentReinforcementGroupCount);
@@ -22,6 +26,8 @@ public sealed partial class TdbSceneReaderTests
         for (int i = 0; i < geometry.Paths.Count; i++)
         {
             var path = geometry.Paths[i];
+            Assert.Equal(path.Vertices, nativeGroup.Geometry.Paths[i].Vertices);
+            Assert.Equal(path.Arcs, nativeGroup.Geometry.Paths[i].Arcs);
             var arc = Assert.Single(path.Arcs);
             double radius = (80 + 40 * i) * scale;
             double trim = Math.Asin(3 / radius);
