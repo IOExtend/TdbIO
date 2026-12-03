@@ -302,6 +302,9 @@ internal static class ModelBuilder
             }
             var numAttrs = numAttrsByObj.GetValueOrDefault(b.Id);
             var strAttrs = strAttrsByObj.GetValueOrDefault(b.Id);
+            ModelBoltPointList? pointList = b.PolygonId > 0
+                ? new ModelBoltPointList(b.PolygonId, ReadGeometryPointList(geometryPoints[b.PolygonId], bodyOffset + 20))
+                : null;
 
             var bolt = new ModelBolt(
                 b.Id,
@@ -320,12 +323,10 @@ internal static class ModelBuilder
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
                 HoleSpans = spans,
-                Penetrations = BoltPenetrationReader.Read(holes, spans),
+                Penetrations = BoltPenetrationReader.Read(holes, spans, pointList),
                 StoredAttributes = FindUniqueRow(boltAttributes, b.BoltAttrId)?.AsBoltAttr(),
                 StoredPositioning = FindUniqueRow(positioning, b.PositioningAttrId)?.AsPositioning(),
-                StoredPointList = b.PolygonId > 0
-                    ? new ModelBoltPointList(b.PolygonId, ReadGeometryPointList(geometryPoints[b.PolygonId], bodyOffset + 20))
-                    : null
+                StoredPointList = pointList
             };
 
             var connectedParts = new List<ModelPart>();

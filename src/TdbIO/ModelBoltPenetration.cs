@@ -7,6 +7,12 @@ public readonly record struct ModelBoltPenetration(ModelBoltHole First, ModelBol
 {
     /// <summary>The positive distance between the two stored offsets along the bolt axis.</summary>
     public double Length => First.PointZ - Second.PointZ;
+
+    /// <summary>The first boundary in the bolt group's local coordinates, when the reference axis is resolved.</summary>
+    public ModelVector3D? FirstLocalPoint { get; internal init; }
+
+    /// <summary>The second boundary in the bolt group's local coordinates, when the reference axis is resolved.</summary>
+    public ModelVector3D? SecondLocalPoint { get; internal init; }
 }
 
 /// <summary>The two stored intermediate coordinates and count from a table 142 row.</summary>

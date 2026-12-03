@@ -459,7 +459,11 @@ point count when the bolt attribute ID resolves to a unique active row.
 table 142. `Penetrations` pairs the table 140 entries in hole-number order when
 one span accounts for all the records and each pair has a matching part and
 axial length. Each pair retains both original hole records. A part can occur in
-more than one pair. `BoltAttrRow.PenetrationSpan` exposes the separately stored
+more than one pair. `FirstLocalPoint` and `SecondLocalPoint` give the boundaries
+along the reference axis in the bolt group's stored local frame. They use X
+and Y from the first table 36 point when both table 142 endpoints agree within
+1e-8 mm, and Z from the table 140 offsets when their range matches table 142.
+`BoltAttrRow.PenetrationSpan` exposes the separately stored
 span in table 108. The value at offset 280 remains available as `Field280`.
 
 `BoltAssemblyCatalog.Read(path/stream)` reads the `BoltAssemblies` and `Bolts`

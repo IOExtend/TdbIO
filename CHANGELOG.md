@@ -34,6 +34,7 @@ API between minor releases.
 - The native bolt model exposes the saved standard, nominal diameter and point count from table 108.
 - Read JSON bolt assembly catalogs (`.bass`) and look up the available screw sizes for a model bolt group.
 - Expose bolt penetration spans and pair the saved boundaries of each pass through a part.
+- Resolve both boundaries of each part penetration on the bolt group's stored local reference axis.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.
