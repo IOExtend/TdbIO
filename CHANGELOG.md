@@ -32,6 +32,7 @@ API between minor releases.
 - The native bolt model exposes the saved point list referenced by the bolt row.
 - Parts and bolt groups expose their saved table 119 values through the shared `PositioningRow` decoder.
 - The native bolt model exposes the saved standard, nominal diameter and point count from table 108.
+- Bolt attributes preserve the raw table 108 values at body offsets 264, 276 and 284.
 - Read JSON bolt assembly catalogs (`.bass`) and look up the available screw sizes for a model bolt group.
 - Expose bolt penetration spans and pair the saved boundaries of each pass through a part.
 - Resolve both boundaries of each part penetration on the bolt group's stored local reference axis.

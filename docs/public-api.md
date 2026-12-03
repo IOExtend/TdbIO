@@ -466,8 +466,9 @@ along the reference axis in the bolt group's stored local frame. They use X
 and Y from the first table 36 point when both table 142 endpoints agree within
 1e-8 mm, and Z from the table 140 offsets when their range matches table 142.
 `BoltAttrRow.PenetrationSpan` and `PenetrationCenter` expose the stored span and
-its center along local Z in table 108. The value at offset 280 remains available
-as `Field280`.
+its center along local Z in table 108. `Field264`, `Field280` and `Field284`
+expose the stored single-precision values, and `Field276` exposes the stored
+signed integer. Each name gives the byte offset in the row body.
 
 `ModelBolt.ResolveLocalFrame()` resolves the frame for supported planar positioning
 when the reference penetration boundaries fit the faces of the available

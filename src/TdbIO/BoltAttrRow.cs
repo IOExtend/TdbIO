@@ -31,12 +31,21 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
         }
     }
 
+    /// <summary>The single-precision value stored at body offset 264.</summary>
+    public float Field264 { get; internal init; }
+
     /// <summary>The stored center of the penetration span along the local bolt axis, in millimetres, at body offset 268.</summary>
     public float PenetrationCenter { get; internal init; }
+
+    /// <summary>The signed 32-bit value stored at body offset 276.</summary>
+    public int Field276 { get; internal init; }
 
     /// <summary>The single-precision value stored at body offset 280.</summary>
     /// <seealso cref="BoltAssemblyCatalog.FindScrewAtStoredLength"/>
     public float Field280 { get; internal init; }
+
+    /// <summary>The single-precision value stored at body offset 284.</summary>
+    public float Field284 { get; internal init; }
 
     /// <summary>The stored span of the part penetrations along the axis, at body offset 288.</summary>
     public float PenetrationSpan { get; internal init; }
@@ -70,8 +79,11 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
             Bytes.Text(body, 156, 96, encoding, codePage), Bytes.F32(body, 252))
         {
             HoleTolerance = Bytes.F32(body, 256),
+            Field264 = Bytes.F32(body, 264),
             PenetrationCenter = Bytes.F32(body, 268),
+            Field276 = Bytes.I32(body, 276),
             Field280 = Bytes.F32(body, 280),
+            Field284 = Bytes.F32(body, 284),
             PenetrationSpan = Bytes.F32(body, 288)
         };
     }
