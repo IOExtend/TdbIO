@@ -738,25 +738,30 @@ public static class TdbSceneReader
                     straightReinforcementGroupCount++;
 
             foreach (var group in model.GeneratedReinforcementGroups)
+                if (group.ResolveFacetedGuideBarGeometry(reinforcementCatalog) is { } geometry)
+                    AddIndividualReinforcementPaths(group, geometry);
+
+            foreach (var group in model.GeneratedReinforcementGroups)
+                if (group.ResolveCurvedLegFaceBarGeometry(reinforcementCatalog) is { } geometry)
+                    AddIndividualReinforcementPaths(group, geometry);
+        }
+
+        void AddIndividualReinforcementPaths(ModelGeneratedReinforcementGroup group, ModelGeneratedReinforcementPaths geometry)
+        {
+            if (geometry.Paths[0].Arcs.Count == 0)
             {
-                if (group.ResolveFacetedGuideBarGeometry(reinforcementCatalog) is not { } geometry)
-                    continue;
-
-                if (geometry.Paths[0].Arcs.Count == 0)
-                {
-                    if (AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
-                        geometry.ActualDiameter, geometry.Paths.Select(path => new ModelStraightReinforcementAxis(
-                            path.Vertices[0], path.Vertices[^1]))))
-                        straightReinforcementGroupCount++;
-                    continue;
-                }
-
-                long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
-                    geometry.ActualDiameter, geometry.Paths.Count);
-                foreach (var centerline in geometry.Paths)
-                    AddReinforcementMesh(id, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
-                bentReinforcementGroupCount++;
+                if (AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                    geometry.ActualDiameter, geometry.Paths.Select(path => new ModelStraightReinforcementAxis(
+                        path.Vertices[0], path.Vertices[^1]))))
+                    straightReinforcementGroupCount++;
+                return;
             }
+
+            long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                geometry.ActualDiameter, geometry.Paths.Count);
+            foreach (var centerline in geometry.Paths)
+                AddReinforcementMesh(id, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
+            bentReinforcementGroupCount++;
         }
 
         void AddBentMesh(ModelReinforcement item, ModelReinforcementMeshGeometry geometry)

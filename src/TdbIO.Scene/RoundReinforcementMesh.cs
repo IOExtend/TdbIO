@@ -6,13 +6,20 @@ internal static class RoundReinforcementMesh
 {
     private const int Segments = RoundSectionMesh.Segments;
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
+    private const double CircularBarSagitta = 0.0005;
 
     internal static SceneGeometry Create(int id, ModelReinforcementPath path, double diameter)
     {
         double radius = diameter * (Metres / 2);
         Vector3d plane = Vector(path.Arcs[0].Normal);
-        Vector3d startTangent = (Point(path.Vertices[1]) - Point(path.Vertices[0])).Normalized();
-        Vector3d endTangent = (Point(path.Vertices[^1]) - Point(path.Vertices[^2])).Normalized();
+        var firstArc = path.Arcs[0];
+        var lastArc = path.Arcs[^1];
+        Vector3d startTangent = firstArc.StartVertexIndex == 0
+            ? Tangent(firstArc, path.Vertices[0])
+            : (Point(path.Vertices[1]) - Point(path.Vertices[0])).Normalized();
+        Vector3d endTangent = lastArc.StartVertexIndex == path.Vertices.Count - 2
+            ? Tangent(lastArc, path.Vertices[^1])
+            : (Point(path.Vertices[^1]) - Point(path.Vertices[^2])).Normalized();
         var vertices = new List<Vector3d>();
         var normals = new List<Vector3d>();
         var indices = new List<int>();
@@ -28,7 +35,9 @@ internal static class RoundReinforcementMesh
             Vector3d end = Point(path.Vertices[arc.StartVertexIndex + 1]);
             Vector3d radial = (start - center).Normalized();
             Vector3d along = Vector3d.Cross(normal, radial);
-            int subdivisions = (int)Math.Ceiling(arc.SweepRadians * Segments / Math.Tau);
+            int subdivisions = path.Vertices.Count == 2
+                ? CircularBarSubdivisions(arc, radius)
+                : (int)Math.Ceiling(arc.SweepRadians * Segments / Math.Tau);
             if (arc.StartVertexIndex != previousEnd) AddStation(start, along);
             for (int j = 1; j < subdivisions; j++)
             {
@@ -39,7 +48,8 @@ internal static class RoundReinforcementMesh
             AddStation(end, Vector3d.Cross(normal, (end - center).Normalized()));
             previousEnd = arc.StartVertexIndex + 1;
         }
-        AddStation(Point(path.Vertices[^1]), endTangent);
+        if (previousEnd != path.Vertices.Count - 1)
+            AddStation(Point(path.Vertices[^1]), endTangent);
         int lastRing = vertices.Count - Segments;
         AddCap(0, -startTangent, reverse: true);
         AddCap(lastRing, endTangent, reverse: false);
@@ -104,4 +114,14 @@ internal static class RoundReinforcementMesh
 
     private static Vector3d Vector(ModelVector3D p) => new(p.X, p.Y, p.Z);
     private static Vector3d Point(ModelVector3D p) => Vector(p) * Metres;
+    private static Vector3d Tangent(ModelReinforcementArc arc, ModelVector3D point) =>
+        Vector3d.Cross(Vector(arc.Normal), (Point(point) - Point(arc.Center)).Normalized());
+
+    private static int CircularBarSubdivisions(ModelReinforcementArc arc, double tubeRadius)
+    {
+        double outerRadius = arc.Radius * Metres + tubeRadius;
+        double maxStep = Math.Min(Math.Tau / Segments,
+            4 * Math.Asin(Math.Sqrt(Math.Min(1, CircularBarSagitta / (2 * outerRadius)))));
+        return (int)Math.Clamp(Math.Ceiling(arc.SweepRadians / maxStep), 1, 1024);
+    }
 }

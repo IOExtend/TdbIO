@@ -1,6 +1,6 @@
 namespace TdbIO.Internal;
 
-internal static class GeneratedReinforcementFacetedGuideReader
+internal static partial class GeneratedReinforcementFacetedGuideReader
 {
     private const double Tolerance = 1e-6;
 

@@ -61,6 +61,12 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     public ModelGeneratedReinforcementPaths? ResolveFacetedGuideBarGeometry(ReinforcementCatalog? catalog) =>
         Internal.GeneratedReinforcementFacetedGuideReader.Read(this, catalog);
 
+    /// <summary>Resolves circular bar centerlines on a supported stored leg face with three transverse guides.</summary>
+    /// <param name="catalog">The catalog that supplies the actual diameter in millimetres.</param>
+    /// <returns>Bar paths in primary guide order and model millimetres, or null for an unsupported layout.</returns>
+    public ModelGeneratedReinforcementPaths? ResolveCurvedLegFaceBarGeometry(ReinforcementCatalog? catalog) =>
+        Internal.GeneratedReinforcementFacetedGuideReader.ReadCurvedFace(this, catalog);
+
     /// <summary>Resolves individual straight axes with one supported plane cut at the lower end.</summary>
     /// <param name="modelOptions">The matching model's EnvModelOptions document with side cover and straight-bar rounding.</param>
     /// <param name="actualDiameter">The actual bar diameter in millimetres.</param>

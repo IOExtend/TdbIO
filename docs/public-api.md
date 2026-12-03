@@ -710,6 +710,12 @@ elevation, or a straight end bar at the first inset. The result includes the
 bend arcs in model millimetres. The reconstructed group extent must match the
 saved bounds. `TdbIO.Scene` consumes the individual paths in guide order.
 
+`ResolveCurvedLegFaceBarGeometry(reinforcementCatalog)` handles a supported
+layer-2 leg face and three straight table 117 guides. Each bar follows the
+circle through its three inset guide points. The reader uses the saved axis
+height for the cover, trims the arc at the end edges, and checks the end points
+against the saved group extent. The result retains one circular arc per bar.
+
 `TeklaModel.FindRebarModifier(id)` resolves end detail modifiers (type 96,
 subtype 1) and splitters (subtype 3) from `TeklaModel.RebarModifiers`.
 `StoredPoints` follows the saved table 36 reference, and `StoredFrame` uses the
