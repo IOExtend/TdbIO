@@ -4,16 +4,19 @@ namespace TdbIO.Scene;
 
 internal static class CatalogISectionMesh
 {
-    internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end, ProfileCatalogISection section)
+    internal static SceneGeometry? Create(int id, ModelISectionMemberGeometry member)
     {
-        if (SectionExtrusionFrame.Create(part, start, end, section.Height, section.Width) is not { } frame)
-            return null;
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        var frame = new SectionExtrusionFrame(Vector(member.StartCenter) * metres, Vector(member.EndCenter) * metres,
+            Vector(member.Axis), Vector(member.WidthAxis), Vector(member.HeightAxis));
 
-        Vector2d[] contour = Outline(section);
+        Vector2d[] contour = Outline(member.Section);
         Vector3d[] front = contour.Select(point => frame.At(frame.End, point)).ToArray();
         Vector3d[] back = contour.Select(point => frame.At(frame.Start, point)).ToArray();
         return ExtrusionMesh.Create(id, front, back, frame.Axis);
     }
+
+    private static Vector3d Vector(ModelVector3D point) => new(point.X, point.Y, point.Z);
 
     private static Vector2d[] Outline(ProfileCatalogISection section)
     {

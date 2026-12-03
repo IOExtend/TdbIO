@@ -44,74 +44,22 @@ internal sealed record AngleBoltReference(ModelAngleMemberGeometry Member, doubl
         ModelBoltFrame frame, ModelVector3D point, double tolerance)
     {
         var origin = RelativeTo(frame.ToModelPoint(point));
-        double x = origin.Dot(Member.Axis), dx = frame.AxisZ.Dot(Member.Axis);
-        double w = origin.Dot(Member.WidthAxis), dw = frame.AxisZ.Dot(Member.WidthAxis);
-        double h = -origin.Dot(Member.HeightAxis), dh = -frame.AxisZ.Dot(Member.HeightAxis);
+        var local = new ModelVector3D(origin.Dot(Member.Axis), origin.Dot(Member.WidthAxis), -origin.Dot(Member.HeightAxis));
+        var direction = new ModelVector3D(frame.AxisZ.Dot(Member.Axis), frame.AxisZ.Dot(Member.WidthAxis), -frame.AxisZ.Dot(Member.HeightAxis));
         var section = Member.Section;
         double length = RelativeTo(Member.EndCorner).Dot(Member.Axis);
-        if (BoltAxisInterval.Unbounded.Clip(x, dx, 0, length, tolerance) is not { } axial ||
-            axial.Clip(w, dw, 0, section.Width, tolerance) is not { } across ||
-            across.Clip(h, dh, 0, section.Height, tolerance) is not { } bounds || !bounds.HasLength(tolerance))
+        if (StraightSectionBoltIntersection.Clip(local, direction, default, new(length, section.Width, section.Height), tolerance)
+            is not { } cut)
             return [];
 
-        // The parts of the section between the leg planes and the root arc can be classified separately.
         double thickness = section.Thickness, rootCenter = thickness + RootRadius;
-        var breaks = new List<double>(8) { bounds.Low, bounds.High };
-        AddBreak((thickness - w) / dw);
-        AddBreak((thickness - h) / dh);
-        AddBreak((rootCenter - w) / dw);
-        AddBreak((rootCenter - h) / dh);
-        double speed = double.Hypot(dw, dh);
-        if (speed > 0)
-        {
-            double u = dw / speed, v = dh / speed;
-            double a = rootCenter - w, b = rootCenter - h;
-            double distance = Math.Abs(a * v - b * u);
-            if (distance <= RootRadius)
-            {
-                double center = a * u + b * v;
-                double radius = Math.Sqrt((RootRadius - distance) * (RootRadius + distance));
-                AddBreak((center - radius) / speed);
-                AddBreak((center + radius) / speed);
-            }
-        }
-        breaks.Sort();
-
-        var segments = new List<(ModelVector3D First, ModelVector3D Second)>();
-        BoltAxisInterval? current = null;
-        for (int i = breaks.Count - 1; i > 0; i--)
-        {
-            double high = breaks[i], low = breaks[i - 1];
-            if (high == low)
-                continue;
-
-            double middle = low + (high - low) / 2;
-            double mx = x + dx * middle, mw = w + dw * middle, mh = h + dh * middle;
-            bool material = mw < thickness - tolerance || mh < thickness - tolerance ||
-                mw < rootCenter && mh < rootCenter && double.Hypot(rootCenter - mw, rootCenter - mh) > RootRadius + tolerance;
-            if (material && mx > tolerance && mx < length - tolerance &&
-                mw > tolerance && mw < section.Width - tolerance && mh > tolerance && mh < section.Height - tolerance)
-                current = new(low, current?.High ?? high);
-            else
-            {
-                AddSegment();
-                current = null;
-            }
-        }
-        AddSegment();
-        return segments;
-
-        void AddBreak(double z)
-        {
-            if (z > bounds.Low && z < bounds.High)
-                breaks.Add(z);
-        }
-
-        void AddSegment()
-        {
-            if (current is { } interval && interval.HasLength(tolerance))
-                segments.Add((frame.ToModelPoint(point with { Z = interval.High }), frame.ToModelPoint(point with { Z = interval.Low })));
-        }
+        cut.AtWidth(thickness);
+        cut.AtHeight(thickness);
+        cut.AtWidth(rootCenter);
+        cut.AtHeight(rootCenter);
+        cut.AtCircle(rootCenter, rootCenter, RootRadius);
+        return cut.GetSegments(frame, point, (w, h) => w < thickness - tolerance || h < thickness - tolerance ||
+            w < rootCenter && h < rootCenter && double.Hypot(rootCenter - w, rootCenter - h) > RootRadius + tolerance);
     }
 
     private ModelVector3D RelativeTo(ModelVector3D point) => new(

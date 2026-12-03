@@ -1,5 +1,6 @@
 using TdbIO.Internal;
 using Xunit;
+using static TdbIO.Tests.Synthetic;
 
 namespace TdbIO.Tests;
 
@@ -168,6 +169,66 @@ public class ModelBoltFrameTests
     }
 
     [Fact]
+    public void UsesAnExactCatalogSectionForTheFrameAndIndividualPassages()
+    {
+        var part = CatalogMember();
+        var catalog = ISectionCatalog();
+        var bolt = Bolt(part, default, 47, 53, localX: 5, localY: 20,
+            extraPoints: [new(new(5, 85, 0), 0), new(new(5, 95, 0), 0), new(new(5, 101, 0), 0)]);
+        Assert.Null(bolt.ResolveLocalFrame());
+        Assert.Empty(bolt.ResolveBasePassages());
+        Assert.Null(CatalogMember("section").ResolveISectionMemberGeometry(catalog));
+
+        var member = Assert.IsType<ModelISectionMemberGeometry>(part.ResolveISectionMemberGeometry(catalog));
+        Assert.Equal(new ModelVector3D(1, 0, 50), member.StartCenter);
+        Assert.Equal(new ModelVector3D(9, 0, 50), member.EndCenter);
+        var frame = Assert.IsType<ModelBoltFrame>(bolt.ResolveLocalFrame(catalog));
+        Assert.Equal(new ModelVector3D(0, 0, 1), frame.AxisZ);
+
+        double halfRoot = 13 - Math.Sqrt(75);
+        Assert.Collection(bolt.ResolveBasePassages(catalog),
+            web => Check(web, 0, 20, 53, 47),
+            root => Check(root, 1, 85, 50 + halfRoot, 50 - halfRoot),
+            flange => Check(flange, 2, 95, 100, 0));
+
+        void Check(ModelBoltBasePassage passage, int index, double y, double firstZ, double secondZ)
+        {
+            Assert.Equal(index, passage.PatternPointIndex);
+            Assert.Same(part, passage.Part);
+            Assert.Equal(new ModelVector3D(5, y, firstZ), passage.First);
+            Assert.Equal(new ModelVector3D(5, y, secondZ), passage.Second);
+        }
+    }
+
+    [Fact]
+    public void PreservesTheGapBetweenTheFlangesOfACatalogSection()
+    {
+        var part = CatalogMember();
+        var bolt = Bolt(part, default, 90, 100, localX: 5, localY: -75);
+        var catalog = ISectionCatalog();
+
+        Assert.Collection(bolt.ResolveBasePassages(catalog),
+            first => Assert.Equal(new ModelBoltBasePassage(0, part, new(5, 100, 75), new(5, 90, 75)), first),
+            second => Assert.Equal(new ModelBoltBasePassage(0, part, new(5, -90, 75), new(5, -100, 75)), second));
+    }
+
+    [Fact]
+    public void TheCatalogCannotOverrideAnIncompatibleReferenceFromAnotherPart()
+    {
+        var i = Bolt(CatalogMember(), default, 47, 53, localX: 5, localY: 20).Penetrations[0];
+        var angle = Bolt(AngleMember(), default, 47, 53, localX: 5, localY: 20).Penetrations[0];
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0),
+            [i.First, i.Second, angle.First, angle.Second], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 20, 0), 0)]),
+            Penetrations = [i, angle]
+        };
+
+        Assert.Null(bolt.ResolveLocalFrame(ISectionCatalog()));
+    }
+
+    [Fact]
     public void IntersectsEachSupportedPointWithThePlateContourInStoredOrder()
     {
         var position = default(PositioningRow) with { Field4 = 4, PlaneOffset = -2 };
@@ -257,6 +318,23 @@ public class ModelBoltFrameTests
             AngleSection = new(135, 85, 10),
             AngleSectionPlacement = new(0.5, -0.5, 1, -4)
         };
+
+    private static ModelPart CatalogMember(string profile = "SECTION") =>
+        new(15, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
+            new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
+        {
+            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            ISectionPlacement = new(0, 0.5)
+        };
+
+    private static ProfileCatalogDocument ISectionCatalog()
+    {
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("SECTION"))],
+            [CatalogProperty(5, 2, 200), CatalogProperty(5, 3, 100), CatalogProperty(5, 4, 6), CatalogProperty(5, 5, 10),
+                CatalogProperty(5, 6, 10), CatalogProperty(5, 7, 3166)],
+            [CatalogDefinition("SECTION")])));
+        return Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+    }
 
     private static ModelBolt Bolt(ModelPart part, PositioningRow position, double low, double high,
         double localX, double localY, GeometryListPoint[]? extraPoints = null)

@@ -481,6 +481,10 @@ in the transform origin.
 `ModelBoltFrame.ToModelPoint(localPoint)` then maps a stored local point into
 model coordinates.
 
+`ModelBolt.ResolveLocalFrame(profileCatalog)` can also resolve a frame from the
+web or flange faces of exact parallel-flange I-sections in the supplied catalog.
+Other available linked-part references must agree with a new catalog-based frame.
+
 `ModelBolt.ResolvePlatePassages()` intersects each supported point's bolt axis
 with the two faces of each straight-edged base plate confirmed by the reference
 penetration. Each `ModelBoltPlatePassage` identifies the stored point index and
@@ -494,6 +498,10 @@ reference penetration. Angle passages follow the circular root profile.
 A `ModelBoltBasePassage` gives the point index, linked part and endpoints in
 descending local Z. Separate segments through a single part have the same
 point index. Member geometry is in model millimetres, before cuts and end fittings.
+
+`ModelBolt.ResolveBasePassages(profileCatalog)` includes confirmed I-sections
+and preserves gaps between the flanges. The scene adapter gets the same positioned
+member geometry from `ModelPart.ResolveISectionMemberGeometry(profileCatalog)`.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.

@@ -20,6 +20,16 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static ModelISectionMemberGeometry? ReadISection(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        if (part is not { ISectionPlacement: { } placement, TaperedISection: null } ||
+            catalog is null || !catalog.TryGetParallelISection(part.Profile, out var section) ||
+            Read(part, 0, 0, placement.HeightFactor * section.Height, placement.WidthFactor * section.Width) is not { } frame)
+            return null;
+
+        return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+    }
+
     private static PlacedFrame? Read(ModelPart part, double startOffset, double endOffset, double heightOffset, double widthOffset)
     {
         if (part is not { Type: 2, Subtype: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame.Axes: { } axes })

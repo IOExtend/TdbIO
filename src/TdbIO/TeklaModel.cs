@@ -461,6 +461,10 @@ public sealed class ModelPart : ModelObject
     /// <summary>The center shift for supported positioning of a straight symmetric I-section, or null if unresolved.</summary>
     public ModelISectionPlacement? ISectionPlacement { get; internal init; }
 
+    /// <summary>Resolves the positioned base geometry of an exact parallel-flange I-section from the supplied catalog.</summary>
+    public ModelISectionMemberGeometry? ResolveISectionMemberGeometry(ProfileCatalogDocument? profileCatalog) =>
+        Internal.StraightMemberFrameReader.ReadISection(this, profileCatalog);
+
     /// <summary>The dimensions and lower flange placement of a supported tapered PHI section.</summary>
     public ModelTaperedISection? TaperedISection { get; internal init; }
 
@@ -608,6 +612,10 @@ public sealed class ModelBolt : ModelObject
     /// <returns>A model-space transform including the saved planar shifts, or null when the frame is unresolved.</returns>
     public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);
 
+    /// <summary>Resolves the bolt frame, also checking linked parallel-flange I-sections from the supplied profile catalog.</summary>
+    public ModelBoltFrame? ResolveLocalFrame(ProfileCatalogDocument? profileCatalog) =>
+        Internal.BoltReferenceFrameReader.Resolve(this, profileCatalog);
+
     /// <summary>Intersects the individual stored bolt axes with the linked, straight-edged base plates
     /// whose faces match the stored reference penetration.</summary>
     /// <remarks>The intersections describe the base plate contours before cuts and do not include hole diameters.
@@ -623,6 +631,10 @@ public sealed class ModelBolt : ModelObject
     /// Separate segments through one part follow descending local Z.</returns>
     public IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages() =>
         Internal.BoltReferenceFrameReader.ResolveBasePassages(this);
+
+    /// <summary>Intersects individual bolt axes with supported base geometry, including exact catalog I-sections.</summary>
+    public IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages(ProfileCatalogDocument? profileCatalog) =>
+        Internal.BoltReferenceFrameReader.ResolveBasePassages(this, profileCatalog);
 
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }

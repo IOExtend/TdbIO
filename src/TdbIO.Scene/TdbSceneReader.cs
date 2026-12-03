@@ -332,8 +332,8 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (options.ProfileCatalog is { } catalog && catalog.TryGetParallelISection(part.Profile, out var section) &&
-                CatalogISectionMesh.Create(nextGeomId, part, start, end, section) is { } sectionMesh)
+            if (part.ResolveISectionMemberGeometry(options.ProfileCatalog) is { } iSection &&
+                CatalogISectionMesh.Create(nextGeomId, iSection) is { } sectionMesh)
             {
                 if (AddSectionGeometry(sectionMesh)) catalogISectionCount++;
                 continue;
