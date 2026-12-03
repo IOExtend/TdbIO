@@ -570,14 +570,17 @@ internal static class ModelBuilder
         var reinforcementSplices = remainingObjectsById.Values.OfType<ModelReinforcementSplice>().ToList();
         LinkReinforcementSplices(sections, reinforcementSplices, FindObject);
         var planeOperations = LinkPlaneOperations(sections, partAxes, FindObject);
-        LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
-        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
+        var reinforcementValues = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey,
+            ReinforcementPathReader.PointRowSize);
+        LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool, reinforcementValues);
+        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes, reinforcementValues);
         var rebarLegSurfaces = remainingObjectsById.Values.OfType<ModelRebarLegSurface>().ToList();
         ReinforcementLegSurfaceReader.Link(sections, reinforcements, rebarLegSurfaces, FindObject);
         var rebarModifiers = remainingObjectsById.Values.OfType<ModelRebarModifier>().ToList();
-        ReinforcementModifierReader.Link(sections, rebarModifiers, geometryPoints, partAxes);
+        ReinforcementModifierReader.Link(sections, rebarModifiers, geometryPoints, partAxes, reinforcementValues);
         var generatedGroups = remainingObjectsById.Values.OfType<ModelGeneratedReinforcementGroup>().ToList();
-        GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering);
+        GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering,
+            reinforcementValues);
 
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
@@ -658,7 +661,7 @@ internal static class ModelBuilder
 
     private static void LinkReinforcementGeometry(IReadOnlyList<TableSection> sections,
         IReadOnlyList<ModelReinforcement> reinforcements, ILookup<int, TableRow> directions,
-        IReadOnlyDictionary<int, string> stringPool)
+        IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> points)
     {
         if (reinforcements.Count == 0) return;
         var definitions = TableRowIndex.Create(sections, ReinforcementPathReader.DefinitionTableKey,
@@ -666,7 +669,6 @@ internal static class ModelBuilder
         if (definitions.Count == 0) return;
 
         var origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
-        var points = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey, ReinforcementPathReader.PointRowSize);
         var attributes = TableRowIndex.Create(sections, ReinforcementPathReader.AttributeTableKey, ReinforcementPathReader.AttributeRowSize);
         var settings = TableRowIndex.Create(sections, ReinforcementPathReader.SettingsTableKey, ReinforcementPathReader.SettingsRowSize);
         var meshes = TableRowIndex.Create(sections, ReinforcementBentMesh.TableKey, ReinforcementBentMesh.RowSize);

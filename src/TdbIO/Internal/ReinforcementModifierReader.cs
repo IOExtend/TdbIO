@@ -3,7 +3,7 @@ namespace TdbIO.Internal;
 internal static class ReinforcementModifierReader
 {
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelRebarModifier> modifiers,
-        ILookup<int, TableRow> geometryPoints, ILookup<int, TableRow> directions)
+        ILookup<int, TableRow> geometryPoints, ILookup<int, TableRow> directions, ILookup<int, TableRow> valueBlocks)
     {
         if (modifiers.Count == 0) return;
         var endDetails = TableRowIndex.Create(sections, 120, 72);
@@ -23,6 +23,13 @@ internal static class ReinforcementModifierReader
                 if (TableRowIndex.FindUnique(splitterSettings, settingsId) is { } settings)
                     modifier.StoredSplitterSettings = new(ReadDistance(settings, 8),
                         Bytes.I32(settings.Body.Span, 40), Bytes.I32(settings.Body.Span, 28), ReadDistance(settings, 32));
+            }
+            else
+            {
+                int settingsId = Bytes.I32(row.Body.Span, 16);
+                modifier.EndDetailHookSettingsId = settingsId > 0 ? settingsId : null;
+                if (TableRowIndex.FindUnique(valueBlocks, settingsId) is { } block)
+                    modifier.StoredEndDetailHookSettings = ReadEndDetailHookSettings(block);
             }
 
             int pointListId = Bytes.I32(row.Body.Span, listOffset);
@@ -46,6 +53,25 @@ internal static class ReinforcementModifierReader
             var end = frame.ToModelPoint(second.Position);
             if (new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z).Unit() is not null)
                 modifier.ModelLine = Array.AsReadOnly(new[] { start, end });
+        }
+    }
+
+    private static RebarEndDetailHookSettings? ReadEndDetailHookSettings(TableRow block)
+    {
+        var body = block.Body.Span;
+        if (Bytes.I32(body, ReinforcementPathReader.NextBlockIdOffset) != 0 ||
+            Bytes.I32(body, ReinforcementPathReader.ComponentCountOffset) != 4)
+            return null;
+
+        int first = ReinforcementPathReader.CoordinatesOffset;
+        return new(Read(first), Read(first + 8), Read(first + 16), Read(first + 24));
+
+        double? Read(int offset)
+        {
+            double value = Bytes.F64(block.Body.Span, offset);
+            if (!double.IsFinite(value))
+                throw FormatError.At("end detail hook value must be finite", block.Offset + 1 + offset);
+            return value == int.MinValue ? null : value;
         }
     }
 

@@ -371,6 +371,17 @@ internal static class ModelJsonWriter
             writer.WriteString("guid", modifier.Guid.ToString("D"));
             writer.WriteNumber("subtype", modifier.Subtype);
             if (modifier.PointListId is int pointListId) writer.WriteNumber("pointListId", pointListId);
+            if (modifier.EndDetailHookSettingsId is int hookSettingsId)
+                writer.WriteNumber("endDetailHookSettingsId", hookSettingsId);
+            if (modifier.StoredEndDetailHookSettings is { } hook)
+            {
+                writer.WriteStartObject("endDetailHookSettings");
+                if (hook.AngleDegrees is double angle) writer.WriteNumber("angleDegrees", angle);
+                if (hook.InnerRadius is double radius) writer.WriteNumber("innerRadius", radius);
+                if (hook.StraightLength is double length) writer.WriteNumber("straightLength", length);
+                if (hook.Field48 is double field48) writer.WriteNumber("field48", field48);
+                writer.WriteEndObject();
+            }
             if (modifier.SplitterSettingsId is int splitterSettingsId)
                 writer.WriteNumber("splitterSettingsId", splitterSettingsId);
             if (modifier.StoredSplitterSettings is { } settings)

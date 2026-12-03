@@ -3,7 +3,7 @@ namespace TdbIO.Internal;
 /// <summary>Resolves the stored definition of type-47, subtype-9 reinforcement.</summary>
 internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> sections,
     IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints,
-    ILookup<int, TableRow> directions)
+    ILookup<int, TableRow> directions, ILookup<int, TableRow> valueBlocks)
 {
     private readonly ILookup<int, TableRow> origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
     private readonly ILookup<int, TableRow> attributes = TableRowIndex.Create(sections, 114, 58);
@@ -13,19 +13,17 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
     private readonly ILookup<int, TableRow> elementSettings = TableRowIndex.Create(sections, 150, 12);
     private readonly ILookup<int, TableRow> settings = TableRowIndex.Create(sections, ReinforcementPathReader.SettingsTableKey,
         ReinforcementPathReader.SettingsRowSize);
-    private readonly ILookup<int, TableRow> valueBlocks = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey,
-        ReinforcementPathReader.PointRowSize);
 
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelReinforcement> reinforcements,
         IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints,
-        ILookup<int, TableRow> directions)
+        ILookup<int, TableRow> directions, ILookup<int, TableRow> valueBlocks)
     {
         if (!reinforcements.Any(reinforcement => reinforcement.Subtype == 9)) return;
         var definitions = TableRowIndex.Create(sections, 113, 28, alternateRowSize: 36);
         var associations = TableRowIndex.Create(sections, 145, 12);
         if (definitions.Count == 0 && associations.Count == 0) return;
 
-        var reader = new ReinforcementSubtype9Reader(sections, stringPool, geometryPoints, directions);
+        var reader = new ReinforcementSubtype9Reader(sections, stringPool, geometryPoints, directions, valueBlocks);
         foreach (var reinforcement in reinforcements)
         {
             if (reinforcement.Subtype != 9) continue;

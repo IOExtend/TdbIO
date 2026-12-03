@@ -325,6 +325,77 @@ public sealed class ReinforcementTests
         Assert.Equal(row.Offset + 1 + offset, Assert.Throws<InvalidDataException>(() => document.ReadModel()).Offset);
     }
 
+    [Fact]
+    public void ReadsEndDetailHookValuesAndPreservesAnUnresolvedBlockReference()
+    {
+        var model = OpenEndDetailHookSettings().ReadModel();
+        var detail = model.FindRebarModifier(30)!;
+        Assert.Equal(50, detail.EndDetailHookSettingsId);
+        Assert.Equal(new RebarEndDetailHookSettings(-95.5, 18.25, 50.75, null), detail.StoredEndDetailHookSettings);
+        Assert.Empty(detail.ModelLine);
+
+        Assert.Equal(new RebarEndDetailHookSettings(null, 0, 0, 10), model.FindRebarModifier(31)!.StoredEndDetailHookSettings);
+        Assert.Equal(52, model.FindRebarModifier(32)!.EndDetailHookSettingsId);
+        Assert.Null(model.FindRebarModifier(32)!.StoredEndDetailHookSettings);
+        Assert.Equal(53, model.FindRebarModifier(33)!.EndDetailHookSettingsId);
+        Assert.Null(model.FindRebarModifier(33)!.StoredEndDetailHookSettings);
+        Assert.Null(model.FindRebarModifier(34)!.EndDetailHookSettingsId);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var modifiers = json.RootElement.GetProperty("rebarModifiers");
+        Assert.Equal(50, modifiers[0].GetProperty("endDetailHookSettingsId").GetInt32());
+        var hook = modifiers[0].GetProperty("endDetailHookSettings");
+        Assert.Equal(-95.5, hook.GetProperty("angleDegrees").GetDouble());
+        Assert.Equal(18.25, hook.GetProperty("innerRadius").GetDouble());
+        Assert.Equal(50.75, hook.GetProperty("straightLength").GetDouble());
+        Assert.False(hook.TryGetProperty("field48", out _));
+        var partial = modifiers[1].GetProperty("endDetailHookSettings");
+        Assert.False(partial.TryGetProperty("angleDegrees", out _));
+        Assert.Equal(0, partial.GetProperty("innerRadius").GetDouble());
+        Assert.Equal(10, partial.GetProperty("field48").GetDouble());
+        Assert.False(modifiers[2].TryGetProperty("endDetailHookSettings", out _));
+    }
+
+    [Theory]
+    [InlineData(24)]
+    [InlineData(48)]
+    public void ReportsANonFiniteEndDetailHookAtItsStoredOffset(int offset)
+    {
+        var document = OpenEndDetailHookSettings(offset);
+        var block = document.ReadTables().Single(section => section.Key == 52).Rows[0];
+        Assert.Equal(block.Offset + 1 + offset, Assert.Throws<InvalidDataException>(() => document.ReadModel()).Offset);
+    }
+
+    private static Db1Document OpenEndDetailHookSettings(int? invalidOffset = null)
+    {
+        byte[] first = Body(120, (0, 50), (8, 4));
+        WriteDoubles(first, 24, -95.5, 18.25, 50.75, int.MinValue);
+        if (invalidOffset is int offset) WriteDoubles(first, offset, double.NaN);
+        byte[] second = Body(120, (0, 51), (8, 4));
+        WriteDoubles(second, 24, int.MinValue, 0, 0, 10);
+
+        byte[] content = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(30, 96, subtype: 1), 1, 2),
+                (4, Identity(31, 96, subtype: 1), 1, 2),
+                (4, Identity(32, 96, subtype: 1), 1, 2),
+                (4, Identity(33, 96, subtype: 1), 1, 2),
+                (4, Identity(34, 96, subtype: 3), 1, 2)),
+            Synthetic.Db1Section(52, 120, [1],
+                (4, first, 1, 2),
+                (4, second, 1, 2),
+                (4, Body(120, (0, 53), (8, 3)), 1, 2)),
+            Synthetic.Db1Section(120, 72, [1],
+                (4, Body(72, (0, 30), (16, 50)), 1, 2),
+                (4, Body(72, (0, 31), (16, 51)), 1, 2),
+                (4, Body(72, (0, 32), (16, 52)), 1, 2),
+                (4, Body(72, (0, 33), (16, 53)), 1, 2)),
+            Synthetic.Db1Section(122, 16, [1], (4, Body(16, (0, 34), (8, 50)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(content));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
     private static Db1Document OpenSplitterSettings(int? invalidOffset = null)
     {
         byte[] first = Body(76, (0, 50), (28, 3), (40, 2));

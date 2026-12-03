@@ -9,7 +9,7 @@ internal static class GeneratedReinforcementGroupReader
 
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelGeneratedReinforcementGroup> groups,
         Func<int, ModelObject?> findObject, IReadOnlyDictionary<int, int> numberingIds,
-        IReadOnlyDictionary<int, ReinforcementNumberingRow> numbering)
+        IReadOnlyDictionary<int, ReinforcementNumberingRow> numbering, ILookup<int, TableRow> points)
     {
         if (groups.Count == 0) return;
         var docRelations = sections
@@ -22,7 +22,6 @@ internal static class GeneratedReinforcementGroupReader
         var byMemberLink = docRelations.Where(row => row.Type == MemberRelationType).ToLookup(row => row.Id1, row => row.Id2);
         var members = TableRowIndex.Create(sections, 131, 20);
         var bounds = TableRowIndex.Create(sections, 136, 48);
-        var points = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey, ReinforcementPathReader.PointRowSize);
 
         var groupsBySource = new Dictionary<ModelReinforcement, List<ModelGeneratedReinforcementGroup>>();
         foreach (var group in groups)
