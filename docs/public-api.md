@@ -105,7 +105,11 @@ transaction bounds. `TeklaModel.GetModificationEvents(objectId)` selects the row
 a saved object identifier. The event can resolve an object row with the same marker.
 Codes 5 and 52 reference another table 132 event when the dependency ID resolves uniquely.
 For code 53, a table 38 or 39 row must match the dependency ID, object ID, marker,
-and a TimeId one less than the saved time reference. Other codes expose their stored values.
+and a TimeId one less than the saved time reference. For code 54, `GroupedDependencyRows`
+contains the 32-byte rows from table 10000212 with the same dependency ID at offset 0,
+object ID at offset 8 and row marker. The rows retain file order. A grouped match sets
+`DependencyTableKey` and leaves `DependencyRow` empty. Unresolved dependencies keep the
+stored reference in `Modification.DependencyId`.
 
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw

@@ -73,6 +73,41 @@ public sealed class Db1ModificationEventTests
         });
     }
 
+    [Fact]
+    public void ResolvesGroupedDependenciesByIdObjectAndMarkerInFileOrder()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 501), 1, 1)),
+            Db1Section(10000212, 32, [1],
+                (4, Body(32, 500, 4, 30), 11, 11),
+                (4, Body(32, 500, 1, 31), 12, 12),
+                (12, Body(32, 500, 2, 30), 13, 16),
+                (4, Body(32, 500, 3, 30), 14, 14),
+                (4, Body(32, 501, 1, 31), 15, 15)),
+            Db1Section(10000212, 24, [1], (4, Body(24, 502, 1, 30), 17, 17)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 50, 30, 54, 500, 20), 20, 20),
+                (12, Body(20, 51, 30, 54, 500, 21), 21, 22),
+                (4, Body(20, 52, 30, 54, 501, 22), 22, 22),
+                (4, Body(20, 53, 30, 54, 502, 23), 23, 23)));
+
+        var events = document.ReadModificationEvents().ToArray();
+
+        Assert.Equal(10000212, events[0].DependencyTableKey);
+        Assert.Null(events[0].DependencyRow);
+        Assert.Equal([11L, 14L], events[0].GroupedDependencyRows.Select(row => row.CreationTimeId));
+        Assert.Equal(10000212, events[1].DependencyTableKey);
+        Assert.True(Assert.Single(events[1].GroupedDependencyRows).IsDeleted);
+        Assert.All(events[2..], item =>
+        {
+            Assert.Null(item.DependencyTableKey);
+            Assert.Null(item.DependencyRow);
+            Assert.Empty(item.GroupedDependencyRows);
+        });
+        Assert.Equal(events, document.ReadModel().GetModificationEvents(30));
+        Assert.Empty(default(Db1ModificationEvent).GroupedDependencyRows);
+    }
+
     private static Db1Document Model(params byte[][] sections)
     {
         byte[] data = Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]);

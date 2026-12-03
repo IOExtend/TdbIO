@@ -7,4 +7,23 @@ namespace TdbIO;
 /// <param name="DependencyTableKey">The table number of the resolved dependency, when available.</param>
 /// <param name="DependencyRow">The resolved event or attribute row, when available.</param>
 public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificationRow Modification,
-    TableRow? ObjectRow, int? DependencyTableKey, TableRow? DependencyRow);
+    TableRow? ObjectRow, int? DependencyTableKey, TableRow? DependencyRow)
+{
+    private readonly IReadOnlyList<TableRow>? _groupedDependencyRows;
+
+    /// <summary>The matching table 10000212 rows for a code 54 event, in file order.</summary>
+    public IReadOnlyList<TableRow> GroupedDependencyRows
+    {
+        get => _groupedDependencyRows ?? [];
+        internal init => _groupedDependencyRows = value;
+    }
+
+    /// <summary>Compares the event, its resolved references and any grouped rows.</summary>
+    public bool Equals(Db1ModificationEvent other) =>
+        Row == other.Row && Modification == other.Modification && ObjectRow == other.ObjectRow &&
+        DependencyTableKey == other.DependencyTableKey && DependencyRow == other.DependencyRow &&
+        GroupedDependencyRows.SequenceEqual(other.GroupedDependencyRows);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Row, Modification, ObjectRow, DependencyTableKey, DependencyRow);
+}

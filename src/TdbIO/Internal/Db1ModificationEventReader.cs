@@ -2,6 +2,9 @@ namespace TdbIO.Internal;
 
 internal static class Db1ModificationEventReader
 {
+    private const int GroupedDependencyTableKey = 10000212;
+    private const int GroupedDependencyRowSize = 32;
+
     private readonly record struct Dependency(int TableKey, TableRow Row);
 
     internal static IEnumerable<Db1ModificationEvent> Read(IReadOnlyList<TableSection> sections)
@@ -20,6 +23,10 @@ internal static class Db1ModificationEventReader
                 (NumAttrRow.TableKey, NumAttrRow.ExpectedRowSize) or (StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize))
             .SelectMany(section => section.Rows.Select(row => new Dependency(section.Key.GetValueOrDefault(), row)))
             .ToLookup(entry => Bytes.I32(entry.Row.Body.Span, 0));
+        var groupedDependencies = sections
+            .Where(section => section.Key == GroupedDependencyTableKey && section.RowSize == GroupedDependencyRowSize)
+            .SelectMany(section => section.Rows)
+            .ToLookup(row => (Bytes.I32(row.Body.Span, 0), Bytes.I32(row.Body.Span, 8), row.Marker));
 
         foreach (var row in events)
         {
@@ -30,6 +37,19 @@ internal static class Db1ModificationEventReader
                 modelObject = matched;
 
             Dependency? dependency = null;
+            if (modification is { ModType: 54, DependencyId: > 0 })
+            {
+                var matches = groupedDependencies[(modification.DependencyId, modification.Id, row.Marker)].ToArray();
+                if (matches.Length > 0)
+                {
+                    yield return new Db1ModificationEvent(row, modification, modelObject, GroupedDependencyTableKey, null)
+                    {
+                        GroupedDependencyRows = Array.AsReadOnly(matches),
+                    };
+                    continue;
+                }
+            }
+
             int id = modification.DependencyId;
             if (id > 0)
             {
