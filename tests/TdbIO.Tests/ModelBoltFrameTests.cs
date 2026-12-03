@@ -91,6 +91,34 @@ public class ModelBoltFrameTests
     }
 
     [Fact]
+    public void ResolvesTheFrameAgainstEitherFlatLegOfThePlacedAngle()
+    {
+        var part = AngleMember();
+        var angle = Assert.IsType<ModelAngleMemberGeometry>(part.ResolveAngleMemberGeometry());
+        Assert.Equal(new ModelVector3D(1.5, 1, -4), angle.StartCorner);
+        Assert.Equal(new ModelVector3D(8.5, 1, -4), angle.EndCorner);
+        Assert.Equal(15d, angle.ParametricRootRadius);
+
+        var heightLeg = Bolt(part, default, -4, 6, localX: 5, localY: 50);
+        var heightFrame = Assert.IsType<ModelBoltFrame>(heightLeg.ResolveLocalFrame());
+        Assert.Equal(new ModelVector3D(0, 0, 1), heightFrame.AxisZ);
+        Assert.Equal(new ModelVector3D(5, 50, 6), heightFrame.ToModelPoint(heightLeg.Penetrations[0].FirstLocalPoint!.Value));
+
+        var widthLeg = Bolt(part, default, 1, 11, localX: 5, localY: -40);
+        var widthFrame = Assert.IsType<ModelBoltFrame>(widthLeg.ResolveLocalFrame());
+        Assert.Equal(new ModelVector3D(0, 1, 0), widthFrame.AxisZ);
+        Assert.Equal(new ModelVector3D(5, 11, 40), widthFrame.ToModelPoint(widthLeg.Penetrations[0].FirstLocalPoint!.Value));
+    }
+
+    [Fact]
+    public void LeavesAnAngleReferenceUnresolvedAtTheRootOrBeyondAnEnd()
+    {
+        var part = AngleMember();
+        Assert.Null(Bolt(part, default, -4, 6, localX: 5, localY: 20).ResolveLocalFrame());
+        Assert.Null(Bolt(part, default, -4, 6, localX: 9, localY: 50).ResolveLocalFrame());
+    }
+
+    [Fact]
     public void IntersectsEachSupportedPointWithThePlateContourInStoredOrder()
     {
         var position = default(PositioningRow) with { Field4 = 4, PlaneOffset = -2 };
@@ -170,6 +198,15 @@ public class ModelBoltFrameTests
             LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
             RectangularSection = new(6, 4),
             RectangularSectionPlacement = new(0.5, -0.5, 1, widthOffset)
+        };
+
+    private static ModelPart AngleMember() =>
+        new(14, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
+        {
+            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            AngleSection = new(135, 85, 10),
+            AngleSectionPlacement = new(0.5, -0.5, 1, -4)
         };
 
     private static ModelBolt Bolt(ModelPart part, PositioningRow position, double low, double high,

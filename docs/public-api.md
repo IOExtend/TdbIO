@@ -473,8 +473,11 @@ when the reference penetration boundaries fit the faces of the available
 straight-edged plates in exactly one orientation. When there are no such
 plates in the reference penetration, it checks the opposite faces of the
 available straight rectangular members using their decoded section sizes and
-placements. The frame uses the direction between the stored bolt references
-for X and includes the stored X and Y shifts in the transform origin.
+placements. When those references are unavailable, it checks straight portions
+of the legs of the confirmed square-toed parametric angle. Rounded roots and
+toe contacts do not resolve the bolt frame. The frame uses the direction
+between the stored bolt references for X and includes the stored X and Y shifts
+in the transform origin.
 `ModelBoltFrame.ToModelPoint(localPoint)` then maps a stored local point into
 model coordinates.
 
@@ -491,6 +494,11 @@ index, linked part and the two endpoints in descending local Z. This uses the
 same positioned geometry that `ModelPart.ResolveRectangularMemberGeometry()`
 returns to the scene adapter. The member geometry is in model millimetres,
 before cuts and end fittings.
+
+`ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
+line and the section axes of a supported straight angle in model millimetres.
+The root radius is known for the square-toed parametric variant. The scene
+adapter can also obtain the root and toe radii from a matching profile catalog.
 
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
 objects to bolt groups by view and GUID. For a face-on snapshot view, it

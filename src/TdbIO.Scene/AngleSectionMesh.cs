@@ -4,19 +4,18 @@ namespace TdbIO.Scene;
 
 internal static class AngleSectionMesh
 {
-    internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end,
-        ModelAngleSection section, double rootRadius, double toeRadius)
+    internal static SceneGeometry? Create(int id, ModelAngleMemberGeometry member, double rootRadius, double toeRadius)
     {
-        if (part.AngleSectionPlacement is not { } placement ||
-            SectionExtrusionFrame.Create(part, start, end)?.WithOffsets(
-                placement.StartOffset, placement.EndOffset, placement.HeightOffset, placement.WidthOffset) is not { } frame)
-            return null;
-
-        Vector2d[] outline = Outline(section, rootRadius, toeRadius);
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        var frame = new SectionExtrusionFrame(Vector(member.StartCorner) * metres, Vector(member.EndCorner) * metres,
+            Vector(member.Axis), Vector(member.WidthAxis), Vector(member.HeightAxis));
+        Vector2d[] outline = Outline(member.Section, rootRadius, toeRadius);
         Vector3d[] front = outline.Select(point => frame.At(frame.End, point)).ToArray();
         Vector3d[] back = outline.Select(point => frame.At(frame.Start, point)).ToArray();
         return ExtrusionMesh.Create(id, front, back, frame.Axis);
     }
+
+    private static Vector3d Vector(ModelVector3D point) => new(point.X, point.Y, point.Z);
 
     private static Vector2d[] Outline(ModelAngleSection angle, double root, double toe)
     {

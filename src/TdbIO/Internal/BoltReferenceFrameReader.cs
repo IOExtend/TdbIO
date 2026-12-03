@@ -5,7 +5,7 @@ internal static class BoltReferenceFrameReader
     private const double FaceTolerance = 1e-5;
     private const double AxisTolerance = 1e-6;
 
-    public static ModelBoltFrame? Resolve(ModelBolt bolt) => Resolve(bolt, allowRectangularMembers: true);
+    public static ModelBoltFrame? Resolve(ModelBolt bolt) => Resolve(bolt, allowSectionMembers: true);
 
     public static IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages(ModelBolt bolt) =>
         EnumeratePassages(bolt, includeRectangularMembers: false)
@@ -18,7 +18,7 @@ internal static class BoltReferenceFrameReader
     private static IEnumerable<ModelBoltBasePassage> EnumeratePassages(ModelBolt bolt, bool includeRectangularMembers)
     {
         if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
-            Resolve(bolt, allowRectangularMembers: includeRectangularMembers) is not { } frame)
+            Resolve(bolt, allowSectionMembers: includeRectangularMembers) is not { } frame)
             yield break;
 
         var parts = ReadPassageParts(bolt, frame, includeRectangularMembers);
@@ -66,7 +66,7 @@ internal static class BoltReferenceFrameReader
         passage.FirstLocalPoint.HasValue && passage.SecondLocalPoint.HasValue &&
         passage.First.Part?.CenteredPlateGeometry is { Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 };
 
-    private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowRectangularMembers)
+    private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowSectionMembers)
     {
         if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true, DepthOffset: 0 } position ||
             bolt.FirstPoint is not { } first || bolt.SecondPoint is not { } second ||
@@ -79,13 +79,21 @@ internal static class BoltReferenceFrameReader
             return ResolveCandidates(origin, x, position, [plates[0].First.Part!.CenteredPlateGeometry!.Normal],
                 frame => plates.All(pass => Matches(frame, pass)));
 
-        if (!allowRectangularMembers)
+        if (!allowSectionMembers)
             return null;
 
         var members = bolt.Penetrations.Select(RectangularBoltReference.Read).OfType<RectangularBoltReference>().ToArray();
-        return members.Length == 0 ? null :
-            ResolveCandidates(origin, x, position, members[0].Faces.Select(face => face.Normal),
+        if (members.Length != 0)
+            return ResolveCandidates(origin, x, position, members[0].Faces.Select(face => face.Normal),
                 frame => members.All(member => member.Matches(frame, FaceTolerance, AxisTolerance)));
+
+        var angles = bolt.Penetrations.Select(AngleBoltReference.Read).OfType<AngleBoltReference>().ToArray();
+        if (angles.Length == 0)
+            return null;
+
+        var section = angles[0].Member;
+        return ResolveCandidates(origin, x, position, [section.HeightAxis, section.WidthAxis],
+            frame => angles.All(angle => angle.Matches(frame, FaceTolerance, AxisTolerance)));
     }
 
     private static ModelBoltFrame? ResolveCandidates(ModelVector3D origin, ModelVector3D x, PositioningRow position,

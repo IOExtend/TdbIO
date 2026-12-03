@@ -365,19 +365,18 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (part.AngleSection is { } angleSection)
+            if (part.ResolveAngleMemberGeometry() is { } angleMember)
             {
                 if (options.ProfileCatalog is { } angleCatalog &&
-                    angleCatalog.TryGetAngleSection(part.Profile, out var angle) && angle.Section == angleSection &&
-                    AngleSectionMesh.Create(nextGeomId, part, start, end, angleSection, angle.RootRadius, angle.ToeRadius)
+                    angleCatalog.TryGetAngleSection(part.Profile, out var angle) && angle.Section == angleMember.Section &&
+                    AngleSectionMesh.Create(nextGeomId, angleMember, angle.RootRadius, angle.ToeRadius)
                         is { } angleMesh)
                 {
                     if (AddSectionGeometry(angleMesh)) catalogAngleSectionCount++;
                     continue;
                 }
-                // The saved parametric profile has a 15 mm root and square toes.
-                if (angleSection is { Height: 135, Width: 85, Thickness: 10 } &&
-                    AngleSectionMesh.Create(nextGeomId, part, start, end, angleSection, rootRadius: 15, toeRadius: 0)
+                if (angleMember.ParametricRootRadius is { } root &&
+                    AngleSectionMesh.Create(nextGeomId, angleMember, rootRadius: root, toeRadius: 0)
                         is { } parametricAngle)
                 {
                     if (AddSectionGeometry(parametricAngle)) parametricAngleSectionCount++;

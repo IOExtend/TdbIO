@@ -491,6 +491,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>Offsets of the outside corner and end faces for a supported angle section placement.</summary>
     public ModelAngleSectionPlacement? AngleSectionPlacement { get; internal init; }
 
+    /// <summary>Resolves the nominal positioned section of a supported straight angle member before cuts and fittings.</summary>
+    public ModelAngleMemberGeometry? ResolveAngleMemberGeometry() => Internal.StraightMemberFrameReader.ReadAngle(this);
+
     /// <summary>The dimensions of a supported straight or swept solid rectangular section.</summary>
     public ModelRectangularSection? RectangularSection { get; internal init; }
 
@@ -501,7 +504,7 @@ public sealed class ModelPart : ModelObject
     public ModelRectangularSectionPlacement? RectangularSectionPlacement { get; internal init; }
 
     /// <summary>Resolves the base geometry of a supported straight rectangular member before cuts and fittings.</summary>
-    public ModelRectangularMemberGeometry? ResolveRectangularMemberGeometry() => Internal.RectangularMemberReader.Read(this);
+    public ModelRectangularMemberGeometry? ResolveRectangularMemberGeometry() => Internal.StraightMemberFrameReader.ReadRectangle(this);
 
     /// <summary>The center offsets for a supported rectangular section on a horizontal polybeam arc.</summary>
     public ModelPolybeamRectangularPlacement? PolybeamRectangularPlacement { get; internal init; }
@@ -601,7 +604,7 @@ public sealed class ModelBolt : ModelObject
     public BoltAttrRow? StoredAttributes { get; internal init; }
 
     /// <summary>Resolves the stored local frame when part faces select one orientation.
-    /// Uses straight-edged plate faces when available, otherwise the faces of supported straight rectangular members.</summary>
+    /// Uses straight-edged plates, straight rectangular members or the straight legs of the confirmed parametric angle.</summary>
     /// <returns>A model-space transform including the saved planar shifts, or null when the frame is unresolved.</returns>
     public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);
 
