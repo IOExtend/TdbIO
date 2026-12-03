@@ -342,6 +342,16 @@ double and string layouts in `EnvModelOptions` and `EnvDrawingOptions`. Each
 `TableRow` and its raw `Field0`. Text values use the file's text decoding option.
 Other domain and section layouts remain available through `Sections`.
 
+`DbvDocument.ReadAttributeSchema()` reads object types, user-defined attribute
+definitions, object-type assignments and option list entries from recognized
+`Environment` sections. Join by `DbvAttributeAssignment.ObjectTypeId` and
+`AttributeId`, and use `DbvAttributeChoice.AttributeId` for a definition's choices.
+Names are ASCII. Labels use the file's text decoding rule and preserve stored
+translation keys. Empty labels are returned as empty strings. Each entry includes
+the original `TableRow`. In 104-byte definition rows, `Field88` preserves the stored
+signed word at that offset. The method returns null in other domains and reports
+unresolved links in recognized layouts with their source offsets.
+
 After the GUID records of a DBV@ file come little-endian 32-bit words, from offset
 `52 + Name.Length + 24 * GuidRecords.Count` of `Payload`: `B`, `C`, the length `K`, the `K` words of `L1`, the `K`
 signed words of `L2` and the six words `T[0]` to `T[5]`. Warnings and errors name them like this. `BaseOffset` is `B`,

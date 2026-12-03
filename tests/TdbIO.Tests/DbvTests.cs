@@ -179,6 +179,122 @@ public class DbvTests
     }
 
     [Fact]
+    public void ReadsEnvironmentAttributeSchemaAndResolvesForwardLinks()
+    {
+        byte[] select = AttributeBody(104, 120, "PICK_CODE", "j_pick");
+        BinaryPrimitives.WriteInt32LittleEndian(select.AsSpan(88), -8);
+        byte[] named = AttributeBody(172, 122, "USER_NAME", "");
+        named[25] = 0xE9;
+        byte[] choice = new byte[77];
+        Concat(Le32(150u), Le32(120u), Le32(1u), Le32(unchecked((uint)-8))).CopyTo(choice, 0);
+        Ascii("j_other").CopyTo(choice, 16);
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(12, [1, 1, 1, 1], (1, Concat(Le32(140u), Le32(100u), Le32(120u)), 0x402, 0x403),
+                    (1, Concat(Le32(141u), Le32(100u), Le32(121u)), 0x404, 0x404),
+                    (1, Concat(Le32(142u), Le32(100u), Le32(122u)), 0x405, 0x405)),
+                DbvSection(77, [1, 1, 1, 0, 0, 0], (1, choice, 0x406, 0x406)),
+                DbvSection(25, [1, 1, 0], (1, AttributeBody(25, 100, "example_object"), 0x408, 0x408)),
+                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (1, select, 0x409, 0x409)),
+                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (1, AttributeBody(116, 121, "USER_FACTOR", ""), 0x410, 0x410)),
+                DbvSection(172, [1, 1, 0, 0, 0, 1], (1, named, 0x411, 0x411)),
+                DbvSection(25, [1, 0, 0], (1, new byte[25], 0x412, 0x412)),
+            ],
+        };
+        using var stream = new MemoryStream(Gzip(parts.Build()));
+        var doc = Assert.IsType<DbvDocument>(TdbFile.Open(stream, options: new TdbReadOptions { TextEncoding = System.Text.Encoding.Latin1 }));
+        var schema = Assert.IsType<DbvAttributeSchema>(doc.ReadAttributeSchema());
+
+        Assert.Equal(new DbvAttributeObjectType(doc.Sections[2].Rows[0], 100, "example_object"), Assert.Single(schema.ObjectTypes));
+        Assert.Equal(
+            [
+                new DbvAttributeDefinition(doc.Sections[3].Rows[0], 120, "PICK_CODE", "j_pick", -8),
+                new DbvAttributeDefinition(doc.Sections[4].Rows[0], 121, "USER_FACTOR", "", null),
+                new DbvAttributeDefinition(doc.Sections[5].Rows[0], 122, "USER_NAME", "é", null),
+            ],
+            schema.Definitions);
+        Assert.Equal(
+            [
+                new DbvAttributeAssignment(doc.Sections[0].Rows[0], 140, 100, 120),
+                new DbvAttributeAssignment(doc.Sections[0].Rows[1], 141, 100, 121),
+                new DbvAttributeAssignment(doc.Sections[0].Rows[2], 142, 100, 122),
+            ],
+            schema.Assignments);
+        Assert.Equal(new DbvAttributeChoice(doc.Sections[1].Rows[0], 150, 120, 1, -8, "j_other"), Assert.Single(schema.Choices));
+        Assert.Single(doc.Sections[^1].Rows);
+        Assert.Empty(doc.ReadOptions());
+    }
+
+    [Theory]
+    [InlineData(999u, 120u, 5, "unknown object type")]
+    [InlineData(100u, 999u, 9, "unknown definition")]
+    public void AttributeAssignmentsReportTheOffsetOfAnUnresolvedReference(uint objectType, uint attribute, int fieldOffset, string message)
+    {
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(25, [1, 1, 0], (1, AttributeBody(25, 100, "example_object"), 0x401, 0x401)),
+                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (1, AttributeBody(104, 120, "PICK_CODE", "j_pick"), 0x402, 0x402)),
+                DbvSection(12, [1, 1, 1, 1], (1, Concat(Le32(140u), Le32(objectType), Le32(attribute)), 0x403, 0x403)),
+            ],
+        };
+        var doc = DbvDocument.Create(parts.Build());
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadAttributeSchema());
+        Assert.Equal(doc.Sections[2].Rows[0].Offset + fieldOffset, error.Offset);
+        Assert.Contains(message, error.Message);
+    }
+
+    [Fact]
+    public void AttributeChoicesMustReferenceAnOptionDefinition()
+    {
+        var choice = new byte[77];
+        Concat(Le32(150u), Le32(121u)).CopyTo(choice, 0);
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (1, AttributeBody(116, 121, "USER_FACTOR", ""), 0x401, 0x401)),
+                DbvSection(77, [1, 1, 1, 0, 0, 0], (1, choice, 0x403, 0x403)),
+            ],
+        };
+        var doc = DbvDocument.Create(parts.Build());
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadAttributeSchema());
+        Assert.Equal(doc.Sections[1].Rows[0].Offset + 5, error.Offset);
+        Assert.Contains("unknown option definition", error.Message);
+    }
+
+    [Fact]
+    public void AttributeSchemaIsOnlyRecognizedInTheEnvironmentDomain()
+    {
+        Assert.Null(DbvDocument.Create(new DbvParts { Name = "Environment" }.Build()).ReadAttributeSchema());
+        Assert.Null(DbvDocument.Create(new DbvParts { Name = "Unknown", Prologue = [1, 3, 0, 0, 0, 1] }.Build()).ReadAttributeSchema());
+        var doc = DbvDocument.Create(new DbvParts { Name = "Environment", Prologue = [1, 3, 0, 0, 0, 1] }.Build());
+        var schema = Assert.IsType<DbvAttributeSchema>(doc.ReadAttributeSchema());
+        Assert.Empty(schema.ObjectTypes);
+        Assert.Empty(schema.Definitions);
+        Assert.Empty(schema.Assignments);
+        Assert.Empty(schema.Choices);
+    }
+
+    private static byte[] AttributeBody(int width, uint id, string name, string label = "")
+    {
+        var body = new byte[width];
+        BinaryPrimitives.WriteUInt32LittleEndian(body, id);
+        Ascii(name).CopyTo(body, 4);
+        Ascii(label).CopyTo(body, 25);
+        return body;
+    }
+
+    [Fact]
     public void TransactionStepsUseSignedAdjustmentsAndUnsignedCounter()
     {
         var parts = new DbvParts

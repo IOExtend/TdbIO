@@ -80,5 +80,11 @@ public sealed class DbvDocument : TdbDocument
     public IEnumerable<DbvOption> ReadOptions() =>
         DomainId == 2 && Name is ("EnvModelOptions" or "EnvDrawingOptions") ? DbvReader.ReadOptions(Payload, Sections) : [];
 
+    /// <summary>Reads the user-defined attribute schema stored in recognized Environment sections.</summary>
+    /// <returns>The schema, or null for other domains.</returns>
+    /// <exception cref="InvalidDataException">A recognized entry is malformed or a link cannot be resolved.</exception>
+    public DbvAttributeSchema? ReadAttributeSchema() =>
+        DomainId == 3 && Name == "Environment" ? DbvAttributeReader.Read(Payload.Span, Sections) : null;
+
     internal static DbvDocument Create(byte[] data, Encoding? textEncoding = null) => DbvReader.Read(data, [], textEncoding);
 }

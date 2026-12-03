@@ -132,21 +132,12 @@ internal static class DbvReader
 
     private static DbvOption ReadOption(ReadOnlySpan<byte> payload, TableRow row)
     {
-        const int nameOffset = 4;
         const int nameLength = 64;
         const int valueOffset = 72;
         const int textLength = 1024;
         long bodyOffset = row.Offset + 1;
         long value = bodyOffset + valueOffset;
-        var nameField = row.Body.Span.Slice(nameOffset, nameLength);
-        int end = nameField.IndexOf((byte)0);
-        if (end <= 0)
-            throw FormatError.At("DBV@ option name must be nonempty and zero-terminated", bodyOffset + nameOffset);
-        int bad = nameField[..end].IndexOfAnyExceptInRange((byte)0x20, (byte)0x7E);
-        if (bad >= 0)
-            throw FormatError.At("DBV@ option name has a byte that is not printable ASCII", bodyOffset + nameOffset + bad);
-
-        string name = Encoding.ASCII.GetString(nameField[..end]);
+        string name = ReadAsciiName(row, nameLength, "option");
         uint field0 = Bytes.U32(payload, bodyOffset);
         return row.Body.Length switch
         {
@@ -156,6 +147,21 @@ internal static class DbvReader
             _ => new DbvOption<string>(row, name, field0, Bytes.Text(payload, value, textLength, row.TextEncoding),
                 Bytes.Text(payload, value + textLength, textLength, row.TextEncoding)),
         };
+    }
+
+    internal static string ReadAsciiName(TableRow row, int width, string kind)
+    {
+        const int nameOffset = 4;
+        var field = row.Body.Span.Slice(nameOffset, width);
+        int end = field.IndexOf((byte)0);
+        long offset = row.Offset + 1 + nameOffset;
+        if (end <= 0)
+            throw FormatError.At($"DBV@ {kind} name must be nonempty and zero-terminated", offset);
+
+        int bad = field[..end].IndexOfAnyExceptInRange((byte)0x20, (byte)0x7E);
+        if (bad >= 0)
+            throw FormatError.At($"DBV@ {kind} name has a byte that is not printable ASCII", offset + bad);
+        return Encoding.ASCII.GetString(field[..end]);
     }
 
     private static bool ReadBooleanOption(ReadOnlySpan<byte> payload, long offset) => payload[(int)offset] switch

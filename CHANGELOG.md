@@ -24,6 +24,7 @@ API between minor releases.
 - The model transaction index replays advances and rollbacks into surviving ranges and supports lookup by TimeId.
 - `DbvDocument.ReadTransactionSteps()` reads TimeId counter steps and their GUID record indices in DBV@ files.
 - `DbvDocument.ReadOptions()` reads the two stored values of recognized Boolean, integer, real and text options.
+- `DbvDocument.ReadAttributeSchema()` reads stored attribute definitions, object type assignments and option lists from the environment database.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.
