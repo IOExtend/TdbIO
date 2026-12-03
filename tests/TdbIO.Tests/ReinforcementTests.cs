@@ -97,6 +97,69 @@ public sealed class ReinforcementTests
         Assert.Contains(errorText, error.Message);
     }
 
+    [Theory]
+    [InlineData(2, 2, 2, 6)]
+    [InlineData(3, 3, 3, null)]
+    [InlineData(2, 3, null, null)]
+    public void ReadsGroupDistributionAndInterpretsExplicitCountMode(int firstCode, int secondCode,
+        int? expectedCode, int? expectedCount)
+    {
+        var model = OpenDistribution(firstCode, secondCode, [6]).ReadModel();
+        var group = Assert.Single(model.Reinforcements);
+        var distribution = Assert.IsType<ReinforcementDistribution>(group.Distribution);
+        Assert.Equal(expectedCode, distribution.SpacingModeCode);
+        Assert.Equal(expectedCount, distribution.RequestedBarCount);
+        Assert.Equal([6d], distribution.SpacingValues);
+        Assert.Equal([new ModelVector3D(-1, 0, 0), new ModelVector3D(2, 3, 0), default, default],
+            distribution.PlacementPoints);
+
+        using JsonDocument data = JsonDocument.Parse(model.ToJson());
+        JsonElement json = data.RootElement.GetProperty("reinforcements")[0].GetProperty("distribution");
+        Assert.Equal(4, json.GetProperty("placementPoints").GetArrayLength());
+        Assert.Equal(expectedCount is not null, json.TryGetProperty("requestedBarCount", out _));
+    }
+
+    [Fact]
+    public void PreservesSpacingValuesAndZeroEntriesAcrossBlocks()
+    {
+        var model = OpenDistribution(1, 1, [150, 0, 200]).ReadModel();
+        var distribution = Assert.IsType<ReinforcementDistribution>(Assert.Single(model.Reinforcements).Distribution);
+        Assert.Equal([150d, 0d, 200d], distribution.SpacingValues);
+        Assert.Null(distribution.RequestedBarCount);
+    }
+
+    [Fact]
+    public void ReportsNonFiniteSpacingAtTheStoredValue()
+    {
+        var document = OpenDistribution(3, 3, [double.PositiveInfinity]);
+        TableRow spacing = document.ReadTables().Single(section => section.Key == 52).Rows[1];
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(spacing.Offset + 1 + 24, error.Offset);
+        Assert.Contains("finite", error.Message);
+    }
+
+    private static Db1Document OpenDistribution(int firstCode, int secondCode, double[] values)
+    {
+        byte[] firstSpacing = Body(120, (0, 50), (4, values.Length > 1 ? 51 : 0), (8, 1));
+        WriteDoubles(firstSpacing, 24, values[0]);
+        byte[] secondSpacing = Body(120, (0, 51), (8, values.Length - 1));
+        WriteDoubles(secondSpacing, 24, values[1..]);
+        byte[] placement = Body(120, (0, 52), (8, 12));
+        WriteDoubles(placement, 24, -1, 0, 0, 2, 3, 0);
+        byte[] group = Identity(20, 47);
+        BinaryPrimitives.WriteInt32LittleEndian(group.AsSpan(32), 1);
+
+        byte[] data = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1], (4, group, 1, 2)),
+            Synthetic.Db1Section(51, 60, [1], (4, Body(60, (0, 80), (20, firstCode), (24, secondCode)), 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, placement, 1, 2), (4, firstSpacing, 1, 2), (4, secondSpacing, 1, 2)),
+            Synthetic.Db1Section(53, 56, [1], (4, Body(56, (0, 20), (4, 70), (24, 50), (28, 52)), 1, 2)),
+            Synthetic.Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
     private static Db1Document OpenPath(int next = 0, int count = 3, double lastX = 10)
     {
         byte[] coordinates = Body(40, (0, 20), (4, 60));

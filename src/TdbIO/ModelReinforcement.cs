@@ -20,6 +20,9 @@ public sealed class ModelReinforcement : ModelObject
     /// A reinforcement group can use this path as the basis for several bars.</summary>
     public IReadOnlyList<ModelVector3D> ReferencePath { get; internal set; } = [];
 
+    /// <summary>The stored distribution inputs, when present for the reinforcement group.</summary>
+    public ReinforcementDistribution? Distribution { get; internal set; }
+
     /// <summary>The stored host identifier, when an unambiguous host relationship is present.</summary>
     public int? HostId { get; internal set; }
 

@@ -521,7 +521,7 @@ internal static class ModelBuilder
 
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         LinkReinforcementHosts(sections, reinforcements, FindObject);
-        LinkReinforcementPaths(sections, reinforcements, partAxes);
+        LinkReinforcementGeometry(sections, reinforcements, partAxes);
 
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);
@@ -565,7 +565,7 @@ internal static class ModelBuilder
         }
     }
 
-    private static void LinkReinforcementPaths(IReadOnlyList<TableSection> sections,
+    private static void LinkReinforcementGeometry(IReadOnlyList<TableSection> sections,
         IReadOnlyList<ModelReinforcement> reinforcements, ILookup<int, TableRow> directions)
     {
         if (reinforcements.Count == 0) return;
@@ -575,11 +575,14 @@ internal static class ModelBuilder
 
         var origins = IndexActiveRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
         var points = IndexActiveRows(sections, ReinforcementPathReader.PointTableKey, ReinforcementPathReader.PointRowSize);
+        var attributes = IndexActiveRows(sections, ReinforcementPathReader.AttributeTableKey, ReinforcementPathReader.AttributeRowSize);
+        var settings = IndexActiveRows(sections, ReinforcementPathReader.SettingsTableKey, ReinforcementPathReader.SettingsRowSize);
         foreach (var reinforcement in reinforcements)
         {
-            if (FindUniqueRow(definitions, reinforcement.Id) is not { } definition ||
-                FindUniqueRow(origins, reinforcement.Id) is not { } origin)
-                continue;
+            if (FindUniqueRow(definitions, reinforcement.Id) is not { } definition) continue;
+            if (reinforcement.Subtype == 1)
+                reinforcement.Distribution = ReadReinforcementDistribution(definition, attributes, settings, points);
+            if (FindUniqueRow(origins, reinforcement.Id) is not { } origin) continue;
             const int idOffset = ReinforcementPathReader.ReferencePathIdOffset;
             int first = Bytes.I32(definition.Body.Span, idOffset);
             CoordsysRow frame = origin.AsCoordsys();
@@ -589,6 +592,30 @@ internal static class ModelBuilder
             reinforcement.ReferencePath = ReinforcementPathReader.Read(first, definition.Offset + 1 + idOffset,
                 frame, origin.Offset + 1, basis, points);
         }
+    }
+
+    private static ReinforcementDistribution? ReadReinforcementDistribution(TableRow definition,
+        ILookup<int, TableRow> attributes, ILookup<int, TableRow> settings, ILookup<int, TableRow> blocks)
+    {
+        ReadOnlySpan<byte> body = definition.Body.Span;
+        long offset = definition.Offset + 1;
+        int spacingOffset = ReinforcementPathReader.SpacingValuesIdOffset;
+        int placementOffset = ReinforcementPathReader.PlacementPointsIdOffset;
+        var values = ReinforcementPathReader.ReadSpacingValues(Bytes.I32(body, spacingOffset), offset + spacingOffset, blocks);
+        var placement = ReinforcementPathReader.ReadPlacementPoints(Bytes.I32(body, placementOffset), offset + placementOffset, blocks);
+
+        int? mode = null;
+        if (FindUniqueRow(attributes, Bytes.I32(body, ReinforcementPathReader.AttributeIdOffset)) is { } attribute &&
+            FindUniqueRow(settings, Bytes.I32(attribute.Body.Span, ReinforcementPathReader.SettingsIdOffset)) is { } setting)
+        {
+            ReadOnlySpan<byte> stored = setting.Body.Span;
+            int code = Bytes.I32(stored, ReinforcementPathReader.SpacingModeOffset);
+            if (code == Bytes.I32(stored, ReinforcementPathReader.OtherSpacingModeOffset)) mode = code;
+        }
+
+        return mode is null && values.Count == 0 && placement.Count == 0
+            ? null
+            : new ReinforcementDistribution(mode, values, placement);
     }
 
     private static IReadOnlyList<ModelPlaneOperation> LinkPlaneOperations(IReadOnlyList<TableSection> sections,

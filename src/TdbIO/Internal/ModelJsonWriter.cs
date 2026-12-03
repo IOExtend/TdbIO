@@ -390,10 +390,26 @@ internal static class ModelJsonWriter
                 writer.WriteEndArray();
             }
 
+            if (reinforcement.Distribution is { } distribution)
+                WriteReinforcementDistribution(writer, distribution);
             WriteAttributes(writer, reinforcement);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
+    }
+
+    private static void WriteReinforcementDistribution(Utf8JsonWriter writer, ReinforcementDistribution distribution)
+    {
+        writer.WriteStartObject("distribution");
+        if (distribution.SpacingModeCode is int mode) writer.WriteNumber("spacingModeCode", mode);
+        if (distribution.RequestedBarCount is int count) writer.WriteNumber("requestedBarCount", count);
+        writer.WriteStartArray("spacingValues");
+        foreach (double value in distribution.SpacingValues) writer.WriteNumberValue(value);
+        writer.WriteEndArray();
+        writer.WriteStartArray("placementPoints");
+        foreach (ModelVector3D point in distribution.PlacementPoints) WriteVector(writer, null, point);
+        writer.WriteEndArray();
+        writer.WriteEndObject();
     }
 
     private static void WritePlaneOperations(Utf8JsonWriter writer, IReadOnlyList<ModelPlaneOperation> operations)

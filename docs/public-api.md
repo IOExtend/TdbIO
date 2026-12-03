@@ -392,6 +392,10 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 
 `ModelReinforcement.ReferencePath` stores the reference vertices in model millimetres, in their original order.
 For a group, the path describes the stored reference even when the group contains several bars.
+`ModelReinforcement.Distribution` and its JSON counterpart `distribution` expose the stored group spacing
+mode, spacing values and local placement points. For code 2, one positive integral spacing value gives
+`RequestedBarCount`. The placement list keeps the original order and zero entries. It describes the
+stored inputs for a group before distribution of the individual bars.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
