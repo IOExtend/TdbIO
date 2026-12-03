@@ -95,4 +95,34 @@ public sealed class FlexibleReinforcementTests
         Assert.Equal(new ModelVector3D(30, -91, -11), path.Vertices[^1]);
         Assert.Null(group.GetBentPath(12));
     }
+
+    [Fact]
+    public void ResolvesAnOverlappingStirrupWithTangentHookArcs()
+    {
+        var group = new ModelReinforcement(default(ObjectRow) with { Id = 1, Type = 47, Subtype = 1 }, 0, null, null, null)
+        {
+            BendRadii = [16],
+            Hooks = [new(135, 16, 40), new(135, 16, 40)],
+            ReferencePath = [default, new(0, -600, 0), new(500, -600, 0), new(650, 80, 0), default, new(0, -140, 0)],
+            Distribution = new(6, [200], [default, new(0, 0, 3000), new(30, 30, 30), new(25, 25, 30)]),
+        };
+        var frame = new ModelReinforcementFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+        group.CoveredStirrup = Assert.IsType<ReinforcementCoveredStirrup>(ReinforcementCoveredStirrup.Read(group, frame, 1));
+        group.GroupPlacementCandidate = ReinforcementFlexibleSpacing.Resolve(group, frame);
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(group.GroupPlacement);
+        Assert.Equal(16, placement.BarCount);
+        Assert.Equal(30, placement.GetOffset(0).Z);
+        Assert.Equal(2970, placement.LastOffset.Z);
+
+        var path = Assert.IsType<ModelReinforcementPath>(group.GetBentPath(10));
+        Assert.Equal(8, path.Arcs.Count);
+        Assert.Equal(path.Arcs[0].StartVertexIndex + 1, path.Arcs[1].StartVertexIndex);
+        Assert.Equal(path.Arcs[^2].StartVertexIndex + 1, path.Arcs[^1].StartVertexIndex);
+        Assert.Equal(0, path.Vertices[0].Z, 8);
+        Assert.Equal(-22, path.Vertices[^1].Z, 8);
+        Assert.Equal(40, Math.Abs(path.Vertices[0].Y - path.Vertices[1].Y) * Math.Sqrt(2), 8);
+        double setback = 21 * Math.Tan(Math.Atan2(650, 80) / 2);
+        Assert.Equal(30 + setback * 650 / double.Hypot(650, 80), path.Vertices[path.Arcs[5].StartVertexIndex].X, 8);
+        Assert.Null(group.GetBentPath(12));
+    }
 }

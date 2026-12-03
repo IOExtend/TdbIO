@@ -690,7 +690,12 @@ internal static class ModelBuilder
                 int family = reinforcement.ReferencePath.Count == 5 &&
                     reinforcement.Distribution?.SpacingModeCode == ReinforcementDistribution.FlexibleEnds &&
                     Bytes.I32(settingRow.Body.Span, 28) == 4 ? 4 : 1;
-                if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition, family))
+                double? overlapSpacing = reinforcement is
+                    {
+                        ReferencePath.Count: 6,
+                        Distribution: { SpacingModeCode: ReinforcementDistribution.FlexibleEnds, SpacingValues: [var step] },
+                    } ? step : null;
+                if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition, family, overlapSpacing))
                 {
                     reinforcement.CoveredStirrup = ReinforcementCoveredStirrup.Read(reinforcement, localFrame, family);
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
@@ -726,13 +731,18 @@ internal static class ModelBuilder
     }
 
     private static bool HasTranslatedGroupDefinition(TableRow definition, TableRow attribute, TableRow settings,
-        bool countInDefinition, int family = 1)
+        bool countInDefinition, int family = 1, double? overlapSpacing = null)
     {
         ReadOnlySpan<byte> source = definition.Body.Span;
         ReadOnlySpan<byte> flags = settings.Body.Span;
         const int countOffset = ReinforcementPathReader.DefinitionBarCountOffset;
         int tailOffset = countInDefinition ? countOffset + sizeof(int) : countOffset;
-        return source[8..16].IndexOfAnyExcept((byte)0) < 0 && source[tailOffset..].IndexOfAnyExcept((byte)0) < 0 &&
+        // The overlapping flexible layout repeats the interior step in both end slots.
+        bool supportedTail = overlapSpacing is > 0 and var step
+            ? source[tailOffset..40].IndexOfAnyExcept((byte)0) < 0 &&
+                Bytes.F64(source, 40) == step && Bytes.F64(source, 48) == step
+            : source[tailOffset..].IndexOfAnyExcept((byte)0) < 0;
+        return source[8..16].IndexOfAnyExcept((byte)0) < 0 && supportedTail &&
             Bytes.I32(attribute.Body.Span, ReinforcementPathReader.AttributeTailOffset) == 0 &&
             Bytes.I32(flags, 4) == 0 && Bytes.I32(flags, 8) == 7 && Bytes.I32(flags, 16) == 0 &&
             Bytes.I32(flags, 28) == family && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&

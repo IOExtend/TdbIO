@@ -63,22 +63,49 @@ internal static class ReinforcementBendPath
             return null;
 
         var corners = stirrup.Corners;
+        double firstRadius = first.InnerRadius + halfDiameter;
+        double lastRadius = last.InnerRadius + halfDiameter;
+        if (stirrup.Overlap is { } overlap)
+        {
+            // shortcut: the overlapping profile's clash displacement is confirmed for a 10 mm bar.
+            if (halfDiameter != 5 || UnitSegment(overlap.Start, corners[1]) is not { } startLeg ||
+                UnitSegment(corners[0], overlap.End) is not { } endLeg)
+                return null;
+
+            // A 135-degree hook uses a 45-degree and a 90-degree arc meeting tangentially.
+            double diagonal = Math.Sqrt(2);
+            var startSide = Cross(stirrup.PlaneNormal, startLeg.Axis);
+            var endSide = Cross(stirrup.PlaneNormal, endLeg.Axis);
+            var end = Add(overlap.End, Scale(stirrup.PlaneNormal, -22));
+            var startKnee = Add(overlap.Start, Scale(startSide, diagonal * firstRadius));
+            var endKnee = Add(end, Scale(endSide, diagonal * lastRadius));
+            var startTip = Add(startKnee, Scale(Add(startSide, startLeg.Axis),
+                (first.StraightLength + (diagonal - 1) * firstRadius) / diagonal));
+            var endTip = Add(endKnee, Scale(Subtract(endSide, endLeg.Axis),
+                (last.StraightLength + (diagonal - 1) * lastRadius) / diagonal));
+            return CreateFilletedPath(
+                [startTip, startKnee, overlap.Start, corners[1], corners[2], corners[3], corners[0], end, endKnee, endTip],
+                radius, firstRadius, lastRadius, stirrup.PlaneNormal);
+        }
+
         var a = corners[0];
         if (UnitSegment(a, corners[1]) is not { } firstLeg || UnitSegment(corners[3], a) is not { } lastLeg)
             return null;
 
-        double firstRadius = first.InnerRadius + halfDiameter;
-        double lastRadius = last.InnerRadius + halfDiameter;
         // The overlapping 90-degree hooks use adjacent planes with a millimetre of edge clearance.
         var shift = Scale(stirrup.PlaneNormal, -(2 * halfDiameter + 1));
         var lastCorner = Add(a, shift);
-        ModelVector3D[] points =
-        [
+        return CreateFilletedPath([
             Subtract(a, Scale(lastLeg.Axis, firstRadius + first.StraightLength)),
             a, corners[1], corners[2], Add(corners[3], shift), lastCorner,
             Add(lastCorner, Scale(firstLeg.Axis, lastRadius + last.StraightLength)),
-        ];
+        ], radius, firstRadius, lastRadius);
+    }
 
+    private static ModelReinforcementPath? CreateFilletedPath(ModelVector3D[] points, double radius,
+        double firstRadius, double lastRadius, ModelVector3D? overlapPlane = null)
+    {
+        int hookCorners = overlapPlane.HasValue ? 2 : 1;
         var vertices = new List<ModelVector3D> { points[0] };
         var arcs = new List<ModelReinforcementArc>();
         double previousSetback = 0;
@@ -89,19 +116,48 @@ internal static class ReinforcementBendPath
                 Length(Cross(incoming.Axis, outgoing.Axis)) <= AngleTolerance)
                 return null;
 
-            double bendRadius = i == 1 ? firstRadius : i == points.Length - 2 ? lastRadius : radius;
-            var bend = Corner(points[i], incoming.Axis, outgoing.Axis, bendRadius);
-            if (!(incoming.Length - previousSetback - bend.Setback > LengthTolerance) ||
+            double bendRadius = i <= hookCorners ? firstRadius : i >= points.Length - 1 - hookCorners ? lastRadius : radius;
+            Fillet? fillet = overlapPlane is { } plane && i == points.Length - 4
+                ? CornerAtPlaneTransition(points[i], incoming.Axis, outgoing.Axis, plane, bendRadius)
+                : Corner(points[i], incoming.Axis, outgoing.Axis, bendRadius);
+            if (fillet is not { } bend) return null;
+            double straight = incoming.Length - previousSetback - bend.Setback;
+            bool contiguous = hookCorners == 2 && (i == 2 || i == points.Length - 2);
+            if ((contiguous ? !(Math.Abs(straight) <= LengthTolerance) : !(straight > LengthTolerance)) ||
                 !(outgoing.Length - bend.Setback > LengthTolerance))
                 return null;
 
-            arcs.Add(new(vertices.Count, bend.Center, bend.Normal, bendRadius, bend.Sweep));
-            vertices.Add(bend.Start);
+            int startIndex = vertices.Count;
+            if (contiguous) startIndex--;
+            else vertices.Add(bend.Start);
+            arcs.Add(new(startIndex, bend.Center, bend.Normal, bendRadius, bend.Sweep));
             vertices.Add(bend.End);
             previousSetback = bend.Setback;
         }
         vertices.Add(points[^1]);
         return new(vertices.ToArray(), arcs.ToArray());
+    }
+
+    private static Fillet? CornerAtPlaneTransition(ModelVector3D vertex, ModelVector3D incoming, ModelVector3D outgoing,
+        ModelVector3D plane, double radius)
+    {
+        // The transition keeps its planar bend setback after the overlapping leg is moved.
+        if (Subtract(outgoing, Scale(plane, Dot(plane, outgoing))).Unit() is not { } planar)
+            return null;
+        double setback = Corner(vertex, incoming, planar, radius).Setback;
+        var start = Add(vertex, Scale(incoming, -setback));
+        var end = Add(vertex, Scale(outgoing, setback));
+        var chord = Subtract(end, start);
+        double halfChord = Length(chord) / 2;
+        if (!(halfChord > LengthTolerance && halfChord < radius))
+            return null;
+
+        var normal = Normalize(Cross(incoming, outgoing));
+        var midpoint = Add(start, Scale(chord, 0.5));
+        var inward = Cross(normal, Scale(chord, 0.5 / halfChord));
+        double ratio = halfChord / radius;
+        var center = Add(midpoint, Scale(inward, radius * Math.Sqrt(1 - ratio * ratio)));
+        return new(start, end, center, normal, setback, 2 * Math.Asin(ratio));
     }
 
     private static ModelReinforcementPath? CreateRoundEndedU(ModelReinforcement bar, double radius, double halfDiameter)

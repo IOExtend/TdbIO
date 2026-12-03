@@ -18,6 +18,7 @@ internal static class RoundReinforcementMesh
         var indices = new List<int>();
 
         AddStation(Point(path.Vertices[0]), startTangent);
+        int previousEnd = 0;
         foreach (var arc in path.Arcs)
         {
             Vector3d center = Point(arc.Center);
@@ -27,7 +28,7 @@ internal static class RoundReinforcementMesh
             Vector3d radial = (start - center).Normalized();
             Vector3d along = Vector3d.Cross(normal, radial);
             int subdivisions = (int)Math.Ceiling(arc.SweepRadians * Segments / Math.Tau);
-            AddStation(start, along);
+            if (arc.StartVertexIndex != previousEnd) AddStation(start, along);
             for (int j = 1; j < subdivisions; j++)
             {
                 var (sin, cos) = Math.SinCos(j * arc.SweepRadians / subdivisions);
@@ -35,6 +36,7 @@ internal static class RoundReinforcementMesh
                 AddStation(center + direction * (arc.Radius * Metres), Vector3d.Cross(normal, direction));
             }
             AddStation(end, Vector3d.Cross(normal, (end - center).Normalized()));
+            previousEnd = arc.StartVertexIndex + 1;
         }
         AddStation(Point(path.Vertices[^1]), endTangent);
         int lastRing = vertices.Count - Segments;
