@@ -482,7 +482,8 @@ in the transform origin.
 model coordinates.
 
 `ModelBolt.ResolveLocalFrame(profileCatalog)` can also resolve a frame from the
-web or flange faces of exact parallel-flange I-sections in the supplied catalog.
+flat faces of exact parallel-flange I-sections and equal-thickness angles in
+the supplied catalog. A catalog angle must agree with the stored leg dimensions.
 Other available linked-part references must agree with a new catalog-based frame.
 
 `ModelBolt.ResolvePlatePassages()` intersects each supported point's bolt axis
@@ -500,8 +501,9 @@ descending local Z. Separate segments through a single part have the same
 point index. Member geometry is in model millimetres, before cuts and end fittings.
 
 `ModelBolt.ResolveBasePassages(profileCatalog)` includes confirmed I-sections
-and preserves gaps between the flanges. The scene adapter gets the same positioned
-member geometry from `ModelPart.ResolveISectionMemberGeometry(profileCatalog)`.
+and catalog angles. It preserves gaps between the flanges and includes the
+circular root and toe curves of its catalog angles. The scene adapter gets the
+same positioned I-section geometry from `ModelPart.ResolveISectionMemberGeometry(profileCatalog)`.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.

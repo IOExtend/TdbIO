@@ -70,7 +70,7 @@ internal static class BoltReferenceFrameReader
             else if (includeSectionMembers && RectangularBoltReference.Read(reference) is { } member &&
                 member.Matches(frame, FaceTolerance, AxisTolerance))
                 parts.Add(new(part, Member: member));
-            else if (includeSectionMembers && AngleBoltReference.Read(reference) is { } angle &&
+            else if (includeSectionMembers && AngleBoltReference.Read(reference, catalog) is { } angle &&
                 angle.Matches(frame, FaceTolerance, AxisTolerance))
                 parts.Add(new(part, Angle: angle));
             else if (catalog is not null && ISectionBoltReference.Read(reference, catalog) is { } iSection &&
@@ -133,13 +133,15 @@ internal static class BoltReferenceFrameReader
     {
         var sections = bolt.Penetrations.Select(pass => ISectionBoltReference.Read(pass, catalog))
             .OfType<ISectionBoltReference>().ToArray();
-        if (sections.Length == 0)
+        var angles = bolt.Penetrations.Select(pass => AngleBoltReference.Read(pass, catalog)).OfType<AngleBoltReference>().ToArray();
+        if (sections.Length == 0 && angles.Length == 0)
             return null;
 
         var members = bolt.Penetrations.Select(RectangularBoltReference.Read).OfType<RectangularBoltReference>().ToArray();
-        var angles = bolt.Penetrations.Select(AngleBoltReference.Read).OfType<AngleBoltReference>().ToArray();
-        var section = sections[0].Member;
-        return ResolveCandidates(origin, x, position, [section.HeightAxis, section.WidthAxis],
+        ModelVector3D[] normals = sections.Length == 0
+            ? [angles[0].Member.HeightAxis, angles[0].Member.WidthAxis]
+            : [sections[0].Member.HeightAxis, sections[0].Member.WidthAxis];
+        return ResolveCandidates(origin, x, position, normals,
             frame => sections.All(item => item.Matches(frame, FaceTolerance, AxisTolerance)) &&
                 plates.All(pass => Matches(frame, pass)) &&
                 members.All(member => member.Matches(frame, FaceTolerance, AxisTolerance)) &&

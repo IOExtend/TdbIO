@@ -612,7 +612,7 @@ public sealed class ModelBolt : ModelObject
     /// <returns>A model-space transform including the saved planar shifts, or null when the frame is unresolved.</returns>
     public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);
 
-    /// <summary>Resolves the bolt frame, also checking linked parallel-flange I-sections from the supplied profile catalog.</summary>
+    /// <summary>Resolves the bolt frame, also checking linked I-sections and angles from the supplied profile catalog.</summary>
     public ModelBoltFrame? ResolveLocalFrame(ProfileCatalogDocument? profileCatalog) =>
         Internal.BoltReferenceFrameReader.Resolve(this, profileCatalog);
 
@@ -632,7 +632,7 @@ public sealed class ModelBolt : ModelObject
     public IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages() =>
         Internal.BoltReferenceFrameReader.ResolveBasePassages(this);
 
-    /// <summary>Intersects individual bolt axes with supported base geometry, including exact catalog I-sections.</summary>
+    /// <summary>Intersects individual bolt axes with supported base geometry, including exact catalog I-sections and angles.</summary>
     public IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages(ProfileCatalogDocument? profileCatalog) =>
         Internal.BoltReferenceFrameReader.ResolveBasePassages(this, profileCatalog);
 

@@ -169,6 +169,33 @@ public class ModelBoltFrameTests
     }
 
     [Fact]
+    public void UsesExactCatalogAngleRadiiAtTheRootAndBothToes()
+    {
+        var part = AngleMember(new(100, 80, 8), "ANGLE");
+        var catalog = AngleCatalog();
+        var heightLeg = Bolt(part, default, -4, 4, localX: 5, localY: 35,
+            extraPoints: [new(new(5, 16, 0), 0), new(new(5, 99, 0), 0), new(new(5, 101, 0), 0)]);
+
+        Assert.Null(heightLeg.ResolveLocalFrame());
+        Assert.Null(Bolt(AngleMember(new(100, 81, 8), "ANGLE"), default, -4, 4, 5, 35).ResolveLocalFrame(catalog));
+        Assert.IsType<ModelBoltFrame>(heightLeg.ResolveLocalFrame(catalog));
+        Assert.Collection(heightLeg.ResolveBasePassages(catalog),
+            flat => Assert.Equal(new ModelBoltBasePassage(0, part, new(5, 35, 4), new(5, 35, -4)), flat),
+            root =>
+            {
+                Assert.Equal(1, root.PatternPointIndex);
+                Assert.Equal(16 - Math.Sqrt(119), root.First.Z, 12);
+                Assert.Equal(-4, root.Second.Z, 12);
+            },
+            toe => Assert.Equal(new ModelBoltBasePassage(2, part, new(5, 99, 3), new(5, 99, -4)), toe));
+
+        var widthLeg = Bolt(part, default, 1, 9, localX: 5, localY: -40, extraPoints: [new(new(5, -74, 0), 0)]);
+        Assert.Collection(widthLeg.ResolveBasePassages(catalog),
+            flat => Assert.Equal(new ModelBoltBasePassage(0, part, new(5, 9, 40), new(5, 1, 40)), flat),
+            toe => Assert.Equal(new ModelBoltBasePassage(1, part, new(5, 8, 74), new(5, 1, 74)), toe));
+    }
+
+    [Fact]
     public void UsesAnExactCatalogSectionForTheFrameAndIndividualPassages()
     {
         var part = CatalogMember();
@@ -310,14 +337,23 @@ public class ModelBoltFrameTests
             RectangularSectionPlacement = new(0.5, -0.5, 1, widthOffset)
         };
 
-    private static ModelPart AngleMember() =>
-        new(14, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+    private static ModelPart AngleMember(ModelAngleSection? section = null, string profile = "") =>
+        new(14, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
             new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
         {
             LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
-            AngleSection = new(135, 85, 10),
+            AngleSection = section ?? new(135, 85, 10),
             AngleSectionPlacement = new(0.5, -0.5, 1, -4)
         };
+
+    private static ProfileCatalogDocument AngleCatalog()
+    {
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("ANGLE"))],
+            [CatalogProperty(5, 2, 100), CatalogProperty(5, 3, 80), CatalogProperty(5, 227, 8), CatalogProperty(5, 228, 8),
+                CatalogProperty(5, 6, 12), CatalogProperty(5, 123, 5), CatalogProperty(5, 8, 350558)],
+            [CatalogDefinition("ANGLE", 2, 2001)])));
+        return Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+    }
 
     private static ModelPart CatalogMember(string profile = "SECTION") =>
         new(15, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
