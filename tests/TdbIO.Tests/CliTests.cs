@@ -541,6 +541,20 @@ public sealed class CliTests : IDisposable
     public void MalformedDstvIsAnInputError() => AssertInputError("info", File("bad.nc1", Ascii("ST\r\nAK\r\n")));
 
     [Fact]
+    public void InfoReportsBothDstvLengthsInFileOrder()
+    {
+        string[] fields = [.. Nc1Fields];
+        fields[8] = "100  98.5";
+        var data = Nc1([.. Nc1Header(fields), .. Nc1Rectangle(), "EN"]);
+
+        var (exit, stdout, _) = Run("info", File("p.nc1", data));
+        Assert.Equal(0, exit);
+        var values = Fields(stdout);
+        Assert.Equal("100", values["length"]);
+        Assert.Equal("98.5", values["secondaryLength"]);
+    }
+
+    [Fact]
     public void BrokenTablesAreAnInputErrorWithNoOutput() =>
         AssertInputError("tables", File("m.db1", Gzip(Concat(XsteelHead(), IdMapBody([])))));
 

@@ -30,6 +30,8 @@ public class Nc1Tests
         Assert.Equal(3, doc.Quantity);
         Assert.Equal("PL12", doc.Profile);
         Assert.Equal(100m, doc.Length);
+        Assert.Null(doc.SecondaryLength);
+        Assert.Equal(["", "", "", ""], doc.PieceText);
         Assert.Equal(["ST", "AK", "EN"], doc.Blocks.Select(b => b.Code));
         Assert.Equal([1, 27, 33], doc.Blocks.Select(b => b.LineNumber));
         Assert.Empty(doc.Warnings);
@@ -44,6 +46,45 @@ public class Nc1Tests
         Assert.Empty(doc.Blocks[0].Lines);
         Assert.Equal(25, doc.Blocks[0].RawLines.Count);
         Assert.Empty(doc.Blocks[2].RawLines);
+    }
+
+    [Fact]
+    public void ReadsStandardHeaderValuesAndPreservesTheirRawLines()
+    {
+        string[] fields =
+        [
+            "job-X", "drawing-Y", "phase-Z", "A1", "GRADE-X", "2", "PROFILE", "I",
+            "100.5    98.25", "204", "103", "7", "5.5", "2.5", "5.75", "1.25",
+            "-10.5", "20.5", "3.5", "-4.5",
+        ];
+        var header = Synthetic.Nc1Header(fields);
+        header[22] = "  first note";
+        header[24] = "  third note";
+        byte[] data = Synthetic.Nc1([.. header, .. Synthetic.Nc1Rectangle(), "EN"]);
+        using var stream = new MemoryStream(data);
+        var doc = Assert.IsType<Nc1Document>(TdbFile.Open(stream));
+
+        Assert.Equal("job-X", doc.OrderIdentification);
+        Assert.Equal("drawing-Y", doc.DrawingIdentification);
+        Assert.Equal("phase-Z", doc.PhaseIdentification);
+        Assert.Equal("I", doc.ProfileTypeCode);
+        Assert.Equal(100.5m, doc.Length);
+        Assert.Equal(98.25m, doc.SecondaryLength);
+        Assert.Equal(204m, doc.ProfileHeight);
+        Assert.Equal(103m, doc.FlangeWidth);
+        Assert.Equal(7m, doc.FlangeThickness);
+        Assert.Equal(5.5m, doc.WebThickness);
+        Assert.Equal(2.5m, doc.Radius);
+        Assert.Equal(5.75m, doc.MassRate);
+        Assert.Equal(1.25m, doc.PaintingSurfaceRate);
+        Assert.Equal(-10.5m, doc.WebStartCutAngle);
+        Assert.Equal(20.5m, doc.WebEndCutAngle);
+        Assert.Equal(3.5m, doc.FlangeStartCutAngle);
+        Assert.Equal(-4.5m, doc.FlangeEndCutAngle);
+        Assert.Equal(["first note", "", "third note", ""], doc.PieceText);
+        Assert.Equal(fields, doc.Fields);
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(b => b.RawLines.Prepend(b.Code)).Select(l => l + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
     }
 
     [Fact]
@@ -218,10 +259,12 @@ public class Nc1Tests
     [InlineData(4, "x")] // field 3 without the two spaces
     [InlineData(10, "          ")] // field 9 blank
     [InlineData(10, "      12ab")] // field 9 not a number
+    [InlineData(10, "   100  99x")] // invalid second length
+    [InlineData(10, "  100 99 98")] // only two lengths fit
     [InlineData(21, "      1.5.")] // field 20 not a number
     [InlineData(21, "       -.5")] // field 20 not a number
-    [InlineData(22, "  x")] // line 23 must be empty
-    [InlineData(25, " ")] // line 26 must be empty
+    [InlineData(22, " x")] // nonempty piece text needs two spaces
+    [InlineData(25, " ")] // a single space is not a piece text field
     public void BadStLayoutIsRejected(int index, string replacement)
     {
         var lines = Synthetic.Nc1Header();

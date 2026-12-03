@@ -6,14 +6,18 @@ namespace TdbIO;
 /// <c>BO</c> blocks. Only ASCII text with CR LF line breaks is read.</summary>
 public sealed class Nc1Document : TdbDocument
 {
-    internal Nc1Document(string comment, IReadOnlyList<string> fields, int? quantity, decimal length,
-        IReadOnlyList<Nc1Block> blocks, IReadOnlyList<string> warnings)
+    private readonly decimal[] _numericFields;
+
+    internal Nc1Document(string comment, IReadOnlyList<string> fields, int? quantity, decimal[] numericFields,
+        decimal? secondaryLength, IReadOnlyList<string> pieceText, IReadOnlyList<Nc1Block> blocks, IReadOnlyList<string> warnings)
         : base(TdbFileKind.Nc1, warnings)
     {
         Comment = comment;
         Fields = fields;
         Quantity = quantity;
-        Length = length;
+        _numericFields = numericFields;
+        SecondaryLength = secondaryLength;
+        PieceText = pieceText;
         Blocks = blocks;
     }
 
@@ -23,6 +27,15 @@ public sealed class Nc1Document : TdbDocument
     /// <summary>The 20 header fields of the <c>ST</c> block, lines 3 to 22: fields 1 to 8 without their two leading
     /// spaces, fields 9 to 20 (numbers) without padding.</summary>
     public IReadOnlyList<string> Fields { get; }
+
+    /// <summary>Field 1: the order identifier in the standard header layout.</summary>
+    public string OrderIdentification => Fields[0];
+
+    /// <summary>Field 2: the drawing identifier in the standard header layout.</summary>
+    public string DrawingIdentification => Fields[1];
+
+    /// <summary>Field 3: the phase identifier in the standard header layout.</summary>
+    public string PhaseIdentification => Fields[2];
 
     /// <summary>Field 4: the part mark.</summary>
     public string Mark => Fields[3];
@@ -37,8 +50,50 @@ public sealed class Nc1Document : TdbDocument
     /// profile name.</summary>
     public string Profile => Fields[6];
 
-    /// <summary>Field 9 as the file gives it: usually the length in millimetres.</summary>
-    public decimal Length { get; }
+    /// <summary>Field 8: the stored DSTV profile type code.</summary>
+    public string ProfileTypeCode => Fields[7];
+
+    /// <summary>The first length in field 9, in millimetres.</summary>
+    public decimal Length => _numericFields[0];
+
+    /// <summary>The optional second length in field 9, in millimetres. The exporter controls the order of the two lengths.</summary>
+    public decimal? SecondaryLength { get; }
+
+    /// <summary>Field 10: the profile height slot, in millimetres.</summary>
+    public decimal ProfileHeight => _numericFields[1];
+
+    /// <summary>Field 11: the flange width slot, in millimetres.</summary>
+    public decimal FlangeWidth => _numericFields[2];
+
+    /// <summary>Field 12: the flange thickness slot, in millimetres.</summary>
+    public decimal FlangeThickness => _numericFields[3];
+
+    /// <summary>Field 13: the web thickness slot, in millimetres.</summary>
+    public decimal WebThickness => _numericFields[4];
+
+    /// <summary>Field 14: the profile radius slot, in millimetres.</summary>
+    public decimal Radius => _numericFields[5];
+
+    /// <summary>Field 15: the stored mass rate. The DSTV standard specifies kilograms per metre for profiles and per square metre for sheets.</summary>
+    public decimal MassRate => _numericFields[6];
+
+    /// <summary>Field 16: the stored painting surface rate in square metres per metre for profiles or per square metre for sheets.</summary>
+    public decimal PaintingSurfaceRate => _numericFields[7];
+
+    /// <summary>Field 17: the starting web cut angle, in degrees.</summary>
+    public decimal WebStartCutAngle => _numericFields[8];
+
+    /// <summary>Field 18: the ending web cut angle, in degrees.</summary>
+    public decimal WebEndCutAngle => _numericFields[9];
+
+    /// <summary>Field 19: the starting flange cut angle, in degrees.</summary>
+    public decimal FlangeStartCutAngle => _numericFields[10];
+
+    /// <summary>Field 20: the ending flange cut angle, in degrees.</summary>
+    public decimal FlangeEndCutAngle => _numericFields[11];
+
+    /// <summary>The four piece text fields in order, including empty fields and excluding their structural indentation.</summary>
+    public IReadOnlyList<string> PieceText { get; }
 
     /// <summary>All blocks in file order, from <c>ST</c> to <c>EN</c>.</summary>
     public IReadOnlyList<Nc1Block> Blocks { get; }

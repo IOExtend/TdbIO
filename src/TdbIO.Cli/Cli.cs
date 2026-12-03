@@ -404,6 +404,7 @@ internal static class Cli
                 Add("quantity", nc1.Quantity);
                 Add("profile", nc1.Profile);
                 Add("length", nc1.Length);
+                if (nc1.SecondaryLength is { } secondaryLength) Add("secondaryLength", secondaryLength);
                 break;
             case TemplateDocument template:
                 var (blocks, depth) = Measure(template.Root);

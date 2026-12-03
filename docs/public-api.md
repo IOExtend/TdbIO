@@ -696,10 +696,15 @@ identifiers stored on the item and on the action, respectively. The API preserve
 
 | Type | Use |
 | --- | --- |
-| `Nc1Document` | One part: `Comment` (line 2 after `** `), `Fields` (the 20 header fields of the `ST` block), `Mark` (field 4), `Material` (field 5), `Quantity` (field 6, null when not an integer), `Profile` (field 7), `Length` (field 9, usually mm) and `Blocks`. When field 8 is `B`, `Profile` may hold a short form of the profile name. |
+| `Nc1Document` | One part. `Comment` is line 2 after `** `. `Fields` keeps the first 20 fields of the `ST` block. `OrderIdentification`, `DrawingIdentification`, `PhaseIdentification`, `Mark`, `Material`, `Quantity`, `Profile` and `ProfileTypeCode` give the first eight slots by their standard names. `Quantity` is null when its field is not an integer. `Length` and `SecondaryLength` give the first and optional second value from field 9 in file order. When the profile type is `B`, `Profile` may hold a short form of the profile name. |
 | `Nc1Block` | `Code` (two upper-case letters), `LineNumber`, `RawLines` (the body as written; joined with the codes and CR LF they give the file back) and `Lines` (parsed for `AK` and `BO`, empty otherwise). |
 | `Nc1Line` | `Label` (a lower-case letter of unknown meaning, set on the first `AK` line and on every `BO` line) and `Values`. |
 | `Nc1Token` | `Text` (as written, so `-0` and `0u` stay as they are), `Number` and `Suffix` (a lower-case letter or null; its meaning is not known). |
+
+Fields 10–14 expose the profile height, flange width, flange thickness, web thickness and radius slots in millimetres.
+`MassRate` and `PaintingSurfaceRate` return fields 15–16 as stored.
+`WebStartCutAngle`, `WebEndCutAngle`, `FlangeStartCutAngle` and `FlangeEndCutAngle` give fields 17–20 in degrees.
+`PieceText` contains the four trailing text slots with their structural indentation removed, including empty slots.
 
 ## Templates and reports
 

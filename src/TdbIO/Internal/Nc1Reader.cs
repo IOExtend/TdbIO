@@ -9,12 +9,14 @@ internal static class Nc1Reader
 {
     public const int MaxLineLength = 4096;
 
-    // Lines 1 to 26: the code ST, the comment, 20 fields and 4 empty lines. Line 27 is the next block code.
+    // Lines 1 to 26: the code ST, the comment, 20 fields and 4 piece text fields. Line 27 is the next block code.
     private const int StLines = 26;
     private const int FieldCount = 20;
     private const int TextFields = 8;
 
     private readonly record struct Line(string Text, long Offset, int Number);
+    private readonly record struct StHeader(string Comment, string[] Fields, decimal[] Numbers,
+        decimal? SecondaryLength, string[] PieceText, string[] RawLines);
 
     public static Nc1Document Read(ReadOnlySpan<byte> data, List<string> warnings)
     {
@@ -25,10 +27,10 @@ internal static class Nc1Reader
         var reader = new LineReader(data);
         reader.ReadLine("DSTV file ends inside the ST block", data.Length);
 
-        var (comment, fields, length, stRaw) = ReadStBlock(ref reader, data.Length);
+        var header = ReadStBlock(ref reader, data.Length);
         var blocks = new List<Nc1Block>
         {
-            new("ST", 1, stRaw, []),
+            new("ST", 1, header.RawLines, []),
         };
 
         Line head = reader.ReadLine("DSTV file ends inside the ST block", data.Length);
@@ -96,8 +98,9 @@ internal static class Nc1Reader
         if (blocks[^1].Code != "EN")
             throw FormatError.At("DSTV file is cut: the last block is not EN", data.Length, reader.LineNumber + 1);
 
-        int? quantity = int.TryParse(fields[5], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int q) ? q : null;
-        return new Nc1Document(comment, fields, quantity, length, blocks, warnings);
+        int? quantity = int.TryParse(header.Fields[5], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int q) ? q : null;
+        return new Nc1Document(header.Comment, header.Fields, quantity, header.Numbers, header.SecondaryLength,
+            Array.AsReadOnly(header.PieceText), blocks, warnings);
     }
 
     private static bool FirstLineIsSt(ReadOnlySpan<byte> data)
@@ -161,7 +164,7 @@ internal static class Nc1Reader
         }
     }
 
-    private static (string Comment, string[] Fields, decimal Length, string[] RawLines) ReadStBlock(ref LineReader reader, long length)
+    private static StHeader ReadStBlock(ref LineReader reader, long length)
     {
         var rawLines = new string[StLines - 1];
 
@@ -170,7 +173,8 @@ internal static class Nc1Reader
         rawLines[0] = second.Text;
 
         var fields = new string[FieldCount];
-        decimal partLength = 0;
+        var numericFields = new decimal[FieldCount - TextFields];
+        decimal? secondaryLength = null;
         for (int n = 1; n <= FieldCount; n++)
         {
             Line line = reader.ReadLine("DSTV file ends inside the ST block", length);
@@ -184,19 +188,32 @@ internal static class Nc1Reader
             else
             {
                 string value = line.Text.Trim(' ');
-                if (!IsDecimal(value)) throw Error($"ST field {n} is not a number", line);
-                decimal parsed = ParseDecimal(value, line);
-                if (n == 9) partLength = parsed;
                 fields[n - 1] = value;
+                if (n == TextFields + 1)
+                {
+                    var lengths = Tokens(line);
+                    if (lengths.Length is < 1 or > 2 || !lengths.All(static token => IsDecimal(token)))
+                        throw Error($"ST field {n} must hold one or two lengths", line);
+                    numericFields[0] = ParseDecimal(lengths[0], line);
+                    if (lengths.Length == 2) secondaryLength = ParseDecimal(lengths[1], line);
+                }
+                else
+                {
+                    if (!IsDecimal(value)) throw Error($"ST field {n} is not a number", line);
+                    numericFields[n - TextFields - 1] = ParseDecimal(value, line);
+                }
             }
         }
+        var pieceText = new string[StLines - FieldCount - 2];
         for (int i = FieldCount + 1; i < StLines - 1; i++)
         {
             Line line = reader.ReadLine("DSTV file ends inside the ST block", length);
             rawLines[i] = line.Text;
-            if (line.Text.Length != 0) throw Error($"line {line.Number} of the ST block is not empty", line);
+            if (line.Text.Length != 0 && !line.Text.StartsWith("  ", StringComparison.Ordinal))
+                throw Error("ST piece text does not start with two spaces", line);
+            pieceText[i - FieldCount - 1] = line.Text.Length == 0 ? string.Empty : line.Text[2..];
         }
-        return (second.Text[3..], fields, partLength, rawLines);
+        return new StHeader(second.Text[3..], fields, numericFields, secondaryLength, pieceText, rawLines);
     }
 
     private static Nc1Line ValidateAndParseAkLine(Line line, int index)

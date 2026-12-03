@@ -8,6 +8,8 @@ API between minor releases.
 
 ### Added
 
+- DSTV NC headers expose typed geometry and cut-angle fields, four piece text slots and an optional second length.
+
 - `Db1Document.ReadTransactionIndex()` reads model TimeId counter steps and their id-map sequence references.
 - The model transaction index replays advances and rollbacks into surviving ranges and supports lookup by TimeId.
 - `DbvDocument.ReadTransactionSteps()` reads TimeId counter steps and their GUID record indices in DBV@ files.
