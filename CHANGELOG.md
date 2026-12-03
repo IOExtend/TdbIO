@@ -106,6 +106,7 @@ API between minor releases.
 - The native model exposes outward boundary planes for supported convex contour tools, straight rectangular cuts and triangular bevels.
 - Scene JSON and HTML apply convex vertical BL and PL through cuts to straight rectangular sections after end fittings and horizontal cuts.
 - The native model and JSON expose the start and end dimensions of supported tapered rectangular PRMD cutting tools.
+- The native PRMD geometry supplies outward boundary planes and can align its end contour to a nearby contact plane.
 - The native model reads supported straight PL cutting tools. Scene JSON and HTML apply their finite rectangular cuts.
 - The native model reads tapered PHI I-sections with equal flanges. Scene JSON and HTML extrude them using the thickness normal to the sloping flange.
 - Scene JSON and HTML render supported independent PRMD pockets opening on one planar face of a straight rectangular part.

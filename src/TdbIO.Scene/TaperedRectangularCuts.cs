@@ -77,13 +77,16 @@ internal static class TaperedRectangularCuts
         if (part.ResolveTaperedRectangularCutGeometry() is not { } geometry)
             return null;
 
-        return new(geometry, ToMetres(geometry.StartReference), ToMetres(geometry.EndReference),
+        return new(geometry, ToMetres(geometry.EndReference),
             new(geometry.Axis.X, geometry.Axis.Y, geometry.Axis.Z));
     }
 
     private static Vector3d ToMetres(ModelVector3D point) => new(point.X * Metres, point.Y * Metres, point.Z * Metres);
 
-    private sealed record Tool(ModelTaperedSectionGeometry Geometry, Vector3d Start, Vector3d End, Vector3d Axis);
+    private static Plane ToScenePlane(ModelCutBoundaryPlane plane) =>
+        new(ToMetres(plane.Origin), new(plane.Normal.X, plane.Normal.Y, plane.Normal.Z));
+
+    private sealed record Tool(ModelTaperedSectionGeometry Geometry, Vector3d End, Vector3d Axis);
 
     private readonly record struct Plane(Vector3d Origin, Vector3d Normal)
     {
@@ -164,19 +167,17 @@ internal static class TaperedRectangularCuts
         internal Plane[] Planes { get; } = planes;
         internal Box Bounds { get; } = bounds;
 
-        internal static Cavity Create(Tool tool, Plane face)
+        internal static Cavity? Create(Tool tool, Plane face)
         {
+            var contact = new ModelCutBoundaryPlane(
+                new(face.Origin.X / Metres, face.Origin.Y / Metres, face.Origin.Z / Metres),
+                new(face.Normal.X, face.Normal.Y, face.Normal.Z));
+            if (tool.Geometry.ResolveRectangularCutPrismGeometry(contact) is not { } cut)
+                return null;
+
             var start = tool.Geometry.StartContour.Select(ToMetres).ToArray();
-            var end = tool.Geometry.EndContour.Select(ToMetres).ToArray();
-            // Align the contact edge with the actual face within the mesh tolerance.
-            for (int i = 0; i < 4; i++)
-                end[i] -= tool.Axis * (face.Distance(end[i]) / Vector3d.Dot(tool.Axis, face.Normal));
-            Plane[] planes = [new(tool.Start, -tool.Axis), face, default, default, default, default];
-            for (int i = 0; i < 4; i++)
-            {
-                int next = (i + 1) % 4;
-                planes[i + 2] = new(start[i], Vector3d.Cross(start[next] - start[i], end[i] - start[i]).Normalized());
-            }
+            var end = cut.EndContour.Select(ToMetres).ToArray();
+            Plane[] planes = [ToScenePlane(cut.Prism.StartPlane), face, .. cut.Prism.SidePlanes.Select(ToScenePlane)];
             return new(start, end, planes, Box.FromPoints([.. start, .. end]));
         }
 
@@ -241,9 +242,8 @@ internal static class TaperedRectangularCuts
             if (Math.Abs(plane.Distance(center)) > ContactTolerance ||
                 !patch.Any(triangle => triangle.Contains(center, plane.Normal)))
                 return null;
-            var cavity = Cavity.Create(tool, plane);
             // A contained mouth and a cavity free of other boundary faces put the pocket inside the solid.
-            if (cavity.Mouth.Any(point => Math.Abs(Vector3d.Dot(point - center, tool.Axis)) > ContactTolerance) ||
+            if (Cavity.Create(tool, plane) is not { } cavity ||
                 perimeter.Any(edge => cavity.TouchesMouth(edge.Start, edge.End)) ||
                 triangles.Any(triangle => !Indices.Contains(triangle.Index) && triangle.Touches(cavity)))
                 return null;

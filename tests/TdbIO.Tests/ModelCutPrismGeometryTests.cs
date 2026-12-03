@@ -52,6 +52,33 @@ public sealed class ModelCutPrismGeometryTests
         Assert.Null((op with { Relation = op.Relation with { Type = 38 } }).ResolveFiniteCutPrismGeometry());
     }
 
+    [Fact]
+    public void ResolvesTaperedPlanesAndAlignsOnlyTheEndContourToTheContact()
+    {
+        var tool = new ModelTaperedSectionGeometry(new(1, 0, 0), new(16, 0, 0), new(1, 0, 0),
+            [new(1, 2, -3), new(1, 2, 3), new(1, -2, 3), new(1, -2, -3)],
+            [new(16, 4, -6), new(16, 4, 6), new(16, -4, 6), new(16, -4, -6)]);
+        var nominal = Assert.IsType<ModelTaperedCutPrismGeometry>(tool.ResolveRectangularCutPrismGeometry());
+        Assert.Equal(new ModelCutBoundaryPlane(new(1, 0, 0), new(-1, 0, 0)), nominal.Prism.StartPlane);
+        Assert.Equal(new ModelCutBoundaryPlane(new(16, 0, 0), new(1, 0, 0)), nominal.Prism.EndPlane);
+        Assert.Equal(tool.EndContour, nominal.EndContour);
+        Assert.All(nominal.Prism.SidePlanes, plane =>
+        {
+            Assert.True(Distance(plane, new(8, 0, 0)) < 0);
+            Assert.All(tool.StartContour.Concat(tool.EndContour), p => Assert.True(Distance(plane, p) <= 1e-12));
+        });
+
+        const double slope = 1e-5;
+        var contact = new ModelCutBoundaryPlane(new(16, 0, 0), new(Math.Sqrt(1 - slope * slope), slope, 0));
+        var aligned = Assert.IsType<ModelTaperedCutPrismGeometry>(tool.ResolveRectangularCutPrismGeometry(contact));
+        Assert.Equal(nominal.Prism.StartPlane, aligned.Prism.StartPlane);
+        Assert.Equal(contact, aligned.Prism.EndPlane);
+        Assert.True(aligned.EndContour[0].X < 16 && aligned.EndContour[2].X > 16);
+        Assert.All(aligned.EndContour, p => Assert.Equal(0, Distance(contact, p), 12));
+        Assert.Null(tool.ResolveRectangularCutPrismGeometry(contact with { Origin = new(16.001, 0, 0) }));
+        Assert.Null(tool.ResolveRectangularCutPrismGeometry(contact with { Normal = new(-1, 0, 0) }));
+    }
+
     private static ModelPlateGeometry Plate(ModelVector3D[] outline, ModelPlateArc[]? arcs = null) =>
         new(10, new(0, 1, 0), outline, outline.Select(p => p with { Y = 8 }).ToArray(), arcs);
 

@@ -720,7 +720,10 @@ For supported straight PRMD cutting operands, `ModelPart.TaperedRectangularSecti
 height along local Y and width along local Z in millimetres at each stored endpoint.
 Native JSON uses the optional `taperedRectangularSection` object with `start` and `end` sections.
 `ModelPart.ResolveTaperedRectangularCutGeometry()` returns both placed contours in model millimetres.
-The adapter uses them for cavities whose opening meets the target face.
+The returned section's `ResolveRectangularCutPrismGeometry()` gives the four side
+planes and two end planes. Supplying a nearby outward contact plane aligns the end
+contour along the tool axis within 0.0001 mm per vertex. The adapter locates that
+contact plane on the target mesh before building the cavity.
 For supported horizontal three-point arcs, `ModelPart.PolybeamRectangularPlacement` and the native
 JSON object `polybeamRectangularPlacement` give the center offsets along model Z and radially outward
 from the reference arc. `rectangularSection` gives the vertical height and radial width.
