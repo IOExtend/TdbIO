@@ -244,22 +244,51 @@ internal static class Nc1Reader
         return new Nc1Line(label, Numbers(fields, first, line));
     }
 
-    private static void SplitCompactCoordinate(List<string> fields, int index, ReadOnlySpan<char> suffixes)
+    private static void SplitCompactCoordinate(List<string> fields, int index, ReadOnlySpan<char> codes,
+        bool codeStartsNextField = false)
     {
         if (index >= fields.Count) return;
         string field = fields[index];
-        int suffix = field.AsSpan().IndexOfAny(suffixes);
-        if (suffix <= 0 || suffix == field.Length - 1 || !IsDecimal(field.AsSpan(0, suffix))) return;
-        // DSTV allows the next number to begin immediately after a coordinate suffix.
-        fields[index] = field[..(suffix + 1)];
-        fields.Insert(index + 1, field[(suffix + 1)..]);
+        int start = char.IsAsciiLetterLower(field[0]) ? 1 : 0;
+        int code = field.AsSpan(start).IndexOfAny(codes) + start;
+        if (code <= start || code == field.Length - 1 || !IsDecimal(field.AsSpan(start, code - start))) return;
+        int split = codeStartsNextField ? code : code + 1;
+        fields[index] = field[..split];
+        fields.Insert(index + 1, field[split..]);
     }
 
     private static Nc1Line ValidateAndParseBoLine(Line line)
     {
-        string[] tokens = FaceTokens(line);
-        if (tokens.Length != 4 || !IsLabel(tokens[0])) throw Error("a BO line must hold a label letter and 3 numbers", line);
-        return new Nc1Line(tokens[0][0], Numbers(tokens, 1, line));
+        const int x = 1;
+        const int y = 2;
+        const int diameter = 3;
+        const int depth = 4;
+        const int width = 5;
+        var fields = new List<string>(FaceTokens(line));
+        if (fields.Count == 0 || !IsLabel(fields[0])) throw Error("a BO line must start with a face letter", line);
+
+        SplitCompactCoordinate(fields, x, "osu");
+        JoinDetachedPrefix(fields, y, "osu");
+        SplitCompactCoordinate(fields, y, "glms", codeStartsNextField: true);
+        JoinDetachedPrefix(fields, diameter, "glms");
+        SplitCompactCoordinate(fields, depth, "l", codeStartsNextField: true);
+        JoinDetachedPrefix(fields, width, "l");
+        if (fields.Count is not (4 or 5 or 8))
+            throw Error("a BO line must hold XY and diameter, optionally depth and the width, height and angle group", line);
+
+        var numbers = new Nc1Token[fields.Count - 1];
+        for (int i = 1; i < fields.Count; i++)
+            numbers[i - 1] = ReadNumber(fields[i], i, line, allowPrefix: i is y or diameter or width);
+        if (numbers[1].Prefix is not null && numbers[0].Suffix is not null)
+            throw Error("a BO line has two dimension-reference codes", line);
+        return new Nc1Line(fields[0][0], numbers);
+    }
+
+    private static void JoinDetachedPrefix(List<string> fields, int index, ReadOnlySpan<char> codes)
+    {
+        if (index + 1 >= fields.Count || !IsLabel(fields[index]) || !codes.Contains(fields[index][0])) return;
+        fields[index] += fields[index + 1];
+        fields.RemoveAt(index + 1);
     }
 
     private static string[] Tokens(Line line) => line.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -276,14 +305,17 @@ internal static class Nc1Reader
     {
         var numbers = new Nc1Token[tokens.Count - from];
         for (int i = from; i < tokens.Count; i++)
-        {
-            string token = tokens[i];
-            char? suffix = token.Length > 0 && char.IsAsciiLetterLower(token[^1]) ? token[^1] : null;
-            string digits = suffix is null ? token : token[..^1];
-            if (!IsDecimal(digits)) throw Error($"token {i + 1} is not a number", line);
-            numbers[i - from] = new Nc1Token(token, ParseDecimal(digits, line), suffix);
-        }
+            numbers[i - from] = ReadNumber(tokens[i], i, line);
         return numbers;
+    }
+
+    private static Nc1Token ReadNumber(string token, int index, Line line, bool allowPrefix = false)
+    {
+        char? prefix = allowPrefix && token.Length > 1 && char.IsAsciiLetterLower(token[0]) ? token[0] : null;
+        char? suffix = token.Length > 0 && char.IsAsciiLetterLower(token[^1]) ? token[^1] : null;
+        string digits = token[(prefix is null ? 0 : 1)..(suffix is null ? token.Length : token.Length - 1)];
+        if (!IsDecimal(digits)) throw Error($"token {index + 1} is not a number", line);
+        return new Nc1Token(token, ParseDecimal(digits, line), suffix) { Prefix = prefix };
     }
 
     private static bool IsCode(string text) => text.Length == 2 && char.IsAsciiLetterUpper(text[0]) && char.IsAsciiLetterUpper(text[1]);

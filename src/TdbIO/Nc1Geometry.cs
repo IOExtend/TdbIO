@@ -60,10 +60,55 @@ public readonly record struct Nc1EdgePreparation(decimal AngleDegrees, decimal D
 public readonly record struct Nc1ContourEntry(Nc1Face Face, decimal X, decimal Y, Nc1DimensionReference Reference,
     decimal SignedRadius, Nc1NotchKind Notch, Nc1EdgePreparation FirstPreparation, Nc1EdgePreparation SecondPreparation);
 
-/// <summary>One stored row of the basic three-number DSTV hole layout.</summary>
+/// <summary>The operation indicated by the code before a DSTV hole diameter.</summary>
+public enum Nc1HoleOperation
+{
+    /// <summary>No special operation code.</summary>
+    Plain,
+    /// <summary>Threaded hole (<c>g</c>).</summary>
+    Thread,
+    /// <summary>Left-hand thread (<c>l</c>).</summary>
+    LeftHandThread,
+    /// <summary>Mark or trace (<c>m</c>).</summary>
+    Mark,
+    /// <summary>Countersink (<c>s</c>).</summary>
+    Countersink,
+    /// <summary>A code outside the defined list.</summary>
+    Unknown,
+}
+
+/// <summary>The optional dimension and angle group of an extended DSTV hole row.</summary>
+/// <param name="ShapeCode">The stored code before the width. The code <c>l</c> denotes a slotted or rectangular opening.</param>
+/// <param name="Width">The width slot, in millimetres.</param>
+/// <param name="Height">The height slot, in millimetres.</param>
+/// <param name="AngleDegrees">The angle slot, in degrees.</param>
+public readonly record struct Nc1HoleExtension(char? ShapeCode, decimal Width, decimal Height, decimal AngleDegrees);
+
+/// <summary>One stored row of a DSTV hole block.</summary>
 /// <param name="Face">The face referenced by the row.</param>
 /// <param name="X">The X coordinate in millimetres, as stored.</param>
 /// <param name="Y">The Y coordinate in millimetres, as stored.</param>
 /// <param name="Reference">The dimension reference on this row.</param>
 /// <param name="Diameter">The stored hole diameter in millimetres.</param>
-public readonly record struct Nc1Hole(Nc1Face Face, decimal X, decimal Y, Nc1DimensionReference Reference, decimal Diameter);
+public readonly record struct Nc1Hole(Nc1Face Face, decimal X, decimal Y, Nc1DimensionReference Reference, decimal Diameter)
+{
+    /// <summary>The stored operation code before the diameter, or null when absent.</summary>
+    public char? OperationCode { get; init; }
+
+    /// <summary>The interpretation of <see cref="OperationCode"/>.</summary>
+    public Nc1HoleOperation Operation => OperationCode switch
+    {
+        null => Nc1HoleOperation.Plain,
+        'g' => Nc1HoleOperation.Thread,
+        'l' => Nc1HoleOperation.LeftHandThread,
+        'm' => Nc1HoleOperation.Mark,
+        's' => Nc1HoleOperation.Countersink,
+        _ => Nc1HoleOperation.Unknown,
+    };
+
+    /// <summary>The stored depth in millimetres, or null if the depth slot is absent.</summary>
+    public decimal? Depth { get; init; }
+
+    /// <summary>The stored optional dimensions and angle, or null if the group is absent.</summary>
+    public Nc1HoleExtension? Extension { get; init; }
+}

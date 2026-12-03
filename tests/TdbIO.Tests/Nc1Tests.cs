@@ -100,6 +100,53 @@ public class Nc1Tests
     }
 
     [Fact]
+    public void ExtendedHoleRowsPreserveCodePositionsAndOptionalValues()
+    {
+        string[] bo =
+        [
+            "BO",
+            "  v12u25 9",
+            "  v12u25 9 0",
+            "  v12u25 9 7.25",
+            "  v18u25s17.5 3.25 0 0 90",
+            "  h30 s35 g 12 0",
+            "  u10 11 l7 0",
+            "  u10 11 m0 0",
+            "  o2 o3 8 0l40 12 -15",
+            "  v20 25 q17 4",
+        ];
+        byte[] data = Synthetic.Nc1File(bo);
+        using var stream = new MemoryStream(data);
+        var doc = Assert.IsType<Nc1Document>(TdbFile.Open(stream));
+        var block = doc.Blocks[1];
+        var holes = block.ReadHoles().ToArray();
+
+        Assert.Equal(9, holes.Length);
+        Assert.Equal(new Nc1Hole(Nc1Face.Front, 12, 25, Nc1DimensionReference.BottomEdge, 9), holes[0]);
+        Assert.Null(holes[0].Depth);
+        Assert.Equal(0m, holes[1].Depth);
+        Assert.Equal(7.25m, holes[2].Depth);
+        Assert.Equal(Nc1HoleOperation.Countersink, holes[3].Operation);
+        Assert.Equal('s', holes[3].OperationCode);
+        Assert.Equal(17.5m, holes[3].Diameter);
+        Assert.Equal(3.25m, holes[3].Depth);
+        Assert.Equal(new Nc1HoleExtension(null, 0, 0, 90), holes[3].Extension);
+        Assert.Equal(new Nc1Token("s17.5", 17.5m, null) { Prefix = 's' }, block.Lines[3].Values[2]);
+        Assert.Equal(Nc1Face.Rear, holes[4].Face);
+        Assert.Equal(Nc1DimensionReference.Axis, holes[4].Reference);
+        Assert.Equal(Nc1HoleOperation.Thread, holes[4].Operation);
+        Assert.Equal(Nc1HoleOperation.LeftHandThread, holes[5].Operation);
+        Assert.Equal(Nc1HoleOperation.Mark, holes[6].Operation);
+        Assert.Equal(Nc1HoleOperation.Plain, holes[7].Operation);
+        Assert.Equal(new Nc1HoleExtension('l', 40, 12, -15), holes[7].Extension);
+        Assert.Equal(Nc1HoleOperation.Unknown, holes[8].Operation);
+        Assert.Equal('q', holes[8].OperationCode);
+
+        string rebuilt = string.Concat(doc.Blocks.SelectMany(b => b.RawLines.Prepend(b.Code)).Select(l => l + "\r\n"));
+        Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Fact]
     public void ReadsTypedGeometryKeepingContourEntriesAndAttachedFaceCodes()
     {
         string[] ak =
@@ -440,7 +487,8 @@ public class Nc1Tests
     }
 
     [Theory]
-    [InlineData("  v     20s     25       9      1")] // 5 tokens
+    [InlineData("  v     20s     25       9      1     l2")] // incomplete extension
+    [InlineData("  v     20s     o25      9")] // two reference codes
     [InlineData("  v     20s     25")] // 3 tokens
     [InlineData("        20s     25       9      1")] // no label letter
     [InlineData("  vv    20s     25       9")] // label of two letters
@@ -481,7 +529,7 @@ public class Nc1Tests
         var e = Assert.Throws<InvalidDataException>(() => Read(data));
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.Contains("a BO line must hold a label letter and 3 numbers", e.Message);
+        Assert.Contains("a BO line must start with a face letter", e.Message);
         Assert.True(allocated < 500_000, $"Allocated {allocated} bytes, expected < 500 KB");
     }
 }

@@ -62,7 +62,7 @@ public sealed class Nc1Block
     private static Nc1EdgePreparation ReadPreparation(IReadOnlyList<Nc1Token> values, int index) =>
         values.Count > index ? new(values[index].Number, values[index + 1].Number) : default;
 
-    /// <summary>Enumerates the typed rows of a basic hole block.</summary>
+    /// <summary>Enumerates the typed rows of a hole block.</summary>
     /// <returns>The rows in file order, or an empty sequence for other block codes.</returns>
     public IEnumerable<Nc1Hole> ReadHoles()
     {
@@ -71,7 +71,14 @@ public sealed class Nc1Block
         {
             var values = line.Values;
             yield return new Nc1Hole(DecodeFace(line.Label), values[0].Number, values[1].Number,
-                DecodeReference(values[0].Suffix), values[2].Number);
+                DecodeReference(values[0].Suffix ?? values[1].Prefix), values[2].Number)
+            {
+                OperationCode = values[2].Prefix,
+                Depth = values.Count > 3 ? values[3].Number : null,
+                Extension = values.Count == 7
+                    ? new Nc1HoleExtension(values[4].Prefix, values[4].Number, values[5].Number, values[6].Number)
+                    : null,
+            };
         }
     }
 

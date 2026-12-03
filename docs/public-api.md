@@ -699,7 +699,7 @@ identifiers stored on the item and on the action, respectively. The API preserve
 | `Nc1Document` | One part. `Comment` is line 2 after `** `. `Fields` keeps the first 20 fields of the `ST` block. `OrderIdentification`, `DrawingIdentification`, `PhaseIdentification`, `Mark`, `Material`, `Quantity`, `Profile` and `ProfileTypeCode` give the first eight slots by their standard names. `Quantity` is null when its field is not an integer. `Length` and `SecondaryLength` give the first and optional second value from field 9 in file order. When the profile type is `B`, `Profile` may hold a short form of the profile name. |
 | `Nc1Block` | `Code` (two upper-case letters), `LineNumber`, `RawLines` (the body as written; joined with the codes and CR LF they give the file back) and `Lines` (parsed for `AK` and `BO`, empty otherwise). |
 | `Nc1Line` | `Label` (the stored face code, which later contour lines may omit) and `Values`. |
-| `Nc1Token` | `Text` (as written, so `-0` and `0u` stay as they are), `Number` and `Suffix` (a lower-case letter or null). |
+| `Nc1Token` | `Text` (with any letter codes, so `-0` and `0u` stay as they are), `Number`, `Prefix` and `Suffix` (lower-case codes or null). |
 
 Fields 10–14 expose the profile height, flange width, flange thickness, web thickness and radius slots in millimetres.
 `MassRate` and `PaintingSurfaceRate` return fields 15–16 as stored.
@@ -711,9 +711,12 @@ dimension reference, signed radius and both edge preparation pairs. Omitted prep
 Interior contours are decoded from `RawLines` when requested. An empty, malformed or open interior contour
 throws `InvalidDataException` with its location, while the original text remains readable. A notch annotation identifies
 a corner operation in the sequence of entries. `ReadHoles()` returns the face, stored XY coordinates,
-dimension reference and diameter of basic `BO` rows. An absent dimension-reference suffix is
-`Previous`. The coordinates stay in the original DSTV reference frame. Use `Lines` and `RawLines`
-for original codes and token spelling. See the [DSTV contour and hole specification](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=10).
+dimension reference and diameter of `BO` rows. `OperationCode` preserves the optional code before
+the diameter and `Operation` interprets it. `Depth` distinguishes a missing depth from an explicit
+zero. `Extension` preserves the optional width, height, angle and the code before the width, if supplied.
+Compact rows can join adjacent numeric fields at defined letter codes. An absent dimension-reference
+code is `Previous`. The coordinates stay in the original DSTV reference frame. Use `Lines` for parsed
+tokens and `RawLines` for the exact original text. See the [DSTV contour and hole specification](https://help.trimble.com/dist/sxf/document/dstv_nc_eng.pdf#page=10).
 
 ## Templates and reports
 

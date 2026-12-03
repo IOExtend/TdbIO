@@ -11,6 +11,7 @@ API between minor releases.
 - DSTV NC headers expose typed geometry and cut-angle fields, four piece text slots and an optional second length.
 - DSTV NC exterior contours and basic hole blocks expose typed entries with face and dimension references.
 - DSTV NC can decode interior contours on request and read contour entries with omitted preparation pairs or compact coordinates.
+- DSTV NC hole rows support optional operation codes, depths, dimensions and angles, including compact encodings.
 
 - `Db1Document.ReadTransactionIndex()` reads model TimeId counter steps and their id-map sequence references.
 - The model transaction index replays advances and rollbacks into surviving ranges and supports lookup by TimeId.
