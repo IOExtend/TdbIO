@@ -104,7 +104,8 @@ holes, altered outer edges or separate pieces in one mesh. Supported horizontal 
 from centered horizontal plates. Horizontal plate tools also apply to supported straight or curved rectangular
 prisms. Each supported tool uses its own height interval. A numeric plate tool uses the supplied catalog to resolve its
 thickness. A cut that consumes the entire body leaves the scene element with no mesh. IFC still exports its
-proxy boxes. Other cuts are available as links in the native model.
+proxy boxes. On straight rectangular sections, convex vertical BL and PL tools can cut through the full depth
+after fittings and horizontal cuts. Other cuts are available as links in the native model.
 Plane cuts on reconstructed plates, straight profiles and swept polybeams keep the side opposite the stored normal.
 They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.

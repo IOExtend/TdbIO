@@ -376,7 +376,16 @@ public static class TdbSceneReader
             bool AddRectangularGeometry(SceneGeometry geometry)
             {
                 if (ParallelPrismCuts.TryApply(geometry, part.GeometryOperations, options.ProfileCatalog, out var cut))
-                    return cut is not null && AddSolidGeometry(cut);
+                {
+                    if (cut is null) return false;
+                    geometry = cut;
+                }
+                if (part.Subtype == 0)
+                {
+                    var trimmed = ThroughPrismCuts.Apply(geometry, part.GeometryOperations, options.ProfileCatalog);
+                    if (trimmed is null) return false;
+                    geometry = trimmed;
+                }
                 return AddSolidGeometry(geometry);
             }
 

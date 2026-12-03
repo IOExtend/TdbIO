@@ -10,18 +10,27 @@ internal static class PlaneCutMesh
     {
         foreach (var operation in operations)
         {
-            if (operation.IsFitting || mesh.Normals is not { } normals) continue;
+            if (operation.IsFitting) continue;
             var normal = new Vector3d(operation.Normal.X, operation.Normal.Y, operation.Normal.Z);
             var origin = new Vector3d(operation.Origin.X, operation.Origin.Y, operation.Origin.Z)
                 * SectionExtrusionFrame.MetresPerMillimetre;
-            var cut = new ClipBuilder(mesh, normals, origin, normal);
-            if (cut.TryClip(out var clipped))
+            if (TryClip(mesh, origin, normal, out var clipped, out _))
             {
                 if (clipped is null) return null;
                 mesh = clipped;
             }
         }
         return mesh;
+    }
+
+    internal static bool TryClip(SceneGeometry mesh, Vector3d origin, Vector3d normal, out SceneGeometry? result,
+        out int firstCapIndex)
+    {
+        if (mesh.Normals is { } normals)
+            return new ClipBuilder(mesh, normals, origin, normal).TryClip(out result, out firstCapIndex);
+        result = null;
+        firstCapIndex = -1;
+        return false;
     }
 
     private readonly record struct Corner(int Point, Vector3d Normal);
@@ -36,9 +45,10 @@ internal static class PlaneCutMesh
         private readonly List<Vector3d> vertexNormals = [];
         private readonly List<int> indices = [];
 
-        internal bool TryClip(out SceneGeometry? output)
+        internal bool TryClip(out SceneGeometry? output, out int firstCapIndex)
         {
             output = mesh;
+            firstCapIndex = -1;
             var pointIds = new Dictionary<Vector3d, int>();
             var ids = new int[mesh.Vertices.Count];
             for (int i = 0; i < ids.Length; i++)
@@ -81,6 +91,7 @@ internal static class PlaneCutMesh
                     continue;
                 if (!AppendPolygon(polygon[..ClipTriangle(triangle, polygon)])) return false;
             }
+            firstCapIndex = indices.Count;
             if (!PlaneCutCap.Append(points, normal, boundary, vertices, vertexNormals, indices))
                 return false;
 

@@ -1294,6 +1294,47 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(0.03808, ClosedVolume(mesh), 12);
     }
 
+    [Theory]
+    [InlineData(40, 70, 250, false, 0.0352)]
+    [InlineData(-10, 50, 250, false, 0.032)]
+    [InlineData(0, 50, 250, false, 0.032)]
+    [InlineData(40, 70, 150, false, 0.04)]
+    [InlineData(40, 70, 250, true, 0.0337)]
+    public void CutsThroughTheSideOfARectangularSectionAfterHorizontalCuts(
+        double low, double high, double depth, bool horizontal, double volume)
+    {
+        var model = RectangularPrismWithCut(300, 750, 0, 50, 80, numeric: false);
+        var part = model.Parts[0];
+        var cut = VerticalCut(2, 200, 600, low, high, depth);
+        part.GeometryOperations = horizontal ? [.. part.GeometryOperations, cut] : [cut];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(volume, ClosedVolume(mesh), 10);
+    }
+
+    [Fact]
+    public void IncludesTheNarrowRemainderOfAnOverlappingVerticalCut()
+    {
+        var model = RectangularPrismWithCut(300, 750, 0, 50, 80, numeric: false);
+        model.Parts[0].GeometryOperations = [
+            VerticalCut(1, 200, 600, 40, 70, 250),
+            VerticalCut(2, 200.004, 600.004, 40, 70, 250),
+        ];
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(0.035199952, ClosedVolume(mesh), 10);
+    }
+
+    private static ModelPartGeometryOperation VerticalCut(int id, double left, double right, double low, double high,
+        double depth)
+    {
+        ModelVector3D[] negative = [new(left, -depth, low), new(right, -depth, low),
+            new(right, -depth, high), new(left, -depth, high)];
+        var tool = new ModelPlateGeometry(2 * depth, new(0, 1, 0), negative,
+            negative.Select(p => p with { Y = depth }).ToArray());
+        var operand = SinglePartModel("BL", null, null, type: 11, plate: tool).Parts[0];
+        return new(new(id, 11, 0, 0, "", 0), operand);
+    }
+
     private static TeklaModel RectangularPrismWithCut(double left, double right, double front, double bottom, double top,
         bool numeric, double back = -300)
     {
