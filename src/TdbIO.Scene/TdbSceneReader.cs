@@ -597,6 +597,11 @@ public static class TdbSceneReader
                     additionalStraightGroups.Add((bar, geometry));
                     continue;
                 }
+                if (bar is { Subtype: 0, ReferencePath: [var first, _, _] } && geometry.Path.Vertices[0] != first)
+                {
+                    additionalTranslatedGroups.Add((bar, geometry));
+                    continue;
+                }
                 if (geometry.Placement is not null && (bar is
                     { Distribution.SpacingModeCode: 1, ReferencePath.Count: 2, ExactSpacingOffsets.Count: > 0 } &&
                     bar.ExactSpacingOffsets.Count == bar.Distribution.SpacingValues.Count ||
@@ -704,8 +709,37 @@ public static class TdbSceneReader
                      _ => 2,
                  }).ThenBy(group => group.Bar.ReferencePath.Count))
             AddReinforcementBar(bar, geometry);
-        foreach (var (bar, geometry) in additionalTranslatedGroups)
+        foreach (var (bar, geometry) in additionalTranslatedGroups.OrderBy(group => group.Bar.Subtype == 0))
             AddReinforcementBar(bar, geometry);
+        if (reinforcementCatalog is not null && partElementMap is not null)
+        {
+            foreach (var mesh in model.Reinforcements)
+                if (mesh.ResolveMeshGeometry(reinforcementCatalog) is { } geometry)
+                    AddBentMesh(mesh, geometry);
+        }
+
+        void AddBentMesh(ModelReinforcement item, ModelReinforcementMeshGeometry geometry)
+        {
+            var cross = geometry.CrossBars;
+            if (cross.Placement is not { } placement || placement.BarCount > int.MaxValue - geometry.LongitudinalCount)
+                return;
+            var straight = new List<SceneGeometry>();
+            for (int i = 0; i < geometry.LongitudinalCount; i++)
+            {
+                var axis = geometry.GetLongitudinalAxis(i);
+                if (RoundSectionMesh.CreateStraightBar(nextGeomId + i + 1, axis.Start, axis.End,
+                    geometry.LongitudinalDiameter) is not { } cylinder)
+                    return;
+                straight.Add(cylinder);
+            }
+            var bent = RoundReinforcementMesh.Create(nextGeomId, cross.Path, cross.ActualDiameter);
+            long id = AddReinforcementElement(item, item.HostId, cross.Grade, cross.Size, cross.ActualDiameter,
+                placement.BarCount + geometry.LongitudinalCount, geometry);
+            AddReinforcementMesh(id, bent, placement);
+            foreach (var cylinder in straight)
+                AddReinforcementMesh(id, cylinder, null);
+            bentReinforcementGroupCount++;
+        }
 
         void AddReinforcementBar(ModelReinforcement bar, ModelReinforcementBarGeometry geometry)
         {
@@ -746,7 +780,8 @@ public static class TdbSceneReader
             return true;
         }
 
-        long AddReinforcementElement(ModelObject item, int? hostId, string grade, string size, double diameter, int? barCount)
+        long AddReinforcementElement(ModelObject item, int? hostId, string grade, string size, double diameter, int? barCount,
+            ModelReinforcementMeshGeometry? mesh = null)
         {
             long elementId = nextElemId++;
             long parentId = hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId)
@@ -779,6 +814,22 @@ public static class TdbSceneReader
                     Value = SceneValue.FromNumber(count, null, count.ToString(CultureInfo.InvariantCulture)),
                 });
             }
+            if (mesh is not null)
+            {
+                properties.Properties.Add(new()
+                {
+                    Name = "Longitudinal Size",
+                    Key = "tekla:reinforcement:longitudinal-size",
+                    Value = SceneValue.FromText(mesh.LongitudinalSize),
+                });
+                properties.Properties.Add(new()
+                {
+                    Name = "Longitudinal Diameter",
+                    Key = "tekla:reinforcement:longitudinal-diameter",
+                    Value = SceneValue.FromNumber(mesh.LongitudinalDiameter * SectionExtrusionFrame.MetresPerMillimetre, "m",
+                        FormattableString.Invariant($"{mesh.LongitudinalDiameter:G} mm")),
+                });
+            }
             scene.PropertySets.Add(properties);
             scene.Elements.Add(new SceneElement
             {
@@ -786,7 +837,7 @@ public static class TdbSceneReader
                 ModelId = ModelId,
                 Kind = SceneNodeKind.Element,
                 ParentId = parentId,
-                Name = barCount is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
+                Name = mesh is not null ? "Reinforcement mesh" : barCount is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
                 Category = "Reinforcement",
                 TypeName = size,
                 SourceId = item.Guid != Guid.Empty ? item.Guid.ToString("D") : $"rebar:{item.Id}",

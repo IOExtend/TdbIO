@@ -16,16 +16,12 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
                     SpacingModeCode: ReinforcementDistribution.ByExactSpacing or 3,
                     PlacementPoints: [var first, var last, var firstCover, var lastCover, var endCover],
                 } distribution,
-            } || firstHook != default || lastHook != default || firstCover is not { X: >= 0, Z: >= 0 } ||
-            lastCover.X < 0 || firstCover.X != firstCover.Y || lastCover.X != lastCover.Y ||
-            firstCover.Z != lastCover.Z || firstCover.Z != endCover.Z || endCover.X < 0 || endCover.Y < 0)
+            } || firstHook != default || lastHook != default || firstCover.Z < 0 ||
+            firstCover.Z != lastCover.Z || firstCover.Z != endCover.Z ||
+            Shape(start, corner, end, firstCover, lastCover, endCover) is not { } shaped)
             return null;
-
-        if (Difference(corner, start).Unit() is not { } incoming || Difference(end, corner).Unit() is not { } outgoing)
-            return null;
-        var turn = incoming.Cross(outgoing);
-        if (!(turn.Dot(turn) > 1e-12) || turn.Unit() is not { } normal)
-            return null;
+        var (shape, normal) = shaped;
+        var (a, b, c) = shape;
 
         var spread = ReinforcementPathReader.TransformVector(basis, Difference(last, first));
         double length = double.Hypot(double.Hypot(spread.X, spread.Y), spread.Z);
@@ -33,19 +29,11 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
         if (spread.Unit() is not { } direction || !(Math.Abs(direction.Dot(normal)) > 1e-6))
             return null;
 
-        var normalAtStart = normal.Cross(incoming);
-        var normalAtEnd = normal.Cross(outgoing);
-        var a = ReinforcementBendPath.OffsetCorner(start, normalAtStart, incoming, firstCover.X, endCover.X);
-        var b = ReinforcementBendPath.OffsetCorner(corner, normalAtStart, normalAtEnd, firstCover.X, lastCover.X);
-        var c = ReinforcementBendPath.OffsetCorner(end, normalAtEnd, outgoing, lastCover.X, -endCover.Y);
-        if (!(Difference(b, a).Dot(incoming) > 1e-6 && Difference(c, b).Dot(outgoing) > 1e-6))
-            return null;
-
         if (distribution.SpacingModeCode == ReinforcementDistribution.ByExactSpacing)
         {
             var offsets = ReinforcementExactSpacing.BuildOffsets(distribution.SpacingValues, direction, default,
                 firstCover.Z, [a, b, c]);
-            return offsets.Count > 0 ? (new(a, b, c), new(offsets), offsets) : null;
+            return offsets.Count > 0 ? (shape, new(offsets), offsets) : null;
         }
 
         if (distribution.SpacingValues is not [var target] ||
@@ -59,9 +47,45 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
             !FiniteAt(a, lastOffset) || !FiniteAt(b, lastOffset) || !FiniteAt(c, lastOffset))
             return null;
 
-        return (new(a, b, c), new(count, firstOffset, Along(firstCover.Z + step), Along(step), lastOffset), []);
+        return (shape, new(count, firstOffset, Along(firstCover.Z + step), Along(step), lastOffset), []);
 
         ModelVector3D Along(double distance) => new(direction.X * distance, direction.Y * distance, direction.Z * distance);
+    }
+
+    internal static ReinforcementCoveredElbow? ReadSingle(IReadOnlyList<ModelVector3D> path,
+        IReadOnlyList<ModelVector3D> placement, ModelVector3D axisZ)
+    {
+        if (path is not [var start, var corner, var end] ||
+            placement is not [var first, var last, var firstCover, var lastCover, var endCover] ||
+            first != default || last != default || firstCover.Z < 0 || firstCover.Z != lastCover.Z || endCover.Z != 0 ||
+            Shape(start, corner, end, firstCover, lastCover, endCover) is not { } shaped ||
+            shaped.Normal.Dot(axisZ) < 1 - 1e-6)
+            return null;
+
+        return new(Shift(shaped.Shape.Start), Shift(shaped.Shape.Corner), Shift(shaped.Shape.End));
+
+        ModelVector3D Shift(ModelVector3D point) =>
+            new(point.X - axisZ.X * firstCover.Z, point.Y - axisZ.Y * firstCover.Z, point.Z - axisZ.Z * firstCover.Z);
+    }
+
+    private static (ReinforcementCoveredElbow Shape, ModelVector3D Normal)? Shape(ModelVector3D start,
+        ModelVector3D corner, ModelVector3D end, ModelVector3D firstCover, ModelVector3D lastCover, ModelVector3D endCover)
+    {
+        if (firstCover.X < 0 || lastCover.X < 0 || firstCover.X != firstCover.Y || lastCover.X != lastCover.Y ||
+            endCover.X < 0 || endCover.Y < 0 || Difference(corner, start).Unit() is not { } incoming ||
+            Difference(end, corner).Unit() is not { } outgoing)
+            return null;
+        var turn = incoming.Cross(outgoing);
+        if (!(turn.Dot(turn) > 1e-12) || turn.Unit() is not { } normal)
+            return null;
+
+        var normalAtStart = normal.Cross(incoming);
+        var normalAtEnd = normal.Cross(outgoing);
+        var a = ReinforcementBendPath.OffsetCorner(start, normalAtStart, incoming, firstCover.X, endCover.X);
+        var b = ReinforcementBendPath.OffsetCorner(corner, normalAtStart, normalAtEnd, firstCover.X, lastCover.X);
+        var c = ReinforcementBendPath.OffsetCorner(end, normalAtEnd, outgoing, lastCover.X, -endCover.Y);
+        return Difference(b, a).Dot(incoming) > 1e-6 && Difference(c, b).Dot(outgoing) > 1e-6
+            ? (new(a, b, c), normal) : null;
     }
 
     private static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);

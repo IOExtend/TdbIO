@@ -649,6 +649,7 @@ internal static class ModelBuilder
         var points = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey, ReinforcementPathReader.PointRowSize);
         var attributes = TableRowIndex.Create(sections, ReinforcementPathReader.AttributeTableKey, ReinforcementPathReader.AttributeRowSize);
         var settings = TableRowIndex.Create(sections, ReinforcementPathReader.SettingsTableKey, ReinforcementPathReader.SettingsRowSize);
+        var meshes = TableRowIndex.Create(sections, ReinforcementBentMesh.TableKey, ReinforcementBentMesh.RowSize);
         foreach (var reinforcement in reinforcements)
         {
             if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is not { } definition) continue;
@@ -684,6 +685,11 @@ internal static class ModelBuilder
             var localFrame = ReinforcementPathReader.ReadFrame(frame, origin.Offset + 1, basis);
             reinforcement.ReferencePath = ReinforcementPathReader.Read(first, definition.Offset + 1 + idOffset,
                 localFrame, points);
+            if (reinforcement.Subtype == 8 && attribute is { } meshAttribute)
+            {
+                ReadBentMesh(reinforcement, definition, meshAttribute, meshes, points, stringPool, localFrame);
+                continue;
+            }
             if (attribute is not { } attributeRow || setting is not { } settingRow) continue;
             if (reinforcement.Subtype == 1)
             {
@@ -728,12 +734,22 @@ internal static class ModelBuilder
                         reinforcement, localFrame, definition, attributeRow, settingRow);
                 continue;
             }
-            if (reinforcement.Subtype != 0 || !HasNeutralSingleBarPlacement(definition, attributeRow, settingRow, points))
+            if (reinforcement.Subtype != 0 || !HasSingleBarDefinition(definition, attributeRow, settingRow))
                 continue;
 
             ReadOnlySpan<byte> source = definition.Body.Span;
             bool hasPlainEnds = source[32..].IndexOfAnyExcept((byte)0) < 0 &&
                 IsZeroReinforcementBlock(points, Bytes.I32(attributeRow.Body.Span, ReinforcementPathReader.HooksIdOffset), 6);
+            const int placementOffset = ReinforcementPathReader.PlacementPointsIdOffset;
+            int placementId = Bytes.I32(source, placementOffset);
+            if (!IsZeroReinforcementBlock(points, placementId, 12))
+            {
+                if (hasPlainEnds && reinforcement is { ReferencePath.Count: 3, StoredPlaneOperationCount: 0 })
+                    reinforcement.CoveredElbow = ReinforcementCoveredElbow.ReadSingle(reinforcement.ReferencePath,
+                        ReinforcementPathReader.ReadPlacementPoints(placementId, definition.Offset + 1 + placementOffset, points),
+                        localFrame.AxisZ);
+                continue;
+            }
             reinforcement.IsStraightBar = hasPlainEnds && reinforcement.ReferencePath is [var start, var end] && start != end;
             reinforcement.HasPlainBendDefinition = hasPlainEnds && reinforcement.ReferencePath.Count is 3 or 4;
             // The round-ended U has its own definition tail. The nonzero fields have no established meaning.
@@ -742,6 +758,32 @@ internal static class ModelBuilder
                 double.IsFinite(Bytes.F64(source, 40)) && Bytes.F64(source, 40) != 0 &&
                 Bytes.I32(source, 48) == 0 && Bytes.I32(source, 52) != 0;
         }
+    }
+
+    private static void ReadBentMesh(ModelReinforcement bar, TableRow definition, TableRow attribute,
+        ILookup<int, TableRow> meshes, ILookup<int, TableRow> points, IReadOnlyDictionary<int, string> strings,
+        ModelReinforcementFrame frame)
+    {
+        ReadOnlySpan<byte> source = definition.Body.Span;
+        ReadOnlySpan<byte> attributes = attribute.Body.Span;
+        if (TableRowIndex.FindUnique(meshes, Bytes.I32(source, ReinforcementBentMesh.DefinitionLinkOffset)) is not { } mesh ||
+            Bytes.I32(source, 12) != 0 || Bytes.I32(source, ReinforcementPathReader.SpacingValuesIdOffset) != 0 ||
+            source[32..].IndexOfAnyExcept((byte)0) >= 0 ||
+            Bytes.I32(attributes, ReinforcementPathReader.AttributeTailOffset) != 0 ||
+            !IsZeroReinforcementBlock(points, Bytes.I32(attributes, ReinforcementPathReader.HooksIdOffset), 6))
+            return;
+
+        const int placementOffset = ReinforcementPathReader.PlacementPointsIdOffset;
+        var placement = ReinforcementPathReader.ReadPlacementPoints(Bytes.I32(source, placementOffset),
+            definition.Offset + 1 + placementOffset, points);
+        if (ReinforcementBentMesh.Read(mesh, strings, frame, placement, bar.ReferencePath) is not { } bent)
+            return;
+
+        const int radiiOffset = ReinforcementPathReader.BendRadiiIdOffset;
+        bar.BendRadii = ReinforcementPathReader.ReadBendRadii(Bytes.I32(source, radiiOffset),
+            definition.Offset + 1 + radiiOffset, points);
+        bar.Grade = strings.GetValueOrDefault(Bytes.I32(attributes, 16));
+        bar.BentMesh = bent;
     }
 
     private static bool HasTranslatedGroupDefinition(TableRow definition, TableRow attribute, TableRow settings,
@@ -825,8 +867,7 @@ internal static class ModelBuilder
             double.IsFinite(p.X + v.X) && double.IsFinite(p.Y + v.Y) && double.IsFinite(p.Z + v.Z);
     }
 
-    private static bool HasNeutralSingleBarPlacement(TableRow definition, TableRow attribute, TableRow setting,
-        ILookup<int, TableRow> blocks)
+    private static bool HasSingleBarDefinition(TableRow definition, TableRow attribute, TableRow setting)
     {
         ReadOnlySpan<byte> source = definition.Body.Span;
         ReadOnlySpan<byte> bar = attribute.Body.Span;
@@ -836,8 +877,7 @@ internal static class ModelBuilder
             Bytes.I32(bar, ReinforcementPathReader.AttributeTailOffset) == 0 &&
             Bytes.I32(flags, 8) == 7 && flags[16..28].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(flags, 28) == 1 && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&
-            Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0 &&
-            IsZeroReinforcementBlock(blocks, Bytes.I32(source, ReinforcementPathReader.PlacementPointsIdOffset), 12);
+            Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0;
     }
 
     private static bool IsZeroReinforcementBlock(ILookup<int, TableRow> blocks, int id, int size) =>

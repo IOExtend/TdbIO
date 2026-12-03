@@ -19,7 +19,7 @@ internal static class ReinforcementBendPath
         if (bar is { Stirrup: { } stirrup, GroupPlacement: not null })
             return CreateStirrup(stirrup, radius, halfDiameter, first, last);
         if (bar.CoveredElbow is { } elbow)
-            return bar.GroupPlacement is not null ? CreateElbow(elbow.Start, elbow.Corner, elbow.End, radius) : null;
+            return bar.Subtype == 0 || bar.GroupPlacement is not null ? CreateElbow(elbow.Start, elbow.Corner, elbow.End, radius) : null;
         if (bar is { PolylineReferenceNormal: { } planeNormal, GroupPlacement: not null })
             return CreateExactPolyline(bar.ReferencePath, planeNormal, radius, diameter);
         if ((bar.HasPlainBendDefinition || bar.GroupPlacement is not null) && first == default && last == default)
@@ -145,6 +145,9 @@ internal static class ReinforcementBendPath
         }
         return CreateFilletedPath(points, radius, radius, radius, hookCorners: 0);
     }
+
+    internal static ModelReinforcementPath? CreatePlainPolyline(IReadOnlyList<ModelVector3D> path, double radius) =>
+        CreateFilletedPath(path.ToArray(), radius, radius, radius, hookCorners: 0);
 
     private static bool EndSegmentsOverlap(ModelVector3D[] points)
     {

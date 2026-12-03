@@ -600,6 +600,7 @@ For supported single-bend groups with cover, the native reader offsets the legs 
 using the stored cover values. Target spacing uses the inset span. Explicit intervals
 accumulate from the first inset station. A supported straight layout with the first
 station excluded starts at the first saved interval and keeps the following intervals.
+Supported single bent bars also apply the stored cover to the legs, ends and reference plane.
 For the supported U-shaped bars and covered stirrups with two flexible end spaces
 (code 6), the placement gives the centred, fixed-spacing interior stations and any
 included outer stations. The native bend path uses the saved concrete cover, separates
@@ -619,6 +620,12 @@ least two interior bars. All offsets are relative to the stored reference path i
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
+
+For supported bent reinforcement meshes, `ModelReinforcement.MeshDefinition` and the native
+`meshDefinition` JSON provide the stored dimensions, size labels, pitches and initial stations.
+`ResolveMeshGeometry(catalog)` resolves the two actual diameters and the physical paths in
+model millimetres. The bent cross bars share a profile with circular bends and a series of
+translations. Straight longitudinal bars can be read by index along the developed profile.
 
 `TeklaModel.ReinforcementSplices` lists type-74, subtype-0 objects. Each splice retains its
 identity and exposes the unique active table 78 record through `StoredSplice`. The record

@@ -624,6 +624,48 @@ public sealed class ReinforcementTests
         Assert.Equal(bar.ExactSpacingOffsets[^1], bar.GroupPlacement!.LastOffset);
     }
 
+    [Fact]
+    public void ResolvesASingleElbowWithCoverOnItsLegsEndsAndPlane()
+    {
+        using var stream = new MemoryStream(Synthetic.CoveredSingleElbowReinforcementDb1());
+        var bar = Assert.Single(Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel().Reinforcements);
+        var path = Assert.IsType<ModelReinforcementPath>(bar.GetBentPath(20));
+        Assert.Equal([new(10, 25, -20), new(180, 25, -20), new(205, 50, -20), new(205, 155, -20)], path.Vertices);
+        Assert.Null(bar.GroupPlacement);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DevelopsTheBentMeshAndUsesBothCatalogDiameters(bool below)
+    {
+        using var stream = new MemoryStream(Synthetic.BentMeshReinforcementDb1(below));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var bar = Assert.Single(model.Reinforcements);
+        using var input = new MemoryStream(Synthetic.Ascii("CAT GRADE SIZE TIE 18 20\nCAT GRADE SECOND TIE 8 10"));
+        var geometry = Assert.IsType<ModelReinforcementMeshGeometry>(bar.ResolveMeshGeometry(ReinforcementCatalog.Read(input)));
+        Assert.Equal("SECOND", geometry.LongitudinalSize);
+        Assert.Equal(10, geometry.LongitudinalDiameter);
+        Assert.Equal(20, geometry.CrossBars.ActualDiameter);
+        Assert.Equal(25, Assert.Single(geometry.CrossBars.Path.Arcs).Radius);
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(geometry.CrossBars.Placement);
+        Assert.Equal(5, placement.BarCount);
+        Assert.Equal(new(0, 0, 100), placement.GetOffset(0));
+        Assert.Equal(new(0, 0, 500), placement.LastOffset);
+        Assert.Equal(3, geometry.LongitudinalCount);
+        double side = below ? 15 : -15;
+        Assert.Equal(new ModelStraightReinforcementAxis(new(40, side, 0), new(40, side, 600)), geometry.GetLongitudinalAxis(0));
+        Assert.Equal(240 - side, geometry.GetLongitudinalAxis(2).Start.X, 10);
+        Assert.Equal(150 - Math.PI * 25 / 2, geometry.GetLongitudinalAxis(2).Start.Y, 10);
+        Assert.Throws<ArgumentOutOfRangeException>(() => geometry.GetLongitudinalAxis(3));
+        using var incomplete = new MemoryStream(Synthetic.Ascii("CAT GRADE SIZE TIE 18 20"));
+        Assert.Null(bar.ResolveMeshGeometry(ReinforcementCatalog.Read(incomplete)));
+        using var json = JsonDocument.Parse(model.ToJson());
+        var mesh = json.RootElement.GetProperty("reinforcements")[0].GetProperty("meshDefinition");
+        Assert.Equal(below, mesh.GetProperty("crossBarsBelow").GetBoolean());
+        Assert.Equal(150, mesh.GetProperty("longitudinalSpacing").GetDouble());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -45,6 +45,17 @@ public sealed class ModelReinforcement : ModelObject
 
     internal ModelVector3D? PolylineReferenceNormal { get; set; }
 
+    internal Internal.ReinforcementBentMesh? BentMesh { get; set; }
+
+    /// <summary>The stored dimensions and spacing of a supported bent mesh, when present.</summary>
+    public ModelReinforcementMeshDefinition? MeshDefinition => BentMesh?.Definition;
+
+    /// <summary>Resolves both families of a supported bent mesh using the actual catalog diameters.</summary>
+    /// <param name="catalog">The catalog used to match the stored grade and both size labels.</param>
+    /// <returns>The bar axes, or null when the layout or catalog diameters cannot be resolved.</returns>
+    public ModelReinforcementMeshGeometry? ResolveMeshGeometry(ReinforcementCatalog? catalog) =>
+        BentMesh?.Resolve(this, catalog);
+
     /// <summary>Builds a supported bent centerline using the actual diameter in millimetres.
     /// For a group, apply the translations from <see cref="GroupPlacement"/> to this reference centerline.</summary>
     /// <returns>The bent path, or <see langword="null"/> when its layout or dimensions are unsupported.</returns>

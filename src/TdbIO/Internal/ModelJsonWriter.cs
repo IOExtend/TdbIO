@@ -445,6 +445,20 @@ internal static class ModelJsonWriter
             }
             if (reinforcement.Distribution is { } distribution)
                 WriteReinforcementDistribution(writer, distribution);
+            if (reinforcement.MeshDefinition is { } mesh)
+            {
+                writer.WriteStartObject("meshDefinition");
+                writer.WriteString("crossSize", mesh.CrossSize);
+                writer.WriteString("longitudinalSize", mesh.LongitudinalSize);
+                writer.WriteNumber("crossSpacing", mesh.CrossSpacing);
+                writer.WriteNumber("longitudinalSpacing", mesh.LongitudinalSpacing);
+                writer.WriteNumber("width", mesh.Width);
+                writer.WriteNumber("length", mesh.Length);
+                writer.WriteNumber("firstCrossBarStation", mesh.FirstCrossBarStation);
+                writer.WriteNumber("firstLongitudinalBarStation", mesh.FirstLongitudinalBarStation);
+                writer.WriteBoolean("crossBarsBelow", mesh.CrossBarsBelow);
+                writer.WriteEndObject();
+            }
             if (reinforcement.ExactSpacingOffsets.Count > 0)
             {
                 writer.WriteStartArray("exactSpacingOffsets");

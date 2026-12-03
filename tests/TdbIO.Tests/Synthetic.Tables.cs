@@ -76,10 +76,16 @@ internal static partial class Synthetic
         ReinforcementDb1(null, 15, 6, null, (exactIntervals is null ? 3 : 1, exactIntervals ?? [125], 0, null, null),
             elbow: 170, elbowSideCover: sideCover);
 
+    public static byte[] CoveredSingleElbowReinforcementDb1() =>
+        ReinforcementDb1(null, 15, 6, null, elbow: 170, elbowSideCover: 20);
+
+    public static byte[] BentMeshReinforcementDb1(bool crossBarsBelow) =>
+        ReinforcementDb1(null, 15, 6, null, elbow: 170, meshCrossBarsBelow: crossBarsBelow);
+
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
         (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement, int? DefinitionCount)? group = null,
         double? elbow = null, double uniformSpan = 600, double axialShift = 0, double? elbowSideCover = null,
-        bool omitFirst = false, double lastLegShift = 0)
+        bool omitFirst = false, double lastLegShift = 0, bool? meshCrossBarsBelow = null)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -136,27 +142,50 @@ internal static partial class Synthetic
         if (elbowSideCover is { } side)
         {
             BinaryPrimitives.WriteInt32LittleEndian(place.AsSpan(4), 56);
-            WriteDoubles(place, -5, 30, 5, -5, 30, -595, 25, 25, side, 35, 35, side);
+            if (group is null)
+                WriteDoubles(place, 0, 0, 0, 0, 0, 0, 25, 25, side, 35, 35, side);
+            else
+                WriteDoubles(place, -5, 30, 5, -5, 30, -595, 25, 25, side, 35, 35, side);
             var endCover = Body(120, (0, 56), (8, 3));
-            WriteDoubles(endCover, 10, 15, side);
+            WriteDoubles(endCover, 10, 15, group is null ? 0 : side);
             values = [.. values, (4, endCover, 1, 2)];
         }
 
-        return Gzip(Db1TablesPayload(
+        (byte Marker, byte[] Body, int A, int B)[] strings = [(4, grade, 1, 2), (4, size, 1, 2)];
+        byte[][] meshSections = [];
+        if (meshCrossBarsBelow is bool below)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(8), 92);
+            WriteDoubles(place, 1, 2, 0, 1, 2, 600);
+            byte[] sizes = Body(45, (0, 93));
+            Ascii("SECOND\tSIZE").CopyTo(sizes, 16);
+            byte[] pitches = Body(45, (0, 94));
+            Ascii("150\t100").CopyTo(pitches, 16);
+            strings = [.. strings, (4, sizes, 1, 2), (4, pitches, 1, 2)];
+            var mesh = Body(108, (0, 92), (40, 93), (44, 94), (64, 2), (104, below ? 1 : 0));
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(48), 410 - (2 - Math.PI / 2) * 25);
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(56), 600);
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(72), 100);
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(88), 40);
+            meshSections = [Db1Section(81, 108, [1], (4, mesh, 1, 2))];
+        }
+
+        return Gzip(Db1TablesPayload([
             Db1Section(null, 4, [1]),
             Db1Section(1, 72, [1], (4, Body(72, (0, 10), (28, 2)), 1, 2),
-                (4, Body(72, (0, 20), (28, 47), (32, group is null ? 0 : 1)), 1, 2)),
+                (4, Body(72, (0, 20), (28, 47), (32, meshCrossBarsBelow.HasValue ? 8 : group is null ? 0 : 1)), 1, 2)),
             Db1Section(3, 40, [1], (4, Body(40, (0, 20), (4, 60)), 1, 2)),
             Db1Section(10, 64, [1], (4, Body(64, (0, 10)), 1, 2)),
             Db1Section(16, 60, [1], (4, Body(60, (0, 30), (4, 47), (8, 10), (12, 20)), 1, 2)),
             Db1Section(47, 52, [1], (4, axes, 1, 2)),
-            Db1Section(50, 45, [1], (4, grade, 1, 2), (4, size, 1, 2)),
+            Db1Section(50, 45, [1], strings),
             Db1Section(51, 60, [1],
                 (4, Body(60, (0, 80), (8, 7), (20, group?.Mode ?? 0), (24, group?.Mode ?? 0),
                     (28, omitFirst ? 2 : 1), (44, 1)), 1, 2)),
             Db1Section(52, 120, [1], values),
             Db1Section(53, 56, [1], (4, definition, 1, 2)),
-            Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2))));
+            Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2)),
+            .. meshSections]));
 
         static void WriteDoubles(byte[] body, params double[] values)
         {
