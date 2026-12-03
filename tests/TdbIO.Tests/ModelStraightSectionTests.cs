@@ -24,6 +24,36 @@ public sealed class ModelStraightSectionTests
         Assert.Equal(OutlineProfileName, part.Profile);
         Assert.Null(part.GetCatalogOutline(null));
         Assert.Equal(resolved, part.GetCatalogOutline(catalog) is not null);
+        Assert.Null(part.ResolveCatalogOutlineMemberGeometry(null));
+        var member = part.ResolveCatalogOutlineMemberGeometry(catalog);
+        if (!resolved)
+        {
+            Assert.Null(member);
+            return;
+        }
+
+        var geometry = Assert.IsType<ModelCatalogOutlineMemberGeometry>(member);
+        Assert.Same(part.GetCatalogOutline(catalog), geometry.Outline);
+        Assert.Equal(new ModelVector3D(0, originHeight, originDepth), geometry.StartOrigin);
+        Assert.Equal(new ModelVector3D(1000, originHeight, originDepth), geometry.EndOrigin);
+        Assert.Equal(new ModelVector3D(1, 0, 0), geometry.Axis);
+        Assert.Equal(new ModelVector3D(0, 0, 1), geometry.SectionXAxis);
+        Assert.Equal(new ModelVector3D(0, 1, 0), geometry.SectionYAxis);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1000, 1)]
+    [InlineData(-1000, 0)]
+    public void RejectsCatalogOutlineExtrusionWhenTheReferenceAxisDisagrees(double endX, double endY)
+    {
+        var part = Assert.Single(Open("P", "12(60X80)", 60, 1, 0, 0, 0, 0, startOffset: 0, endOffset: 0,
+            frameHeight: 30, endX: endX, endY: endY).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(CatalogOutlinePayload()));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.NotNull(part.GetCatalogOutline(catalog));
+        Assert.Null(part.ResolveCatalogOutlineMemberGeometry(catalog));
     }
 
     [Theory]
@@ -261,7 +291,7 @@ public sealed class ModelStraightSectionTests
 
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
         float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2,
-        double? frameHeight = null, int subtype = 0, double frameDepth = 0)
+        double? frameHeight = null, int subtype = 0, double frameDepth = 0, double endX = 1000, double endY = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -310,7 +340,7 @@ public sealed class ModelStraightSectionTests
         {
             byte[] axes = Concat(Double(1), Double(0), Double(0), Double(0), Double(1), Double(0), Le32(61));
             byte[] start = Concat(Le32(71), Le32(0), new byte[24]);
-            byte[] end = Concat(Le32(72), Le32(0), Double(1000), new byte[16]);
+            byte[] end = Concat(Le32(72), Le32(0), Double(endX), Double(endY), new byte[8]);
             sections.Add(Db1Section(47, 52, [1], (4, axes, 1, 2)));
             sections.Add(Db1Section(13, 32, [1], (4, start, 1, 2), (4, end, 2, 3)));
         }

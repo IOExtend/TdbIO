@@ -10,11 +10,12 @@ internal static class CatalogOutlineMesh
     private const double MaxGridCoordinate = 1e13;
     private const int CircleSegments = 36;
 
-    internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end,
-        ProfileCatalogOutline outline)
+    internal static SceneGeometry? Create(int id, ModelCatalogOutlineMemberGeometry member)
     {
-        if (part.LocalFrame is not { } local || SectionExtrusionFrame.Create(part, start, end) is not { } frame)
-            return null;
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        var frame = new SectionExtrusionFrame(Vector(member.StartOrigin) * metres, Vector(member.EndOrigin) * metres,
+            Vector(member.Axis), Vector(member.SectionXAxis), -Vector(member.SectionYAxis));
+        var outline = member.Outline;
 
         var rings = new Paths64();
         var contours = new List<Vector2d[]>();
@@ -35,11 +36,9 @@ internal static class CatalogOutlineMesh
         if (area <= 0 || TriangulateCap(rings, area) is not { } cap)
             return null;
 
-        var axisStart = new Vector3d(local.Origin.X, local.Origin.Y, local.Origin.Z) * SectionExtrusionFrame.MetresPerMillimetre;
-        Vector3d axisEnd = axisStart + (frame.End - frame.Start);
         Vector2d[] profile = contours.SelectMany(ring => ring).ToArray();
-        Vector3d[] top = profile.Select(point => frame.At(axisEnd, point)).ToArray();
-        Vector3d[] bottom = profile.Select(point => frame.At(axisStart, point)).ToArray();
+        Vector3d[] top = profile.Select(point => frame.At(frame.End, point)).ToArray();
+        Vector3d[] bottom = profile.Select(point => frame.At(frame.Start, point)).ToArray();
         return ExtrusionMesh.Assemble(id, top, bottom, frame.Axis, contours.Select(ring => ring.Length).ToArray(), cap);
 
         bool AddRing(Vector2d[] points, bool outer)
@@ -63,4 +62,6 @@ internal static class CatalogOutlineMesh
             return true;
         }
     }
+
+    private static Vector3d Vector(ModelVector3D value) => new(value.X, value.Y, value.Z);
 }

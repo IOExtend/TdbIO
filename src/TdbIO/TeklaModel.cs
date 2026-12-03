@@ -492,6 +492,10 @@ public sealed class ModelPart : ModelObject
     public ProfileCatalogOutline? GetCatalogOutline(ProfileCatalogDocument? catalog) =>
         Internal.ProfileCatalogOutlines.Resolve(this, catalog);
 
+    /// <summary>Resolves the supported fixed catalog outline and its extrusion frame in model millimetres.</summary>
+    public ModelCatalogOutlineMemberGeometry? ResolveCatalogOutlineMemberGeometry(ProfileCatalogDocument? catalog) =>
+        Internal.ProfileCatalogOutlines.ResolveMember(this, catalog);
+
     /// <summary>The circular dimensions of a supported straight section or centered round polybeam.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 

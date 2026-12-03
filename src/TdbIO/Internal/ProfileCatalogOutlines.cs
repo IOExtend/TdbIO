@@ -61,6 +61,21 @@ internal static class ProfileCatalogOutlines
         return double.Hypot(double.Hypot(dx, dy), dz) <= 0.001 ? outline : null;
     }
 
+    internal static ModelCatalogOutlineMemberGeometry? ResolveMember(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        if (Resolve(part, catalog) is not { } outline || part.LocalFrame is not { } local ||
+            StraightMemberFrameReader.ReadReferenceFrame(part) is not { } frame)
+            return null;
+
+        var origin = new ModelVector3D(local.Origin.X, local.Origin.Y, local.Origin.Z);
+        var end = new ModelVector3D(origin.X + (frame.End.X - frame.Start.X),
+            origin.Y + (frame.End.Y - frame.Start.Y), origin.Z + (frame.End.Z - frame.Start.Z));
+
+        // The section catalogue measures positive Y toward the saved K10 height direction.
+        var sectionY = new ModelVector3D(-frame.HeightAxis.X, -frame.HeightAxis.Y, -frame.HeightAxis.Z);
+        return new(outline, origin, end, frame.Axis, frame.WidthAxis, sectionY);
+    }
+
     private static ProfileCatalogOutline? Read(List<ReadOnlyMemory<byte>> rows, ProfileCatalogDimensions dimensions)
     {
         ReadOnlySpan<byte> sectionName = rows[0].Span[4..PointNumberOffset];

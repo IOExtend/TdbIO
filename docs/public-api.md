@@ -637,9 +637,12 @@ thickness from K10. The slab's stored point coordinates remain available in `Sto
 `ProfileCatalogDocument.TryGetOutline` resolves a supported fixed profile by exact name from
 the supplied version-10 catalogue. `ProfileCatalogOutline` stores the straight outer boundary
 and circular holes in catalogue coordinates and millimetres. `ModelPart.GetCatalogOutline`
-resolves placed straight form-60 `P` profiles when K10 confirms the height and depth offsets
-from K13. The scene builds both cap contours from the placed axis and uses 36 segments per
-circular hole. `TdbSceneResult.CatalogOutlineCount` counts parts exported using these outlines.
+checks the height and depth offsets of a straight form-60 `P` profile against K10 and K13.
+`ModelPart.ResolveCatalogOutlineMemberGeometry(catalog)` also checks the reference axis and returns
+the two section origins in model millimetres and the unit directions of the extrusion and positive
+catalogue X and Y. The scene adapter tessellates the contours with 36 segments per circular hole
+and applies any supported cuts and fittings. `TdbSceneResult.CatalogOutlineCount` counts parts
+exported using these outlines.
 
 A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside

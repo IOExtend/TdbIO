@@ -328,8 +328,8 @@ public static class TdbSceneReader
                 continue;
             }
 
-            if (part.GetCatalogOutline(options.ProfileCatalog) is { } outline &&
-                CatalogOutlineMesh.Create(nextGeomId, part, start, end, outline) is { } outlineMesh)
+            if (part.ResolveCatalogOutlineMemberGeometry(options.ProfileCatalog) is { } outline &&
+                CatalogOutlineMesh.Create(nextGeomId, outline) is { } outlineMesh)
             {
                 if (AddSectionGeometry(outlineMesh)) catalogOutlineCount++;
                 continue;
