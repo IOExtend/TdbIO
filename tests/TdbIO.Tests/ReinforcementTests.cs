@@ -391,6 +391,26 @@ public sealed class ReinforcementTests
         Assert.Equal(group.LastOffset.X, saved.GetProperty("lastOffset").GetProperty("x").GetDouble());
     }
 
+    [Theory]
+    [InlineData(12.4, 0, 125, 1)]
+    [InlineData(12.5, 0, 125, 2)]
+    [InlineData(619.99, 0, 200, 4)]
+    [InlineData(620, 0, 200, 5)]
+    [InlineData(600, 160, 200, 5)]
+    public void UsesTheFullTranslationAndTargetRemainderForStraightGroups(double across, double axial, double target, int count)
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(3, [target, 0, 0, 0],
+            uniformSpan: across, axialShift: axial));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var group = Assert.IsType<ModelStraightReinforcementGroup>(Assert.Single(model.Reinforcements).StraightGroup);
+        Assert.Equal(count, group.BarCount);
+        Assert.Equal(default, group.GetOffset(0));
+        var last = group.GetOffset(count - 1);
+        Assert.Equal(count == 1 ? 0 : -across, last.X, 9);
+        Assert.Equal(count == 1 ? 0 : axial, last.Y, 9);
+        Assert.Equal(0, last.Z);
+    }
+
     [Fact]
     public void ResolvesNonuniformExactIntervalsFromAnAxiallyOffsetStart()
     {

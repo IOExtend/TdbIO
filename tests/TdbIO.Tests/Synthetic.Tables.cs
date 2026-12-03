@@ -58,8 +58,9 @@ internal static partial class Synthetic
         ReinforcementDb1([-180, 20, 45, endHookAngle, 20, 45], 15, 6, web);
 
     public static byte[] StraightReinforcementGroupDb1(int mode, double[] spacing, double extraPlacement = 0,
-        double? lastPlacement = null) =>
-        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement, null));
+        double? lastPlacement = null, double uniformSpan = 600, double axialShift = 0) =>
+        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement, null),
+            uniformSpan: uniformSpan, axialShift: axialShift);
 
     public static byte[] ElbowReinforcementDb1(bool isGroup = false, double armLength = 170, bool withHook = false,
         int groupMode = 1) =>
@@ -72,7 +73,7 @@ internal static partial class Synthetic
 
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
         (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement, int? DefinitionCount)? group = null,
-        double? elbow = null)
+        double? elbow = null, double uniformSpan = 600, double axialShift = 0)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -85,7 +86,7 @@ internal static partial class Synthetic
                 WriteDoubles(place, -5, 30, 5, -5, layout.Mode == 1 ? 30 + 1e-8 : 30, -595, 0, 0, layout.ExtraPlacement,
                     0, 0, layout.LastPlacement ?? layout.ExtraPlacement);
             else
-                WriteDoubles(place, -5, 30, 0, -5, 630, 0, 0, 0, layout.ExtraPlacement, 0, 0, 0);
+                WriteDoubles(place, -5, 30, 0, -5 + axialShift, 30 + uniformSpan, 0, 0, 0, layout.ExtraPlacement, 0, 0, 0);
             WriteDoubles(spacing, layout.Spacing);
         }
         else

@@ -591,8 +591,10 @@ For supported straight groups, `ModelReinforcement.StraightGroup` and its `strai
 JSON counterpart give the bar count and the translation of the last bar from `ReferencePath`.
 `GetOffset(index)` returns the translation of the indexed bar in model millimetres.
 In addition to supported groups with exact intervals, supported layouts include straight,
-single-bend and hook-free U-shaped groups with an explicit count. Target-spacing straight groups
-use a matching stored gap count and perpendicular span.
+single-bend and hook-free U-shaped groups with an explicit count. For supported straight groups
+without splices, target spacing divides the full translation between the stored end positions
+into equal intervals. A remainder of at least one tenth of the target adds an interval. The
+stored scalar list bounds the interval count, and a short span can yield a single bar.
 For the supported U-shaped bars and covered stirrups with two flexible end spaces
 (code 6), the placement gives the centred, fixed-spacing interior stations and any
 included outer stations. The native bend path uses the saved concrete cover, separates

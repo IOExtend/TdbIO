@@ -773,6 +773,8 @@ internal static class ModelBuilder
         if (!(span > 1e-6 && double.IsFinite(span))) return null;
 
         var path = reinforcement.ReferencePath;
+        bool targetSpacing = path.Count == 2 && distribution.SpacingModeCode == 3;
+        bool unsplicedTarget = targetSpacing && reinforcement.Splices.Count == 0;
         if (!IsTranslatedPointFinite(path[0], delta)) return null;
         for (int i = 1; i < path.Count; i++)
         {
@@ -782,23 +784,29 @@ internal static class ModelBuilder
             double length = double.Hypot(double.Hypot(axis.X, axis.Y), axis.Z);
             if (!(length > 1e-6 && double.IsFinite(length))) return null;
             double projection = (axis.X / length) * delta.X + (axis.Y / length) * delta.Y + (axis.Z / length) * delta.Z;
-            if (!(Math.Abs(projection) <= 1e-6 * span) || !IsTranslatedPointFinite(b, delta))
+            if ((!unsplicedTarget && !(Math.Abs(projection) <= 1e-6 * span)) || !IsTranslatedPointFinite(b, delta))
                 return null;
         }
 
-        // The stored pair spans the two outermost bars. For the supported target-spacing
-        // layout the first scalar is the target and the remaining gap slots are zero.
         if (requested is int count)
             return span / (count - 1) > 1e-6 ? new ModelReinforcementGroupPlacement(count, delta) : null;
         var values = distribution.SpacingValues;
-        if (path.Count != 2 || distribution.SpacingModeCode != 3 || values.Count == 0 || values.Count == int.MaxValue)
+        if (!targetSpacing || values.Count == 0 || values.Count == int.MaxValue || !(values[0] > 0))
             return null;
         double target = values[0];
-        if (!(target > 0 && target * (values.Count - 1) < span - 1e-6 && span - 1e-6 <= target * values.Count))
-            return null;
         for (int i = 1; i < values.Count; i++)
             if (values[i] != 0) return null;
-        return new ModelReinforcementGroupPlacement(values.Count + 1, delta);
+
+        if (!unsplicedTarget)
+            return target * (values.Count - 1) < span - 1e-6 && span - 1e-6 <= target * values.Count
+                ? new ModelReinforcementGroupPlacement(values.Count + 1, delta) : null;
+
+        // An extra interval is needed once the remainder reaches a tenth of the target.
+        double ratio = span / target;
+        double whole = Math.Floor(ratio);
+        double intervals = ratio >= whole + 0.1 ? whole + 1 : whole;
+        if (!(intervals <= values.Count)) return null;
+        return new ModelReinforcementGroupPlacement((int)intervals + 1, intervals == 0 ? default : delta);
 
         static bool IsTranslatedPointFinite(ModelVector3D p, ModelVector3D v) =>
             double.IsFinite(p.X + v.X) && double.IsFinite(p.Y + v.Y) && double.IsFinite(p.Z + v.Z);
