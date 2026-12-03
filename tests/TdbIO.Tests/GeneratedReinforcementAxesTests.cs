@@ -230,9 +230,9 @@ public sealed class GeneratedReinforcementAxesTests
         Assert.Equal(new ModelVector3D(979, 2010, 3167), geometry.Path.Arcs[0].Center);
         Assert.Equal(new ModelVector3D(0, 275, 0), geometry.Placement!.LastOffset);
 
-        source.HasAttachedLegSurfaceOrModifier = true;
+        source.LegSurfaceIds = [1];
         Assert.Null(group.ResolveLegFaceBarGeometry(catalog));
-        source.HasAttachedLegSurfaceOrModifier = false;
+        source.LegSurfaceIds = [];
         group.StoredBounds = new(new(10, -5, 0), new(285, 341, 200));
         Assert.Null(group.ResolveLegFaceBarGeometry(catalog));
     }

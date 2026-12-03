@@ -82,6 +82,9 @@ public sealed partial class TeklaModel
     /// <summary>All active type-10247, subtype-0 generated reinforcement groups in the model.</summary>
     public IReadOnlyList<ModelGeneratedReinforcementGroup> GeneratedReinforcementGroups { get; internal init; } = [];
 
+    /// <summary>All active type-97, subtype-1 RebarSet leg surfaces in the model.</summary>
+    public IReadOnlyList<ModelRebarLegSurface> RebarLegSurfaces { get; internal init; } = [];
+
     /// <summary>All model objects, including parts, assemblies, bolts, welds, reinforcement and connections.</summary>
     public IReadOnlyList<ModelObject> Objects { get; }
 
@@ -114,6 +117,9 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds reinforcement by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelReinforcement? FindReinforcement(int id) => FindObject(id) as ModelReinforcement;
+
+    /// <summary>Finds a RebarSet leg surface by identifier, or returns null if absent.</summary>
+    public ModelRebarLegSurface? FindRebarLegSurface(int id) => FindObject(id) as ModelRebarLegSurface;
 
     /// <summary>Finds a generated reinforcement group by its integer identifier, when present.</summary>
     public ModelGeneratedReinforcementGroup? FindGeneratedReinforcementGroup(int id) =>
@@ -219,6 +225,11 @@ public sealed partial class TeklaModel
         foreach (var reinforcement in Reinforcements)
         {
             CheckAttributes(reinforcement);
+        }
+
+        foreach (var surface in RebarLegSurfaces)
+        {
+            CheckAttributes(surface);
         }
 
         foreach (var splice in ReinforcementSplices)

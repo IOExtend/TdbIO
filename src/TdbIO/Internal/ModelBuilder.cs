@@ -482,6 +482,13 @@ internal static class ModelBuilder
                         NumericAttributeOffsets = numericOffsets,
                     };
                 }
+                else if (o is { Type: ModelRebarLegSurface.TypeCode, Subtype: 1 })
+                {
+                    remainingObjectsById[o.Id] = new ModelRebarLegSurface(o, phase, strAttrs, numAttrs)
+                    {
+                        NumericAttributeOffsets = numericOffsets,
+                    };
+                }
                 else
                 {
                     remainingObjectsById[o.Id] = new ModelObject(
@@ -558,6 +565,8 @@ internal static class ModelBuilder
         var planeOperations = LinkPlaneOperations(sections, partAxes, FindObject);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
         ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
+        var rebarLegSurfaces = remainingObjectsById.Values.OfType<ModelRebarLegSurface>().ToList();
+        ReinforcementLegSurfaceReader.Link(sections, reinforcements, rebarLegSurfaces, FindObject);
         var generatedGroups = remainingObjectsById.Values.OfType<ModelGeneratedReinforcementGroup>().ToList();
         GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering);
 
@@ -575,6 +584,7 @@ internal static class ModelBuilder
             Reinforcements = reinforcements.AsReadOnly(),
             ReinforcementSplices = reinforcementSplices.AsReadOnly(),
             GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),
+            RebarLegSurfaces = rebarLegSurfaces.AsReadOnly(),
         };
     }
 

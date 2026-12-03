@@ -26,16 +26,9 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
         if (definitions.Count == 0 && associations.Count == 0) return;
 
         var reader = new ReinforcementSubtype9Reader(sections, stringPool, geometryPoints, directions);
-        var attachmentOwners = sections
-            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is 96 or 97)
-            .Select(row => Bytes.I32(row.Body.Span, 8))
-            .ToHashSet();
         foreach (var reinforcement in reinforcements)
         {
             if (reinforcement.Subtype != 9) continue;
-            reinforcement.HasAttachedLegSurfaceOrModifier = attachmentOwners.Contains(reinforcement.Id);
             if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is { } definition)
                 reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition);
             if (TableRowIndex.FindUnique(associations, reinforcement.Id) is { } association)

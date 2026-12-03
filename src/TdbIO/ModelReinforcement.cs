@@ -45,7 +45,7 @@ public sealed class ModelReinforcement : ModelObject
 
     internal ModelVector3D? PolylineReferenceNormal { get; set; }
 
-    internal bool HasAttachedLegSurfaceOrModifier { get; set; }
+    internal bool HasAttachedLegSurfaceOrModifier => LegSurfaceIds.Count > 0 || ModifierIds.Count > 0;
 
     internal Internal.ReinforcementBentMesh? BentMesh { get; set; }
 
@@ -151,6 +151,12 @@ public sealed class ModelReinforcement : ModelObject
 
     /// <summary>The generated reinforcement groups with a unique stored link to this source.</summary>
     public IReadOnlyList<ModelGeneratedReinforcementGroup> GeneratedGroups { get; internal set; } = [];
+
+    /// <summary>The targets of active RebarSet leg-surface relationships, in relation row order.</summary>
+    public IReadOnlyList<int> LegSurfaceIds { get; internal set; } = [];
+
+    /// <summary>The targets of active RebarSet modifier relationships, in relation row order.</summary>
+    public IReadOnlyList<int> ModifierIds { get; internal set; } = [];
 }
 
 /// <summary>The stored dimensions of a reinforcing bar hook.</summary>

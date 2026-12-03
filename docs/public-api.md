@@ -670,6 +670,16 @@ identifiers and part identifiers in stored order. Call `TeklaModel.FindReinforce
 or `TeklaModel.FindPart(id)` to resolve an identifier from the lists. An empty
 list represents an absent list in an available row.
 
+`ModelReinforcement.LegSurfaceIds` and `ModifierIds` preserve the active
+RebarSet relationship targets in table 16 order. Use `TeklaModel.FindRebarLegSurface(id)`
+to resolve a type-97, subtype-1 surface from `TeklaModel.RebarLegSurfaces`.
+The surface exposes the parent part ID, layer number and selector ID from table 124.
+`StoredPick` gives the parent-local point and normal from table 126, and
+`ResolveModelPick()` transforms them into model coordinates when the parent frame is
+available. The resulting point and normal identify a picked face plane. The surface
+polygon depends on the parent solid. Native JSON includes `rebarLegSurfaces` when present
+and the `legSurfaceIds` and `modifierIds` arrays on linked reinforcement objects.
+
 `TeklaModel.GeneratedReinforcementGroups` exposes the active type-10247, subtype-0
 objects. `FindGeneratedReinforcementGroup(id)` and `FindObject(id)` return the same
 group. Its `Source` is the subtype-9 reinforcement linked by a unique active table 16

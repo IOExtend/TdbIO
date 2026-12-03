@@ -39,6 +39,7 @@ internal static class ModelJsonWriter
         writer.WriteNumber("welds", model.Welds.Count);
         if (model.Reinforcements.Count > 0) writer.WriteNumber("reinforcements", model.Reinforcements.Count);
         if (model.ReinforcementSplices.Count > 0) writer.WriteNumber("reinforcementSplices", model.ReinforcementSplices.Count);
+        if (model.RebarLegSurfaces.Count > 0) writer.WriteNumber("rebarLegSurfaces", model.RebarLegSurfaces.Count);
         writer.WriteNumber("objects", model.Objects.Count);
         writer.WriteEndObject();
 
@@ -353,7 +354,33 @@ internal static class ModelJsonWriter
 
         WriteReinforcements(writer, model.Reinforcements);
         WriteReinforcementSplices(writer, model.ReinforcementSplices);
+        WriteRebarLegSurfaces(writer, model.RebarLegSurfaces);
         writer.WriteEndObject();
+    }
+
+    private static void WriteRebarLegSurfaces(Utf8JsonWriter writer, IReadOnlyList<ModelRebarLegSurface> surfaces)
+    {
+        if (surfaces.Count == 0) return;
+        writer.WriteStartArray("rebarLegSurfaces");
+        foreach (var surface in surfaces)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("id", surface.Id);
+            writer.WriteString("guid", surface.Guid.ToString("D"));
+            if (surface.ParentPartId is int parentPartId) writer.WriteNumber("parentPartId", parentPartId);
+            if (surface.LayerNumber is int layerNumber) writer.WriteNumber("layerNumber", layerNumber);
+            if (surface.PickId is int pickId) writer.WriteNumber("pickId", pickId);
+            if (surface.StoredPick is { } pick)
+            {
+                writer.WriteStartObject("storedPick");
+                WriteVector(writer, "point", pick.Point);
+                WriteVector(writer, "normal", pick.Normal);
+                writer.WriteEndObject();
+            }
+            WriteAttributes(writer, surface);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static void WriteReinforcementSplices(Utf8JsonWriter writer, IReadOnlyList<ModelReinforcementSplice> splices)
@@ -404,6 +431,8 @@ internal static class ModelJsonWriter
             else writer.WriteNull("assemblyId");
             if (reinforcement.HostId is int hostId) writer.WriteNumber("hostId", hostId);
             else writer.WriteNull("hostId");
+            WriteAttachmentIds(writer, "legSurfaceIds", reinforcement.LegSurfaceIds);
+            WriteAttachmentIds(writer, "modifierIds", reinforcement.ModifierIds);
 
             if (reinforcement.Numbering is { } numbering)
             {
@@ -556,6 +585,14 @@ internal static class ModelJsonWriter
         writer.WriteNumber("height", section.Height);
         writer.WriteNumber("width", section.Width);
         writer.WriteEndObject();
+    }
+
+    private static void WriteAttachmentIds(Utf8JsonWriter writer, string name, IReadOnlyList<int> ids)
+    {
+        if (ids.Count == 0) return;
+        writer.WriteStartArray(name);
+        foreach (int id in ids) writer.WriteNumberValue(id);
+        writer.WriteEndArray();
     }
 
     private static void WriteVector(Utf8JsonWriter writer, string? propertyName, ModelVector3D vector)

@@ -142,6 +142,103 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsLegSurfaceSelectorsAndAttachmentIdsWithoutASubtype9Definition()
+    {
+        var model = OpenLegSurfaces().ReadModel();
+        var source = model.FindReinforcement(20)!;
+        Assert.Equal([31, 30, 99], source.LegSurfaceIds);
+        Assert.Equal([50], source.ModifierIds);
+        Assert.True(source.HasAttachedLegSurfaceOrModifier);
+        Assert.Empty(model.FindReinforcement(21)!.LegSurfaceIds);
+        Assert.Empty(model.FindReinforcement(21)!.ModifierIds);
+        Assert.Equal([30, 31, 32, 33], model.RebarLegSurfaces.Select(surface => surface.Id));
+
+        var surface = model.FindRebarLegSurface(30)!;
+        Assert.Equal(10, surface.ParentPartId);
+        Assert.Same(model.FindPart(10), surface.ParentPart);
+        Assert.Equal(2, surface.LayerNumber);
+        Assert.Equal(40, surface.PickId);
+        Assert.Equal(new RebarLegSurfacePick(new(12.5, -5, 7), new(0, -1, 0)), surface.StoredPick);
+        Assert.Equal(new RebarLegSurfacePick(new(107, 212.5, 295), new(0, 0, -1)), surface.ResolveModelPick());
+
+        var unresolved = model.FindRebarLegSurface(31)!;
+        Assert.Equal(98, unresolved.ParentPartId);
+        Assert.Null(unresolved.ParentPart);
+        Assert.Equal(41, unresolved.PickId);
+        Assert.Null(unresolved.StoredPick);
+        Assert.Null(unresolved.ResolveModelPick());
+        Assert.Null(model.FindRebarLegSurface(32)!.ParentPartId);
+        Assert.Null(model.FindRebarLegSurface(33)!.LayerNumber);
+        Assert.Null(model.FindRebarLegSurface(34));
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var items = json.RootElement.GetProperty("rebarLegSurfaces");
+        Assert.Equal(4, json.RootElement.GetProperty("counts").GetProperty("rebarLegSurfaces").GetInt32());
+        Assert.Equal(12.5, items[0].GetProperty("storedPick").GetProperty("point").GetProperty("x").GetDouble());
+        Assert.False(items[1].TryGetProperty("storedPick", out _));
+        var reinforcement = json.RootElement.GetProperty("reinforcements")[0];
+        Assert.Equal(99, reinforcement.GetProperty("legSurfaceIds")[2].GetInt32());
+        Assert.Equal(50, reinforcement.GetProperty("modifierIds")[0].GetInt32());
+    }
+
+    [Fact]
+    public void ReportsANonFiniteLegSurfaceSelectorAtItsStoredOffset()
+    {
+        var document = OpenLegSurfaces(double.PositiveInfinity);
+        TableRow row = document.ReadTables().Single(section => section.Key == 126).Rows[0];
+        Assert.Equal(row.Offset + 9, Assert.Throws<InvalidDataException>(() => document.ReadModel()).Offset);
+    }
+
+    private static Db1Document OpenLegSurfaces(double x = 12.5)
+    {
+        byte[] parent = Body(64, (0, 10), (24, 11));
+        BinaryPrimitives.WriteDoubleLittleEndian(parent.AsSpan(32), 100);
+        BinaryPrimitives.WriteDoubleLittleEndian(parent.AsSpan(40), 200);
+        BinaryPrimitives.WriteDoubleLittleEndian(parent.AsSpan(48), 300);
+        byte[] axes = Body(52, (48, 11));
+        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 2);
+        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(40), 3);
+
+        byte[] pick = Body(60, (0, 40));
+        BinaryPrimitives.WriteDoubleLittleEndian(pick.AsSpan(8), x);
+        BinaryPrimitives.WriteDoubleLittleEndian(pick.AsSpan(16), -5);
+        BinaryPrimitives.WriteDoubleLittleEndian(pick.AsSpan(24), 7);
+        BinaryPrimitives.WriteDoubleLittleEndian(pick.AsSpan(40), -1);
+
+        byte[] content = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(10, 2), 1, 2),
+                (4, Identity(20, 47, subtype: 9), 1, 2),
+                (4, Identity(21, 47, subtype: 9), 1, 2),
+                (4, Identity(30, 97, subtype: 1), 1, 2),
+                (4, Identity(31, 97, subtype: 1), 1, 2),
+                (4, Identity(32, 97, subtype: 1), 1, 2),
+                (4, Identity(33, 97, subtype: 1), 1, 2),
+                (4, Identity(34, 97), 1, 2)),
+            Synthetic.Db1Section(10, 64, [1], (4, parent, 1, 2)),
+            Synthetic.Db1Section(16, 60, [1],
+                (4, Body(60, (0, 60), (4, 97), (8, 20), (12, 31)), 1, 2),
+                (4, Body(60, (0, 61), (4, 96), (8, 20), (12, 50)), 1, 2),
+                (4, Body(60, (0, 62), (4, 97), (8, 20), (12, 30)), 1, 2),
+                (4, Body(60, (0, 63), (4, 97), (8, 20), (12, 99)), 1, 2),
+                (12, Body(60, (0, 64), (4, 97), (8, 21), (12, 30)), 1, 2)),
+            Synthetic.Db1Section(47, 52, [1], (4, axes, 1, 2)),
+            Synthetic.Db1Section(124, 226, [1],
+                (4, Body(226, (0, 30), (104, 10), (112, 40), (144, 2)), 1, 2),
+                (4, Body(226, (0, 31), (104, 98), (112, 41), (144, 1)), 1, 2),
+                (12, Body(226, (0, 32), (104, 10), (112, 40), (144, 2)), 1, 2),
+                (4, Body(226, (0, 33), (104, 10)), 1, 2),
+                (4, Body(226, (0, 33), (104, 98)), 1, 2)),
+            Synthetic.Db1Section(126, 60, [1],
+                (4, pick, 1, 2),
+                (4, Body(60, (0, 41)), 1, 2),
+                (4, Body(60, (0, 41)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(content));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
+    [Fact]
     public void ReadsGeneratedReinforcementGroupsAndPreservesUnresolvedMemberIds()
     {
         var model = OpenGeneratedGroups().ReadModel();
