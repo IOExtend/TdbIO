@@ -6,6 +6,17 @@ namespace TdbIO.Internal;
 /// shifted by 13 places.</summary>
 internal static class HiddenText
 {
+    internal static ReadOnlySpan<byte> SavePrefix => "Save:"u8;
+
+    internal static DateTime? ParseStoredStamp(ReadOnlySpan<byte> text)
+    {
+        text = text[SavePrefix.Length..];
+        // Only the date, time and possible separator after them are needed from the reversed payload.
+        Span<byte> prefix = stackalloc byte[Math.Min(text.Length, 20)];
+        for (int i = 0; i < prefix.Length; i++) prefix[i] = Rot13(text[^(i + 1)]);
+        return ParseSavedAt(prefix);
+    }
+
     public static byte[] Reveal(ReadOnlySpan<byte> payload)
     {
         var decoded = payload.ToArray();

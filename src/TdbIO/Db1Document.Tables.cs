@@ -18,6 +18,14 @@ public sealed partial class Db1Document
     /// <returns>A new <see cref="TeklaModel"/> representing the decoded model object graph.</returns>
     public TeklaModel ReadModel() => ModelBuilder.Build(this);
 
+    /// <summary>Reads save-stamp dates and times from active chains in table 50, in head-row order.</summary>
+    /// <returns>The metadata of each save stamp, or an empty list when the model has no string pool.</returns>
+    /// <exception cref="InvalidDataException">The tables are malformed, active pool IDs are ambiguous, or a save-stamp
+    /// chain has a missing or cyclic link.</exception>
+    public IReadOnlyList<PoolSaveStamp> ReadPoolSaveStamps() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+        ? []
+        : new StringPoolReader(ReadTables()).ReadSaveStamps();
+
     /// <summary>Reads the drawing table (the section with key 27 and rows of 256 bytes) and decodes its rows, leaving
     /// out the deleted and superseded ones; <see cref="TableSection.AsDrawings"/> decodes every row of the section.
     /// Builds a new list on each call.</summary>

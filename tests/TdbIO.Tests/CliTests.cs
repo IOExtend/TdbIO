@@ -368,6 +368,37 @@ public sealed class CliTests : IDisposable
         Assert.DoesNotContain("Someone", stdout);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PoolSaveStampOutputExposesOnlyMetadata(bool json)
+    {
+        byte[] payload = Db1TablesPayload(Db1Section(null, 4, [1]),
+            Db1Section(50, 45, [1], PoolChain(10, HiddenSaveText(StampText))
+                .Select((row, index) => ((byte)4, row, index + 1, index + 2)).ToArray()));
+        string path = File("pool.db1", Gzip(payload));
+        string[] args = json ? ["text", path, "--pool-save-stamps", "--json"] : ["text", path, "--pool-save-stamps"];
+        var (exit, stdout, stderr) = Run(args);
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        if (json)
+        {
+            using var result = JsonDocument.Parse(stdout);
+            var stamp = Assert.Single(result.RootElement.GetProperty("poolSaveStamps").EnumerateArray());
+            Assert.Equal(["headId", "offset", "savedAt"], stamp.EnumerateObject().Select(field => field.Name));
+            Assert.Equal(10, stamp.GetProperty("headId").GetInt32());
+            Assert.Equal("2003-02-01T04:05:06", stamp.GetProperty("savedAt").GetString());
+        }
+        else
+        {
+            string[] lines = Lines(stdout);
+            Assert.Equal("headId\toffset\tsavedAt", lines[0]);
+            Assert.Equal("2003-02-01T04:05:06", lines[1].Split('\t')[2]);
+        }
+        Assert.DoesNotContain("Someone", stdout);
+        Assert.DoesNotContain("Save:", stdout);
+    }
+
     [Fact]
     public void OrphanRowsArePrinted()
     {

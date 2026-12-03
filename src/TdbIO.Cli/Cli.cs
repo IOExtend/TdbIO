@@ -19,7 +19,7 @@ internal static class Cli
     internal const string UsageText = """
         Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
                tdbio tables <file> [--json]
-               tdbio text <file> [--json]
+               tdbio text <file> [--json] [--pool-save-stamps]
                tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>]
@@ -40,6 +40,7 @@ internal static class Cli
 
         Options:
           --json        Write one JSON object instead of text (info, tables, text).
+          --pool-save-stamps  List save times from the model's string pool instead of text sections (text only).
           --indent      Format the JSON output with indentation (export only).
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
@@ -56,6 +57,7 @@ internal static class Cli
     private static readonly string[] TableColumns = ["ordinal", "offset", "key", "rowSize", "descriptors", "rows", "end"];
     private static readonly string[] TextColumns = ["section", "headId", "rows", "length", "stamp", "savedAt", "text"];
     private static readonly string[] OrphanColumns = ["section", "id"];
+    private static readonly string[] PoolSaveStampColumns = ["headId", "offset", "savedAt"];
 
     private sealed record Command(
         string Name,
@@ -68,7 +70,8 @@ internal static class Cli
         bool Html,
         Encoding? Encoding,
         string? ProfileCatalogPath,
-        string? ShapeCatalogPath);
+        string? ShapeCatalogPath,
+        bool PoolSaveStamps);
 
     // A usage error found while parsing or after the kind is known.
     private sealed class UsageException(string message) : Exception(message);
@@ -111,7 +114,7 @@ internal static class Cli
                 case "info": error = Info(output, doc, command.Json, commandWarnings); break;
                 case "tables": Tables(output, doc, command.Json); break;
                 case "export": commandWarnings.AddRange(Export(output, doc, command)); break;
-                default: Text(output, doc, command.Json); break;
+                default: Text(output, doc, command.Json, command.PoolSaveStamps); break;
             }
             stdout.Write(output.ToString());
             foreach (string warning in doc.Warnings) stderr.WriteLine($"tdbio: warning: {warning}");
@@ -153,6 +156,7 @@ internal static class Cli
         bool sceneJson = false;
         bool ifc = false;
         bool html = false;
+        bool poolSaveStamps = false;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -161,6 +165,11 @@ internal static class Cli
             {
                 if (json) throw new UsageException("Option '--json' is repeated.");
                 json = true;
+            }
+            else if (arg == "--pool-save-stamps" && name == "text")
+            {
+                if (poolSaveStamps) throw new UsageException("Option '--pool-save-stamps' is repeated.");
+                poolSaveStamps = true;
             }
             else if (arg == "--indent" && name == "export")
             {
@@ -249,7 +258,7 @@ internal static class Cli
             throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
 
         return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html,
-            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath);
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath, poolSaveStamps);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -429,9 +438,14 @@ internal static class Cli
         else Output.WriteTsv(w, TableColumns, rows);
     }
 
-    private static void Text(TextWriter w, TdbDocument doc, bool json)
+    private static void Text(TextWriter w, TdbDocument doc, bool json, bool poolSaveStamps)
     {
         if (doc is not Db1Document db1) throw new WrongKindException($"'text' needs a model database (.db1), not {doc.Kind}.");
+        if (poolSaveStamps)
+        {
+            WritePoolSaveStamps(w, db1, json);
+            return;
+        }
         var sections = db1.ReadTextSections();
 
         // A save stamp may name people or machines, so only its date is shown, never its text.
@@ -457,6 +471,22 @@ internal static class Cli
             Output.WriteTsv(w, TextColumns, chains);
             foreach (var orphan in orphans) w.WriteLine($"{orphan[0]}\t-\torphan\t{orphan[1]}");
         }
+    }
+
+    private static void WritePoolSaveStamps(TextWriter w, Db1Document doc, bool json)
+    {
+        var rows = doc.ReadPoolSaveStamps().Select(stamp => new object?[]
+            { stamp.HeadId, new Hex(stamp.HeadOffset), stamp.SavedAt }).ToList();
+        if (json)
+        {
+            Output.WriteJson(w, j =>
+            {
+                Output.WriteProperties(j, [new("kind", doc.Kind.ToString())]);
+                Output.WriteObjects(j, "poolSaveStamps", PoolSaveStampColumns, rows);
+                Output.WriteProperties(j, [new("warnings", doc.Warnings)]);
+            });
+        }
+        else Output.WriteTsv(w, PoolSaveStampColumns, rows);
     }
 
     private static IReadOnlyList<string> Export(TextWriter w, TdbDocument doc, Command cmd)

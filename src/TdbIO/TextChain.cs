@@ -5,8 +5,6 @@ namespace TdbIO;
 /// <summary>One logical text: a head row and the rows it links to, in chain order.</summary>
 public sealed class TextChain
 {
-    private static ReadOnlySpan<byte> SavePrefix => "Save:"u8;
-
     private readonly byte[] _text;
 
     internal TextChain(uint headId, uint headTag, uint headField13, IReadOnlyList<uint> rowIds, byte[] text, bool detectSaveStamp)
@@ -16,8 +14,8 @@ public sealed class TextChain
         HeadField13 = headField13;
         RowIds = rowIds;
         _text = text;
-        IsSaveStamp = detectSaveStamp && text.AsSpan().StartsWith(SavePrefix);
-        if (IsSaveStamp) SavedAt = HiddenText.ParseSavedAt(RevealSaveText());
+        IsSaveStamp = detectSaveStamp && text.AsSpan().StartsWith(HiddenText.SavePrefix);
+        if (IsSaveStamp) SavedAt = HiddenText.ParseStoredStamp(text);
     }
 
     /// <summary>The id of the head row.</summary>
@@ -51,6 +49,6 @@ public sealed class TextChain
     /// <returns>A new array with the revealed bytes.</returns>
     /// <exception cref="InvalidOperationException">The chain is not a save stamp.</exception>
     public byte[] RevealSaveText() => IsSaveStamp
-        ? HiddenText.Reveal(_text.AsSpan(SavePrefix.Length))
+        ? HiddenText.Reveal(_text.AsSpan(HiddenText.SavePrefix.Length))
         : throw new InvalidOperationException("The text is not a save stamp.");
 }

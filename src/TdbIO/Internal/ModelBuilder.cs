@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace TdbIO.Internal;
 
@@ -25,7 +24,6 @@ internal static class ModelBuilder
         var ptRows = GetActiveRows(FindSection(sections, PointRow.TableKey, PointRow.ExpectedRowSize), PointRow.ExpectedRowSize, r => (Row: r.AsPoint(), Offset: r.Offset + 1));
         var csysRows = GetActiveRows(FindSection(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize), CoordsysRow.ExpectedRowSize, r => (Row: r.AsCoordsys(), Offset: r.Offset + 1));
         var paRows = GetActiveRows(FindSection(sections, PartAttrRow.TableKey, PartAttrRow.ExpectedRowSize), PartAttrRow.ExpectedRowSize, r => r.AsPartAttr());
-        var strPoolRows = GetActiveRows(FindSection(sections, StringPoolRow.TableKey, StringPoolRow.ExpectedRowSize), StringPoolRow.ExpectedRowSize, r => r.AsStringPool());
         var numAttrRows = GetActiveRows(FindSection(sections, NumAttrRow.TableKey, NumAttrRow.ExpectedRowSize), NumAttrRow.ExpectedRowSize, r => r.AsNumAttr());
         var strAttrRows = GetActiveRows(FindSection(sections, StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize), StrAttrRow.ExpectedRowSize, r => r.AsStrAttr());
         var numDefRows = GetActiveRows(FindSection(sections, NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize), NumAttrAttrRow.ExpectedRowSize, r => (Row: r.AsNumAttrAttr(), Offset: r.Offset + 1));
@@ -41,83 +39,7 @@ internal static class ModelBuilder
         var objects = new Dictionary<int, ObjectRow>(objRows.Count);
         foreach (var o in objRows) objects[o.Id] = o;
 
-        // Follow string-pool NextId chain with cycle and missing-link detection
-        var chunksById = new Dictionary<int, StringPoolRow>(strPoolRows.Count);
-        var childChunkIds = new HashSet<int>();
-        foreach (var sp in strPoolRows)
-        {
-            chunksById[sp.Id] = sp;
-            if (sp.NextId > 0) childChunkIds.Add(sp.NextId);
-        }
-
-        // The chunks of one chain are joined as bytes and decoded as one text value, with the rule for a row value and the
-        // text rule of the file, so a value split over chunks is decoded whole whatever its encoding.
-        RowText? poolText = FindSection(sections, StringPoolRow.TableKey, StringPoolRow.ExpectedRowSize)?.Text;
-        var stringPool = new Dictionary<int, string>(strPoolRows.Count);
-        var rawBuffer = new List<byte>(128);
-        var visitedInCurrentChain = new HashSet<int>();
-        var allVisitedInAnyChain = new HashSet<int>();
-
-        void TraverseChain(StringPoolRow head)
-        {
-            if (allVisitedInAnyChain.Contains(head.Id) && stringPool.ContainsKey(head.Id))
-                return;
-
-            rawBuffer.Clear();
-            visitedInCurrentChain.Clear();
-
-            int currId = head.Id;
-            while (currId > 0)
-            {
-                if (!visitedInCurrentChain.Add(currId))
-                    throw FormatError.At($"Cycle detected in string pool chain at id {currId}", 0);
-
-                allVisitedInAnyChain.Add(currId);
-
-                if (!chunksById.TryGetValue(currId, out var chunk))
-                    throw FormatError.At($"Missing string pool chunk link {currId}", 0);
-
-                ReadOnlySpan<byte> chunkBytes = chunk.RawBytes.Span;
-                if (chunkBytes.IsEmpty && !string.IsNullOrEmpty(chunk.Text))
-                {
-                    rawBuffer.AddRange(Encoding.UTF8.GetBytes(chunk.Text));
-                }
-                else if (!chunkBytes.IsEmpty)
-                {
-                    int nul = chunkBytes.IndexOf((byte)0);
-                    rawBuffer.AddRange(nul >= 0 ? chunkBytes[..nul] : chunkBytes);
-                }
-
-                currId = chunk.NextId;
-            }
-
-            try
-            {
-                stringPool[head.Id] = TextDecoding.DecodeUnmarked(rawBuffer.ToArray(), poolText?.Encoding, out _, poolText?.CodePage);
-            }
-            // The offset of TextDecoding counts from the start of the joined chain, which has no offset in the file: name it
-            // as a byte of the chain, so that it is not read as an offset of the file.
-            catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)
-            {
-                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                    $"string pool chain {head.Id}: {FormatError.WithoutOffset(e.Message)} at byte {inner} of the joined chunks"),
-                    e.InnerException ?? e);
-            }
-        }
-
-        // Pass 1: Traverse all actual chain heads (chunks not referenced as NextId by any chunk)
-        foreach (var sp in strPoolRows)
-        {
-            if (!childChunkIds.Contains(sp.Id))
-                TraverseChain(sp);
-        }
-
-        // Pass 2: Traverse any remaining unvisited chunks (e.g. to detect orphaned cycles)
-        foreach (var sp in strPoolRows)
-        {
-            if (!allVisitedInAnyChain.Contains(sp.Id))
-                TraverseChain(sp);
-        }
+        var stringPool = new StringPoolReader(sections).ReadTextValues();
 
         var points = new Dictionary<int, ModelPoint>(ptRows.Count);
         foreach (var (pt, offset) in ptRows) points[pt.Id] = new ModelPoint(pt.Id, pt.X, pt.Y, pt.Z) { Offset = offset };

@@ -109,6 +109,25 @@ internal static partial class Synthetic
         return rows;
     }
 
+    public static byte[] StringPoolChunk(int id, int next, ReadOnlySpan<byte> value)
+    {
+        var text = new byte[29];
+        value.CopyTo(text);
+        return Concat(Le32(id), Le32(next), Le32(-1), Le32(0), text);
+    }
+
+    public static byte[][] PoolChain(int firstId, byte[] value)
+    {
+        var chunks = new List<byte[]>();
+        for (int offset = 0; offset < value.Length; offset += 27)
+        {
+            int take = Math.Min(27, value.Length - offset);
+            int id = firstId + chunks.Count;
+            chunks.Add(StringPoolChunk(id, offset + take == value.Length ? 0 : id + 1, value.AsSpan(offset, take)));
+        }
+        return chunks.ToArray();
+    }
+
     /// <summary>A text section: signature, rows, the 00 marker and the closer.</summary>
     public static byte[] TextSectionBytes(IEnumerable<byte[]> rows) => Concat(TextSectionSignature, Concat(rows.ToArray()), [0], TextSectionCloser);
 

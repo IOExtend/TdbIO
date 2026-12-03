@@ -75,6 +75,7 @@ offset or line number. A warning never contains text from the file. Warnings are
 | `IdMapEntry` | `Sequence`, `Id` (GUID) and `Value` (raw, meaning not known). |
 | `TextSection` | A section of 54-byte text rows: `Offset`, `RowCount`, `Chains` (in the file order of their heads) and `OrphanRowIds` (rows that belong to no chain, reported instead of dropped). The links of all rows are checked, orphans included: a link to a missing id, a cycle or two rows linking to one row is an error. |
 | `TextChain` | One text: `HeadId`, `HeadTag` and `HeadField13` (raw), `RowIds` (chain order), `Text` (the bytes as stored, not decoded). `IsSaveStamp` is true when the text starts with `Save:`; `SavedAt` is its date and time, or null. `RevealSaveText()` returns the revealed bytes of a save stamp: fields separated by `;`. Fields after the date and time can hold names of people or machines; do not log them. |
+| `PoolSaveStamp` | `Db1Document.ReadPoolSaveStamps()` reads save stamps from active table-50 string chains in head-row order. The result contains `HeadId`, `HeadOffset` in the unpacked file, and `SavedAt` as the stored local date and time or null. |
 | `Db2Document` | A model records file (`.db2`, `xslib.db2` and their `.bak` copies): `Version`, `ModelGuid`, `Records` (in file order, ending exactly at the end of the file) and `Payload`. |
 | `Db2Record` | `Offset`, `Key`, `Count`, `RowSize` and `Rows`: `Count` times one marker byte and `RowSize` bytes, raw. |
 
