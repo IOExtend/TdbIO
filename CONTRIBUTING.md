@@ -83,12 +83,12 @@ The scene adapter and the legacy IFC exporter compile the same proxy profile
 dimension estimate from `src/Export`. Each exporter applies its own units.
 The native engine build excludes this presentation code.
 
-CI also compiles the native engine and its scene adapter without the IFC
-sources. Use a separate artifact path for this compile check. It keeps the
-regular build available for testing and produces no NuGet package.
+CI also runs the scene adapter tests against the native engine. This mode
+uses a separate artifact path to preserve the regular build. Tests of the
+CLI, HTML viewer and legacy IFC export run in the regular test suite.
 
 ```sh
-dotnet build src/TdbIO.Scene/TdbIO.Scene.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path ./artifacts/native-core-check
+dotnet test tests/TdbIO.Scene.Tests/TdbIO.Scene.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path ./artifacts/native-core-check
 ```
 
 `dotnet pack` compares the public API of both target frameworks with the

@@ -1,36 +1,17 @@
 using System.Text;
 using System.Text.Json;
 using IOScene;
-using IOViewer.Exporters;
-using TdbIO.CommandLine;
 using TdbIO.Tests;
 using Xunit;
 
 namespace TdbIO.Scene.Tests;
 
-public sealed class TdbSceneReaderTests
+public sealed partial class TdbSceneReaderTests
 {
     [Fact]
-    public void ResolvesSolidOperationsAndOmitsLinkedCutOperandsFromGeometryExports()
+    public void ResolvesSolidOperationsAndOmitsLinkedCutOperandsFromScene()
     {
-        var sections = new[]
-        {
-            Synthetic.Db1Section(null, 4, [1]),
-            Synthetic.Db1Section(1, 72, [1],
-                (4, Identity(101, 2), 1, 2), (4, Identity(102, 11), 1, 2),
-                (4, Identity(103, 38), 1, 2), (4, Identity(104, 11), 1, 2)),
-            Synthetic.Db1Section(10, 64, [1],
-                (4, Part(101), 1, 2), (4, Part(102), 1, 2), (4, Part(103), 1, 2), (4, Part(104), 1, 2)),
-            Synthetic.Db1Section(13, 32, [1], (4, Point(1, 0), 1, 2), (4, Point(2, 4000), 1, 2)),
-            Synthetic.Db1Section(16, 60, [1],
-                (4, Relation(110, 38, 101, 103), 1, 2),
-                (4, Relation(111, 11, 101, 102), 1, 2),
-                (12, Relation(112, 11, 101, 104), 1, 2),
-                (4, Relation(113, 11, 105, 104), 1, 2),
-                (4, Relation(114, 39, 101, 104), 1, 2)),
-        };
-        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(sections)));
-        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var model = CreateModelWithSolidOperations();
         var host = Assert.IsType<ModelPart>(model.FindPart(101));
         var operand = Assert.IsType<ModelPart>(model.FindPart(102));
 
@@ -54,12 +35,28 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(3, result.ProxyBoxCount);
         Assert.DoesNotContain(result.Document.Elements, e => e.SourceId == "part:102");
         Assert.Contains(result.Document.Elements, e => e.SourceId == "part:101");
+    }
 
-        string ifc = model.ToIfc();
-        Assert.DoesNotContain("'Part_102'", ifc);
-        Assert.Contains("'Part_101'", ifc);
-        Assert.Contains("'Part_103'", ifc);
-        Assert.Contains("'Part_104'", ifc);
+    private static TeklaModel CreateModelWithSolidOperations()
+    {
+        var sections = new[]
+        {
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(101, 2), 1, 2), (4, Identity(102, 11), 1, 2),
+                (4, Identity(103, 38), 1, 2), (4, Identity(104, 11), 1, 2)),
+            Synthetic.Db1Section(10, 64, [1],
+                (4, Part(101), 1, 2), (4, Part(102), 1, 2), (4, Part(103), 1, 2), (4, Part(104), 1, 2)),
+            Synthetic.Db1Section(13, 32, [1], (4, Point(1, 0), 1, 2), (4, Point(2, 4000), 1, 2)),
+            Synthetic.Db1Section(16, 60, [1],
+                (4, Relation(110, 38, 101, 103), 1, 2),
+                (4, Relation(111, 11, 101, 102), 1, 2),
+                (12, Relation(112, 11, 101, 104), 1, 2),
+                (4, Relation(113, 11, 105, 104), 1, 2),
+                (4, Relation(114, 39, 101, 104), 1, 2)),
+        };
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(sections)));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
 
         static byte[] Identity(int id, int type)
         {
@@ -186,32 +183,6 @@ public sealed class TdbSceneReaderTests
     }
 
     [Fact]
-    public void HtmlViewerExporter_ExportsInteractiveViewer()
-    {
-        var model = CreateSyntheticModel();
-        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ModelKey = "building.db1" });
-
-        string html = HtmlViewerExporter.ExportToString(result.Document);
-        Assert.False(string.IsNullOrWhiteSpace(html));
-        Assert.Contains("<!DOCTYPE html>", html);
-        Assert.Contains("IOViewer", html);
-        Assert.Contains("building.db1", html);
-
-        string tempPath = Path.Combine(Path.GetTempPath(), $"viewer_{Guid.NewGuid():N}.html");
-        try
-        {
-            HtmlViewerExporter.Save(result.Document, tempPath);
-            Assert.True(File.Exists(tempPath));
-            string fileContent = File.ReadAllText(tempPath);
-            Assert.Contains("<!DOCTYPE html>", fileContent);
-        }
-        finally
-        {
-            if (File.Exists(tempPath)) File.Delete(tempPath);
-        }
-    }
-
-    [Fact]
     public void Read_RejectsNonFiniteProfile()
     {
         var p0 = new ModelPoint(1, 0, 0, 0);
@@ -286,25 +257,6 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(2, result.PartCount);
         Assert.Equal(2, result.ElementsWithGeometry);
         Assert.Empty(result.GeometryDiagnostics);
-    }
-
-    [Theory]
-    [InlineData("PL12.5x200", 100, 6.25, "100.,6.25", false)]
-    [InlineData("ipe200", 50, 100, "50.,100.", false)]
-    [InlineData("PL12*invalid", 75, 75, "75.,75.", true)]
-    public void ProxyProfileDimensionsAgreeInSceneAndIfc(string profile, double halfWidth, double halfHeight,
-        string ifcDimensions, bool fallback)
-    {
-        var model = SinglePartModel(profile, new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0));
-        var scene = TdbSceneReader.Read(model);
-        var vertices = Assert.Single(scene.Document.Geometries).Vertices;
-
-        Assert.Equal(halfWidth * 0.001, vertices.Max(point => point.Y), precision: 12);
-        Assert.Equal(halfHeight * 0.001, vertices.Max(point => point.Z), precision: 12);
-        Assert.Equal(fallback, scene.GeometryDiagnostics.Any(d => d.Kind == TdbGeometryDiagnosticKind.FallbackDimensions));
-
-        string ifc = model.ToIfc(new TeklaIfcExportOptions { ConvertMmToMetres = false });
-        Assert.Contains($"IFCCARTESIANPOINT((6000.,{ifcDimensions}))", ifc);
     }
 
     [Fact]
@@ -973,121 +925,6 @@ public sealed class TdbSceneReaderTests
         Assert.Contains("no start or end point", none.Message);
     }
 
-    [Fact]
-    public void SceneGeometryWarnings_SummarizeProxyBoxesAndListTheDetails()
-    {
-        var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));
-        var p0 = new ModelPoint(1, 0, 0, 0);
-        var p1 = new ModelPoint(2, 6000, 0, 0);
-        var known = SinglePartModel("HEA300", p0, p1);
-        var fallback = SinglePartModel("ODD", p0, p1);
-        var degenerate = SinglePartModel("HEA300", p0, new ModelPoint(2, 0, 0, 0));
-        var missing = SinglePartModel("HEA300", null, null);
-
-        var knownLines = Cli.SceneGeometryWarnings(TdbSceneReader.Read(known));
-        var line = Assert.Single(knownLines);
-        Assert.StartsWith("1 of 1 part uses rectangular proxy boxes", line);
-        Assert.Contains("not for measurements", line);
-
-        var fallbackLines = Cli.SceneGeometryWarnings(TdbSceneReader.Read(fallback));
-        Assert.Equal(3, fallbackLines.Count);
-        Assert.StartsWith("1 of 1 part uses rectangular proxy boxes", fallbackLines[0]);
-        Assert.StartsWith("1 part uses the default dimensions", fallbackLines[1]);
-        Assert.StartsWith("  Part ", fallbackLines[2]);
-
-        var noneLines = Cli.SceneGeometryWarnings(TdbSceneReader.Read(degenerate));
-        Assert.Equal(2, noneLines.Count);
-        Assert.StartsWith("1 part has no usable geometry:", noneLines[0]);
-        Assert.StartsWith("  Part ", noneLines[1]);
-
-        var missingLines = Cli.SceneGeometryWarnings(TdbSceneReader.Read(missing));
-        Assert.Equal(2, missingLines.Count);
-        Assert.StartsWith("1 part has no usable geometry:", missingLines[0]);
-        Assert.DoesNotContain("proxy boxes", missingLines[0], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void SceneGeometryWarnings_HoldNoTextFromTheModel()
-    {
-        // A name and a profile that would break the line, forge a warning and send an escape sequence to a terminal.
-        const string hostile = "B1\ntdbio: warning: forged\u001b[2J";
-        var p0 = new ModelPoint(1, 0, 0, 0);
-        foreach (var end in new ModelPoint?[] { new ModelPoint(2, 6000, 0, 0), new ModelPoint(2, 0, 0, 0), null })
-        {
-            var result = TdbSceneReader.Read(SinglePartModel("ODD" + hostile, p0, end, hostile));
-
-            var lines = Cli.SceneGeometryWarnings(result);
-
-            Assert.All(lines, l => Assert.DoesNotContain(l, char.IsControl));
-            Assert.All(lines, l => Assert.DoesNotContain("forged", l, StringComparison.Ordinal));
-            string sourceId = Assert.Single(result.GeometryDiagnostics).SourceId;
-            Assert.StartsWith($"  Part {sourceId}: ", lines[^1]);
-        }
-    }
-
-    [Fact]
-    public void SceneGeometryWarnings_CapsTheDetailLines()
-    {
-        var parts = new List<ModelPart>();
-        for (int i = 0; i < 25; i++)
-        {
-            parts.Add(new ModelPart(
-                id: 100 + i,
-                guid: Guid.NewGuid(),
-                type: 1,
-                subtype: 0,
-                phase: 1,
-                parentId: null,
-                assemblyId: null,
-                name: $"PART_{i}",
-                profile: "ODD",
-                material: "S355J2",
-                prefix: "B",
-                startNumber: 1,
-                positionNumber: 1,
-                @class: 3,
-                finish: "",
-                startPoint: new ModelPoint(i * 10 + 1, 0, 0, 0),
-                endPoint: new ModelPoint(i * 10 + 2, 6000, 0, 0),
-                length: 6000,
-                coordinateSystem: null));
-        }
-        var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));
-        var model = new TeklaModel(doc, Guid.NewGuid(), assemblies: [], parts: parts, bolts: [], welds: [], objects: parts);
-
-        var lines = Cli.SceneGeometryWarnings(TdbSceneReader.Read(model));
-        Assert.Equal(23, lines.Count); // the proxy summary, the fallback summary, 20 details and the tail
-        Assert.StartsWith("25 of 25 parts use rectangular proxy boxes", lines[0]);
-        Assert.StartsWith("25 parts use the default dimensions", lines[1]);
-        Assert.Equal(20, lines.Skip(2).Take(20).Count(l => l.StartsWith("  Part ", StringComparison.Ordinal)));
-        Assert.StartsWith("  and 5 more parts", lines[22]);
-    }
-
-    [Fact]
-    public void CliRejectsUsingTheCatalogAsTheSceneOutput()
-    {
-        var output = new StringWriter();
-        var errors = new StringWriter();
-        int code = Cli.Run(["export", "model.db1", "catalog.bin", "--scene-json",
-            "--profile-catalog", "catalog.bin"], output, errors);
-        Assert.Equal(Cli.ExitUsage, code);
-        Assert.Contains("same as the profile catalog", errors.ToString(), StringComparison.Ordinal);
-        Assert.Empty(output.ToString());
-    }
-
-    [Fact]
-    public void Cli_Export_CommandsWorkCorrectly()
-    {
-        // Test usage errors and options
-        var err = new StringWriter();
-        var @out = new StringWriter();
-
-        // Mutually exclusive flags
-        int code = Cli.Run(["export", "dummy.db1", "--ifc", "--html"], @out, err);
-        Assert.Equal(Cli.ExitUsage, code);
-        Assert.Contains("mutually exclusive", err.ToString());
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1102,7 +939,7 @@ public sealed class TdbSceneReaderTests
         Assert.Equal(1, result.ElementsWithGeometry);
         Assert.Equal(1, result.CenteredPlateCount);
         Assert.Equal(0, result.ProxyBoxCount);
-        Assert.Empty(Cli.SceneGeometryWarnings(result));
+        Assert.Empty(result.GeometryDiagnostics);
         Assert.Equal(36, mesh.Indices.Count);
         Assert.Equal(0.005, mesh.Vertices.Max(point => point.Z) - mesh.Vertices.Min(point => point.Z), 12);
 
