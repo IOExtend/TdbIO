@@ -73,5 +73,12 @@ public sealed class DbvDocument : TdbDocument
     public IReadOnlyList<DbvTransactionStep> ReadTransactionSteps() =>
         DbvReader.ReadTransactionSteps(Payload.Span, _transactionHeaderOffset, BaseOffset, CurrentOffset, GuidRecords.Count);
 
+    /// <summary>Reads the recognized option entries in a model or drawing options file, in section and row order.
+    /// Boolean, integer, real and text entries use <see cref="DbvOption{T}"/> with the corresponding value type.</summary>
+    /// <returns>The stored entries, or an empty sequence for other domains.</returns>
+    /// <exception cref="InvalidDataException">An entry in a recognized layout is malformed.</exception>
+    public IEnumerable<DbvOption> ReadOptions() =>
+        DomainId == 2 && Name is ("EnvModelOptions" or "EnvDrawingOptions") ? DbvReader.ReadOptions(Payload, Sections) : [];
+
     internal static DbvDocument Create(byte[] data, Encoding? textEncoding = null) => DbvReader.Read(data, [], textEncoding);
 }

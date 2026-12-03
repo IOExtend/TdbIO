@@ -69,6 +69,115 @@ public class DbvTests
         Assert.Equal((0x403L, 0x403L), (row.A, row.B));
     }
 
+    [Theory]
+    [InlineData("EnvModelOptions")]
+    [InlineData("EnvDrawingOptions")]
+    public void ReadsBothStoredValuesOfEachKnownOptionLayout(string name)
+    {
+        byte[] boolean = OptionBody(86, "OPTION_SWITCH");
+        boolean[72] = 1;
+        byte[] integer = OptionBody(98, "OPTION_COUNT");
+        BinaryPrimitives.WriteInt32LittleEndian(integer.AsSpan(72), -40);
+        BinaryPrimitives.WriteInt32LittleEndian(integer.AsSpan(76), 75);
+        byte[] real = OptionBody(114, "OPTION_DISTANCE");
+        BinaryPrimitives.WriteDoubleLittleEndian(real.AsSpan(72), 2.25);
+        BinaryPrimitives.WriteDoubleLittleEndian(real.AsSpan(80), -5.125);
+        byte[] text = OptionBody(2130, "OPTION_TEXT");
+        text[72] = 0xE9;
+        text[74] = 0x41;
+        Ascii("second").CopyTo(text, 1096);
+
+        var parts = new DbvParts
+        {
+            Name = name,
+            Prologue = [1, 2, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(98, OptionDescriptors(12), (1, integer, 0x415, 0x419)),
+                DbvSection(86, OptionDescriptors(10), (1, boolean, 0x41B, 0x41B)),
+                DbvSection(2130, OptionDescriptors(10), (1, text, 0x420, 0x420)),
+                DbvSection(114, OptionDescriptors(12), (1, real, 0x421, 0x425)),
+            ],
+        };
+        using var stream = new MemoryStream(Gzip(parts.Build()));
+        var doc = Assert.IsType<DbvDocument>(TdbFile.Open(stream, options: new TdbReadOptions { TextEncoding = System.Text.Encoding.Latin1 }));
+        var entries = doc.ReadOptions().ToArray();
+        Assert.Equal(4, entries.Length);
+        Assert.Equal(new DbvOption<int>(doc.Sections[0].Rows[0], "OPTION_COUNT", 0x411, -40, 75), entries[0]);
+        Assert.Equal(new DbvOption<bool>(doc.Sections[1].Rows[0], "OPTION_SWITCH", 0x411, true, false), entries[1]);
+        Assert.Equal(new DbvOption<string>(doc.Sections[2].Rows[0], "OPTION_TEXT", 0x411, "é", "second"), entries[2]);
+        Assert.Equal(new DbvOption<double>(doc.Sections[3].Rows[0], "OPTION_DISTANCE", 0x411, 2.25, -5.125), entries[3]);
+        Assert.Equal(0x41, entries[2].Row.Body.Span[74]);
+    }
+
+    [Fact]
+    public void OtherDomainsAndUnrecognizedOptionRowsStayRaw()
+    {
+        byte[] body = OptionBody(86, "OPTION_SWITCH");
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections = [DbvSection(86, OptionDescriptors(10), (1, body, 0x401, 0x401))],
+        };
+        Assert.Empty(DbvDocument.Create(parts.Build()).ReadOptions());
+
+        parts.Name = "EnvDrawingOptions";
+        Assert.Empty(DbvDocument.Create(parts.Build()).ReadOptions());
+
+        parts.Prologue = [1, 2, 0, 0, 0, 1];
+        var wrongDescriptors = OptionDescriptors(10);
+        wrongDescriptors[3] = 1;
+        parts.Sections =
+        [
+            DbvSection(86, wrongDescriptors, (1, body, 0x401, 0x401)),
+            DbvSection(86, OptionDescriptors(10), (2, body, 0x402, 0x402)),
+        ];
+        var doc = DbvDocument.Create(parts.Build());
+        Assert.Equal(2, doc.Sections.Count);
+        Assert.Empty(doc.ReadOptions());
+        Assert.All(doc.Sections, section => Assert.Equal(body, Assert.Single(section.Rows).Body.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(4, 0, 4)]
+    [InlineData(6, 255, 6)]
+    [InlineData(72, 2, 72)]
+    [InlineData(73, 2, 73)]
+    public void BadOptionFieldsFailOnEnumerationWithTheirAbsoluteOffset(int position, byte value, int errorField)
+    {
+        byte[] body = OptionBody(86, "OPTION_SWITCH");
+        body[position] = value;
+        var parts = new DbvParts
+        {
+            Name = "EnvModelOptions",
+            Prologue = [1, 2, 0, 0, 0, 1],
+            Sections = [DbvSection(86, OptionDescriptors(10), (1, body, 0x401, 0x401))],
+        };
+        var doc = DbvDocument.Create(parts.Build());
+        var row = Assert.Single(Assert.Single(doc.Sections).Rows);
+        var options = doc.ReadOptions();
+        var error = Assert.Throws<InvalidDataException>(() => options.ToArray());
+
+        Assert.Equal(row.Offset + 1 + errorField, error.Offset);
+        Assert.Equal(body, row.Body.ToArray());
+    }
+
+    private static byte[] OptionBody(int width, string name)
+    {
+        byte[] body = new byte[width];
+        BinaryPrimitives.WriteUInt32LittleEndian(body, 0x411);
+        Ascii(name).CopyTo(body, 4);
+        return body;
+    }
+
+    private static uint[] OptionDescriptors(int count)
+    {
+        uint[] result = new uint[count];
+        result[0] = result[1] = 1;
+        return result;
+    }
+
     [Fact]
     public void TransactionStepsUseSignedAdjustmentsAndUnsignedCounter()
     {

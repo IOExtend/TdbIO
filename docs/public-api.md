@@ -336,6 +336,12 @@ Invalid rows give an `InvalidDataException` during enumeration.
 | `DbvGuidRecord` | `Value` (raw), `Index` (1-based, checked against the position) and `Id`. |
 | `DbvC9Record` | A record that starts with `C9 C0 CE DB`: four raw numbers `R0` to `R3`. |
 
+`DbvDocument.ReadOptions()` decodes the recognized Boolean, signed 32-bit integer,
+double and string layouts in `EnvModelOptions` and `EnvDrawingOptions`. Each
+`DbvOption<T>` gives the name and the two values in stored order, with the source
+`TableRow` and its raw `Field0`. Text values use the file's text decoding option.
+Other domain and section layouts remain available through `Sections`.
+
 After the GUID records of a DBV@ file come little-endian 32-bit words, from offset
 `52 + Name.Length + 24 * GuidRecords.Count` of `Payload`: `B`, `C`, the length `K`, the `K` words of `L1`, the `K`
 signed words of `L2` and the six words `T[0]` to `T[5]`. Warnings and errors name them like this. `BaseOffset` is `B`,
