@@ -25,6 +25,32 @@ public sealed partial class Db1Document
     public IEnumerable<Db1AttributeReference> ReadAttributeReferences(DbvAttributeSchema? schema = null) =>
         SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1AttributeReferenceReader.Read(Payload, ReadTables(), schema);
 
+    /// <summary>Reads active owner records from the 164- and 180-byte layouts of table 62.</summary>
+    /// <returns>The supported owner records in file order, or an empty list when there are none.</returns>
+    /// <remarks>The text fields may contain personal information.</remarks>
+    /// <exception cref="InvalidDataException">The model tables or an owner text field cannot be read.</exception>
+    public IReadOnlyList<Db1OwnerRecord> ReadOwnerRecords()
+    {
+        var payload = Payload.Span;
+        if (SectionWalker.HoldsOnlyTextSections(payload)) return [];
+
+        var owners = new List<Db1OwnerRecord>();
+        foreach (var section in ReadTables())
+        {
+            if (section.Key != 62 || section.RowSize is not (164 or 180)) continue;
+            foreach (var row in section.Rows)
+            {
+                if (!row.IsActive) continue;
+                long body = row.Offset + 1;
+                owners.Add(new(row, Bytes.I32(payload, body),
+                    Bytes.Text(payload, body + 4, 80, row.TextEncoding, row.Text?.CodePage),
+                    Bytes.Text(payload, body + 84, 80, row.TextEncoding, row.Text?.CodePage),
+                    section.RowSize == 180 ? Bytes.Guid(payload, body + 164) : null));
+            }
+        }
+        return owners.AsReadOnly();
+    }
+
     /// <summary>Matches stored numeric attributes to option list entries in the model's environment schema.</summary>
     /// <param name="schema">The user-defined attribute schema from the corresponding environment database.</param>
     /// <returns>Unambiguous matches in active attribute association order.</returns>

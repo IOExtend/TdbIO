@@ -367,6 +367,13 @@ environment schema. The code starts at zero and adds each stored name byte to th
 previous code multiplied by 65,599, modulo 2^32. Unresolved or ambiguous names have a
 null `Name`. A name match supplies a name only. The linked value row may still be null.
 
+`Db1Document.ReadOwnerRecords()` reads active table 62 records of 164 or 180 bytes
+in file order. Match `Id` to the stored `OwnerId` of an object or attribute row.
+Both layouts have 80-byte text fields `Text4` and `Text84`. The 180-byte layout
+also has a network-order `Guid` at body offset 164. The original `Row` keeps the
+stored bytes and transaction identifiers. Owner text may contain personal
+information and is available through this explicit read.
+
 After the GUID records of a DBV@ file come little-endian 32-bit words, from offset
 `52 + Name.Length + 24 * GuidRecords.Count` of `Payload`: `B`, `C`, the length `K`, the `K` words of `L1`, the `K`
 signed words of `L2` and the six words `T[0]` to `T[5]`. Warnings and errors name them like this. `BaseOffset` is `B`,

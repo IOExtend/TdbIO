@@ -14,7 +14,7 @@ namespace TdbIO;
 /// <param name="Mask1">The first mask word.</param>
 /// <param name="Mask2">The second mask word.</param>
 /// <param name="ObjFlag">The object status flags.</param>
-/// <param name="OwnerId">The owner identifier.</param>
+/// <param name="OwnerId">The stored owner identifier. Owners are in <see cref="Db1Document.ReadOwnerRecords"/>.</param>
 /// <param name="PrivilegeId">The privilege or access control identifier.</param>
 public readonly record struct ObjectRow(
     int Id,
@@ -366,7 +366,7 @@ public readonly record struct DrawingRow(
 /// <param name="Id">The numeric attribute row identifier (primary key).</param>
 /// <param name="AttrId">Identifier of the attribute value in table 48 (<c>numattr_attr</c>).</param>
 /// <param name="FatherId">Identifier of the object owning the attribute.</param>
-/// <param name="OwnerId">Attribute owner identifier.</param>
+/// <param name="OwnerId">The stored attribute owner identifier. Owners are in <see cref="Db1Document.ReadOwnerRecords"/>.</param>
 /// <param name="Flags">Attribute flags.</param>
 /// <param name="NameId">The stored 32-bit attribute name hash, read as a signed integer.</param>
 public readonly record struct NumAttrRow(int Id, int AttrId, int FatherId, int OwnerId, int Flags, int NameId)
@@ -399,7 +399,7 @@ public readonly record struct NumAttrRow(int Id, int AttrId, int FatherId, int O
 /// <param name="Id">The string attribute row identifier (primary key).</param>
 /// <param name="AttrId">Identifier of the attribute value in table 49 (<c>strattr_attr</c>).</param>
 /// <param name="FatherId">Identifier of the object owning the attribute.</param>
-/// <param name="OwnerId">Attribute owner identifier.</param>
+/// <param name="OwnerId">The stored attribute owner identifier. Owners are in <see cref="Db1Document.ReadOwnerRecords"/>.</param>
 /// <param name="Flags">Attribute flags.</param>
 /// <param name="NameId">The stored 32-bit attribute name hash, read as a signed integer.</param>
 public readonly record struct StrAttrRow(int Id, int AttrId, int FatherId, int OwnerId, int Flags, int NameId)
