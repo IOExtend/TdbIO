@@ -588,6 +588,9 @@ public sealed class ModelBolt : ModelObject
     /// <summary>The unique active table 119 record referenced by the bolt group, or null when unavailable.</summary>
     public PositioningRow? StoredPositioning { get; internal init; }
 
+    /// <summary>The unique active table 108 attribute record referenced by the bolt group, or null when unavailable.</summary>
+    public BoltAttrRow? StoredAttributes { get; internal init; }
+
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
 

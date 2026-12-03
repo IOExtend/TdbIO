@@ -252,6 +252,7 @@ internal static class ModelBuilder
         LinkGeometryOperations(sections, partsById);
 
         // 6. Build Bolts and Bolt Holes
+        var boltAttributes = IndexActiveRows(sections, BoltAttrRow.TableKey, BoltAttrRow.ExpectedRowSize);
         var holesByBolt = new Dictionary<int, List<ModelBoltHole>>();
         foreach (var (h, offset) in holeRows)
         {
@@ -311,6 +312,7 @@ internal static class ModelBuilder
                 numAttrs)
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
+                StoredAttributes = FindUniqueRow(boltAttributes, b.BoltAttrId)?.AsBoltAttr(),
                 StoredPositioning = FindUniqueRow(positioning, b.PositioningAttrId)?.AsPositioning(),
                 StoredPointList = b.PolygonId > 0
                     ? new ModelBoltPointList(b.PolygonId, ReadGeometryPointList(geometryPoints[b.PolygonId], bodyOffset + 20))

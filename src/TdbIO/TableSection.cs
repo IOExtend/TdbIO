@@ -135,6 +135,9 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="BoltRow"/> (size 24).</summary>
     public IReadOnlyList<BoltRow> AsBolts() => DecodeRows(BoltRow.ExpectedRowSize, r => r.AsBolt());
 
+    /// <summary>Decodes all rows of this section as <see cref="BoltAttrRow"/> (size 316).</summary>
+    public IReadOnlyList<BoltAttrRow> AsBoltAttrs() => DecodeRows(BoltAttrRow.ExpectedRowSize, r => r.AsBoltAttr());
+
     /// <summary>Decodes all rows of this section as <see cref="ObjectModificationRow"/> (size 20).</summary>
     public IReadOnlyList<ObjectModificationRow> AsObjectModifications() => DecodeRows(ObjectModificationRow.ExpectedRowSize, r => r.AsObjectModification());
 

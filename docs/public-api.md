@@ -416,6 +416,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `ReinforcementNumberingRow` | 96 | 44 | `Id`, `PositionNumber`, `StartNumber`, `Prefix`, and `Field4` (raw). |
 | `ObjectNumberingRow` | 105 | 12 | `Id`, `Field4` (raw), `NumberingEntryId` (offset 8). `NumberId` and `NumberingGroup` retain their positional values. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
+| `BoltAttrRow` | 108 | 316 | `Id`, `PointCount`, `Text50`, `Text94`, `Standard` and nominal `Diameter` in millimetres. |
 | `PositioningRow` | 119 | 52 | `Id`, plane and depth codes and offsets, and the remaining stored fields by body offset. |
 | `PartGeometryNodeRow` | 127 | 24 | `Id`, `KindCode` and `Field16`. For codes 1 and 3, `PointListId` resolves the field as a table 36 reference. |
 | `ObjectModificationRow` | 132 | 20 | `ModificationId`, `Id`, `ModType`, `DependencyId`, `ModTime`. |
@@ -452,6 +453,8 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 Its points are in table 36 block order and use the stored coordinate frame.
 `StoredPointList` is null when the bolt row has no positive list ID. A positive
 ID with no active blocks has a null `Points` collection.
+`ModelBolt.StoredAttributes` gives the saved standard, nominal diameter and
+point count when the bolt attribute ID resolves to a unique active row.
 
 `ModelPart.StoredPositioning` and `ModelBolt.StoredPositioning` return the
 unique active table 119 record for the saved positioning ID, when available.

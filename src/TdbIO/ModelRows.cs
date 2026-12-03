@@ -814,7 +814,7 @@ public readonly record struct ObjectNumberingRow(int Id, int NumberId, int Numbe
 
 /// <summary>Decoded row of table 107 (<c>bolt</c>, size 24): bolt group definition and reference points.</summary>
 /// <param name="Id">The bolt object identifier (primary key).</param>
-/// <param name="BoltAttrId">Identifier in table 108 (<c>bolt_attr</c>).</param>
+/// <param name="BoltAttrId">The identifier in table 108 (<see cref="BoltAttrRow"/>).</param>
 /// <param name="PositioningAttrId">The positioning identifier in table 119 (<see cref="PositioningRow"/>).</param>
 /// <param name="FirstPointId">First reference point identifier in table 13 (<c>point</c>).</param>
 /// <param name="SecondPointId">Second reference point identifier in table 13 (<c>point</c>).</param>

@@ -7,7 +7,7 @@ namespace TdbIO.Internal;
 /// <param name="encoding">The <see cref="TdbReadOptions.TextEncoding"/> the file was opened with, or null.</param>
 internal sealed class RowText(Encoding? encoding)
 {
-    // The text fields (offset, width) that the typed decoders in ModelRows.cs read, by table key and row size.
+    // The text fields (offset, width) that the typed row decoders read, by table key and row size.
     // Keep in step with the Bytes.Text calls there.
     private static readonly (int Key, int RowSize, (int At, int Width)[] Fields)[] TextFields =
     [
@@ -22,6 +22,7 @@ internal sealed class RowText(Encoding? encoding)
         (PartNumberingRow.TableKey, PartNumberingRow.ExpectedRowSize, [(20, 48)]),
         (AssemblyNumberingRow.TableKey, AssemblyNumberingRow.ExpectedRowSize, [(28, 48)]),
         (ReinforcementNumberingRow.TableKey, ReinforcementNumberingRow.ExpectedRowSize, [(16, 28)]),
+        (BoltAttrRow.TableKey, BoltAttrRow.ExpectedRowSize, [(50, 42), (94, 62), (156, 96)]),
     ];
 
     /// <summary>The encoding the values are read in, used as given; null to choose it from the bytes.</summary>

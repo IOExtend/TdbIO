@@ -31,6 +31,7 @@ API between minor releases.
 - `Db1Document.ReadOwnerRecords()` reads both saved layouts of the owner table.
 - The native bolt model exposes the saved point list referenced by the bolt row.
 - Parts and bolt groups expose their saved table 119 values through the shared `PositioningRow` decoder.
+- The native bolt model exposes the saved standard, nominal diameter and point count from table 108.
 
 - The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
 - Reinforcement groups expose their stored distribution mode, input values and local placement points.
