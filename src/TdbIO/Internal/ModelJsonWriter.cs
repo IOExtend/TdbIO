@@ -527,8 +527,15 @@ internal static class ModelJsonWriter
             else writer.WriteNull("assemblyId");
             if (reinforcement.HostId is int hostId) writer.WriteNumber("hostId", hostId);
             else writer.WriteNull("hostId");
-            WriteAttachmentIds(writer, "legSurfaceIds", reinforcement.LegSurfaceIds);
-            WriteAttachmentIds(writer, "modifierIds", reinforcement.ModifierIds);
+            if (reinforcement.LegSurfaceIds.Count > 0) WriteIds(writer, "legSurfaceIds", reinforcement.LegSurfaceIds);
+            if (reinforcement.ModifierIds.Count > 0) WriteIds(writer, "modifierIds", reinforcement.ModifierIds);
+            if (reinforcement.StoredSubtype9Associations is { } associations)
+            {
+                writer.WriteStartObject("storedSubtype9Associations");
+                WriteIds(writer, "relatedSetIds", associations.RelatedSetIds);
+                WriteIds(writer, "partIds", associations.PartIds);
+                writer.WriteEndObject();
+            }
 
             WriteReinforcementNumbering(writer, reinforcement.Numbering);
 
@@ -726,9 +733,8 @@ internal static class ModelJsonWriter
         writer.WriteEndObject();
     }
 
-    private static void WriteAttachmentIds(Utf8JsonWriter writer, string name, IReadOnlyList<int> ids)
+    private static void WriteIds(Utf8JsonWriter writer, string name, IReadOnlyList<int> ids)
     {
-        if (ids.Count == 0) return;
         writer.WriteStartArray(name);
         foreach (int id in ids) writer.WriteNumberValue(id);
         writer.WriteEndArray();

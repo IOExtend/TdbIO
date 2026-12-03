@@ -16,7 +16,7 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
 
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelReinforcement> reinforcements,
         IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints,
-        ILookup<int, TableRow> directions, ILookup<int, TableRow> valueBlocks)
+        ILookup<int, TableRow> directions, ILookup<int, TableRow> valueBlocks, Func<int, ModelObject?> findObject)
     {
         if (!reinforcements.Any(reinforcement => reinforcement.Subtype == 9)) return;
         var definitions = TableRowIndex.Create(sections, 113, 28, alternateRowSize: 36);
@@ -37,8 +37,14 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
                 }
             }
             if (TableRowIndex.FindUnique(associations, reinforcement.Id) is { } association)
-                reinforcement.StoredSubtype9Associations = new ReinforcementSubtype9Associations(
-                    reader.ReadAssociationIds(association, 4), reader.ReadAssociationIds(association, 8));
+            {
+                var relatedSets = reader.ReadAssociationIds(association, 4);
+                var parts = reader.ReadAssociationIds(association, 8);
+                reinforcement.StoredSubtype9Associations = new(relatedSets, parts);
+                reinforcement.RelatedRebarSets = relatedSets.Select(findObject).OfType<ModelReinforcement>()
+                    .Where(set => set.Subtype == 9).ToList().AsReadOnly();
+                reinforcement.AssociatedRebarSetParts = parts.Select(findObject).OfType<ModelPart>().ToList().AsReadOnly();
+            }
         }
     }
 

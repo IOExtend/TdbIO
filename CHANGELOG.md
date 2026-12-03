@@ -32,6 +32,7 @@ API between minor releases.
 - The native model and JSON expose pour object classes, type names and saved relationship identifiers.
 - Pour units expose their reciprocal saved association with pour objects and the linked membership.
 - Generated reinforcement members have ID and GUID lookups and expose saved pour assignments in the native model and JSON.
+- RebarSet associations expose linked sets and parts in the native model and preserve their saved identifier lists in JSON.
 - RebarSet attributes expose the stored name, grade, size and inner bend radius in the native model and JSON.
 - The native bolt model exposes the saved point list referenced by the bolt row.
 - Parts and bolt groups expose their saved table 119 values through the shared `PositioningRow` decoder.

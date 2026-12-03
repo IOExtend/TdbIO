@@ -674,10 +674,12 @@ The resulting segments use stored coordinates. They describe sections through th
 contours before cover, bends or bar distribution.
 
 `ModelReinforcement.StoredSubtype9Associations` exposes the active table 145 row
-for a subtype-9 reinforcement. It resolves the table 102 lists of related set
-identifiers and part identifiers in stored order. Call `TeklaModel.FindReinforcement(id)`
-or `TeklaModel.FindPart(id)` to resolve an identifier from the lists. An empty
-list represents an absent list in an available row.
+for a subtype-9 reinforcement. The table 102 lists of related set identifiers and
+part identifiers preserve stored order, including identifiers without a resolved object.
+`RelatedRebarSets` and `AssociatedRebarSetParts` expose the resolved objects in that order.
+A RebarSet part association can include several concrete parts around its generated bars.
+Native JSON writes both identifier lists in `storedSubtype9Associations` when a table 145 row
+is available. An empty array represents an absent list in that row.
 
 `ModelReinforcement.LegSurfaceIds` and `ModifierIds` preserve the active
 RebarSet relationship targets in table 16 order. Use `TeklaModel.FindRebarLegSurface(id)`

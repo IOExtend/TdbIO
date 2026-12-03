@@ -149,6 +149,12 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The two association lists of a type-47, subtype-9 object, when a table 145 row is present.</summary>
     public ReinforcementSubtype9Associations? StoredSubtype9Associations { get; internal set; }
 
+    /// <summary>The resolved subtype-9 objects from the saved RebarSet association list, in list order.</summary>
+    public IReadOnlyList<ModelReinforcement> RelatedRebarSets { get; internal set; } = [];
+
+    /// <summary>The resolved parts from the saved RebarSet association list, in list order.</summary>
+    public IReadOnlyList<ModelPart> AssociatedRebarSetParts { get; internal set; } = [];
+
     /// <summary>The generated reinforcement groups with a unique stored link to this source.</summary>
     public IReadOnlyList<ModelGeneratedReinforcementGroup> GeneratedGroups { get; internal set; } = [];
 

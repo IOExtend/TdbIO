@@ -587,7 +587,8 @@ internal static class ModelBuilder
         var reinforcementValues = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey,
             ReinforcementPathReader.PointRowSize);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool, reinforcementValues);
-        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes, reinforcementValues);
+        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes,
+            reinforcementValues, FindObject);
         var rebarLegSurfaces = remainingObjectsById.Values.OfType<ModelRebarLegSurface>().ToList();
         ReinforcementLegSurfaceReader.Link(sections, reinforcements, rebarLegSurfaces, FindObject);
         var rebarModifiers = remainingObjectsById.Values.OfType<ModelRebarModifier>().ToList();

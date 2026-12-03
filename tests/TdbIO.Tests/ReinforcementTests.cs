@@ -500,17 +500,35 @@ public sealed class ReinforcementTests
         Assert.Null(source.StoredSubtype9Definition);
 
         var links = Assert.IsType<ReinforcementSubtype9Associations>(source.StoredSubtype9Associations);
-        Assert.Equal([23, 21], links.RelatedSetIds);
+        Assert.Equal([23, 22, 98, 21], links.RelatedSetIds);
         Assert.Equal([10, 94], links.PartIds);
-        Assert.NotNull(model.FindReinforcement(links.RelatedSetIds[0]));
-        Assert.NotNull(model.FindPart(links.PartIds[0]));
+        Assert.Collection(source.RelatedRebarSets,
+            set => Assert.Same(model.FindReinforcement(23), set),
+            set => Assert.Same(model.FindReinforcement(21), set));
+        Assert.Same(model.FindPart(10), Assert.Single(source.AssociatedRebarSetParts));
+        Assert.Null(source.HostId);
         Assert.Null(model.FindObject(links.PartIds[1]));
 
-        var empty = Assert.IsType<ReinforcementSubtype9Associations>(model.FindReinforcement(21)!.StoredSubtype9Associations);
+        var emptySource = model.FindReinforcement(21)!;
+        var empty = Assert.IsType<ReinforcementSubtype9Associations>(emptySource.StoredSubtype9Associations);
         Assert.Empty(empty.RelatedSetIds);
         Assert.Empty(empty.PartIds);
+        Assert.Empty(emptySource.RelatedRebarSets);
+        Assert.Empty(emptySource.AssociatedRebarSetParts);
         Assert.Null(model.FindReinforcement(22)!.StoredSubtype9Associations);
         Assert.Null(model.FindReinforcement(23)!.StoredSubtype9Associations);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var written = json.RootElement.GetProperty("reinforcements").EnumerateArray()
+            .ToDictionary(item => item.GetProperty("id").GetInt32());
+        var associations = written[20].GetProperty("storedSubtype9Associations");
+        Assert.Equal<int>([23, 22, 98, 21], associations.GetProperty("relatedSetIds").EnumerateArray().Select(id => id.GetInt32()));
+        Assert.Equal<int>([10, 94], associations.GetProperty("partIds").EnumerateArray().Select(id => id.GetInt32()));
+        var emptyAssociations = written[21].GetProperty("storedSubtype9Associations");
+        Assert.Equal(0, emptyAssociations.GetProperty("relatedSetIds").GetArrayLength());
+        Assert.Equal(0, emptyAssociations.GetProperty("partIds").GetArrayLength());
+        Assert.False(written[22].TryGetProperty("storedSubtype9Associations", out _));
+        Assert.False(written[23].TryGetProperty("storedSubtype9Associations", out _));
     }
 
     [Fact]
@@ -1325,7 +1343,7 @@ public sealed class ReinforcementTests
             Synthetic.Db1Section(10, 64, [1], (4, Body(64, (0, 10)), 1, 2)),
             Synthetic.Db1Section(102, 60, [1],
                 (4, Body(60, (0, 53), (8, 1), (20, 21)), 1, 2),
-                (4, Body(60, (0, 52), (4, 53), (8, 1), (20, 23)), 1, 2),
+                (4, Body(60, (0, 52), (4, 53), (8, 3), (20, 23), (24, 22), (28, 98)), 1, 2),
                 (4, Body(60, (0, 54), (8, 2), (20, 10), (24, 94)), 1, 2)),
             Synthetic.Db1Section(145, 12, [1],
                 (4, Body(12, (0, 20), (4, 52), (8, parts)), 1, 2),
