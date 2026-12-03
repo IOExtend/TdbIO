@@ -113,6 +113,42 @@ public class ModelBoltFrameTests
         }
     }
 
+    [Fact]
+    public void IntersectsThePositionedRectangularMemberAndOmitsBoundaryContacts()
+    {
+        var part = RectangularMember(widthOffset: -4);
+        var member = Assert.IsType<ModelRectangularMemberGeometry>(part.ResolveRectangularMemberGeometry());
+        Assert.Equal(new ModelVector3D(1.5, 1, -4), member.StartCenter);
+        Assert.Equal(new ModelVector3D(8.5, 1, -4), member.EndCenter);
+
+        var bolt = Bolt(part, default, -6, -2, 6, 1,
+            extraPoints: [new(new(1.5, 1, 0), 0), new(new(9, 1, 0), 0), new(new(7, 1, 0), 1), new(new(7, 1, 0), 0)]);
+
+        Assert.Collection(bolt.ResolveBasePassages(),
+            passage => Assert.Equal(new ModelBoltBasePassage(0, part, new(6, 1, -2), new(6, 1, -6)), passage),
+            passage => Assert.Equal(new ModelBoltBasePassage(4, part, new(7, 1, -2), new(7, 1, -6)), passage));
+    }
+
+    [Fact]
+    public void IntersectsBothPartKindsWhenAPlateDeterminesTheFrame()
+    {
+        var plate = Bolt(default, -9, -7, left: 4, right: 10, bottom: -2, top: 2, localX: 5, localY: 0).Penetrations[0];
+        var member = Bolt(RectangularMember(widthOffset: -4, id: 15), default, -6, -2, 5, 0).Penetrations[0];
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0),
+            [member.First, member.Second, plate.First, plate.Second], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 0, 0), 0), new(new(9, 0, 0), 0)]),
+            Penetrations = [member, plate]
+        };
+
+        Assert.Collection(bolt.ResolveBasePassages(),
+            passage => Assert.Equal(new ModelBoltBasePassage(0, member.First.Part!, new(5, 0, -2), new(5, 0, -6)), passage),
+            passage => Assert.Equal(new ModelBoltBasePassage(0, plate.First.Part!, new(5, 0, -7), new(5, 0, -9)), passage),
+            passage => Assert.Equal(new ModelBoltBasePassage(1, plate.First.Part!, new(9, 0, -7), new(9, 0, -9)), passage));
+        Assert.All(bolt.ResolvePlatePassages(), passage => Assert.Same(plate.First.Part, passage.Part));
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
         double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {
@@ -127,8 +163,8 @@ public class ModelBoltFrameTests
         ModelVector3D[] Face(double z) => [new(left, bottom, z), new(right, bottom, z), new(right, top, z), new(left, top, z)];
     }
 
-    private static ModelPart RectangularMember(double widthOffset) =>
-        new(14, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+    private static ModelPart RectangularMember(double widthOffset, int id = 14) =>
+        new(id, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
             new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
         {
             LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),

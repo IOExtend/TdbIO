@@ -5,52 +5,80 @@ internal static class BoltReferenceFrameReader
     private const double FaceTolerance = 1e-5;
     private const double AxisTolerance = 1e-6;
 
-    public static ModelBoltFrame? Resolve(ModelBolt bolt) => Resolve(bolt, out _, allowRectangularMembers: true);
+    public static ModelBoltFrame? Resolve(ModelBolt bolt) => Resolve(bolt, allowRectangularMembers: true);
 
-    public static IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages(ModelBolt bolt)
+    public static IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages(ModelBolt bolt) =>
+        EnumeratePassages(bolt, includeRectangularMembers: false)
+            .Select(pass => new ModelBoltPlatePassage(pass.PatternPointIndex, pass.Part, pass.First, pass.Second))
+            .ToList().AsReadOnly();
+
+    public static IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages(ModelBolt bolt) =>
+        EnumeratePassages(bolt, includeRectangularMembers: true).ToList().AsReadOnly();
+
+    private static IEnumerable<ModelBoltBasePassage> EnumeratePassages(ModelBolt bolt, bool includeRectangularMembers)
     {
-        if (bolt.StoredPointList?.Points is not { Count: > 0 } points)
-            return [];
+        if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
+            Resolve(bolt, allowRectangularMembers: includeRectangularMembers) is not { } frame)
+            yield break;
 
-        if (Resolve(bolt, out var references) is not { } frame)
-            return [];
-
-        var parts = references.Select(pass => pass.First.Part!).Where(part => !part.IsCuttingOperand)
-            .DistinctBy(part => part.Id).ToArray();
-        var passages = new List<ModelBoltPlatePassage>();
+        var parts = ReadPassageParts(bolt, frame, includeRectangularMembers);
         for (int index = 0; index < points.Count; index++)
         {
             var point = points[index];
             if (point is not { Code: 0, Position.Z: 0 } || point.Parameters != default)
                 continue;
 
-            foreach (var part in parts)
+            foreach (var (part, plate, member) in parts)
             {
-                if (IntersectPlate(frame, point.Position, part.CenteredPlateGeometry!) is { } ends)
-                    passages.Add(new(index, part, ends.First, ends.Second));
+                var segment = plate is null ? member?.Intersect(frame, point.Position, FaceTolerance) :
+                    IntersectPlate(frame, point.Position, plate);
+                if (segment is { } ends)
+                    yield return new(index, part, ends.First, ends.Second);
             }
         }
-        return passages.AsReadOnly();
     }
 
-    private static ModelBoltFrame? Resolve(ModelBolt bolt, out ModelBoltPenetration[] references,
-        bool allowRectangularMembers = false)
+    private static List<(ModelPart Part, ModelPlateGeometry? Plate, RectangularBoltReference? Member)> ReadPassageParts(
+        ModelBolt bolt, ModelBoltFrame frame, bool includeRectangularMembers)
     {
-        references = [];
+        var parts = new List<(ModelPart, ModelPlateGeometry?, RectangularBoltReference?)>();
+        var includedIds = new HashSet<int>();
+        foreach (var reference in bolt.Penetrations)
+        {
+            if (reference.First.Part is not { IsCuttingOperand: false } part || includedIds.Contains(part.Id))
+                continue;
+
+            // The resolved frame already agrees with every available straight plate reference.
+            if (IsPlateReference(reference))
+                parts.Add((part, part.CenteredPlateGeometry!, null));
+            else if (includeRectangularMembers && RectangularBoltReference.Read(reference) is { } member &&
+                member.Matches(frame, FaceTolerance, AxisTolerance))
+                parts.Add((part, null, member));
+            else
+                continue;
+
+            includedIds.Add(part.Id);
+        }
+        return parts;
+    }
+
+    private static bool IsPlateReference(ModelBoltPenetration passage) =>
+        passage.FirstLocalPoint.HasValue && passage.SecondLocalPoint.HasValue &&
+        passage.First.Part?.CenteredPlateGeometry is { Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 };
+
+    private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowRectangularMembers)
+    {
         if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true, DepthOffset: 0 } position ||
             bolt.FirstPoint is not { } first || bolt.SecondPoint is not { } second ||
             new ModelVector3D(second.X - first.X, second.Y - first.Y, second.Z - first.Z).Unit() is not { } x)
             return null;
 
-        references = bolt.Penetrations.Where(pass => pass.FirstLocalPoint.HasValue && pass.SecondLocalPoint.HasValue &&
-            pass.First.Part?.CenteredPlateGeometry is { Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 }).ToArray();
+        var plates = bolt.Penetrations.Where(IsPlateReference).ToArray();
         var origin = new ModelVector3D(first.X, first.Y, first.Z);
-        if (references.Length != 0)
-        {
-            var plates = references;
+        if (plates.Length != 0)
             return ResolveCandidates(origin, x, position, [plates[0].First.Part!.CenteredPlateGeometry!.Normal],
                 frame => plates.All(pass => Matches(frame, pass)));
-        }
+
         if (!allowRectangularMembers)
             return null;
 

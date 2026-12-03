@@ -485,6 +485,13 @@ the plate and gives the two model-space intersections in descending local Z.
 Axes outside or touching the contour are omitted. The result describes the
 base plate geometry before any cuts and gives no hole diameter.
 
+`ModelBolt.ResolveBasePassages()` also intersects the saved bolt axes with
+supported straight rectangular members. A `ModelBoltBasePassage` gives the point
+index, linked part and the two endpoints in descending local Z. This uses the
+same positioned geometry that `ModelPart.ResolveRectangularMemberGeometry()`
+returns to the scene adapter. The member geometry is in model millimetres,
+before cuts and end fittings.
+
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
 objects to bolt groups by view and GUID. For a face-on snapshot view, it
 returns the saved circle or arc centers when all of them match the modeled

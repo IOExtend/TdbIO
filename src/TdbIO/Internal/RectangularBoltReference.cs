@@ -6,33 +6,17 @@ internal sealed record RectangularBoltReference(
     internal static RectangularBoltReference? Read(ModelBoltPenetration passage)
     {
         if (passage.FirstLocalPoint is not { } first || passage.SecondLocalPoint is not { } second ||
-            passage.First.Part is not
-            {
-                Type: 2, Subtype: 0, IsCuttingOperand: false, StartPoint: { } start, EndPoint: { } end,
-                RectangularSection: { } section, RectangularSectionPlacement: { } placement, LocalFrame.Axes: { } axes
-            })
+            passage.First.Part is not { IsCuttingOperand: false } part ||
+            part.ResolveRectangularMemberGeometry() is not { } member)
             return null;
 
-        var origin = new ModelVector3D(start.X, start.Y, start.Z);
-        var direction = RelativeTo(new(end.X, end.Y, end.Z), origin);
-        if (direction.Unit() is not { } along || axes.FirstDirection.Unit() is not { } savedAlong ||
-            axes.SecondDirection.Unit() is not { } savedHeight)
-            return null;
-
-        const double directionTolerance = 1e-8;
-        double length = direction.Dot(along);
-        if (!(length >= 0.001) || !(length + placement.EndOffset - placement.StartOffset >= 0.001) ||
-            !(along.Dot(savedAlong) >= 1 - directionTolerance) || !(Math.Abs(along.Dot(savedHeight)) <= directionTolerance) ||
-            along.Cross(savedHeight).Unit() is not { } widthAxis)
-            return null;
-
-        var heightAxis = along.Cross(widthAxis);
-        double halfHeight = section.Height / 2, halfWidth = section.Width / 2;
-        return new(origin, first, second,
+        double length = RelativeTo(member.EndCenter, member.StartCenter).Dot(member.Axis);
+        double halfHeight = member.Section.Height / 2, halfWidth = member.Section.Width / 2;
+        return new(member.StartCenter, first, second,
         [
-            new(along, placement.StartOffset, length + placement.EndOffset),
-            new(heightAxis, -placement.HeightOffset - halfHeight, -placement.HeightOffset + halfHeight),
-            new(widthAxis, placement.WidthOffset - halfWidth, placement.WidthOffset + halfWidth)
+            new(member.Axis, 0, length),
+            new(member.HeightAxis, -halfHeight, halfHeight),
+            new(member.WidthAxis, -halfWidth, halfWidth)
         ]);
     }
 
@@ -53,6 +37,40 @@ internal sealed record RectangularBoltReference(
                 opposing = true;
         }
         return opposing;
+    }
+
+    internal (ModelVector3D First, ModelVector3D Second)? Intersect(ModelBoltFrame frame, ModelVector3D point, double tolerance)
+    {
+        var localOrigin = RelativeTo(frame.ToModelPoint(point), Origin);
+        double low = double.NegativeInfinity, high = double.PositiveInfinity;
+        foreach (var face in Faces)
+        {
+            double offset = localOrigin.Dot(face.Normal);
+            double rate = frame.AxisZ.Dot(face.Normal);
+            if (rate == 0)
+            {
+                if (!(offset > face.Minimum + tolerance && offset < face.Maximum - tolerance))
+                    return null;
+                continue;
+            }
+
+            double a = (face.Minimum - offset) / rate, b = (face.Maximum - offset) / rate;
+            low = Math.Max(low, Math.Min(a, b));
+            high = Math.Min(high, Math.Max(a, b));
+        }
+
+        if (!double.IsFinite(low) || !double.IsFinite(high) || !(high - low > tolerance))
+            return null;
+
+        // A line that only touches an edge or runs along a face does not pass through the prism.
+        var middle = RelativeTo(frame.ToModelPoint(point with { Z = low + (high - low) / 2 }), Origin);
+        foreach (var face in Faces)
+        {
+            double offset = middle.Dot(face.Normal);
+            if (!(offset > face.Minimum + tolerance && offset < face.Maximum - tolerance))
+                return null;
+        }
+        return (frame.ToModelPoint(point with { Z = high }), frame.ToModelPoint(point with { Z = low }));
     }
 
     private static ModelVector3D RelativeTo(ModelVector3D point, ModelVector3D origin) =>

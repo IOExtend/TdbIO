@@ -1014,7 +1014,9 @@ public sealed partial class TdbSceneReaderTests
             Vector3d normal = Vector3d.Cross(b - a, c - a);
             for (int j = i; j < i + 3; j++)
                 Assert.True(Vector3d.Dot(normal, mesh.Normals[mesh.Indices[j]]) > 0);
-            if (a.X == endX && b.X == endX && c.X == endX)
+            const double planeTolerance = 1e-12;
+            if (Math.Abs(a.X - endX) <= planeTolerance && Math.Abs(b.X - endX) <= planeTolerance &&
+                Math.Abs(c.X - endX) <= planeTolerance)
                 area += normal.X / 2;
             AddEdge(a, b);
             AddEdge(b, c);

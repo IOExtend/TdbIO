@@ -500,6 +500,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>Offsets of the center and end faces for a supported rectangular section placement.</summary>
     public ModelRectangularSectionPlacement? RectangularSectionPlacement { get; internal init; }
 
+    /// <summary>Resolves the base geometry of a supported straight rectangular member before cuts and fittings.</summary>
+    public ModelRectangularMemberGeometry? ResolveRectangularMemberGeometry() => Internal.RectangularMemberReader.Read(this);
+
     /// <summary>The center offsets for a supported rectangular section on a horizontal polybeam arc.</summary>
     public ModelPolybeamRectangularPlacement? PolybeamRectangularPlacement { get; internal init; }
 
@@ -609,6 +612,13 @@ public sealed class ModelBolt : ModelObject
     /// <returns>The intersections in stored point order, then in first reference order within each point.</returns>
     public IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages() =>
         Internal.BoltReferenceFrameReader.ResolvePlatePassages(this);
+
+    /// <summary>Intersects individual stored bolt axes with the uncut geometry of supported linked parts.</summary>
+    /// <remarks>Includes straight-edged plates and straight rectangular members confirmed by the reference penetration.
+    /// Omits unsupported points, unresolved geometry and boundary-only contacts.</remarks>
+    /// <returns>The intersections in stored point order, then in first confirmed reference order within each point.</returns>
+    public IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages() =>
+        Internal.BoltReferenceFrameReader.ResolveBasePassages(this);
 
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
