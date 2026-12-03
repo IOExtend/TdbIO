@@ -162,6 +162,65 @@ public sealed class Db1ModificationEventTests
         Assert.All(document.ReadModificationEvents(), item => Assert.Null(item.TimeReference));
     }
 
+    [Fact]
+    public void ResolvesCodeFourPourAssignmentAndEarlierUnassignedRelation()
+    {
+        var document = Model(
+            Db1Section(16, 60, [1],
+                (4, Body(60, 501, 99, 30, 0), 5, 21),
+                (4, Body(60, 502, 99, 31, 60), 6, 25),
+                (4, Body(60, 503, 99, 32, 61), 7, 29),
+                (4, Body(60, 504, 16, 31, 60), 8, 25),
+                (12, Body(60, 505, 99, 31, 0), 9, 25)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 23, 31, 4, 0, 22), 24, 24),
+                (4, Body(20, 27, 32, 4, 0, 26), 28, 28),
+                (4, Body(20, 19, 30, 4, 0, 18), 20, 20)));
+
+        var events = document.ReadModificationEvents().ToArray();
+
+        Assert.Equal(502, events[0].UpdatedPourAssignmentRow!.Value.AsRelation().Id);
+        Assert.Equal(60, events[0].UpdatedPourAssignmentRow!.Value.AsRelation().Id2);
+        Assert.Equal(new Db1ModificationTimeReference(16, events[2].UpdatedPourAssignmentRow!.Value), events[0].TimeReference);
+        Assert.Equal(503, events[1].UpdatedPourAssignmentRow!.Value.AsRelation().Id);
+        Assert.Null(events[1].TimeReference);
+        Assert.Null(events[2].TimeReference);
+        Assert.Null(events[0].DependencyTableKey);
+        Assert.Equal(events[0], Assert.Single(document.ReadModel().GetModificationEvents(31)));
+    }
+
+    [Fact]
+    public void LeavesAmbiguousOrUnconfirmedPourWritesUnresolved()
+    {
+        var document = Model(
+            Db1Section(16, 60, [1],
+                (4, Body(60, 501, 99, 30, 0), 5, 21),
+                (4, Body(60, 502, 99, 30, 70), 6, 21),
+                (4, Body(60, 503, 99, 31, 60), 7, 25),
+                (4, Body(60, 504, 99, 32, 0), 8, 29),
+                (4, Body(60, 505, 99, 33, 0), 33, 33),
+                (4, Body(60, 506, 99, 34, 0), 9, 41),
+                (4, Body(60, 507, 99, 35, 0), 10, 41),
+                (4, Body(60, 508, 99, 36, 80), 11, 45)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 19, 30, 4, 0, 18), 20, 20),
+                (4, Body(20, 23, 31, 4, 0, 22), 24, 24),
+                (4, Body(20, 27, 32, 4, 0, 27), 28, 28),
+                (4, Body(20, 31, 33, 4, 0, 30), 32, 32),
+                (4, Body(20, 39, 34, 4, 0, 38), 40, 40),
+                (4, Body(20, 40, 35, 4, 0, 38), 40, 40),
+                (4, Body(20, 43, 36, 4, 0, 42), 44, 44)));
+
+        var events = document.ReadModificationEvents().ToArray();
+
+        Assert.Null(events[0].UpdatedPourAssignmentRow);
+        Assert.NotNull(events[1].UpdatedPourAssignmentRow);
+        Assert.Null(events[2].UpdatedPourAssignmentRow);
+        Assert.Null(events[3].UpdatedPourAssignmentRow);
+        Assert.All(events[4..], item => Assert.NotNull(item.UpdatedPourAssignmentRow));
+        Assert.All(events, item => Assert.Null(item.TimeReference));
+    }
+
     private static Db1Document Model(params byte[][] sections)
     {
         byte[] data = Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]);

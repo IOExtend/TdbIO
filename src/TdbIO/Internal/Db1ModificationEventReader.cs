@@ -15,6 +15,7 @@ internal static class Db1ModificationEventReader
         if (events.Count == 0) yield break;
         var eventsById = events.ToLookup(row => Bytes.I32(row.Body.Span, 0));
         var timeReferences = Db1ModificationTimeReferenceReader.Create(sections, events);
+        var pourModifications = Db1PourModificationReader.Read(sections, events);
         var objects = sections
             .Where(section => section.Key == ObjectRow.TableKey && section.RowSize == ObjectRow.ExpectedRowSize)
             .SelectMany(section => section.Rows)
@@ -67,9 +68,18 @@ internal static class Db1ModificationEventReader
                  (long)modification.ModTime - 1 == target.Row.DeletionTimeId))
                 timeReference = new Db1ModificationTimeReference(target.TableKey, target.Row);
 
+            TableRow? pourAssignment = null;
+            if (pourModifications.TryGetValue(row.Offset, out var pourModification))
+            {
+                pourAssignment = pourModification.Assignment;
+                if (pourModification.TimeReference is { } previousAssignment)
+                    timeReference = new Db1ModificationTimeReference(RelationRow.TableKey, previousAssignment);
+            }
+
             yield return new Db1ModificationEvent(row, modification, modelObject, dependency?.TableKey, dependency?.Row)
             {
                 TimeReference = timeReference,
+                UpdatedPourAssignmentRow = pourAssignment,
             };
         }
     }

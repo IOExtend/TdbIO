@@ -119,6 +119,14 @@ match the trailing TimeId of supported model tables. Initialization codes 103, 1
 saved identifier, marker and applicable TimeId. For codes 52 and 53, the resolved
 dependency is also the time reference when one of its TimeIds matches.
 
+For code 4, `UpdatedPourAssignmentRow` resolves a type 99 relation from table 16.
+The event's stored time must be two less than its creation TimeId. The relation
+must match the event's object ID and marker, and its trailing TimeId must be one
+more than the event's creation TimeId and later than the relation's own creation.
+`TimeReference` can also identify the earlier unassigned relation of a different
+object when that row is confirmed by another code 4 event and its trailing TimeId
+matches `Modification.ModTime - 1` uniquely.
+
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
