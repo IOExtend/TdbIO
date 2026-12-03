@@ -7,7 +7,11 @@ namespace TdbIO;
 public sealed record ModelReinforcementSubtype9Definition(
     ReinforcementSubtype9Attributes? Attributes,
     IReadOnlyList<ReinforcementSubtype9Element> Elements8,
-    IReadOnlyList<ReinforcementSubtype9Element> Elements12);
+    IReadOnlyList<ReinforcementSubtype9Element> Elements12)
+{
+    /// <summary>The object's coordinate system from tables 3 and 47, when both rows are resolved.</summary>
+    public ModelReinforcementFrame? StoredFrame { get; internal init; }
+}
 
 /// <summary>The resolved text values and a stored scalar of a table 114 row.</summary>
 /// <param name="Id">The attribute row identifier.</param>

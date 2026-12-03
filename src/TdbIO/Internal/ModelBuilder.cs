@@ -540,7 +540,7 @@ internal static class ModelBuilder
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         LinkReinforcementHosts(sections, reinforcements, FindObject);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
-        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints);
+        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
 
         // 9. All objects list
         var allObjects = new List<ModelObject>(assemblies.Count + parts.Count + bolts.Count + welds.Count + remainingObjectsById.Count);

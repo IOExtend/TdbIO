@@ -606,6 +606,9 @@ stored definition for interoperability. Bar placement and final geometry remain 
 Each table 117 element can also expose `StoredSettings`. It gives the table 150 link,
 the referenced table 51 settings identifiers and raw fields at bytes 20 and 24, and the
 table 52 scalars in their original order, including zero entries and linked continuation blocks.
+`StoredFrame` exposes the object's origin from table 3 and its normalized axes from table 47.
+`StoredFrame.Value.ToModelPoint(point)` applies this frame to an explicitly supplied local point.
+Element point lists still expose the coordinates as stored.
 
 For parts, `PositionNumber` and the JSON field `positionNumber` expose the stored `FPos`.
 When the series start and `FPos` are positive, `FabricationPositionNumber` and

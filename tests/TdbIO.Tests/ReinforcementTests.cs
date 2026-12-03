@@ -103,6 +103,32 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ResolvesSubtype9FrameWithoutChangingTheStoredPoints()
+    {
+        var model = OpenSubtype9().ReadModel();
+        var definition = model.FindReinforcement(20)!.StoredSubtype9Definition!;
+        var frame = Assert.IsType<ModelReinforcementFrame>(definition.StoredFrame);
+        Assert.Equal(new ModelVector3D(100, 200, 300), frame.Origin);
+        Assert.Equal(new ModelVector3D(0, 1, 0), frame.AxisX);
+        Assert.Equal(new ModelVector3D(-1, 0, 0), frame.AxisY);
+        Assert.Equal(new ModelVector3D(0, 0, 1), frame.AxisZ);
+        var point = Assert.Single(definition.Elements8[1].Points!).Position;
+        Assert.Equal(new ModelVector3D(2, 3, 4), point);
+        Assert.Equal(new ModelVector3D(97, 202, 304), frame.ToModelPoint(point));
+        Assert.Null(model.FindReinforcement(21)!.StoredSubtype9Definition!.StoredFrame);
+    }
+
+    [Fact]
+    public void ReportsAnInvalidSubtype9OriginAtTheStoredCoordinate()
+    {
+        var document = OpenSubtype9(originX: double.NaN);
+        TableRow origin = document.ReadTables().Single(section => section.Key == 3).Rows[0];
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(origin.Offset + 9, error.Offset);
+        Assert.Contains("finite", error.Message);
+    }
+
+    [Fact]
     public void ReadsSubtype9PointsWhenTheLinkedSettingsAreInactive()
     {
         var document = OpenSubtype9(settingsMarker: 12);
@@ -511,8 +537,12 @@ public sealed class ReinforcementTests
     }
 
     private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42,
-        int valueContinuation = 83, byte settingsMarker = 4)
+        int valueContinuation = 83, byte settingsMarker = 4, double originX = 100)
     {
+        byte[] frame = Body(40, (0, 20), (4, 60));
+        WriteDoubles(frame, 8, originX, 200, 300);
+        byte[] axes = Body(52, (48, 60));
+        WriteDoubles(axes, 0, 0, 2, 0, -4, 0, 0);
         byte[] attributes = Body(58, (0, 70), (8, 71), (12, 72), (16, 73), (20, 74));
         WriteDoubles(attributes, 24, 25.5);
         byte[] firstValues = Body(120, (0, 82), (4, valueContinuation), (8, 2));
@@ -525,9 +555,11 @@ public sealed class ReinforcementTests
                 (4, Identity(20, 47, subtype: 9), 1, 2),
                 (4, Identity(21, 47, subtype: 9), 1, 2),
                 (4, Identity(22, 47), 1, 2)),
+            Synthetic.Db1Section(3, 40, [1], (4, frame, 1, 2)),
             Synthetic.Db1Section(36, 456, [1],
                 (4, PointList(91, 0, 2, 3, 4), 1, 2),
                 (4, PointList(92, 40, 5, 6, 7), 1, 2)),
+            Synthetic.Db1Section(47, 52, [1], (4, axes, 1, 2)),
             Synthetic.Db1Section(50, 45, [1],
                 (4, Synthetic.StringPoolChunk(71, 0, "bar family"u8), 1, 2),
                 (4, Synthetic.StringPoolChunk(72, 0, "unknown"u8), 1, 2),

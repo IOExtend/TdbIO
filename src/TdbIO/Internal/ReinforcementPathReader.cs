@@ -29,20 +29,25 @@ internal static class ReinforcementPathReader
     internal static IReadOnlyList<ModelVector3D> Read(int id, long linkOffset, CoordsysRow coordinates, long originOffset,
         TableRow axesRow, ILookup<int, TableRow> blocks)
     {
-        var origin = new ModelVector3D(
-            Finite(coordinates.X, originOffset + 8), Finite(coordinates.Y, originOffset + 16),
-            Finite(coordinates.Z, originOffset + 24));
-        var (x, y, z) = ReadBasis(axesRow);
+        var frame = ReadFrame(coordinates, originOffset, axesRow);
 
         var points = new List<ModelVector3D>();
         foreach (var (point, offset) in ReadPoints(id, linkOffset, blocks))
         {
+            ModelVector3D transformed = frame.ToModelPoint(point);
             points.Add(new ModelVector3D(
-                Finite(origin.X + point.X * x.X + point.Y * y.X + point.Z * z.X, offset),
-                Finite(origin.Y + point.X * x.Y + point.Y * y.Y + point.Z * z.Y, offset),
-                Finite(origin.Z + point.X * x.Z + point.Y * y.Z + point.Z * z.Z, offset)));
+                Finite(transformed.X, offset), Finite(transformed.Y, offset), Finite(transformed.Z, offset)));
         }
         return points.AsReadOnly();
+    }
+
+    internal static ModelReinforcementFrame ReadFrame(CoordsysRow coordinates, long originOffset, TableRow axesRow)
+    {
+        var origin = new ModelVector3D(
+            Finite(coordinates.X, originOffset + 8), Finite(coordinates.Y, originOffset + 16),
+            Finite(coordinates.Z, originOffset + 24));
+        var (x, y, z) = ReadBasis(axesRow);
+        return new ModelReinforcementFrame(origin, x, y, z);
     }
 
     internal static ModelVector3D TransformVector(TableRow axesRow, ModelVector3D local)

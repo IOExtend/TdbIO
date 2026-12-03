@@ -2,8 +2,10 @@ namespace TdbIO.Internal;
 
 /// <summary>Resolves the stored definition of type-47, subtype-9 reinforcement.</summary>
 internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> sections,
-    IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints)
+    IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints,
+    ILookup<int, TableRow> directions)
 {
+    private readonly ILookup<int, TableRow> origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
     private readonly ILookup<int, TableRow> attributes = TableRowIndex.Create(sections, 114, 58);
     private readonly ILookup<int, TableRow> blocks = TableRowIndex.Create(sections, 102, 60);
     private readonly ILookup<int, TableRow> elements8 = TableRowIndex.Create(sections, 115, 28, alternateRowSize: 32);
@@ -15,28 +17,41 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
         ReinforcementPathReader.PointRowSize);
 
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelReinforcement> reinforcements,
-        IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints)
+        IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints,
+        ILookup<int, TableRow> directions)
     {
         if (!reinforcements.Any(reinforcement => reinforcement.Subtype == 9)) return;
         var definitions = TableRowIndex.Create(sections, 113, 28, alternateRowSize: 36);
         if (definitions.Count == 0) return;
 
-        var reader = new ReinforcementSubtype9Reader(sections, stringPool, geometryPoints);
+        var reader = new ReinforcementSubtype9Reader(sections, stringPool, geometryPoints, directions);
         foreach (var reinforcement in reinforcements)
         {
             if (reinforcement.Subtype == 9 && TableRowIndex.FindUnique(definitions, reinforcement.Id) is { } definition)
-                reinforcement.StoredSubtype9Definition = reader.ReadDefinition(definition);
+                reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition);
         }
     }
 
-    private ModelReinforcementSubtype9Definition? ReadDefinition(TableRow definition)
+    private ModelReinforcementSubtype9Definition? ReadDefinition(int id, TableRow definition)
     {
         var body = definition.Body.Span;
         if (body[16..].IndexOfAnyExcept((byte)0) >= 0) return null;
 
         return new ModelReinforcementSubtype9Definition(ReadAttributes(Bytes.I32(body, 4)),
             ReadElements(definition, 8, elements8, hasSettingsLink: false),
-            ReadElements(definition, 12, elements12, hasSettingsLink: true));
+            ReadElements(definition, 12, elements12, hasSettingsLink: true))
+        {
+            StoredFrame = ReadFrame(id),
+        };
+    }
+
+    private ModelReinforcementFrame? ReadFrame(int id)
+    {
+        if (TableRowIndex.FindUnique(origins, id) is not { } origin) return null;
+        CoordsysRow coordinates = origin.AsCoordsys();
+        return TableRowIndex.FindUnique(directions, coordinates.AttrId) is { } basis
+            ? ReinforcementPathReader.ReadFrame(coordinates, origin.Offset + 1, basis)
+            : null;
     }
 
     private ReinforcementSubtype9Attributes? ReadAttributes(int id)
