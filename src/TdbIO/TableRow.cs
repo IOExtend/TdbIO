@@ -110,6 +110,9 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="ReinforcementNumberingRow"/> (table 96, size 44).</summary>
     public ReinforcementNumberingRow AsReinforcementNumbering() => ReinforcementNumberingRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="ReinforcementSpliceRow"/> (table 78, size 52).</summary>
+    public ReinforcementSpliceRow AsReinforcementSplice() => ReinforcementSpliceRow.Decode(Body.Span);
+
     /// <summary>Decodes the row body as an <see cref="ObjectNumberingRow"/> (table 105, size 12).</summary>
     public ObjectNumberingRow AsObjectNumbering() => ObjectNumberingRow.Decode(this);
 

@@ -597,6 +597,14 @@ The native JSON adds a `reinforcements` array for models with reinforcement obje
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
 
+`TeklaModel.ReinforcementSplices` lists type-74, subtype-0 objects. Each splice retains its
+identity and exposes the unique active table 78 record through `StoredSplice`. The record
+stores both operand IDs in order, the splice type code and the lap length in millimetres.
+`FirstReinforcement` and `SecondReinforcement` resolve those operands when present.
+`ModelReinforcement.Splices` links back to the same instances. Native JSON includes
+`reinforcementSplices` for models with such objects, including stored operand IDs that could
+not be resolved in the model.
+
 `ModelReinforcement.StoredSubtype9Definition` exposes the stored definition for supported
 type-47, subtype-9 objects. It resolves the table 114 text fields and scalar, and follows the
 two table 102 chains in stored order to the table 115 and 117 elements. Each element exposes

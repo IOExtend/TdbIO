@@ -38,6 +38,7 @@ internal static class ModelJsonWriter
         writer.WriteNumber("bolts", model.Bolts.Count);
         writer.WriteNumber("welds", model.Welds.Count);
         if (model.Reinforcements.Count > 0) writer.WriteNumber("reinforcements", model.Reinforcements.Count);
+        if (model.ReinforcementSplices.Count > 0) writer.WriteNumber("reinforcementSplices", model.ReinforcementSplices.Count);
         writer.WriteNumber("objects", model.Objects.Count);
         writer.WriteEndObject();
 
@@ -351,7 +352,35 @@ internal static class ModelJsonWriter
         writer.WriteEndArray();
 
         WriteReinforcements(writer, model.Reinforcements);
+        WriteReinforcementSplices(writer, model.ReinforcementSplices);
         writer.WriteEndObject();
+    }
+
+    private static void WriteReinforcementSplices(Utf8JsonWriter writer, IReadOnlyList<ModelReinforcementSplice> splices)
+    {
+        if (splices.Count == 0) return;
+        writer.WriteStartArray("reinforcementSplices");
+        foreach (var splice in splices)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("id", splice.Id);
+            writer.WriteString("guid", splice.Guid.ToString("D"));
+            if (splice.StoredSplice is { } stored)
+            {
+                writer.WriteNumber("firstReinforcementId", stored.FirstReinforcementId);
+                writer.WriteNumber("secondReinforcementId", stored.SecondReinforcementId);
+                writer.WriteNumber("spliceTypeCode", stored.SpliceTypeCode);
+                WriteFiniteNumber(writer, "lapLength", stored.LapLength, splice.StoredSpliceOffset + 24);
+                writer.WriteNumber("field12", stored.Field12);
+                writer.WriteNumber("field16", stored.Field16);
+                WriteFiniteNumber(writer, "field32", stored.Field32, splice.StoredSpliceOffset + 32);
+                WriteFiniteNumber(writer, "field40", stored.Field40, splice.StoredSpliceOffset + 40);
+                writer.WriteNumber("field48", stored.Field48);
+            }
+            WriteAttributes(writer, splice);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static void WriteReinforcements(Utf8JsonWriter writer, IReadOnlyList<ModelReinforcement> reinforcements)

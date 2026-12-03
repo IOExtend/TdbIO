@@ -475,6 +475,13 @@ internal static class ModelBuilder
                         NumericAttributeOffsets = numericOffsets,
                     };
                 }
+                else if (o is { Type: ModelReinforcementSplice.TypeCode, Subtype: 0 })
+                {
+                    remainingObjectsById[o.Id] = new ModelReinforcementSplice(o, phase, strAttrs, numAttrs)
+                    {
+                        NumericAttributeOffsets = numericOffsets,
+                    };
+                }
                 else
                 {
                     remainingObjectsById[o.Id] = new ModelObject(
@@ -548,6 +555,8 @@ internal static class ModelBuilder
         LinkReinforcementHosts(sections, reinforcements, FindObject);
         LinkReinforcementGeometry(sections, reinforcements, partAxes, stringPool);
         ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes);
+        var reinforcementSplices = remainingObjectsById.Values.OfType<ModelReinforcementSplice>().ToList();
+        LinkReinforcementSplices(sections, reinforcementSplices, FindObject);
         var generatedGroups = remainingObjectsById.Values.OfType<ModelGeneratedReinforcementGroup>().ToList();
         GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering);
 
@@ -563,8 +572,40 @@ internal static class ModelBuilder
         {
             PlaneOperations = LinkPlaneOperations(sections, partAxes, FindObject),
             Reinforcements = reinforcements.AsReadOnly(),
+            ReinforcementSplices = reinforcementSplices.AsReadOnly(),
             GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),
         };
+    }
+
+    private static void LinkReinforcementSplices(IReadOnlyList<TableSection> sections,
+        IReadOnlyList<ModelReinforcementSplice> splices, Func<int, ModelObject?> findObject)
+    {
+        if (splices.Count == 0) return;
+        var rows = TableRowIndex.Create(sections, ReinforcementSpliceRow.TableKey, ReinforcementSpliceRow.ExpectedRowSize);
+        var byReinforcement = new Dictionary<ModelReinforcement, List<ModelReinforcementSplice>>();
+        foreach (var splice in splices)
+        {
+            if (TableRowIndex.FindUnique(rows, splice.Id) is not { } row) continue;
+            var stored = row.AsReinforcementSplice();
+            splice.StoredSplice = stored;
+            splice.StoredSpliceOffset = row.Offset + 1;
+            splice.FirstReinforcement = findObject(stored.FirstReinforcementId) as ModelReinforcement;
+            splice.SecondReinforcement = findObject(stored.SecondReinforcementId) as ModelReinforcement;
+            AddReference(splice.FirstReinforcement, splice);
+            if (splice.SecondReinforcement != splice.FirstReinforcement)
+                AddReference(splice.SecondReinforcement, splice);
+        }
+
+        foreach (var (reinforcement, linked) in byReinforcement)
+            reinforcement.Splices = linked.AsReadOnly();
+
+        void AddReference(ModelReinforcement? reinforcement, ModelReinforcementSplice splice)
+        {
+            if (reinforcement is null) return;
+            if (!byReinforcement.TryGetValue(reinforcement, out var linked))
+                byReinforcement.Add(reinforcement, linked = []);
+            linked.Add(splice);
+        }
     }
 
     private static void LinkReinforcementHosts(IReadOnlyList<TableSection> sections,

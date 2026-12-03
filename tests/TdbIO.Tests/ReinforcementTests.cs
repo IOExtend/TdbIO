@@ -68,6 +68,79 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsSpliceOperandsFromTheUniqueActiveRowAndKeepsUnresolvedIds()
+    {
+        var document = OpenSplices();
+        var model = document.ReadModel();
+        Assert.Equal([30, 31, 32, 33], model.ReinforcementSplices.Select(splice => splice.Id));
+        var first = model.FindReinforcement(20)!;
+        var second = model.FindReinforcement(21)!;
+        var splice = Assert.IsType<ModelReinforcementSplice>(model.FindObject(30));
+        Assert.Same(splice, model.ReinforcementSplices[0]);
+        Assert.Same(first, splice.FirstReinforcement);
+        Assert.Same(second, splice.SecondReinforcement);
+        Assert.Equal([30, 31], first.Splices.Select(item => item.Id));
+        Assert.Same(splice, Assert.Single(second.Splices));
+        Assert.Null(model.ReinforcementSplices[1].SecondReinforcement);
+        Assert.Equal(98, model.ReinforcementSplices[1].StoredSplice?.SecondReinforcementId);
+        Assert.Null(model.ReinforcementSplices[2].StoredSplice);
+        Assert.Null(model.ReinforcementSplices[3].StoredSplice);
+        Assert.IsType<ModelObject>(model.FindObject(34));
+
+        var expected = new ReinforcementSpliceRow(30, 20, 21, 0, 1, 2, 325.5, -9.25, 2, 1);
+        Assert.Equal(expected, splice.StoredSplice);
+        Assert.Equal(expected, document.ReadTables().Single(section => section.Key == 78).AsReinforcementSplices()[0]);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var splices = json.RootElement.GetProperty("reinforcementSplices");
+        Assert.Equal(4, splices.GetArrayLength());
+        Assert.Equal(325.5, splices[0].GetProperty("lapLength").GetDouble());
+        Assert.Equal(98, splices[1].GetProperty("secondReinforcementId").GetInt32());
+        Assert.False(splices[2].TryGetProperty("lapLength", out _));
+    }
+
+    [Fact]
+    public void ReportsANonFiniteSpliceLengthAtItsStoredOffset()
+    {
+        var document = OpenSplices(double.NaN);
+        var model = document.ReadModel();
+        TableRow row = document.ReadTables().Single(section => section.Key == 78).Rows[0];
+        Assert.Equal(row.Offset + 25, Assert.Throws<InvalidDataException>(model.ValidateFiniteNumbers).Offset);
+        Assert.Equal(row.Offset + 25, Assert.Throws<InvalidDataException>(() => model.ToJson()).Offset);
+    }
+
+    private static Db1Document OpenSplices(double length = 325.5)
+    {
+        byte[] Record(int id, int first, int second)
+        {
+            byte[] body = Body(52, (0, id), (4, first), (8, second), (16, 1), (20, 2), (48, 1));
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(24), length);
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(32), -9.25);
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 2);
+            return body;
+        }
+
+        byte[] content = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Identity(20, 47), 1, 2),
+                (4, Identity(21, 47, subtype: 1), 1, 2),
+                (4, Identity(30, 74), 1, 2),
+                (4, Identity(31, 74), 1, 2),
+                (4, Identity(32, 74), 1, 2),
+                (4, Identity(33, 74), 1, 2),
+                (4, Identity(34, 74, subtype: 1), 1, 2)),
+            Synthetic.Db1Section(78, 52, [1],
+                (4, Record(30, 20, 21), 1, 2),
+                (4, Record(31, 20, 98), 1, 2),
+                (12, Record(32, 20, 21), 1, 2),
+                (4, Record(33, 20, 21), 1, 2),
+                (4, Record(33, 21, 20), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(content));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+    }
+
+    [Fact]
     public void ReadsGeneratedReinforcementGroupsAndPreservesUnresolvedMemberIds()
     {
         var model = OpenGeneratedGroups().ReadModel();

@@ -76,6 +76,9 @@ public sealed partial class TeklaModel
     /// <summary>All active reinforcement objects in the model.</summary>
     public IReadOnlyList<ModelReinforcement> Reinforcements { get; internal init; } = [];
 
+    /// <summary>All active type-74, subtype-0 reinforcement splices in the model.</summary>
+    public IReadOnlyList<ModelReinforcementSplice> ReinforcementSplices { get; internal init; } = [];
+
     /// <summary>All active type-10247, subtype-0 generated reinforcement groups in the model.</summary>
     public IReadOnlyList<ModelGeneratedReinforcementGroup> GeneratedReinforcementGroups { get; internal init; } = [];
 
@@ -216,6 +219,17 @@ public sealed partial class TeklaModel
         foreach (var reinforcement in Reinforcements)
         {
             CheckAttributes(reinforcement);
+        }
+
+        foreach (var splice in ReinforcementSplices)
+        {
+            if (splice.StoredSplice is { } stored)
+            {
+                Check("lapLength", stored.LapLength, splice.StoredSpliceOffset + 24);
+                Check("field32", stored.Field32, splice.StoredSpliceOffset + 32);
+                Check("field40", stored.Field40, splice.StoredSpliceOffset + 40);
+            }
+            CheckAttributes(splice);
         }
     }
 }
