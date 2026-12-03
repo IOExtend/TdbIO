@@ -687,8 +687,12 @@ internal static class ModelBuilder
             if (reinforcement.Subtype == 1)
             {
                 bool countInDefinition = reinforcement.Distribution?.DefinitionBarCount is not null;
-                if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition))
+                int family = reinforcement.ReferencePath.Count == 5 &&
+                    reinforcement.Distribution?.SpacingModeCode == ReinforcementDistribution.FlexibleEnds &&
+                    Bytes.I32(settingRow.Body.Span, 28) == 4 ? 4 : 1;
+                if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition, family))
                 {
+                    reinforcement.CoveredStirrup = ReinforcementCoveredStirrup.Read(reinforcement, localFrame, family);
                     reinforcement.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(reinforcement, basis);
                     reinforcement.GroupPlacementCandidate = reinforcement.ExactSpacingCandidates.Count > 0
                         ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
@@ -722,7 +726,7 @@ internal static class ModelBuilder
     }
 
     private static bool HasTranslatedGroupDefinition(TableRow definition, TableRow attribute, TableRow settings,
-        bool countInDefinition)
+        bool countInDefinition, int family = 1)
     {
         ReadOnlySpan<byte> source = definition.Body.Span;
         ReadOnlySpan<byte> flags = settings.Body.Span;
@@ -731,7 +735,7 @@ internal static class ModelBuilder
         return source[8..16].IndexOfAnyExcept((byte)0) < 0 && source[tailOffset..].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(attribute.Body.Span, ReinforcementPathReader.AttributeTailOffset) == 0 &&
             Bytes.I32(flags, 4) == 0 && Bytes.I32(flags, 8) == 7 && Bytes.I32(flags, 16) == 0 &&
-            Bytes.I32(flags, 28) == 1 && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&
+            Bytes.I32(flags, 28) == family && flags[32..44].IndexOfAnyExcept((byte)0) < 0 &&
             Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0;
     }
 

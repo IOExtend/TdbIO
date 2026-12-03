@@ -61,4 +61,38 @@ public sealed class FlexibleReinforcementTests
             new(new(0, 0, 40), new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
         return group;
     }
+
+    [Theory]
+    [InlineData(1, 30, 14, -30, -270, -3810)]
+    [InlineData(4, 0, 12, -270, -570, -3570)]
+    public void AppliesStirrupCoversAndSeparatesTheHooks(int family, double cover, int count,
+        double firstOffset, double nextOffset, double lastOffset)
+    {
+        var offsets = new List<ModelVector3D> { default, new(0, 0, -3840) };
+        for (int i = 0; i < (family == 1 ? 5 : 4); i++)
+            offsets.Add(new(30, 30, cover));
+        offsets.Add(new(25, 25, cover));
+        var group = new ModelReinforcement(default(ObjectRow) with { Id = 1, Type = 47, Subtype = 1 }, 0, null, null, null)
+        {
+            Grade = "A",
+            Size = "8",
+            BendRadii = [16],
+            Hooks = [new(90, 16, 40), new(90, 16, 40)],
+            ReferencePath = [default, new(0, -600, 0), new(600, -600, 0), new(600, 0, 0), default],
+            Distribution = new(6, [300], offsets),
+        };
+        var frame = new ModelReinforcementFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+        group.CoveredStirrup = Assert.IsType<ReinforcementCoveredStirrup>(ReinforcementCoveredStirrup.Read(group, frame, family));
+        group.GroupPlacementCandidate = ReinforcementFlexibleSpacing.Resolve(group, frame);
+        var placement = Assert.IsType<ModelReinforcementGroupPlacement>(group.GroupPlacement);
+        Assert.Equal(count, placement.BarCount);
+        Assert.Equal(firstOffset, placement.GetOffset(0).Z);
+        Assert.Equal(nextOffset, placement.GetOffset(1).Z);
+        Assert.Equal(lastOffset, placement.LastOffset.Z);
+        var path = Assert.IsType<ModelReinforcementPath>(group.GetBentPath(10));
+        Assert.Equal(5, path.Arcs.Count);
+        Assert.Equal(new ModelVector3D(91, -30, 0), path.Vertices[0]);
+        Assert.Equal(new ModelVector3D(30, -91, -11), path.Vertices[^1]);
+        Assert.Null(group.GetBentPath(12));
+    }
 }

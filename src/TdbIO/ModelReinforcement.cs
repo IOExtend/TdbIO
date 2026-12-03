@@ -39,6 +39,8 @@ public sealed class ModelReinforcement : ModelObject
 
     internal bool HasPlainBendDefinition { get; set; }
 
+    internal Internal.ReinforcementCoveredStirrup? CoveredStirrup { get; set; }
+
     /// <summary>Builds a supported bent centerline using the actual diameter in millimetres.
     /// For a group, apply the translations from <see cref="GroupPlacement"/> to this reference centerline.</summary>
     /// <returns>The bent path, or <see langword="null"/> when its layout or dimensions are unsupported.</returns>

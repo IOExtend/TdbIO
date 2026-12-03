@@ -15,6 +15,9 @@ internal static class ReinforcementBendPath
         double radius = innerRadius + halfDiameter;
         if (!(double.IsFinite(radius) && radius > halfDiameter))
             return null;
+
+        if (bar is { CoveredStirrup: { } stirrup, GroupPlacement: not null })
+            return CreateCoveredStirrup(stirrup, radius, halfDiameter, first, last);
         if ((bar.HasPlainBendDefinition || bar.GroupPlacement is not null) && first == default && last == default)
         {
             return bar.ReferencePath switch
@@ -50,6 +53,55 @@ internal static class ReinforcementBendPath
         return new ModelReinforcementPath(
             [a, first.Start, first.End, last.Start, last.End, d],
             [new(1, first.Center, first.Normal, radius, first.Sweep), new(3, last.Center, last.Normal, radius, last.Sweep)]);
+    }
+
+    private static ModelReinforcementPath? CreateCoveredStirrup(ReinforcementCoveredStirrup stirrup, double radius,
+        double halfDiameter, ReinforcementHook first, ReinforcementHook last)
+    {
+        if (Math.Abs(stirrup.FirstHookClearance - halfDiameter) > 0.0001 ||
+            Math.Abs(stirrup.LastHookClearance - halfDiameter) > 0.0001)
+            return null;
+
+        var corners = stirrup.Corners;
+        var a = corners[0];
+        if (UnitSegment(a, corners[1]) is not { } firstLeg || UnitSegment(corners[3], a) is not { } lastLeg)
+            return null;
+
+        double firstRadius = first.InnerRadius + halfDiameter;
+        double lastRadius = last.InnerRadius + halfDiameter;
+        // The overlapping 90-degree hooks use adjacent planes with a millimetre of edge clearance.
+        var shift = Scale(stirrup.PlaneNormal, -(2 * halfDiameter + 1));
+        var lastCorner = Add(a, shift);
+        ModelVector3D[] points =
+        [
+            Subtract(a, Scale(lastLeg.Axis, firstRadius + first.StraightLength)),
+            a, corners[1], corners[2], Add(corners[3], shift), lastCorner,
+            Add(lastCorner, Scale(firstLeg.Axis, lastRadius + last.StraightLength)),
+        ];
+
+        var vertices = new List<ModelVector3D> { points[0] };
+        var arcs = new List<ModelReinforcementArc>();
+        double previousSetback = 0;
+        for (int i = 1; i < points.Length - 1; i++)
+        {
+            if (UnitSegment(points[i - 1], points[i]) is not { } incoming ||
+                UnitSegment(points[i], points[i + 1]) is not { } outgoing ||
+                Length(Cross(incoming.Axis, outgoing.Axis)) <= AngleTolerance)
+                return null;
+
+            double bendRadius = i == 1 ? firstRadius : i == points.Length - 2 ? lastRadius : radius;
+            var bend = Corner(points[i], incoming.Axis, outgoing.Axis, bendRadius);
+            if (!(incoming.Length - previousSetback - bend.Setback > LengthTolerance) ||
+                !(outgoing.Length - bend.Setback > LengthTolerance))
+                return null;
+
+            arcs.Add(new(vertices.Count, bend.Center, bend.Normal, bendRadius, bend.Sweep));
+            vertices.Add(bend.Start);
+            vertices.Add(bend.End);
+            previousSetback = bend.Setback;
+        }
+        vertices.Add(points[^1]);
+        return new(vertices.ToArray(), arcs.ToArray());
     }
 
     private static ModelReinforcementPath? CreateRoundEndedU(ModelReinforcement bar, double radius, double halfDiameter)

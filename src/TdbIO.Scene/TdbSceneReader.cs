@@ -683,7 +683,8 @@ public static class TdbSceneReader
         }
         foreach (var group in additionalStraightGroups)
             AddReinforcementBar(group);
-        foreach (var group in flexibleGroups)
+        // Append the new reference path layouts after the earlier flexible groups.
+        foreach (var group in flexibleGroups.OrderBy(group => group.ReferencePath.Count))
             AddReinforcementBar(group);
 
         void AddReinforcementBar(ModelReinforcement bar)
