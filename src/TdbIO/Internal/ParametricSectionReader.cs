@@ -185,6 +185,11 @@ internal static class ParametricSectionReader
     internal static bool HasUnshiftedSectionPosition(TableRow? positioning) =>
         ReadSectionOffsets(positioning) is { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 };
 
+    internal static int? ReadCatalogOutlineDepthMode(ObjectRow part, PartAttrRow attributes, TableRow? positioning) =>
+        part is { Type: 2, Subtype: 0 } && attributes is { ObjType: 2, Profile: "P", FormType: 60 } &&
+        ReadSectionOffsets(positioning) is { Plane: 1, Depth: 0 or 1, Start: 0, End: 0, Height: 0, Width: 0 } offsets
+            ? offsets.Depth : null;
+
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
         ModelRectangularSection section, bool flatBar, bool cutter, TableRow? positioning)
     {

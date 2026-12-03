@@ -1,0 +1,66 @@
+using Clipper2Lib;
+using IOScene;
+using static TdbIO.Scene.PolygonCapTriangulation;
+
+namespace TdbIO.Scene;
+
+internal static class CatalogOutlineMesh
+{
+    private const double GridUnitsPerMillimetre = 100_000;
+    private const double MaxGridCoordinate = 1e13;
+    private const int CircleSegments = 36;
+
+    internal static SceneGeometry? Create(int id, ModelPart part, ModelPoint start, ModelPoint end,
+        ProfileCatalogOutline outline)
+    {
+        if (part.LocalFrame is not { } local || SectionExtrusionFrame.Create(part, start, end) is not { } frame)
+            return null;
+
+        var rings = new Paths64();
+        var contours = new List<Vector2d[]>();
+        if (!AddRing(outline.Boundary.Select(point => new Vector2d(point.X, -point.Y)).ToArray(), outer: true))
+            return null;
+        foreach (var hole in outline.Holes)
+        {
+            var circle = new Vector2d[CircleSegments];
+            for (int i = 0; i < circle.Length; i++)
+            {
+                var (sin, cos) = Math.SinCos(i * Math.Tau / CircleSegments);
+                circle[i] = new(hole.Center.X + hole.Radius * cos, -hole.Center.Y - hole.Radius * sin);
+            }
+            if (!AddRing(circle, outer: false)) return null;
+        }
+
+        Int128 area = TwiceArea(rings);
+        if (area <= 0 || TriangulateCap(rings, area) is not { } cap)
+            return null;
+
+        var axisStart = new Vector3d(local.Origin.X, local.Origin.Y, local.Origin.Z) * SectionExtrusionFrame.MetresPerMillimetre;
+        Vector3d axisEnd = axisStart + (frame.End - frame.Start);
+        Vector2d[] profile = contours.SelectMany(ring => ring).ToArray();
+        Vector3d[] top = profile.Select(point => frame.At(axisEnd, point)).ToArray();
+        Vector3d[] bottom = profile.Select(point => frame.At(axisStart, point)).ToArray();
+        return ExtrusionMesh.Assemble(id, top, bottom, frame.Axis, contours.Select(ring => ring.Length).ToArray(), cap);
+
+        bool AddRing(Vector2d[] points, bool outer)
+        {
+            var path = new Path64(points.Length);
+            foreach (var point in points)
+            {
+                double x = point.X * GridUnitsPerMillimetre, y = point.Y * GridUnitsPerMillimetre;
+                if (!(Math.Abs(x) <= MaxGridCoordinate && Math.Abs(y) <= MaxGridCoordinate)) return false;
+                path.Add(new((long)Math.Round(x), (long)Math.Round(y)));
+            }
+            Int128 winding = TwiceArea(path);
+            if (winding == 0) return false;
+            if ((winding > 0) != outer)
+            {
+                path.Reverse();
+                Array.Reverse(points);
+            }
+            rings.Add(path);
+            contours.Add(points);
+            return true;
+        }
+    }
+}

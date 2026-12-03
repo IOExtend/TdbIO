@@ -32,10 +32,12 @@ internal static partial class Synthetic
     public static byte[] ProfileCatalogPayload(byte[][] profiles, params byte[][] properties) =>
         ProfileCatalogPayload(profiles, properties, []);
 
-    public static byte[] ProfileCatalogPayload(byte[][] profiles, byte[][] properties, byte[][] definitions) =>
+    public static byte[] ProfileCatalogPayload(byte[][] profiles, byte[][] properties, byte[][] definitions,
+        byte[][]? outlinePoints = null) =>
         Concat(Le32(10), Le32(0), Le32(1068), Le32(definitions.Length), Le32(152), Concat(definitions),
             Le32(0), Le32(16), Le32(properties.Length), Le32(24), Concat(properties),
-            Le32(0), Le32(16), Le32(0), Le32(52), Le32(0), Le32(560), Le32(0), Le32(296),
+            Le32(0), Le32(16), Le32(outlinePoints?.Length ?? 0), Le32(52), Concat(outlinePoints ?? []),
+            Le32(0), Le32(560), Le32(0), Le32(296),
             Le32(profiles.Length), Le32(45), Concat(profiles), [7, 6, 5, 4, 3, 2, 1, 0]);
 
     public static byte[] CatalogName(int id, byte[] name, int related = 0, uint field8 = 0, int field12 = 0)
@@ -56,6 +58,29 @@ internal static partial class Synthetic
 
     public static byte[] CatalogProperty(int id, int code, double value, int field4 = 1, int field12 = 0) =>
         Concat([4], Le32(id), Le32(field4), Le32(code), Le32(field12), Le64(BitConverter.DoubleToUInt64Bits(value)));
+
+    public const string OutlineProfileName = "P12(60X80)";
+
+    public static byte[] CatalogOutlinePayload(bool missingPoint = false, bool openCircle = false, bool repeatedDefinition = false)
+    {
+        const int shape = 6;
+        var points = new List<byte[]>
+        {
+            Point(1, -40, -30), Point(2, 40, -30), Point(3, 40, 15), Point(4, 25, 30), Point(5, -40, 30),
+            Point(1001, -2, -14, 20, 8), Point(1002, -2, 2, 20, 8),
+            Point(1003, 14, 2, 20, 8), Point(1004, 14, -14, 20, openCircle ? 7 : 8),
+        };
+        if (missingPoint) points.RemoveAt(1);
+        var definition = CatalogDefinition(OutlineProfileName, family: 998, shape: shape);
+        return ProfileCatalogPayload([CatalogName(7, Ascii(OutlineProfileName))],
+            [CatalogProperty(7, 2, 60), CatalogProperty(7, 3, 80)],
+            repeatedDefinition ? [definition, definition] : [definition], points.ToArray());
+
+        static byte[] Point(int number, float x, float y, int code = 0, float radius = 0) =>
+            Concat([4], Le32(shape), Ascii("P12"), new byte[21], Le32(number),
+                Le32(BitConverter.SingleToInt32Bits(x)), Le32(BitConverter.SingleToInt32Bits(y)), Le32(code),
+                Le32(BitConverter.SingleToInt32Bits(radius)), Le32(BitConverter.SingleToInt32Bits(radius)));
+    }
 
     /// <summary>One 54-byte text row; <paramref name="text"/> fills the 29-byte text field from the start.</summary>
     public static byte[] TextRow(uint id, uint link, uint tag, byte[] text, uint field13 = 0, byte marker = 0x04)

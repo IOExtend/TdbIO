@@ -300,6 +300,7 @@ internal static class ModelBuilder
                 CatalogShapeId = catalogShapeId,
                 CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position)
                     ? localFrame : null,
+                CatalogOutlineDepthMode = ParametricSectionReader.ReadCatalogOutlineDepthMode(obj, pa, position),
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
                 ISectionPlacement = sectionPlacement,

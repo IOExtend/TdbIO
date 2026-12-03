@@ -548,6 +548,32 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0, 0d)]
+    [InlineData(1, 40d)]
+    public void ExtrudesAStoredCatalogOutlineWithAThroughHole(int depth, double centerDepth)
+    {
+        var axes = new CoordsysAxesRow(3, new(1, 0, 0), new(0, 1, 0));
+        var model = SinglePartModel(Synthetic.OutlineProfileName, new(1, 0, 0, 0), new(2, 1000, 0, 0),
+            type: 2, frame: new(new(0, 30, centerDepth), axes), catalogOutlineDepthMode: depth);
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.CatalogOutlinePayload()));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        var mesh = Assert.Single(result.Document.Geometries);
+
+        Assert.Equal(1, result.CatalogOutlineCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Equal(164, mesh.Indices.Count / 3);
+        double expectedArea = (80 * 60 - .5 * 15 * 15 - 18 * 8 * 8 * Math.Sin(Math.Tau / 36)) * 1e-6;
+        Assert.Equal(expectedArea, ClosedVolume(mesh, Vector3d.UnitX), 12);
+        Assert.Equal(0, mesh.Vertices.Min(point => point.Y), 12);
+        Assert.Equal(0.060, mesh.Vertices.Max(point => point.Y), 12);
+        Assert.Contains(mesh.Vertices, point => Math.Abs(point.Y - .060) < 1e-12 &&
+            Math.Abs(point.Z - (25 + centerDepth) / 1000) < 1e-12);
+        Assert.DoesNotContain(mesh.Vertices, point => Math.Abs(point.Y - .060) < 1e-12 &&
+            Math.Abs(point.Z - (40 + centerDepth) / 1000) < 1e-12);
+    }
+
+    [Theory]
     [InlineData(16, 2779.19, 372531, 4957719, 2604799, true)]
     [InlineData(4, 2930.27, 393133, 5472735, 2827073, true)]
     [InlineData(0, 2944, 400000, 5520725, 2848085, true)]
@@ -1798,7 +1824,7 @@ public sealed class TdbSceneReaderTests
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
         ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null, int id = 101,
-        int? subtypeOverride = null, double? roundDepthOffset = null)
+        int? subtypeOverride = null, double? roundDepthOffset = null, int? catalogOutlineDepthMode = null)
     {
         var part = new ModelPart(
             id: id,
@@ -1827,6 +1853,7 @@ public sealed class TdbSceneReaderTests
             LocalFrame = frame,
             CatalogShapeId = catalogShape?.Id,
             CatalogShapeFrame = catalogShape?.Frame,
+            CatalogOutlineDepthMode = catalogOutlineDepthMode,
             ISectionPlacement = placement,
             TaperedISection = taperedISection,
             RoundSection = roundSection,

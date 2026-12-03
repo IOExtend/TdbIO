@@ -7,6 +7,26 @@ namespace TdbIO.Tests;
 public sealed class ModelStraightSectionTests
 {
     [Theory]
+    [InlineData(60, 1, 0, 30, 0, true)]
+    [InlineData(60, 1, 1, 30, 40, true)]
+    [InlineData(60, 1, 1, 30, 0, false)]
+    [InlineData(60, 0, 0, 30, 0, false)]
+    [InlineData(60, 1, 2, 30, 0, false)]
+    [InlineData(50, 1, 0, 30, 0, false)]
+    public void ResolvesFixedForm60ProfileWhenTheSavedOriginMatchesThePositioning(
+        int form, int plane, int depth, double originHeight, double originDepth, bool resolved)
+    {
+        var part = Assert.Single(Open("P", "12(60X80)", form, plane, depth, 0, 0, 0, startOffset: 0,
+            endOffset: 0, frameHeight: originHeight, frameDepth: originDepth).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(CatalogOutlinePayload()));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.Equal(OutlineProfileName, part.Profile);
+        Assert.Null(part.GetCatalogOutline(null));
+        Assert.Equal(resolved, part.GetCatalogOutline(catalog) is not null);
+    }
+
+    [Theory]
     [InlineData(50, 0, 0, 15f, 15d, true)]
     [InlineData(50, 0, 0, -15f, -15d, true)]
     [InlineData(50, 0, 0, 15f, 10d, false)]

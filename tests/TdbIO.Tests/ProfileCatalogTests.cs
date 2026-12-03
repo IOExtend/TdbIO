@@ -8,6 +8,30 @@ namespace TdbIO.Tests;
 
 public sealed class ProfileCatalogTests
 {
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    public void ReadsFixedOutlineWithAConsecutiveOuterRingAndTangentCircularHole(
+        bool missingPoint, bool openCircle, bool repeatedDefinition, bool supported)
+    {
+        using var stream = new MemoryStream(Gzip(CatalogOutlinePayload(missingPoint, openCircle, repeatedDefinition)));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        Assert.False(catalog.TryGetOutline(OutlineProfileName.ToLowerInvariant(), out _));
+        Assert.Equal(supported, catalog.TryGetOutline(OutlineProfileName, out var section));
+        if (!supported)
+        {
+            Assert.Null(section);
+            return;
+        }
+
+        Assert.NotNull(section);
+        Assert.Equal(new ProfileCatalogDimensions(60, 80), section.Dimensions);
+        Assert.Equal([new(-40, -30), new(40, -30), new(40, 15), new(25, 30), new(-40, 30)], section.Boundary);
+        Assert.Equal(new ProfileCatalogCircle(new(6, -6), 8), Assert.Single(section.Holes));
+    }
+
     [Fact]
     public void ReadsTheStoredCatalogIndexAndPreservesItsSections()
     {

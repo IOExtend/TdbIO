@@ -16,6 +16,7 @@ API between minor releases.
 - The model and scene reconstruct straight-edged form-2 `PL` plates when the stored contour origin confirms a signed depth-1 offset.
 - The model and scene support the signed centered depth offset of solid form-50 `D` sections when confirmed by the stored part origin.
 - Numeric form-82 slab contours tolerate additional normal-coordinate roundoff when the saved reference point confirms the positive face.
+- The profile catalogue reads supported fixed outer contours with circular holes. Scene and HTML extrude these outlines for form-60 `P` members with a confirmed placement.
 - `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
   remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
   `ReadTextSection()` joins drawing text chains, including embedded XML.

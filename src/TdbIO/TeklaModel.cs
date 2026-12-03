@@ -437,6 +437,13 @@ public sealed class ModelPart : ModelObject
     /// <summary>The local frame for an unshifted catalog item, when its saved placement is supported.</summary>
     public ModelPartFrame? CatalogShapeFrame { get; internal init; }
 
+    internal int? CatalogOutlineDepthMode { get; init; }
+
+    /// <summary>Gets the supported fixed profile cross section when the stored placement agrees with the supplied catalogue.</summary>
+    /// <remarks>The local frame origin is the placed start of the section axis.</remarks>
+    public ProfileCatalogOutline? GetCatalogOutline(ProfileCatalogDocument? catalog) =>
+        Internal.ProfileCatalogOutlines.Resolve(this, catalog);
+
     /// <summary>The circular dimensions of a supported straight section or centered round polybeam.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 

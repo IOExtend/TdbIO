@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using TdbIO.Internal;
@@ -22,6 +23,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
     private readonly Dictionary<string, ProfileCatalogRectangularHollowSection> rectangularHollowSectionsByName;
     private readonly Dictionary<string, ProfileCatalogAngleSection> angleSectionsByName;
     private readonly Dictionary<string, ProfileCatalogChannelSection> channelSectionsByName;
+    private readonly Dictionary<string, ProfileCatalogOutline> outlinesByName;
 
     private ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles,
         ProfileCatalogProperty[] properties, ProfileCatalogDefinition[] definitions, int trailerOffset)
@@ -38,6 +40,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         dimensionsByName = IndexDimensions(profiles, properties);
         (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName, angleSectionsByName, channelSectionsByName) =
             ProfileCatalogSections.Index(profiles, definitions, properties);
+        outlinesByName = ProfileCatalogOutlines.Index(sections[5], definitions, dimensionsByName);
     }
 
     internal bool ContainsExactName(string name) => profileNames.Contains(name);
@@ -76,6 +79,10 @@ public sealed class ProfileCatalogDocument : TdbDocument
     /// <summary>Looks up a channel with parallel flanges by exact, case-sensitive name.</summary>
     public bool TryGetParallelChannel(string profileName, out ProfileCatalogChannelSection section) =>
         channelSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up a supported fixed profile outline by exact, case-sensitive name.</summary>
+    public bool TryGetOutline(string profileName, [NotNullWhen(true)] out ProfileCatalogOutline? outline) =>
+        outlinesByName.TryGetValue(profileName, out outline);
 
     /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
     /// Returns false for a missing or repeated name, duplicate dimensions, or a missing or nonpositive dimension.</summary>

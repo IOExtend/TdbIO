@@ -111,6 +111,7 @@ public static class TdbSceneReader
         int catalogChannelSectionCount = 0;
         int taperedISectionCount = 0;
         int catalogShapeCount = 0;
+        int catalogOutlineCount = 0;
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? RoundSectionMesh.FindExtensions(model) : [];
         var joinedOperands = roundExtensions.Values.Select(extension => extension.OperandId).ToHashSet();
@@ -314,6 +315,13 @@ public static class TdbSceneReader
             if (TaperedISectionMesh.Create(nextGeomId, part, start, end) is { } taperedI)
             {
                 if (AddSolidGeometry(taperedI)) taperedISectionCount++;
+                continue;
+            }
+
+            if (part.GetCatalogOutline(options.ProfileCatalog) is { } outline &&
+                CatalogOutlineMesh.Create(nextGeomId, part, start, end, outline) is { } outlineMesh)
+            {
+                if (AddSectionGeometry(outlineMesh)) catalogOutlineCount++;
                 continue;
             }
 
@@ -571,7 +579,7 @@ public static class TdbSceneReader
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
-            catalogShapeCount, parametricAngleSectionCount);
+            catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch
