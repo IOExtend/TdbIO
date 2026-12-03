@@ -65,6 +65,7 @@ API between minor releases.
 - The native model, scene JSON and HTML resolve supported U-shaped bar groups at split wall ends.
 - The native model, scene JSON and HTML resolve supported radial stirrups with end hooks along a circular guide.
 
+- The native API exposes saved numbering relationships with both transaction bounds and their unique active entries.
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 
 - Native readers and JSON export for shape definitions and polygon geometry (`.xml`, `.tez`). Model parts expose the catalog shape GUID for supported items.

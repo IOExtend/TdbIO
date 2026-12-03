@@ -93,6 +93,13 @@ counter value before the first step. Use `FindRange(timeId)` with a row's `Creat
 `DeletionTimeId`. The method returns null outside the surviving ranges. A range can exist with
 `IdMapSequence` equal to zero when it has no associated entry in `IdMap`.
 
+`Db1Document.ReadNumberingReferences()` returns the saved table 105 rows in file order,
+including superseded associations. Each result exposes the original `TableRow` (marker,
+offset and both TimeIds), the decoded association, and the referenced active entry if its
+positive identifier resolves to a unique table 94, 95 or 96 row. Use
+`TeklaModel.GetNumberingReferences(objectId)` to select the rows for a stored identifier,
+including for a generated member. The association's `Field4` remains the original value.
+
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
