@@ -11,6 +11,9 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
 {
     private readonly IReadOnlyList<TableRow>? _groupedDependencyRows;
 
+    /// <summary>The supported row matched by the stored time reference, when it resolves uniquely.</summary>
+    public Db1ModificationTimeReference? TimeReference { get; internal init; }
+
     /// <summary>The matching table 10000212 rows for a code 54 event, in file order.</summary>
     public IReadOnlyList<TableRow> GroupedDependencyRows
     {
@@ -22,8 +25,8 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
     public bool Equals(Db1ModificationEvent other) =>
         Row == other.Row && Modification == other.Modification && ObjectRow == other.ObjectRow &&
         DependencyTableKey == other.DependencyTableKey && DependencyRow == other.DependencyRow &&
-        GroupedDependencyRows.SequenceEqual(other.GroupedDependencyRows);
+        TimeReference == other.TimeReference && GroupedDependencyRows.SequenceEqual(other.GroupedDependencyRows);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Row, Modification, ObjectRow, DependencyTableKey, DependencyRow);
+    public override int GetHashCode() => HashCode.Combine(Row, Modification, ObjectRow, DependencyTableKey, DependencyRow, TimeReference);
 }

@@ -111,6 +111,14 @@ object ID at offset 8 and row marker. The rows retain file order. A grouped matc
 `DependencyTableKey` and leaves `DependencyRow` empty. Unresolved dependencies keep the
 stored reference in `Modification.DependencyId`.
 
+`TimeReference` resolves `Modification.ModTime - 1` independently of the stored dependency ID.
+Code 1 can match either TimeId of an attribute. Codes 2, 3 and 5 match the trailing
+TimeId of a phase, object or coordinate-system row, respectively. Codes 50 and 98
+match the trailing TimeId of supported model tables. Initialization codes 103, 104,
+105 and 107 match attribute creation. Each match requires a unique row for the
+saved identifier, marker and applicable TimeId. For codes 52 and 53, the resolved
+dependency is also the time reference when one of its TimeIds matches.
+
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.

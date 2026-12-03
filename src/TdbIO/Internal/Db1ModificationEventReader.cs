@@ -14,6 +14,7 @@ internal static class Db1ModificationEventReader
             .SelectMany(section => section.Rows).ToList();
         if (events.Count == 0) yield break;
         var eventsById = events.ToLookup(row => Bytes.I32(row.Body.Span, 0));
+        var timeReferences = Db1ModificationTimeReferenceReader.Create(sections, events);
         var objects = sections
             .Where(section => section.Key == ObjectRow.TableKey && section.RowSize == ObjectRow.ExpectedRowSize)
             .SelectMany(section => section.Rows)
@@ -60,7 +61,16 @@ internal static class Db1ModificationEventReader
                     dependency = FindAttribute(attributes[id], row, modification);
             }
 
-            yield return new Db1ModificationEvent(row, modification, modelObject, dependency?.TableKey, dependency?.Row);
+            var timeReference = timeReferences.Find(row, modification);
+            if (dependency is { } target && modification.ModType is 52 or 53 &&
+                ((long)modification.ModTime - 1 == target.Row.CreationTimeId ||
+                 (long)modification.ModTime - 1 == target.Row.DeletionTimeId))
+                timeReference = new Db1ModificationTimeReference(target.TableKey, target.Row);
+
+            yield return new Db1ModificationEvent(row, modification, modelObject, dependency?.TableKey, dependency?.Row)
+            {
+                TimeReference = timeReference,
+            };
         }
     }
 

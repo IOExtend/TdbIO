@@ -31,9 +31,11 @@ public sealed class Db1ModificationEventTests
         Assert.Equal(30, events[1].ObjectRow!.Value.AsObject().Id);
         Assert.Equal(132, events[1].DependencyTableKey);
         Assert.Equal(events[0].Row, events[1].DependencyRow);
+        Assert.Null(events[1].TimeReference);
         Assert.Equal(events[1].Row, events[2].DependencyRow);
         Assert.Equal(38, events[3].DependencyTableKey);
         Assert.Equal(500, events[3].DependencyRow!.Value.AsNumAttr().Id);
+        Assert.Equal(new Db1ModificationTimeReference(38, events[3].DependencyRow!.Value), events[3].TimeReference);
         Assert.Equal(39, events[4].DependencyTableKey);
         Assert.True(events[4].DependencyRow!.Value.IsDeleted);
         Assert.Null(events[5].DependencyRow);
@@ -106,6 +108,58 @@ public sealed class Db1ModificationEventTests
         });
         Assert.Equal(events, document.ReadModel().GetModificationEvents(30));
         Assert.Empty(default(Db1ModificationEvent).GroupedDependencyRows);
+    }
+
+    [Fact]
+    public void ResolvesTimeReferencesForSupportedEventsAndPreservesRawDependency()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30), 1, 15)),
+            Db1Section(3, 40, [1], (4, Body(40, 30), 2, 16)),
+            Db1Section(10, 64, [1], (4, Body(64, 30), 3, 17)),
+            Db1Section(13, 32, [1], (4, Body(32, 30), 4, 18)),
+            Db1Section(39, 24, [1],
+                (4, Body(24, 500, 0, 30), 10, 14),
+                (4, Body(24, 501, 0, 31), 10, 14),
+                (12, Body(24, 502, 0, 30), 10, 14),
+                (4, Body(24, 503, 0, 99), 19, 20)),
+            Db1Section(141, 8, [1], (4, Body(8, 30, 11), 5, 13)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 50, 30, 1, 0, 11), 21, 21),
+                (4, Body(20, 51, 30, 2, 0, 14), 22, 22),
+                (4, Body(20, 52, 30, 3, 0, 16), 23, 23),
+                (4, Body(20, 53, 30, 5, 52, 17), 24, 24),
+                (4, Body(20, 54, 30, 50, 0, 18), 25, 25),
+                (4, Body(20, 55, 30, 98, 0, 19), 26, 26),
+                (4, Body(20, 56, 99, 103, 0, 20), 27, 27),
+                (12, Body(20, 57, 30, 52, 55, 27), 28, 29),
+                (4, Body(20, 58, 30, 2, 0, 6), 30, 30)));
+
+        var events = document.ReadModificationEvents().ToArray();
+
+        Assert.Equal(new int?[] { 39, 141, 1, 3, 10, 13, 39, 132, null },
+            events.Select(item => item.TimeReference?.TableKey));
+        Assert.Equal(500, events[0].TimeReference!.Value.Row.AsStrAttr().Id);
+        Assert.Null(events[0].DependencyTableKey);
+        Assert.Equal(11, events[1].TimeReference!.Value.Row.AsObjectPhase().PhaseNumber);
+        Assert.Equal(events[2].Row, events[3].DependencyRow);
+        Assert.Null(events[6].ObjectRow);
+        Assert.Equal(events[5].Row, events[7].TimeReference!.Value.Row);
+    }
+
+    [Fact]
+    public void LeavesAmbiguousAndUnsupportedTimeReferencesUnresolved()
+    {
+        var document = Model(
+            Db1Section(38, 24, [1], (4, Body(24, 500, 0, 30), 17, 17)),
+            Db1Section(39, 24, [1], (4, Body(24, 501, 0, 30), 17, 17)),
+            Db1Section(141, 8, [1], (4, Body(8, 30, 11), 18, 19)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 50, 30, 1, 0, 18), 22, 22),
+                (4, Body(20, 51, 30, 98, 0, 20), 23, 23),
+                (4, Body(20, 52, 30, 4, 0, 18), 24, 24)));
+
+        Assert.All(document.ReadModificationEvents(), item => Assert.Null(item.TimeReference));
     }
 
     private static Db1Document Model(params byte[][] sections)
