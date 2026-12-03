@@ -492,6 +492,9 @@ endpoints on every linked reference. Oblique plate passages require a convex pri
 When the nominal angle placement does not resolve the frame, the reader can use the width
 coordinate of the saved K10 center. The center must be close to the profile envelope center,
 and the resulting orientation must reproduce every linked reference, including catalog sections.
+For a straight plate linked to a rectangular member, the reader can also derive candidate
+orientations from the absolute positions of the saved boundary points. A candidate must
+reproduce the complete intersections with both parts at the existing tolerance and select one orientation.
 
 `ModelBolt.ResolvePlatePassages()` intersects each supported point's bolt axis
 with the two faces of each straight-edged base plate confirmed by the reference

@@ -489,6 +489,54 @@ public class ModelBoltFrameTests
             [new(-20, -10, z), new(18, -10, z), new(20, -8, z), new(20, 10, z), new(-20, 10, z)];
     }
 
+    [Theory]
+    [InlineData(0.000005, true)]
+    [InlineData(0.002, false)]
+    public void UsesAbsoluteBoundaryPlanesWhenSmallSpanResidualsAmplifyIntoAnAxisError(double residual, bool resolved)
+    {
+        const double localY = 500, localX = 2, tilt = 0.004;
+        var (sin, cos) = Math.SinCos(tilt);
+        var plate = Bolt(default, -2, 2, -5, 10, 485, 515, localX, localY).Penetrations[0].First.Part!;
+        var member = new ModelPart(15, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, -5, 500, 0), new(2, 10, 500, 0), 0, null)
+        {
+            LocalFrame = new(new(-5, 500, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            RectangularSection = new(30, 6),
+            RectangularSectionPlacement = default(ModelRectangularSectionPlacement)
+        };
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(localX, localY, 0), 0)]),
+            Penetrations = [Reference(plate, 2), Reference(member, 3)]
+        };
+
+        var frame = bolt.ResolveLocalFrame();
+        Assert.Equal(resolved, frame.HasValue);
+        var passages = bolt.ResolveBasePassages();
+        if (frame is not { } matched)
+        {
+            Assert.Empty(passages);
+            return;
+        }
+        Assert.InRange(Math.Abs(sin - matched.AxisZ.Y), 0, 1e-7);
+        Assert.InRange(Math.Abs(cos - matched.AxisZ.Z), 0, 1e-7);
+        Assert.Collection(passages,
+            passage => Check(passage, plate, 2),
+            passage => Check(passage, member, 3));
+
+        ModelBoltPenetration Reference(ModelPart part, double halfThickness) => Bolt(part, default,
+            (-halfThickness + localY * sin) / cos, (halfThickness + localY * sin) / cos + residual,
+            localX, localY).Penetrations[0];
+
+        static void Check(ModelBoltBasePassage passage, ModelPart part, double halfThickness)
+        {
+            Assert.Same(part, passage.Part);
+            Assert.Equal(halfThickness, passage.First.Z, 10);
+            Assert.Equal(-halfThickness, passage.Second.Z, 10);
+        }
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
         double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {

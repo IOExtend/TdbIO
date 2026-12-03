@@ -109,7 +109,8 @@ internal static partial class BoltReferenceFrameReader
         if (frame.HasValue || !allowSectionMembers)
             return frame;
         return ResolveFromFaceSpacing(bolt, origin, x, position, catalog, out verifiedParts) ??
-            ResolveFromStoredAngleCenters(bolt, origin, x, position, catalog, out verifiedParts);
+            ResolveFromStoredAngleCenters(bolt, origin, x, position, catalog, out verifiedParts) ??
+            ResolveFromBoundaryPlanes(bolt, origin, x, position, out verifiedParts);
     }
 
     private static ModelBoltFrame? ResolveWithoutCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,
