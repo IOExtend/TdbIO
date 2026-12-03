@@ -247,6 +247,9 @@ internal static class ConvexPrismCuts
                 foreach (GridPoint point in Between(a, b, nodes))
                     boundary.Add(Lift(point));
             }
+            // An almost collinear facet can collapse into a path traversed in both directions after snapping.
+            if (boundary.Count > 3 && boundary.Distinct().Count() < boundary.Count && IsRetraced(boundary))
+                continue;
             if (boundary.Count == 3)
             {
                 if (!AddTriangle(boundary[0], boundary[1], boundary[2], normal)) return false;
@@ -282,6 +285,19 @@ internal static class ConvexPrismCuts
             indices.AddRange([first, first + 1, first + 2]);
             return true;
         }
+    }
+
+    private static bool IsRetraced(IReadOnlyList<Vector3d> boundary)
+    {
+        var unmatched = new HashSet<(Vector3d Start, Vector3d End)>();
+        for (int i = 0; i < boundary.Count; i++)
+        {
+            var a = boundary[i];
+            var b = boundary[(i + 1) % boundary.Count];
+            if (!unmatched.Remove((b, a)) && !unmatched.Add((a, b)))
+                return false;
+        }
+        return unmatched.Count == 0;
     }
 
     private static IEnumerable<GridPoint> Between(GridPoint a, GridPoint b, IReadOnlyList<GridPoint> nodes)

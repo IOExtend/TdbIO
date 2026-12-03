@@ -94,6 +94,7 @@ API between minor releases.
 
 ### Fixed
 
+- Finite rectangular cuts can close when a thin facet collapses into paired edges during mesh welding.
 - Scene JSON and HTML preserve horizontal contour cuts when rounding between nested layers shifts their shared edges.
 - Centered plate contours preserve a shared tangent point where two adjacent circular rounds consume their connecting edge.
 

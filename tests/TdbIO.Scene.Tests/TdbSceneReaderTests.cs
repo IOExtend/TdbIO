@@ -1513,9 +1513,9 @@ public sealed class TdbSceneReaderTests
         return model;
     }
 
-    private static double ClosedVolume(SceneGeometry mesh)
+    private static double ClosedVolume(SceneGeometry mesh, Vector3d? capNormal = null)
     {
-        Assert.True(AssertClosedAndMeasureCap(mesh, Vector3d.UnitZ) > 0);
+        Assert.True(AssertClosedAndMeasureCap(mesh, capNormal ?? Vector3d.UnitZ) > 0);
         double volume = 0;
         for (int i = 0; i < mesh.Indices.Count; i += 3)
         {
@@ -1541,6 +1541,24 @@ public sealed class TdbSceneReaderTests
 
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(0.04 - 20 * 40 * removedWidth / 1e9, ClosedVolume(mesh), 12);
+    }
+
+    [Theory]
+    [InlineData(1e-8)]
+    [InlineData(0.002)]
+    public void CutsAPlateWithANearlyCollinearCapCorner(double deviation)
+    {
+        const double thickness = 12;
+        ModelVector3D[] face = [new(0, 0, 0), new(50, 0, 50 - deviation), new(100, 0, 100), new(0, 0, 100)];
+        var plate = new ModelPlateGeometry(thickness, new(0, -1, 0),
+            face.Select(p => p with { Y = thickness }).ToArray(), face);
+        var model = SinglePartModel("PL", null, null, plate: plate);
+        Assert.Single(model.Parts).GeometryOperations =
+            [StraightPlCutter(1, 20, 6, 18, 80, new(10, 10), default)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double area = 5000 + 50 * deviation;
+        Assert.Equal((area * thickness - 10 * 10 * 6) / 1e9, ClosedVolume(mesh, Vector3d.UnitY), 12);
     }
 
     private static ModelPartGeometryOperation StraightPlCutter(int id, double x, double startY, double endY, double z,
