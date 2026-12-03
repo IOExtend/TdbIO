@@ -14,6 +14,11 @@ internal static class Db1ModificationEventReader
             .SelectMany(section => section.Rows).ToList();
         if (events.Count == 0) yield break;
         var eventsById = events.ToLookup(row => Bytes.I32(row.Body.Span, 0));
+        var groupedEventTimes = events
+            .Where(row => Bytes.I32(row.Body.Span, 8) == 54)
+            .Select(row => ((long)Bytes.I32(row.Body.Span, 16) - 1, row.Marker)).ToHashSet();
+        var groupedEventsByTime = events.Where(row => groupedEventTimes.Contains((row.CreationTimeId, row.Marker)))
+            .ToLookup(row => (row.CreationTimeId, row.Marker));
         var timeReferences = Db1ModificationTimeReferenceReader.Create(sections, events);
         var pourModifications = Db1PourModificationReader.Read(sections, events);
         var objects = sections
@@ -39,6 +44,9 @@ internal static class Db1ModificationEventReader
                 modelObject = matched;
 
             Dependency? dependency = null;
+            var timeReference = modification.ModType == 54
+                ? FindGroupedEventReference(row, modification, modelObject, groupedEventsByTime, eventsById)
+                : timeReferences.Find(row, modification);
             if (modification is { ModType: 54, DependencyId: > 0 })
             {
                 var matches = groupedDependencies[(modification.DependencyId, modification.Id, row.Marker)].ToArray();
@@ -46,6 +54,7 @@ internal static class Db1ModificationEventReader
                 {
                     yield return new Db1ModificationEvent(row, modification, modelObject, GroupedDependencyTableKey, null)
                     {
+                        TimeReference = timeReference,
                         GroupedDependencyRows = Array.AsReadOnly(matches),
                     };
                     continue;
@@ -62,7 +71,6 @@ internal static class Db1ModificationEventReader
                     dependency = FindAttribute(attributes[id], row, modification);
             }
 
-            var timeReference = timeReferences.Find(row, modification);
             if (dependency is { } target && modification.ModType is 52 or 53 &&
                 ((long)modification.ModTime - 1 == target.Row.CreationTimeId ||
                  (long)modification.ModTime - 1 == target.Row.DeletionTimeId))
@@ -82,6 +90,34 @@ internal static class Db1ModificationEventReader
                 UpdatedPourAssignmentRow = pourAssignment,
             };
         }
+    }
+
+    private static Db1ModificationTimeReference? FindGroupedEventReference(TableRow row, ObjectModificationRow modification,
+        TableRow? modelObject, ILookup<(long TimeId, byte Marker), TableRow> eventsByTime, ILookup<int, TableRow> eventsById)
+    {
+        if (modification.Id <= 0 || modification.DependencyId <= 0 || modification.ModTime != row.CreationTimeId - 2) return null;
+
+        var candidates = eventsByTime[((long)modification.ModTime - 1, row.Marker)];
+        if (candidates.Count() != 1) return null;
+        var previous = candidates.First();
+        var precedingEvent = previous.AsObjectModification();
+        if (precedingEvent.Id <= 0 || precedingEvent.Id == modification.Id) return null;
+
+        if (precedingEvent is { ModType: 98, DependencyId: 0 } && modification.Id == modification.DependencyId &&
+            modelObject is { } owner && owner.AsObject().AssemblyId == precedingEvent.Id)
+            return new Db1ModificationTimeReference(ObjectModificationRow.TableKey, previous);
+
+        if (precedingEvent.ModType != 52 ||
+            TableRowIndex.FindUnique(eventsById, precedingEvent.DependencyId) is not { } origin ||
+            origin.Marker != row.Marker || origin.CreationTimeId >= previous.CreationTimeId ||
+            origin.CreationTimeId != (long)precedingEvent.ModTime - 1)
+            return null;
+
+        var originEvent = origin.AsObjectModification();
+        return originEvent.ModType == 54 && originEvent.DependencyId == modification.DependencyId &&
+            originEvent.Id > 0 && originEvent.Id != modification.Id && originEvent.Id != precedingEvent.Id
+            ? new Db1ModificationTimeReference(ObjectModificationRow.TableKey, previous)
+            : null;
     }
 
     private static Dependency? FindAttribute(IEnumerable<Dependency> candidates, TableRow row, ObjectModificationRow modification)

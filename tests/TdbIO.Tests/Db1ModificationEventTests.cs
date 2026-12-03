@@ -111,6 +111,51 @@ public sealed class Db1ModificationEventTests
     }
 
     [Fact]
+    public void ResolvesCodeFiftyFourTimeReferencesFromItsGroupOrAssembly()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 40, 40, 80), 3, 3)),
+            Db1Section(10000212, 32, [1], (4, Body(32, 500, 1, 31), 4, 4)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 106, 31, 54, 500, 105), 107, 107),
+                (4, Body(20, 99, 30, 54, 500, 98), 100, 100),
+                (4, Body(20, 103, 90, 52, 99, 101), 104, 104),
+                (4, Body(20, 199, 80, 98, 0, 0), 200, 200),
+                (4, Body(20, 202, 40, 54, 40, 201), 203, 203)));
+
+        var events = document.ReadModificationEvents().ToArray();
+
+        Assert.Equal(new Db1ModificationTimeReference(132, events[2].Row), events[0].TimeReference);
+        Assert.Equal(10000212, events[0].DependencyTableKey);
+        Assert.Single(events[0].GroupedDependencyRows);
+        Assert.Equal(events[1].Row, events[2].DependencyRow);
+        Assert.Equal(new Db1ModificationTimeReference(132, events[3].Row), events[4].TimeReference);
+        Assert.Null(events[4].DependencyTableKey);
+        Assert.Equal(events[0], Assert.Single(document.ReadModel().GetModificationEvents(31)));
+    }
+
+    [Fact]
+    public void LeavesUnconfirmedCodeFiftyFourTimeReferencesUnresolved()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 40, 40, 80), 3, 3)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 99, 30, 54, 500, 98), 100, 101),
+                (4, Body(20, 103, 90, 52, 99, 101), 104, 104),
+                (4, Body(20, 106, 31, 54, 501, 105), 107, 107),
+                (4, Body(20, 109, 91, 52, 99, 102), 110, 110),
+                (4, Body(20, 112, 32, 54, 500, 111), 113, 113),
+                (4, Body(20, 119, 92, 52, 99, 101), 120, 120),
+                (4, Body(20, 120, 93, 98, 0, 88), 120, 120),
+                (4, Body(20, 122, 33, 54, 500, 121), 123, 123),
+                (4, Body(20, 199, 81, 98, 0, 0), 200, 200),
+                (4, Body(20, 202, 40, 54, 40, 201), 203, 203)));
+
+        Assert.All(document.ReadModificationEvents().Where(item => item.Modification.ModType == 54),
+            item => Assert.Null(item.TimeReference));
+    }
+
+    [Fact]
     public void ResolvesTimeReferencesForSupportedEventsAndPreservesRawDependency()
     {
         var document = Model(

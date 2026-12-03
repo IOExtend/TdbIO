@@ -127,6 +127,13 @@ more than the event's creation TimeId and later than the relation's own creation
 object when that row is confirmed by another code 4 event and its trailing TimeId
 matches `Modification.ModTime - 1` uniquely.
 
+For code 54, `TimeReference` can identify an earlier table 132 event in addition
+to any `GroupedDependencyRows`. Its creation TimeId must match the saved time
+minus one and be three before the current event's creation. A code 52 target
+must point by ID and creation TimeId to another code 54 event that stores the
+same dependency ID. A code 98 target must refer to the current object's saved
+assembly, and the current dependency ID must equal the current object's ID.
+
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
