@@ -390,6 +390,41 @@ public sealed class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData(0.0)]
+    [InlineData(0.2)]
+    public void BuildsAndFitsATaperedISectionWithPerpendicularFlangeThickness(double? fittingSlope)
+    {
+        var frame = new ModelPartFrame(new(0, 60, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("PHI", new(1, 0, 0, 0), new(2, 1000, 0, 0), type: 2, frame: frame,
+            taperedISection: new(250, 160, 8, 12, 130, -20));
+        double station = 0, tilt = 0;
+        if (fittingSlope is double k)
+        {
+            station = 200;
+            tilt = k;
+            double n = double.Hypot(1, k);
+            SetPlaneOperations(model, (9, new(station, 0, 0), new(1 / n, 0, k / n)));
+        }
+        var result = TdbSceneReader.Read(model);
+        var mesh = Assert.Single(result.Document.Geometries);
+
+        double upperDepth = 12 * double.Hypot(1, 0.09);
+        double meanHeight = (250 - 0.09 * station + 160) / 2;
+        double volume = (1000 - station) * (122 * (12 + upperDepth) + 8 * meanHeight) +
+            0.09 * tilt * tilt * 8 * 8 * 8 / 24;
+        Assert.Equal(volume / 1e9, ClosedVolume(mesh), 12);
+        Assert.Equal(1, result.TaperedISectionCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Equal(-0.02, mesh.Vertices.Min(p => p.Y), 12);
+        double firstX = (station - tilt * 65) / 1000;
+        Assert.Equal(firstX, mesh.Vertices.Min(p => p.X), 12);
+        Assert.Equal(0.23 - 0.09 * firstX, mesh.Vertices.Max(p => p.Y), 12);
+        Assert.Equal(0.14, mesh.Vertices.Where(p => p.X == 1).Max(p => p.Y), 12);
+        Assert.Contains(mesh.Normals!, n => Math.Abs(n.X / n.Y - 0.09) < 1e-12 && n.Y > 0);
+    }
+
+    [Theory]
     [InlineData(0, false)]
     [InlineData(60, false)]
     [InlineData(60, true)]
@@ -1528,7 +1563,8 @@ public sealed class TdbSceneReaderTests
         ModelRectangularSection? rectangularSection = null, ModelRectangularSectionPlacement? rectangularPlacement = null,
         ModelChannelSectionPlacement? channelPlacement = null, ModelPlateGeometry? numericPlate = null,
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
-        ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false)
+        ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
+        ModelTaperedISection? taperedISection = null)
     {
         var part = new ModelPart(
             id: 101,
@@ -1556,6 +1592,7 @@ public sealed class TdbSceneReaderTests
             NumericPlateGeometry = numericPlate,
             LocalFrame = frame,
             ISectionPlacement = placement,
+            TaperedISection = taperedISection,
             RoundSection = roundSection,
             PolybeamPath = polybeamPath,
             PolybeamRectangularPlacement = sweptPlacement,

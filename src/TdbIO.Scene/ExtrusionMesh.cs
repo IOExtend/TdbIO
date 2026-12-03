@@ -24,14 +24,15 @@ internal static class ExtrusionMesh
 
     // Orient the outer boundaries counterclockwise and the holes clockwise.
     internal static SceneGeometry? Assemble(int id, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
-        int[] ringCounts, int[]? capTriangles, int[]? lowerTriangles = null)
+        int[] ringCounts, int[]? capTriangles, int[]? lowerTriangles = null,
+        Vector3d? upperNormal = null, Vector3d? lowerNormal = null)
     {
         int count = top.Length;
         var vertices = new List<Vector3d>(6 * count);
         var normals = new List<Vector3d>(6 * count);
         var indices = new List<int>(12 * count - 12);
-        AddCap(top, normal, capTriangles, reverse: false);
-        AddCap(bottom, -normal, lowerTriangles ?? capTriangles, reverse: true);
+        AddCap(top, upperNormal ?? normal, capTriangles, reverse: false);
+        AddCap(bottom, lowerNormal ?? -normal, lowerTriangles ?? capTriangles, reverse: true);
 
         int offset = 0;
         for (int ring = 0; ring < ringCounts.Length; ring++)

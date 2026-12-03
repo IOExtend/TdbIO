@@ -108,6 +108,7 @@ public static class TdbSceneReader
         int catalogAngleSectionCount = 0;
         int rectangularSectionCount = 0;
         int catalogChannelSectionCount = 0;
+        int taperedISectionCount = 0;
         int partCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
@@ -277,6 +278,12 @@ public static class TdbSceneReader
             {
                 geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
                     string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no start or end point; no mesh was emitted.")));
+                continue;
+            }
+
+            if (TaperedISectionMesh.Create(nextGeomId, part, start, end) is { } taperedI)
+            {
+                if (AddSolidGeometry(taperedI)) taperedISectionCount++;
                 continue;
             }
 
@@ -521,7 +528,7 @@ public static class TdbSceneReader
         var diagnostics = scene.Validate();
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
-            catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount);
+            catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch

@@ -148,6 +148,18 @@ internal static class ModelJsonWriter
                 writer.WriteEndObject();
             }
 
+            if (p.TaperedISection is { } taperedI)
+            {
+                writer.WriteStartObject("taperedISection");
+                writer.WriteNumber("startHeight", taperedI.StartHeight);
+                writer.WriteNumber("endHeight", taperedI.EndHeight);
+                writer.WriteNumber("webThickness", taperedI.WebThickness);
+                writer.WriteNumber("flangeThickness", taperedI.FlangeThickness);
+                writer.WriteNumber("flangeWidth", taperedI.FlangeWidth);
+                writer.WriteNumber("lowerFlangeOffset", taperedI.LowerFlangeOffset);
+                writer.WriteEndObject();
+            }
+
             if (p.RoundSection is { } roundSection)
             {
                 writer.WriteStartObject("roundSection");

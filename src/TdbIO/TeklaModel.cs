@@ -428,6 +428,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The center shift for supported positioning of a straight symmetric I-section, or null if unresolved.</summary>
     public ModelISectionPlacement? ISectionPlacement { get; internal init; }
 
+    /// <summary>The dimensions and lower flange placement of a supported tapered PHI section.</summary>
+    public ModelTaperedISection? TaperedISection { get; internal init; }
+
     /// <summary>The circular dimensions of a supported straight section or centered round polybeam.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 

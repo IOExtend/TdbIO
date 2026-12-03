@@ -411,6 +411,7 @@ and appears as `arcs` in JSON when present. A code 20 corner is a tangent roundi
 uses the saved corner as its circle center. These codes require a positive radius in the first
 parameter, zero for the other three, and an orthonormal stored plane frame. An arc's
 `startVertexIndex` links to a vertex of each face boundary and its end is the following vertex.
+Two adjacent tangent rounds can share a vertex when their trims meet within the precision of the stored radii.
 `center` is in the midplane in model millimetres. Offset it by half the thickness along or
 against `normal` for the two face centers. `radius` is in millimetres and the sign of
 `sweepRadians` follows the right-hand rule around `normal`. The contours describe the
@@ -423,6 +424,12 @@ the number gives the thickness in millimetres. Scene and HTML export use the sam
 A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside
 diameters are in millimetres. The inner diameter is zero for a solid round section.
+
+A supported `PHI` profile with equal flanges exposes `ModelPart.TaperedISection` and
+the `taperedISection` object in native JSON. This includes the heights at the two reference
+points, web and flange sizes, and the lower flange offset along local Y, all in millimetres.
+The lower flange runs parallel to the reference axis and the top flange thickness is measured
+perpendicular to the sloping surface.
 
 `ModelPart.PolybeamPath` and native JSON `polybeamPath` expose ordered model-space path vertices in
 millimetres and one circular edge for supported polybeams and polybeam cut operands. The path resolves
@@ -478,7 +485,7 @@ top-level `planeOperations` array with these links and their geometry. The store
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
 | `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, and optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
@@ -496,6 +503,7 @@ projecting an end ring along the reference axis onto the fitting plane. The near
 axis selects the ring. Coincident fittings are combined, conflicting fittings leave the end ring at its base
 position, and the fitted end faces must stay separated across the section. The fitting updates cap normals
 while retaining the cross-section and longitudinal wall normals.
+For tapered I-sections the fitted vertices follow the sloping longitudinal edges.
 Other parts with usable axes get rectangular proxies. The adapter subtracts supported straight-edged PL tools
 that span both faces of a straight-edged centered plate. Parallel cuts use a plate-local grid with a spacing of
 0.00001 mm. Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding

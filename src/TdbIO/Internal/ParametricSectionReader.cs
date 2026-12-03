@@ -4,6 +4,37 @@ namespace TdbIO.Internal;
 
 internal static class ParametricSectionReader
 {
+    internal static ModelTaperedISection? ReadTaperedISection(ObjectRow part, PartAttrRow attributes, string parameters,
+        TableRow? positioning, ModelPartFrame? frame, ModelPoint? startPoint)
+    {
+        if (part is not { Type: 2, Subtype: 0 } || attributes is not { ObjType: 2, FormType: 0, Profile: "PHI" } ||
+            frame is not { } local || startPoint is not { } start ||
+            ReadSectionOffsets(positioning) is not { Plane: 1, Depth: 0, Start: 0, End: 0, Width: 0 } offsets)
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        Span<Range> fields = stackalloc Range[6];
+        if (values.Split(fields, '-') != 5 ||
+            !ReadPositiveNumber(values[fields[0]], out double startHeight) ||
+            !ReadPositiveNumber(values[fields[1]], out double endHeight) ||
+            !ReadPositiveNumber(values[fields[2]], out double web) ||
+            ReadRectangleDimensions(values[fields[3]], allowX: false) is not { } flange ||
+            ReadRectangleDimensions(values[fields[4]], allowX: false) != flange ||
+            flange.Width <= web || Math.Min(startHeight, endHeight) <= 2 * flange.Height)
+            return null;
+
+        // The stored part frame is centered on the end section. The plane offset uses the start height.
+        double endCenter = startHeight / 2 + offsets.Height;
+        ModelVector3D y = local.Axes.SecondDirection;
+        double dx = local.Origin.X - start.X - endCenter * y.X;
+        double dy = local.Origin.Y - start.Y - endCenter * y.Y;
+        double dz = local.Origin.Z - start.Z - endCenter * y.Z;
+        if (!(double.Hypot(double.Hypot(dx, dy), dz) <= 0.001))
+            return null;
+
+        return new(startHeight, endHeight, web, flange.Height, flange.Width, endCenter - endHeight / 2);
+    }
+
     internal static ModelRoundSection? ReadRound(ObjectRow part, PartAttrRow attributes, string parameters)
     {
         if (part is not { Type: 2, Subtype: 0 } || attributes.ObjType != 2)

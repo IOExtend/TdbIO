@@ -44,6 +44,7 @@ API between minor releases.
 - Scene JSON and HTML apply convex vertical BL and PL through cuts to straight rectangular sections after end fittings and horizontal cuts.
 - The native model and JSON expose the start and end dimensions of supported tapered rectangular PRMD cutting tools.
 - The native model reads supported straight PL cutting tools. Scene JSON and HTML apply their finite rectangular cuts.
+- The native model reads tapered PHI I-sections with equal flanges. Scene JSON and HTML extrude them using the thickness normal to the sloping flange.
 - Scene JSON and HTML render supported independent PRMD pockets opening on one planar face of a straight rectangular part.
 - Scene JSON and HTML apply supported numeric form 2 contour cutters with an unambiguous profile catalog.
 - Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.
@@ -94,6 +95,7 @@ API between minor releases.
 ### Fixed
 
 - Scene JSON and HTML preserve horizontal contour cuts when rounding between nested layers shifts their shared edges.
+- Centered plate contours preserve a shared tangent point where two adjacent circular rounds consume their connecting edge.
 
 ## [0.2.0] - 2026-11-29
 

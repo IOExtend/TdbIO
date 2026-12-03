@@ -293,6 +293,7 @@ internal static class ModelBuilder
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
                 ISectionPlacement = ReadISectionPlacement(obj, position),
+                TaperedISection = ParametricSectionReader.ReadTaperedISection(obj, pa, paramStr, position, localFrame, startPt),
                 RoundSection = polybeamPath is null ? ParametricSectionReader.ReadRound(obj, pa, paramStr) :
                     ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position),
                 AngleSection = angle,

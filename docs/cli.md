@@ -87,6 +87,7 @@ locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapsho
 Scene JSON and HTML build meshes for supported centered base plates with simple contours, including concave ones. Their boundaries are available in
 the native model JSON. Scene JSON and HTML also reconstruct supported straight I-sections
 and round sections, solid rectangular sections, and angles, parallel channels and rectangular hollow sections from the optional catalog.
+Supported native tapered PHI sections with equal flanges are extruded from their two end heights.
 Centered hollow round polybeams use their reconstructed straight and circular path edges. Supported rectangular polybeams
 follow a horizontal circular arc at their saved height and radial offsets.
 The remaining scene parts

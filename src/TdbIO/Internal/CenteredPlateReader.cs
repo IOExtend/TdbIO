@@ -150,28 +150,77 @@ internal static class CenteredPlateReader
                 return null;
         }
 
+        if (ResolveSharedTangencies(points, trims) is not { } shared)
+            return null;
         var boundary = new List<ModelVector3D>(count);
+        if (shared[^1] is { } closing)
+            boundary.Add(closing);
         for (int i = 0; i < count; i++)
         {
-            int nextIndex = (i + 1) % count;
             ModelVector3D point = points[i].Position;
-            ModelVector3D next = points[nextIndex].Position;
-            double length = EdgeLength(point, next);
             CornerTrim trim = trims[i];
-            if (!double.IsFinite(length) || length <= trim.Distance + trims[nextIndex].Distance)
-                return null;
             if (trim.Distance == 0)
             {
                 boundary.Add(point with { Z = 0 });
                 continue;
             }
-            ModelVector3D previous = points[i == 0 ? count - 1 : i - 1].Position;
+            int previousIndex = (i + count - 1) % count;
+            if (!shared[previousIndex].HasValue)
+            {
+                ModelVector3D previous = points[previousIndex].Position;
+                boundary.Add(TrimPoint(point, previous, trim.Distance / EdgeLength(point, previous)));
+            }
             if (trim.Sweep != 0)
-                (arcs ??= []).Add(new(boundary.Count, trim.Center, points[i].Parameters.Field256, trim.Sweep));
-            boundary.Add(TrimPoint(point, previous, trim.Distance / EdgeLength(point, previous)));
-            boundary.Add(TrimPoint(point, next, trim.Distance / length));
+                (arcs ??= []).Add(new(boundary.Count - 1, trim.Center, trim.Radius, trim.Sweep));
+            if (i == count - 1 && shared[i].HasValue)
+                continue;
+            ModelVector3D next = points[(i + 1) % count].Position;
+            boundary.Add(shared[i] ?? TrimPoint(point, next, trim.Distance / EdgeLength(point, next)));
         }
         return boundary;
+    }
+
+    private static ModelVector3D?[]? ResolveSharedTangencies(IReadOnlyList<GeometryListPoint> points, CornerTrim[] trims)
+    {
+        int count = trims.Length;
+        var shared = new ModelVector3D?[count];
+        for (int i = 0; i < count; i++)
+        {
+            int next = (i + 1) % count;
+            ModelVector3D a = points[i].Position, b = points[next].Position;
+            double length = EdgeLength(a, b);
+            if (!(length > 0) || !double.IsFinite(length)) return null;
+
+            CornerTrim first = trims[i], second = trims[next];
+            double used = first.Distance + second.Distance;
+            if (length > used) continue;
+            if (points[i].Code != 20 || points[next].Code != 20 ||
+                shared[(i + count - 1) % count].HasValue || shared[next].HasValue)
+                return null;
+
+            // Radius is stored as a single. The apparent overlap can be smaller than its rounding uncertainty.
+            double firstUncertainty = RadiusUncertainty(first), secondUncertainty = RadiusUncertainty(second);
+            double scale = length / used;
+            if (!double.IsFinite(firstUncertainty + secondUncertainty) ||
+                (1 - scale) * first.Distance > firstUncertainty ||
+                (1 - scale) * second.Distance > secondUncertainty)
+                return null;
+
+            trims[i] = Scale(first, a, scale);
+            trims[next] = Scale(second, b, scale);
+            shared[i] = TrimPoint(a, b, first.Distance / used);
+        }
+        return shared;
+
+        static double RadiusUncertainty(CornerTrim trim) =>
+            ((double)(float)trim.Radius - MathF.BitDecrement((float)trim.Radius)) / 2 * (trim.Distance / trim.Radius);
+
+        static CornerTrim Scale(CornerTrim trim, ModelVector3D corner, double scale) => trim with
+        {
+            Distance = trim.Distance * scale,
+            Radius = trim.Radius * scale,
+            Center = TrimPoint(corner, trim.Center, scale),
+        };
     }
 
     private static bool TryReadArc(GeometryListPoint corner, ModelVector3D previous, ModelVector3D next,
@@ -192,7 +241,7 @@ internal static class CenteredPlateReader
         double radius = corner.Parameters.Field256;
         if (corner.Code == 30)
         {
-            trim = new(radius, point with { Z = 0 }, Math.Atan2(cross, dot));
+            trim = new(radius, point with { Z = 0 }, Math.Atan2(cross, dot), radius);
             return true;
         }
 
@@ -203,7 +252,7 @@ internal static class CenteredPlateReader
         var center = new ModelVector3D(point.X + (ax + bx) * centerScale, point.Y + (ay + by) * centerScale, 0);
         if (!IsFinite(center) || !double.IsFinite(distance) || distance <= 0)
             return false;
-        trim = new(distance, center, Math.Atan2(-cross, -dot));
+        trim = new(distance, center, Math.Atan2(-cross, -dot), radius);
         return true;
     }
 
@@ -216,7 +265,7 @@ internal static class CenteredPlateReader
 
     private static double Dot(ModelVector3D a, ModelVector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
-    private readonly record struct CornerTrim(double Distance, ModelVector3D Center, double Sweep);
+    private readonly record struct CornerTrim(double Distance, ModelVector3D Center, double Sweep, double Radius = 0);
 
     private static double EdgeLength(ModelVector3D a, ModelVector3D b) =>
         double.Hypot(b.X - a.X, b.Y - a.Y);

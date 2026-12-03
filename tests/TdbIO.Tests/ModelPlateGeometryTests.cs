@@ -108,6 +108,30 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(30.0, true)]
+    [InlineData(29.9999995, true)]
+    [InlineData(29.99999, false)]
+    public void SharesTheTangentPointOfAdjacentCircularCorners(double height, bool supported)
+    {
+        var part = Assert.Single(Open(pointCode: 20, corner: new(15, 0, 0, 0), nextChamferDistance: 15,
+            nextCornerCode: 20, contourHeight: height).ReadModel().Parts);
+        Assert.Equal(15, part.StoredGeometry?.Points?[1].CornerRadius);
+        if (!supported)
+        {
+            Assert.Null(part.CenteredPlateGeometry);
+            return;
+        }
+
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.Equal(5, plate.PositiveFace.Count);
+        Assert.Equal(2, plate.Arcs.Count);
+        Assert.Equal([1, 2], plate.Arcs.Select(arc => arc.StartVertexIndex));
+        Assert.All(plate.Arcs, arc => Assert.Equal(height / 2, arc.Radius, 12));
+        Assert.Equal(100, plate.PositiveFace[2].Y, 12);
+        Assert.Equal(30 + height / 2, plate.PositiveFace[2].Z, 12);
+    }
+
+    [Theory]
     [InlineData(0, 1e-8, -1e-8)]
     [InlineData(10, -1e-8, 1e-8)]
     public void ProjectsSmallNormalResidualsAndPreservesRawPoints(int code, double pointZ, double closingZ)
@@ -252,7 +276,8 @@ public sealed class ModelPlateGeometryTests
     private static Db1Document Open(string thickness = "12.5", bool positions = true, bool moved = false,
         int pointCode = 0, double pointZ = 0, int depthMode = 0, float depthOffset = 0,
         GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null,
-        string prefix = "PL", int objType = 0, int form = 0, int identityType = 2, double? referenceOffset = null)
+        string prefix = "PL", int objType = 0, int form = 0, int identityType = 2, double? referenceOffset = null,
+        int nextCornerCode = 10, double contourHeight = 30)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -276,8 +301,8 @@ public sealed class ModelPlateGeometryTests
         Le32(81).CopyTo(points, 0);
         Double(80).CopyTo(points, 24);
         Double(80).CopyTo(points, 32);
-        Double(30).CopyTo(points, 112);
-        Double(30).CopyTo(points, 120);
+        Double(contourHeight).CopyTo(points, 112);
+        Double(contourHeight).CopyTo(points, 120);
         Double(pointZ).CopyTo(points, 184);
         Le32(pointCode).CopyTo(points, 340);
         BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(260), corner.Field256);
@@ -286,9 +311,10 @@ public sealed class ModelPlateGeometryTests
         BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(420), corner.Field416);
         if (nextChamferDistance != 0)
         {
-            Le32(10).CopyTo(points, 344);
+            Le32(nextCornerCode).CopyTo(points, 344);
             BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(264), nextChamferDistance);
-            BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(304), nextChamferDistance);
+            if (nextCornerCode == 10)
+                BinaryPrimitives.WriteSingleLittleEndian(points.AsSpan(304), nextChamferDistance);
         }
         int endOffset = 352;
         if (closingPointZ is { } closingZ)

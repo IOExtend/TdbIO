@@ -147,8 +147,24 @@ public sealed class ModelStraightSectionTests
         Assert.False(json.RootElement.GetProperty("parts")[0].TryGetProperty("taperedRectangularSection", out _));
     }
 
+    [Theory]
+    [InlineData("250-160-8-12*130-12*130", 60, true)]
+    [InlineData("250-160-8-12*130-12*130", 61, false)]
+    [InlineData("250-160-8-12*130-10*130", 60, false)]
+    public void ReadsThePositionedTaperedISection(string parameters, double frameHeight, bool supported)
+    {
+        var model = Open("PHI", parameters, 0, 1, 0, 0, -65, 0, 0, 0, frameHeight: frameHeight).ReadModel();
+        Assert.Equal(supported ? new ModelTaperedISection(250, 160, 8, 12, 130, -20) : null,
+            Assert.Single(model.Parts).TaperedISection);
+        using var json = JsonDocument.Parse(model.ToJson());
+        var part = json.RootElement.GetProperty("parts")[0];
+        Assert.Equal(supported, part.TryGetProperty("taperedISection", out var section));
+        if (supported) Assert.Equal(-20, section.GetProperty("lowerFlangeOffset").GetDouble());
+    }
+
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
-        float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2)
+        float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2,
+        double? frameHeight = null)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -157,6 +173,13 @@ public sealed class ModelStraightSectionTests
         Le32(15).CopyTo(part, 0);
         Le32(33).CopyTo(part, 4);
         Le32(52).CopyTo(part, 8);
+        if (frameHeight is double originY)
+        {
+            Le32(71).CopyTo(part, 12);
+            Le32(72).CopyTo(part, 16);
+            Le32(61).CopyTo(part, 24);
+            Double(originY).CopyTo(part, 40);
+        }
         var attributes = new byte[372];
         Le32(33).CopyTo(attributes, 0);
         Le32(type).CopyTo(attributes, 4);
@@ -174,14 +197,27 @@ public sealed class ModelStraightSectionTests
         Le32(depth).CopyTo(position, 44);
         Le32(BitConverter.SingleToInt32Bits(depthShift)).CopyTo(position, 48);
 
-        byte[] data = Db1TablesPayload(
+        var sections = new List<byte[]>
+        {
             Db1Section(null, 4, [1]),
             Db1Section(1, 72, [1], (4, identity, 1, 2)),
             Db1Section(10, 64, [1], (4, part, 1, 2)),
             Db1Section(44, 372, [1], (4, attributes, 1, 2)),
             Db1Section(50, 45, [1], (4, pool, 1, 2)),
-            Db1Section(119, 52, [1], (4, position, 1, 2)));
+            Db1Section(119, 52, [1], (4, position, 1, 2)),
+        };
+        if (frameHeight.HasValue)
+        {
+            byte[] axes = Concat(Double(1), Double(0), Double(0), Double(0), Double(1), Double(0), Le32(61));
+            byte[] start = Concat(Le32(71), Le32(0), new byte[24]);
+            byte[] end = Concat(Le32(72), Le32(0), Double(1000), new byte[16]);
+            sections.Add(Db1Section(47, 52, [1], (4, axes, 1, 2)));
+            sections.Add(Db1Section(13, 32, [1], (4, start, 1, 2), (4, end, 2, 3)));
+        }
+        byte[] data = Db1TablesPayload([.. sections]);
         using var stream = new MemoryStream(Gzip(data));
         return Assert.IsType<Db1Document>(TdbFile.Open(stream));
     }
+
+    private static byte[] Double(double value) => Le64(BitConverter.DoubleToUInt64Bits(value));
 }
