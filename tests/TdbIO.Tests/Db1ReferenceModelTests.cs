@@ -112,6 +112,23 @@ public sealed class Db1ReferenceModelTests
         Assert.All(doc.ReadReferenceModelRevisions(), item => Assert.False(item.IsCurrentRevision));
     }
 
+    [Fact]
+    public void ReadsStoredRevisionOwnerIdsIndependentlyOfOwnerRecordAvailability()
+    {
+        var owner = new byte[180];
+        Le32(71).CopyTo(owner, 0);
+        var doc = Open(
+            Db1Section(55, 361, [1], (4, Reference(11, "site.ifc", revisionList: 51), 5, 8)),
+            Db1Section(102, 60, [1], (4, ListBlock(51, 0, 31, 32, 33), 5, 8)),
+            Db1Section(123, 142, [1], (4, Revision(31, "", ownerId: 71), 5, 8),
+                (4, Revision(32, "", ownerId: 72), 5, 8), (4, Revision(33, ""), 5, 8)),
+            Db1Section(62, 180, [1], (4, owner, 5, 8)));
+
+        var revisions = doc.ReadModel().GetReferenceModelRevisions(11).ToList();
+        Assert.Equal([71, 72, 0], revisions.Select(revision => revision.OwnerId));
+        Assert.Equal(Assert.Single(doc.ReadOwnerRecords()).Id, revisions[0].OwnerId);
+    }
+
     [Theory]
     [InlineData(@"C:\source\référence.IFC", "référence.IFC", 39, true, ".ifczip")]
     [InlineData("source/site.ifczip", "site.ifczip", 40, true, ".ifczip")]
@@ -186,11 +203,12 @@ public sealed class Db1ReferenceModelTests
         return body;
     }
 
-    private static byte[] Revision(int id, string hash)
+    private static byte[] Revision(int id, string hash, int ownerId = 0)
     {
         var body = new byte[142];
         Le32(id).CopyTo(body, 0);
         Ascii(hash).CopyTo(body, 4);
+        Le32(ownerId).CopyTo(body, 52);
         return body;
     }
 

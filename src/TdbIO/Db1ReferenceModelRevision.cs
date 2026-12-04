@@ -15,6 +15,9 @@ public readonly record struct Db1ReferenceModelRevision(TableRow Row, int Id, in
     /// <summary>The recorded time of import, in UTC.</summary>
     public DateTimeOffset ImportedAtUtc { get; internal init; }
 
+    /// <summary>The stored owner identifier. Owners are in <see cref="Db1Document.ReadOwnerRecords"/>.</summary>
+    public int OwnerId { get; internal init; }
+
     /// <summary>The recorded last modification time of the source file, in UTC.</summary>
     public DateTimeOffset SourceModifiedAtUtc { get; internal init; }
 

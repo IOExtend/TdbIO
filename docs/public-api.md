@@ -521,6 +521,7 @@ Each revision includes its saved file name, import time and source file
 modification time. The times are in UTC. `CachedRelativePath` gives the path
 relative to the model folder for IFC, IFCZIP, DWG and SKP revisions with a
 supported hash. IFC inputs use the cache extension `.ifczip`.
+`OwnerId` gives the stored identifier for the table 62 owner record.
 
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
@@ -529,7 +530,7 @@ For active definitions, `Comment` resolves the unique saved `COMMENT`
 attribute through tables 39 and 49 when both rows are active.
 
 `Db1Document.ReadOwnerRecords()` reads active table 62 records of 164 or 180 bytes
-in file order. Match `Id` to the stored `OwnerId` of an object or attribute row.
+in file order. Match `Id` to the stored `OwnerId` of an object, attribute or reference revision row.
 Both layouts have 80-byte text fields `Text4` and `Text84`. The 180-byte layout
 also has a network-order `Guid` at body offset 164. The original `Row` keeps the
 stored bytes and transaction identifiers. Owner text may contain personal

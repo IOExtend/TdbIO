@@ -93,6 +93,7 @@ internal static class Db1ReferenceModelReader
         {
             FileName = fileName,
             ImportedAtUtc = DateTimeOffset.FromUnixTimeSeconds(Bytes.U32(row.Body.Span, 48)),
+            OwnerId = Bytes.I32(row.Body.Span, 52),
             SourceModifiedAtUtc = DateTimeOffset.FromUnixTimeSeconds(Bytes.U32(row.Body.Span, 56)),
             CachedRelativePath = GetCachedRelativePath(hash, fileName),
         };

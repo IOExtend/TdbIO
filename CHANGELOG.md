@@ -35,7 +35,7 @@ API between minor releases.
 - The native model JSON can include saved project information, active phases and base points with `--project-metadata`.
 - `Db1Document.ReadReferenceModels()` reads saved external model references with their source paths and model-space placements.
   Reference model revisions and the current revision hash are available through the native API.
-  Revision metadata includes the saved file name, UTC times and the relative cache path for recognized formats.
+  Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.
 - `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers, names and comments from the model database.
   Modification events can expose a time reference to one of these phase definitions.
   An edited phase definition can also be linked to its latest saved modification event.
