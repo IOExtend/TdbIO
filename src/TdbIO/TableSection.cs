@@ -159,6 +159,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="BoltHoleRow"/> (size 48).</summary>
     public IReadOnlyList<BoltHoleRow> AsBoltHoles() => DecodeRows(BoltHoleRow.ExpectedRowSize, r => r.AsBoltHole());
 
+    /// <summary>Decodes all rows of this section as <see cref="BoltHoleSnapshotRow"/> (size 32).</summary>
+    public IReadOnlyList<BoltHoleSnapshotRow> AsBoltHoleSnapshots() =>
+        DecodeRows(BoltHoleSnapshotRow.ExpectedRowSize, r => r.AsBoltHoleSnapshot());
+
     /// <summary>Decodes all rows of this section as <see cref="ObjectPhaseRow"/> (size 8).</summary>
     public IReadOnlyList<ObjectPhaseRow> AsObjectPhases() => DecodeRows(ObjectPhaseRow.ExpectedRowSize, r => r.AsObjectPhase());
 

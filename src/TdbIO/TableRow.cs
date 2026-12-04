@@ -137,6 +137,9 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="BoltHoleRow"/> (table 140, size 48).</summary>
     public BoltHoleRow AsBoltHole() => BoltHoleRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="BoltHoleSnapshotRow"/> (table 10000212, size 32).</summary>
+    public BoltHoleSnapshotRow AsBoltHoleSnapshot() => BoltHoleSnapshotRow.Decode(this);
+
     /// <summary>Decodes the row body as an <see cref="ObjectPhaseRow"/> (table 141, size 8).</summary>
     public ObjectPhaseRow AsObjectPhase() => ObjectPhaseRow.Decode(this);
 

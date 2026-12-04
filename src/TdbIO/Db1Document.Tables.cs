@@ -37,6 +37,15 @@ public sealed partial class Db1Document
     public IEnumerable<Db1ModificationEvent> ReadModificationEvents() =>
         SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ModificationEventReader.Read(ReadTables());
 
+    /// <summary>Reads the saved bolt hole snapshots from the 32-byte layout of table 10000212.</summary>
+    /// <returns>The snapshots in file order, including superseded rows and identifiers without active model objects.</returns>
+    /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
+    public IEnumerable<Db1BoltHoleSnapshot> ReadBoltHoleSnapshots() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+        ? []
+        : ReadTables().Where(section => section.Key == BoltHoleSnapshotRow.TableKey &&
+                section.RowSize == BoltHoleSnapshotRow.ExpectedRowSize)
+            .SelectMany(section => section.Rows).Select(row => new Db1BoltHoleSnapshot(row, row.AsBoltHoleSnapshot()));
+
     /// <summary>Reads active owner records from the 164- and 180-byte layouts of table 62.</summary>
     /// <returns>The supported owner records in file order, or an empty list when there are none.</returns>
     /// <remarks>The text fields may contain personal information.</remarks>

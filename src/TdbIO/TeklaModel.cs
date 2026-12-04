@@ -16,6 +16,7 @@ public sealed partial class TeklaModel
     private readonly Lazy<ILookup<int, Db1AttributeReference>> _attributeReferences;
     private readonly Lazy<ILookup<int, Db1NumberingReference>> _numberingReferences;
     private readonly Lazy<ILookup<int, Db1ModificationEvent>> _modificationEvents;
+    private readonly Lazy<ILookup<int, Db1BoltHoleSnapshot>> _boltHoleSnapshots;
     private readonly Lazy<Dictionary<int, ModelGeneratedReinforcementMember>> _generatedMembersById;
     private readonly Lazy<ILookup<Guid, ModelGeneratedReinforcementMember>> _generatedMembersByGuid;
 
@@ -38,6 +39,7 @@ public sealed partial class TeklaModel
         _attributeReferences = new(() => Document.ReadAttributeReferences().ToLookup(reference => reference.ObjectId));
         _numberingReferences = new(() => Document.ReadNumberingReferences().ToLookup(reference => reference.Association.Id));
         _modificationEvents = new(() => Document.ReadModificationEvents().ToLookup(item => item.Modification.Id));
+        _boltHoleSnapshots = new(() => Document.ReadBoltHoleSnapshots().ToLookup(item => item.Snapshot.BoltId));
         _generatedMembersById = new(() => GeneratedReinforcementGroups.SelectMany(group => group.Members)
             .DistinctBy(member => member.Id).ToDictionary(member => member.Id));
         _generatedMembersByGuid = new(() => _generatedMembersById.Value.Values
@@ -186,6 +188,12 @@ public sealed partial class TeklaModel
     /// <remarks>The first call indexes the saved table 132 rows of the source document.</remarks>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
     public IEnumerable<Db1ModificationEvent> GetModificationEvents(int objectId) => _modificationEvents.Value[objectId];
+
+    /// <summary>Gets the saved hole snapshots with the specified bolt group identifier.</summary>
+    /// <returns>The matching snapshots in file order, including superseded rows.</returns>
+    /// <remarks>The first call indexes the saved table 10000212 rows of the source document.</remarks>
+    /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
+    public IEnumerable<Db1BoltHoleSnapshot> GetBoltHoleSnapshots(int boltId) => _boltHoleSnapshots.Value[boltId];
 
     /// <summary>Serializes the decoded model to a JSON string.</summary>
     /// <param name="indented">Whether to format the JSON with indentation.</param>

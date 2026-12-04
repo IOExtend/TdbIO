@@ -111,6 +111,15 @@ object ID at offset 8 and row marker. The rows retain file order. A grouped matc
 `DependencyTableKey` and leaves `DependencyRow` empty. Unresolved dependencies keep the
 stored reference in `Modification.DependencyId`.
 
+`Db1Document.ReadBoltHoleSnapshots()` decodes saved table 10000212 rows with
+their marker and both TimeIds. The snapshot contains the bolt group ID, the
+ordinal within the group, the part ID and the saved axial point and signed
+length in millimetres. `TeklaModel.GetBoltHoleSnapshots(boltId)` selects the
+rows for that stored ID in file order, including when the bolt group no longer
+has an active record. `TableRow.AsBoltHoleSnapshot()` also decodes the rows
+returned by `GroupedDependencyRows`. The snapshots can predate the current
+hole records that `ModelBolt.Holes` exposes from table 140.
+
 `TimeReference` resolves `Modification.ModTime - 1` independently of the stored dependency ID.
 Code 1 can match either TimeId of an attribute. Codes 2, 3 and 5 match the trailing
 TimeId of a phase, object or coordinate-system row, respectively. Codes 50 and 98
