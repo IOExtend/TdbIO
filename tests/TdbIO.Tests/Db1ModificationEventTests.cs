@@ -47,6 +47,51 @@ public sealed class Db1ModificationEventTests
     }
 
     [Fact]
+    public void ResolvesWeldUpdateTimeAndPreservesTheJournalDependency()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 13), 1, 1)),
+            Db1Section(20, 24, [1], (4, Body(24, 30, 7), 1, 49), (12, Body(24, 30, 8), 1, 49)),
+            Db1Section(132, 20, [1],
+                (4, Body(20, 17, 31, 98, 0, 15), 18, 20),
+                (4, Body(20, 18, 32, 98, 0, 15), 19, 49),
+                (4, Body(20, 19, 30, 52, 17, 50), 52, 52),
+                (4, Body(20, 20, 30, 52, 18, 50), 52, 52)));
+
+        var events = document.ReadModificationEvents().ToArray();
+        Assert.Equal(132, events[2].DependencyTableKey);
+        Assert.Equal(events[0].Row, events[2].DependencyRow);
+        var reference = Assert.IsType<Db1ModificationTimeReference>(events[2].TimeReference);
+        Assert.Equal(20, reference.TableKey);
+        Assert.Equal(7, reference.Row.AsWelding().CommonAttrId);
+        Assert.Equal(49L, reference.Row.DeletionTimeId);
+        Assert.Equal(new Db1ModificationTimeReference(132, events[1].Row), events[3].TimeReference);
+    }
+
+    [Theory]
+    [InlineData(2, 4, 17, 50, 1, 49, false)] // Object type
+    [InlineData(13, 12, 17, 50, 1, 49, false)] // Dependency marker
+    [InlineData(13, 4, 99, 50, 1, 49, false)] // Missing dependency
+    [InlineData(13, 4, 17, 51, 1, 50, false)] // Event time offset
+    [InlineData(13, 4, 17, 50, 49, 49, false)] // Weld without an update
+    [InlineData(13, 4, 17, 50, 1, 48, false)] // Weld time
+    [InlineData(13, 4, 17, 50, 1, 49, true)] // Ambiguous weld
+    public void LeavesUnconfirmedWeldUpdateTimeUnresolved(
+        int type, byte dependencyMarker, int dependencyId, int storedTime, int weldCreation, int weldTime, bool duplicate)
+    {
+        var weld = Body(24, 30);
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, type), 1, 1)),
+            Db1Section(20, 24, [1],
+                (4, weld, weldCreation, weldTime), (duplicate ? (byte)4 : (byte)12, weld, weldCreation, weldTime)),
+            Db1Section(132, 20, [1],
+                (dependencyMarker, Body(20, 17, 31, 98, 0, 15), 18, 20),
+                (4, Body(20, 19, 30, 52, dependencyId, storedTime), 52, 52)));
+
+        Assert.Null(document.ReadModificationEvents().Last().TimeReference);
+    }
+
+    [Fact]
     public void KeepsUnresolvedRowsWithAmbiguousOrInconsistentReferences()
     {
         var document = Model(

@@ -41,9 +41,12 @@ internal static class Db1ModificationEventReader
                 modelObject = matched;
 
             Dependency? dependency = null;
-            var timeReference = modification.ModType == 54
-                ? FindGroupedEventReference(row, modification, modelObject, groupedEventsByTime, eventsById)
-                : timeReferences.Find(row, modification);
+            var timeReference = modification.ModType switch
+            {
+                52 => null,
+                54 => FindGroupedEventReference(row, modification, modelObject, groupedEventsByTime, eventsById),
+                _ => timeReferences.Find(row, modification),
+            };
             if (modification is { ModType: 54, DependencyId: > 0 })
             {
                 var matches = groupedDependencies[(modification.DependencyId, modification.Id, row.Marker)].ToArray();
@@ -72,6 +75,11 @@ internal static class Db1ModificationEventReader
                 ((long)modification.ModTime - 1 == target.Row.CreationTimeId ||
                  (long)modification.ModTime - 1 == target.Row.DeletionTimeId))
                 timeReference = new Db1ModificationTimeReference(target.TableKey, target.Row);
+            else if (modification.ModType == 52 && modelObject?.AsObject() is { Type: 13, Subtype: 0 } &&
+                dependency is { Row: var preceding } && preceding.Marker == row.Marker &&
+                preceding.CreationTimeId < (long)modification.ModTime - 1 &&
+                preceding.AsObjectModification().Id is > 0 and var precedingId && precedingId != modification.Id)
+                timeReference = timeReferences.Find(row, modification);
 
             TableRow? pourAssignment = null;
             if (pourModifications.TryGetValue(row.Offset, out var pourModification))

@@ -68,6 +68,7 @@ API between minor releases.
 - The native API exposes saved numbering relationships with both transaction bounds and their unique active entries.
   A numbering reference can resolve its source row and GUID from table 1 or 131 using the saved identifier and marker.
 - The native API exposes saved modification events with object, event and attribute references.
+  Weld updates can resolve a table 20 time reference alongside their journal dependency.
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 
 - Native readers and JSON export for shape definitions and polygon geometry (`.xml`, `.tez`). Model parts expose the catalog shape GUID for supported items.

@@ -129,7 +129,11 @@ TimeId of a phase, object or coordinate-system row, respectively. Codes 50 and 9
 match the trailing TimeId of supported model tables. Initialization codes 103, 104,
 105 and 107 match attribute creation. Each match requires a unique row for the
 saved identifier, marker and applicable TimeId. For codes 52 and 53, the resolved
-dependency is also the time reference when one of its TimeIds matches.
+dependency is also the time reference when one of its TimeIds matches. A code 52
+event for a weld can also resolve the trailing TimeId of a table 20 row with an
+earlier creation TimeId. This requires the stored time to be two less than the
+event's creation TimeId and a separate, earlier dependency event for a different
+object with the same marker.
 
 For code 4, `UpdatedPourAssignmentRow` resolves a type 99 relation from table 16.
 The event's stored time must be two less than its creation TimeId. The relation

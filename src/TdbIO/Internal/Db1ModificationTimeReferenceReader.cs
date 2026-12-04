@@ -15,7 +15,7 @@ internal sealed class Db1ModificationTimeReferenceReader
         foreach (var row in events)
         {
             var modification = row.AsObjectModification();
-            if (UsesTimeReference(modification.ModType))
+            if (UsesTimeReference(row, modification))
                 requested.Add(new ReferenceKey(modification.Id, row.Marker, (long)modification.ModTime - 1));
         }
 
@@ -24,7 +24,7 @@ internal sealed class Db1ModificationTimeReferenceReader
 
     internal Db1ModificationTimeReference? Find(TableRow row, ObjectModificationRow modification)
     {
-        if (!UsesTimeReference(modification.ModType)) return null;
+        if (!UsesTimeReference(row, modification)) return null;
         long timeId = (long)modification.ModTime - 1;
         Db1ModificationTimeReference? match = null;
         foreach (var candidate in _rows[new ReferenceKey(modification.Id, row.Marker, timeId)])
@@ -36,7 +36,12 @@ internal sealed class Db1ModificationTimeReferenceReader
         return match;
     }
 
-    private static bool UsesTimeReference(int code) => code is 1 or 2 or 3 or 5 or 50 or 98 or 103 or 104 or 105 or 107;
+    private static bool UsesTimeReference(TableRow row, ObjectModificationRow modification) => modification.ModType switch
+    {
+        52 => modification.ModTime == row.CreationTimeId - 2,
+        1 or 2 or 3 or 5 or 50 or 98 or 103 or 104 or 105 or 107 => true,
+        _ => false,
+    };
 
     private static bool Matches(int code, Db1ModificationTimeReference target, long timeId)
     {
@@ -49,6 +54,8 @@ internal sealed class Db1ModificationTimeReferenceReader
             5 => key == CoordsysRow.TableKey,
             50 => target.Row.DeletionTimeId == timeId &&
                 key is WeldingRow.TableKey or PartRow.TableKey or NumAttrRow.TableKey or CoordsysRow.TableKey,
+            52 => key == WeldingRow.TableKey &&
+                target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId < timeId,
             98 => target.Row.DeletionTimeId == timeId &&
                 key is ObjectRow.TableKey or AssemblyRow.TableKey or CoordsysRow.TableKey or PointRow.TableKey or
                     WeldingRow.TableKey or StrAttrRow.TableKey or ReinforcementPathReader.DefinitionTableKey or
