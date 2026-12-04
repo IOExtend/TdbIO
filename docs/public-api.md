@@ -523,6 +523,12 @@ relative to the model folder for IFC, IFCZIP, DWG and SKP revisions with a
 supported hash. IFC inputs use the cache extension `.ifczip`.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
+`ReferenceModelVisibility.ReadVisibleGuids()` reads the visible reference GUIDs
+from an explicitly supplied `xs_user.*` settings file. Match the result
+against `Db1ReferenceModel.ObjectGuid`. This visibility belongs to the
+selected user settings file. The reader accepts both explicit hidden entries
+and files containing no reference visibility entries.
+
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.
