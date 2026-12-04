@@ -4,6 +4,40 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
+    internal static byte[] TrimBimCurvePayload()
+    {
+        byte[] header = Concat(
+            Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
+            Le32(12), Le32(8), Le32(24), Le32(3), Le32(12), Le32(8), Le32(4), Le32(0),
+            Le32(15), new byte[15 * sizeof(uint)], Le32(0));
+        const int emptyVector = 116;
+        for (int field = 56; field < emptyVector; field += 4)
+            Le32(emptyVector - field).CopyTo(header, field);
+
+        byte[] axes = Floats(1, 0, 0, 0, 1, 0);
+        byte[] origin = new byte[24];
+        BinaryPrimitives.WriteDoubleLittleEndian(origin, 8);
+        var vectors = new List<byte[]> { header };
+        int offset = header.Length;
+        AppendVector(36, Concat(Le32(1), Le32(1), new byte[36], axes));
+        AppendVector(56, Concat(Le32(1), origin, axes));
+        AppendVector(60, Concat(Le32(1), [9, 50, 200, 180], new byte[16]));
+        AppendVector(68, Concat(Le32(1), Le32(5), Le32(0), new byte[24]));
+        AppendVector(72, Concat(Le32(1), new byte[20]));
+        AppendVector(112, Concat(Le32(1), Le32(12), [8, 0, 12, 0, 4, 0, 8, 0],
+            Le32(8), Le32(8), Le32(56),
+            Le32(2), Floats(0, 0, 0, 1, 2, 3, 4, 5, 6, 4, 5, 6),
+            Le32(1), Floats(5, 0, 0, 0, 0, 1, 1, 0, 0, 2, MathF.PI / 2)));
+        return Concat(vectors.ToArray());
+
+        void AppendVector(int field, byte[] value)
+        {
+            Le32(offset - field).CopyTo(header, field);
+            vectors.Add(value);
+            offset += value.Length;
+        }
+    }
+
     internal static byte[] TrimBimScenePayload(bool reverseRelation = false, bool extraBoundaryPoints = false)
     {
         byte[] mesh = Concat(
@@ -59,12 +93,13 @@ internal static partial class Synthetic
             return Concat(origin, rotated ? Floats(0, 1, 0, -1, 0, 0) : Floats(1, 0, 0, 0, 1, 0));
         }
 
-        static byte[] Floats(params float[] values)
-        {
-            var result = new byte[values.Length * sizeof(float)];
-            for (int i = 0; i < values.Length; i++)
-                BinaryPrimitives.WriteSingleLittleEndian(result.AsSpan(i * sizeof(float)), values[i]);
-            return result;
-        }
+    }
+
+    private static byte[] Floats(params float[] values)
+    {
+        var result = new byte[values.Length * sizeof(float)];
+        for (int i = 0; i < values.Length; i++)
+            BinaryPrimitives.WriteSingleLittleEndian(result.AsSpan(i * sizeof(float)), values[i]);
+        return result;
     }
 }

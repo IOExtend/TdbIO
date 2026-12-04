@@ -92,6 +92,34 @@ public sealed class TrimBimDocumentTests
     }
 
     [Fact]
+    public void ReadsAnalyticCurvesAndTheirInstance()
+    {
+        using var stream = new MemoryStream(TrimBimCurvePayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var curves = Assert.Single(document.ReadCurveSets());
+        Assert.Equal(new TrimBimLineSegment(new(0, 0, 0), new(1, 2, 3)), curves.Segments.First());
+        Assert.Equal(new TrimBimCircularArc(new(5, 0, 0), new(0, 0, 1), new(1, 0, 0), 2, MathF.PI / 2),
+            Assert.Single(curves.Arcs));
+        var instance = Assert.Single(document.ReadCurveSetInstances());
+        Assert.Equal(curves.CurveSetIndex, instance.CurveSetIndex);
+        Assert.Equal(new ModelVector3D(8, 0, 0), instance.Origin);
+        Assert.Equal(new TrimBimColor(9, 50, 200, 180), instance.Color);
+        Assert.Empty(document.ReadPolygonMeshInstances());
+    }
+
+    [Fact]
+    public void ReportsNonFiniteArcSweepAtItsByteOffset()
+    {
+        byte[] payload = TrimBimCurvePayload();
+        BinaryPrimitives.WriteSingleLittleEndian(payload.AsSpan(payload.Length - 4), float.PositiveInfinity);
+        using var stream = new MemoryStream(payload);
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var arcs = Assert.Single(document.ReadCurveSets()).Arcs;
+        var error = Assert.Throws<InvalidDataException>(() => arcs.ToArray());
+        Assert.Equal(payload.LongLength - 4, error.Data["Offset"]);
+    }
+
+    [Fact]
     public void ReadsDistinctColorsForInstancesSharingAMesh()
     {
         using var stream = new MemoryStream(ColoredMeshInstancePayload());

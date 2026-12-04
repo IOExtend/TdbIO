@@ -6,6 +6,29 @@ namespace TdbIO.Scene.Tests;
 
 public sealed class TrimBimSceneReaderTests
 {
+    [Fact]
+    public void PlacesStraightLinesSampledArcsAndPointsInTheScene()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "curves.trb");
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var lines = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Lines);
+        var points = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Points);
+        Assert.Equal(new Vector3d(4, 5, 6), Assert.Single(points.Vertices));
+        Assert.Equal(new Vector3d(0, 0, 0), lines.Vertices[0]);
+        Assert.Equal(new Vector3d(1, 2, 3), lines.Vertices[1]);
+        Assert.Equal(new Vector3d(7, 0, 0), lines.Vertices[2]);
+        Assert.InRange(Vector3d.Distance(new Vector3d(5, 2, 0), lines.Vertices[^1]), 0, 1e-6);
+        Assert.Equal(2, scene.Instances.Count);
+        Assert.All(scene.Instances, instance =>
+        {
+            Assert.Equal(new Vector3d(8, 0, 0), instance.Transform?.Translation);
+            Assert.Equal(new RgbaColor(9, 50, 200, 180), instance.Color);
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

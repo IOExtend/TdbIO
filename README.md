@@ -128,7 +128,7 @@ tdbio export model.db1 model.json --project-metadata
 # Export to neutral IOScene JSON
 tdbio export model.db1 model.scene.json --scene-json
 
-# Export TrimBIM polygon geometry
+# Export TrimBIM polygon meshes and curves
 tdbio export reference.trb reference.scene.json --scene-json
 tdbio export reference.trb reference.html
 

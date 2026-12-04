@@ -34,9 +34,19 @@ public sealed partial class TrimBimDocument
     /// <exception cref="InvalidDataException">A geometry instance or a referenced table entry is invalid.</exception>
     public IEnumerable<TrimBimPolygonMeshInstance> ReadPolygonMeshInstances()
     {
+        foreach (var instance in ReadGeometryInstances(PolygonMeshVectorIndex, PolygonMeshGeometryType, "polygon mesh"))
+        {
+            yield return new TrimBimPolygonMeshInstance(instance.ObjectIndex, instance.GeometryIndex,
+                instance.Origin, instance.AxisX, instance.AxisY) { Color = instance.Color };
+        }
+    }
+
+    private IEnumerable<(int ObjectIndex, int GeometryIndex, ModelVector3D Origin, ModelVector3D AxisX,
+        ModelVector3D AxisY, TrimBimColor? Color)> ReadGeometryInstances(int vectorIndex, uint geometryType, string geometryName)
+    {
         var (geometryVectors, geometryVectorCount) = ReadGeometryVectors();
-        if (geometryVectorCount <= PolygonMeshVectorIndex) yield break;
-        var (_, meshCount) = ReadOffsetVector(geometryVectors, PolygonMeshVectorIndex, sizeof(uint));
+        if (geometryVectorCount <= vectorIndex) yield break;
+        var (_, geometryCount) = ReadOffsetVector(geometryVectors, vectorIndex, sizeof(uint));
         var (instances, instanceCount) = ReadOffsetVector(geometryVectors, index: 4, GeometryInstanceSize);
         if (instanceCount == 0) yield break;
 
@@ -49,18 +59,15 @@ public sealed partial class TrimBimDocument
             long instance = instances + (long)i * GeometryInstanceSize;
             uint descriptorIndex = ReadBoundedIndex(instance + 8, descriptorCount, "geometry descriptor");
             long descriptor = descriptors + (long)descriptorIndex * GeometryDescriptorSize;
-            if (Bytes.U32(Payload.Span, descriptor) != PolygonMeshGeometryType) continue;
+            if (Bytes.U32(Payload.Span, descriptor) != geometryType) continue;
 
-            uint meshIndex = ReadBoundedIndex(descriptor + 4, meshCount, "polygon mesh");
+            uint geometryIndex = ReadBoundedIndex(descriptor + 4, geometryCount, geometryName);
             uint objectIndex = ReadBoundedIndex(instance + 4, placementCount, "object placement");
             uint transformIndex = ReadBoundedIndex(instance, transformCount, "geometry transform");
             long transform = transforms + (long)transformIndex * GeometryTransformSize;
-            yield return new TrimBimPolygonMeshInstance((int)objectIndex, (int)meshIndex,
+            yield return ((int)objectIndex, (int)geometryIndex,
                 ReadDoubleVector(Payload.Span, transform), ReadFloatVector(Payload.Span, transform + 24),
-                ReadFloatVector(Payload.Span, transform + 36))
-            {
-                Color = ReadInstanceColor(instance + 12, appearances, appearanceCount),
-            };
+                ReadFloatVector(Payload.Span, transform + 36), ReadInstanceColor(instance + 12, appearances, appearanceCount));
         }
     }
 

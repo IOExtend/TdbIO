@@ -8,10 +8,10 @@ namespace TdbIO.Scene;
 /// <param name="Diagnostics">Findings from conversion and scene validation.</param>
 public sealed record TrimBimSceneResult(SceneDocument Document, IReadOnlyList<SceneDiagnostic> Diagnostics);
 
-/// <summary>Converts the polygon geometry of a TrimBIM cache into a neutral scene.</summary>
-public static class TrimBimSceneReader
+/// <summary>Converts polygon meshes and curve sets in a TrimBIM cache into a neutral scene.</summary>
+public static partial class TrimBimSceneReader
 {
-    /// <summary>Reads the cache and converts its polygon geometry into a scene.</summary>
+    /// <summary>Reads the cache and converts its supported geometry into a scene.</summary>
     /// <param name="path">Path to the TrimBIM cache.</param>
     /// <param name="metresPerUnit">Metres in one cache unit. IFC-derived caches use metres.</param>
     /// <returns>The scene and conversion diagnostics.</returns>
@@ -108,19 +108,10 @@ public static class TrimBimSceneReader
         {
             int id = instance.MeshIndex + 1;
             if (!meshIds.Contains(id)) continue;
-            var placement = placements[instance.ObjectIndex];
-            var local = Transform(instance.Origin, instance.AxisX, instance.AxisY, metresPerUnit);
-            var source = Transform(placement.Origin, placement.AxisX, placement.AxisY, metresPerUnit);
-            var sourceAxes = source with { Translation = Vector3d.Zero };
-            var transform = new Transform3d(sourceAxes.Apply(local.XAxis), sourceAxes.Apply(local.YAxis),
-                sourceAxes.Apply(local.ZAxis), source.Apply(local.Translation));
-            scene.Instances.Add(new SceneInstance
-            {
-                ElementId = ElementId(instance.ObjectIndex), GeometryId = id,
-                Transform = transform == Transform3d.Identity ? null : transform,
-                Color = instance.Color is { } color ? new RgbaColor(color.Red, color.Green, color.Blue, color.Alpha) : null,
-            });
+            scene.Instances.Add(CreateInstance(id, placements[instance.ObjectIndex], instance.Origin,
+                instance.AxisX, instance.AxisY, instance.Color, metresPerUnit));
         }
+        AddCurves(scene, document, placements, metresPerUnit);
         diagnostics.AddRange(scene.Validate());
         return new TrimBimSceneResult(scene, diagnostics);
     }
@@ -189,6 +180,22 @@ public static class TrimBimSceneReader
 
     private static long ElementId(int index) => index + 2L;
     private static Vector3d Vector(ModelVector3D v) => new(v.X, v.Y, v.Z);
+
+    private static SceneInstance CreateInstance(int geometryId, TrimBimObjectPlacement placement,
+        ModelVector3D origin, ModelVector3D axisX, ModelVector3D axisY, TrimBimColor? color, double metresPerUnit)
+    {
+        var local = Transform(origin, axisX, axisY, metresPerUnit);
+        var source = Transform(placement.Origin, placement.AxisX, placement.AxisY, metresPerUnit);
+        var sourceAxes = source with { Translation = Vector3d.Zero };
+        var transform = new Transform3d(sourceAxes.Apply(local.XAxis), sourceAxes.Apply(local.YAxis),
+            sourceAxes.Apply(local.ZAxis), source.Apply(local.Translation));
+        return new SceneInstance
+        {
+            ElementId = ElementId(placement.ObjectIndex), GeometryId = geometryId,
+            Transform = transform == Transform3d.Identity ? null : transform,
+            Color = color is { } rgba ? new RgbaColor(rgba.Red, rgba.Green, rgba.Blue, rgba.Alpha) : null,
+        };
+    }
 
     private static Transform3d Transform(ModelVector3D origin, ModelVector3D x, ModelVector3D y, double scale)
     {
