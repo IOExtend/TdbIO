@@ -542,8 +542,11 @@ index and the source GUID when the IFC identity resolves.
 the stored relationship code. In IFC caches, observed codes 1 and 3 identify
 aggregation, 2 spatial containment and 6 group membership.
 `ReadPolygonMeshes()` enumerates the polygon mesh definitions. Each mesh
-exposes mesh-local vertices and both stored polygon lists as zero-based
-vertex indices in contour order. Vertices and indices are read on enumeration.
+exposes mesh-local vertices and polygon contours with zero-based vertex indices.
+Outer contours appear first, followed by hole contours. Each hole's
+`OuterContourIndex` identifies its zero-based outer contour in that mesh.
+Outer contours have a null `OuterContourIndex`. Vertices and indices are read
+on enumeration.
 `ReadPolygonMeshInstances()` links mesh definitions to object placements by
 their vector indices. An object can have several instances, and instances can
 share a mesh. Each instance supplies an origin and two directions in the

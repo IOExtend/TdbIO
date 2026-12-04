@@ -51,7 +51,32 @@ public sealed class TrimBimDocumentTests
         Assert.All(faces, face => Assert.Equal(3, face.VertexCount));
         Assert.Equal(new ushort[] { 0, 2, 1 }, faces[0].VertexIndices);
         Assert.Equal(new ushort[] { 0, 1, 3 }, faces[1].VertexIndices);
+        Assert.Null(faces[0].OuterContourIndex);
+        Assert.Equal(0, faces[1].OuterContourIndex);
         Assert.Empty(document.ReadPolygonMeshInstances());
+    }
+
+    [Fact]
+    public void LinksAHoleToItsExplicitOuterContour()
+    {
+        using var stream = new MemoryStream(MeshWithIndexedHole(1));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var contours = Assert.Single(document.ReadPolygonMeshes()).Polygons.ToArray();
+        Assert.Equal(3, contours.Length);
+        Assert.Null(contours[0].OuterContourIndex);
+        Assert.Null(contours[1].OuterContourIndex);
+        Assert.Equal(1, contours[2].OuterContourIndex);
+        Assert.Equal(new ushort[] { 0, 1, 3 }, contours[2].VertexIndices);
+    }
+
+    [Fact]
+    public void RejectsAHoleWhoseOuterContourDoesNotExist()
+    {
+        using var stream = new MemoryStream(MeshWithIndexedHole(2));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var mesh = Assert.Single(document.ReadPolygonMeshes());
+        var error = Assert.Throws<InvalidDataException>(() => mesh.Polygons.ToArray());
+        Assert.Equal(272L, error.Data["Offset"]);
     }
 
     [Fact]
@@ -248,6 +273,19 @@ public sealed class TrimBimDocumentTests
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(228), 1.75f);
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(244), 3.25f);
         return data;
+    }
+
+    private static byte[] MeshWithIndexedHole(int outerContourIndex)
+    {
+        byte[] mesh = MeshPayload();
+        Le32(2).CopyTo(mesh, 124);
+        Le32(16).CopyTo(mesh, 132);
+        Le32(mesh.Length - 116).CopyTo(mesh, 116);
+        return Concat(mesh,
+            // Vector, vtable with a two-byte scalar after the contour offset, and table.
+            Le32(1), Le32(12), [8, 0, 10, 0, 8, 0, 4, 0],
+            Le32(8), Le32(8), Le32(outerContourIndex),
+            Le32(3), [0, 0, 1, 0, 3, 0, 0, 0]);
     }
 
     private static byte[] MeshInstancePayload()

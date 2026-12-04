@@ -97,11 +97,13 @@ public sealed partial class TrimBimDocument
 
     private IEnumerable<TrimBimPolygon> ReadPolygons(long mesh, int meshVertexCount)
     {
+        uint outerCount = 0;
         for (int list = 0; list < 2; list++)
         {
             if (ReadTableField(Payload.Span, mesh, list) is not long polygonField) continue;
             long polygons = FollowOffset(Payload.Span, polygonField);
             uint count = ReadVectorCount(Payload.Span, polygons, sizeof(uint));
+            if (list == 0) outerCount = count;
             for (int i = 0; i < count; i++)
             {
                 long polygon = FollowOffset(Payload.Span, polygons + sizeof(uint) * (1L + i));
@@ -109,9 +111,21 @@ public sealed partial class TrimBimDocument
                     ?? throw FormatError.At("Missing TrimBIM polygon vertex indices", polygon);
                 long indices = FollowOffset(Payload.Span, indexField);
                 int contourCount = (int)ReadVectorCount(Payload.Span, indices, sizeof(ushort));
-                yield return new TrimBimPolygon(contourCount, ReadVertexIndices(indices + sizeof(uint), contourCount, meshVertexCount));
+                yield return new TrimBimPolygon(contourCount, ReadVertexIndices(indices + sizeof(uint), contourCount, meshVertexCount))
+                {
+                    OuterContourIndex = list == 0 ? null : ReadOuterContourIndex(polygon, outerCount),
+                };
             }
         }
+    }
+
+    private int ReadOuterContourIndex(long polygon, uint outerCount)
+    {
+        long? field = ReadTableField(Payload.Span, polygon, 0, sizeof(ushort));
+        ushort index = field is long offset ? Bytes.U16(Payload.Span, offset) : (ushort)0;
+        if (index >= outerCount)
+            throw FormatError.At("TrimBIM hole references a missing outer contour", field ?? polygon);
+        return index;
     }
 
     private IEnumerable<ushort> ReadVertexIndices(long offset, int count, int meshVertexCount)

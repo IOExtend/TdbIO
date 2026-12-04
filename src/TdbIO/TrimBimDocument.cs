@@ -132,7 +132,7 @@ public sealed partial class TrimBimDocument : TdbDocument
         return new TrimBimDocument(payload, outer, (int)(vector + sizeof(uint)), (int)guidCount);
     }
 
-    private static long? ReadTableField(ReadOnlySpan<byte> bytes, long table, int index)
+    private static long? ReadTableField(ReadOnlySpan<byte> bytes, long table, int index, int width = sizeof(uint))
     {
         int vtableOffset = Bytes.I32(bytes, table);
         long vtable = table - vtableOffset;
@@ -146,8 +146,8 @@ public sealed partial class TrimBimDocument : TdbDocument
         if (entry >= vtableSize) return null;
         int offset = Bytes.U16(bytes, vtable + entry);
         if (offset == 0) return null;
-        if (offset < sizeof(int) || offset > tableSize - sizeof(uint))
-            throw FormatError.At("Invalid TrimBIM offset field", vtable + entry);
+        if (offset < sizeof(int) || offset > tableSize - width)
+            throw FormatError.At("Invalid TrimBIM table field", vtable + entry);
         return table + offset;
     }
 
