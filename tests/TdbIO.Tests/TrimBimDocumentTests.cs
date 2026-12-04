@@ -66,6 +66,28 @@ public sealed class TrimBimDocumentTests
                 new ModelVector3D(0, 0, 0), new ModelVector3D(1, 0, 0), new ModelVector3D(0, 1, 0)), instance));
     }
 
+    [Fact]
+    public void ReadsDistinctColorsForInstancesSharingAMesh()
+    {
+        using var stream = new MemoryStream(ColoredMeshInstancePayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var instances = document.ReadPolygonMeshInstances().ToArray();
+        Assert.Equal(new[] { 0, 0 }, instances.Select(instance => instance.MeshIndex));
+        Assert.Equal(new TrimBimColor(28, 94, 201, 64), instances[0].Color);
+        Assert.Equal(new TrimBimColor(0, 255, 0, 255), instances[1].Color);
+    }
+
+    [Fact]
+    public void RejectsAnInvalidPolygonMeshAppearanceIndex()
+    {
+        byte[] payload = ColoredMeshInstancePayload();
+        Le32(2).CopyTo(payload, 564);
+        using var stream = new MemoryStream(payload);
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadPolygonMeshInstances().ToArray());
+        Assert.Equal(564L, error.Data["Offset"]);
+    }
+
     [Theory]
     [InlineData(552)] // Transform index.
     [InlineData(556)] // Object placement index.
@@ -255,5 +277,16 @@ public sealed class TrimBimDocumentTests
         Le32(descriptorOffset - 68).CopyTo(mesh, 68);
         Le32(instanceOffset - 72).CopyTo(mesh, 72);
         return Concat(mesh, objectPlacements, transforms, descriptors, instances);
+    }
+
+    private static byte[] ColoredMeshInstancePayload()
+    {
+        byte[] payload = MeshInstancePayload();
+        byte[] appearances = Concat(Le32(2),
+            [0, 255, 0, 255], new byte[16],
+            [28, 94, 201, 64], new byte[16]);
+        Le32(payload.Length - 60).CopyTo(payload, 60);
+        Le32(1).CopyTo(payload, 564);
+        return Concat(payload, appearances);
     }
 }

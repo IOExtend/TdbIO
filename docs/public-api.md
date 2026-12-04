@@ -549,6 +549,9 @@ their vector indices. An object can have several instances, and instances can
 share a mesh. Each instance supplies an origin and two directions in the
 object's coordinates. Apply the instance placement before the object placement
 to locate a mesh vertex in the cache's source coordinates.
+Each instance's `Color` contains its palette RGBA when the palette is present.
+An alpha of 0 is fully transparent and 255 is opaque. Instances that share a
+mesh can have different colors.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
 Each JSON reference uses the saved model identifier and source path.

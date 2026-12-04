@@ -6,6 +6,7 @@ public sealed partial class TrimBimDocument
 {
     private const int PolygonMeshVectorIndex = 6;
     private const int GeometryTransformSize = 48;
+    private const int GeometryAppearanceSize = 20;
     private const int GeometryDescriptorSize = 32;
     private const int GeometryInstanceSize = 20;
     private const uint PolygonMeshGeometryType = 1;
@@ -41,6 +42,7 @@ public sealed partial class TrimBimDocument
 
         var (_, placementCount) = ReadObjectVector(index: 0, PlacementSize);
         var (transforms, transformCount) = ReadOffsetVector(geometryVectors, index: 0, GeometryTransformSize);
+        var (appearances, appearanceCount) = ReadOffsetVector(geometryVectors, index: 1, GeometryAppearanceSize);
         var (descriptors, descriptorCount) = ReadOffsetVector(geometryVectors, index: 3, GeometryDescriptorSize);
         for (int i = 0; i < instanceCount; i++)
         {
@@ -55,8 +57,19 @@ public sealed partial class TrimBimDocument
             long transform = transforms + (long)transformIndex * GeometryTransformSize;
             yield return new TrimBimPolygonMeshInstance((int)objectIndex, (int)meshIndex,
                 ReadDoubleVector(Payload.Span, transform), ReadFloatVector(Payload.Span, transform + 24),
-                ReadFloatVector(Payload.Span, transform + 36));
+                ReadFloatVector(Payload.Span, transform + 36))
+            {
+                Color = ReadInstanceColor(instance + 12, appearances, appearanceCount),
+            };
         }
+    }
+
+    private TrimBimColor? ReadInstanceColor(long indexOffset, long appearances, uint count)
+    {
+        if (count == 0) return null;
+        uint index = ReadBoundedIndex(indexOffset, count, "geometry appearance");
+        uint rgba = Bytes.U32(Payload.Span, appearances + (long)index * GeometryAppearanceSize);
+        return new TrimBimColor((byte)rgba, (byte)(rgba >> 8), (byte)(rgba >> 16), (byte)(rgba >> 24));
     }
 
     private (long Offset, uint Count) ReadGeometryVectors()

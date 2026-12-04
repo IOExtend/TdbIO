@@ -7,4 +7,8 @@ namespace TdbIO;
 /// <param name="AxisX">The stored mesh X direction in the object's coordinates.</param>
 /// <param name="AxisY">The stored mesh Y direction in the object's coordinates.</param>
 public readonly record struct TrimBimPolygonMeshInstance(int ObjectIndex, int MeshIndex, ModelVector3D Origin,
-    ModelVector3D AxisX, ModelVector3D AxisY);
+    ModelVector3D AxisX, ModelVector3D AxisY)
+{
+    /// <summary>The stored instance color and alpha, or null when the appearance palette is empty.</summary>
+    public TrimBimColor? Color { get; init; }
+}

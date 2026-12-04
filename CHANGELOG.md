@@ -40,6 +40,7 @@ API between minor releases.
   The native reader also exposes source object placements and the stored hierarchy.
   `ReadPolygonMeshes()` enumerates mesh-local vertices and polygon contours.
   `ReadPolygonMeshInstances()` links polygon meshes to objects and reads their local placements.
+  Polygon mesh instances also expose their RGBA color from the saved appearance palette.
   Reference model revisions and the current revision hash are available through the native API.
   Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.
   `ReferenceModelVisibility.ReadVisibleGuids()` reads saved per-user reference visibility from `xs_user.*`.
