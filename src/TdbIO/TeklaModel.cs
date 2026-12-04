@@ -829,6 +829,21 @@ public sealed class ModelBolt : ModelObject
     public IReadOnlyList<ModelBoltSplitPlatePassage> ResolveSplitPlatePassages() =>
         Internal.BoltReferenceFrameReader.ResolveSplitPlatePassages(this);
 
+    /// <summary>Resolves the confirmed bolt passages using the supported base geometry or a split-plate layout.</summary>
+    /// <param name="profileCatalog">An optional catalog for exact section geometry.</param>
+    /// <returns>The base passages when available, otherwise the split-plate passages. Each set retains its native order.</returns>
+    public IReadOnlyList<ModelBoltPassage> ResolvePassages(ProfileCatalogDocument? profileCatalog = null)
+    {
+        var basePassages = ResolveBasePassages(profileCatalog);
+        if (basePassages.Count > 0)
+            return Array.AsReadOnly(basePassages.Select(passage => new ModelBoltPassage(passage.PatternPointIndex,
+                passage.Part, passage.First, passage.Second, ModelBoltPassageSource.BaseGeometry)).ToArray());
+
+        var splitPassages = ResolveSplitPlatePassages();
+        return splitPassages.Count == 0 ? [] : Array.AsReadOnly(splitPassages.Select(passage => new ModelBoltPassage(
+            passage.PatternPointIndex, passage.Part, passage.Start, passage.End, ModelBoltPassageSource.SplitPlate)).ToArray());
+    }
+
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
 

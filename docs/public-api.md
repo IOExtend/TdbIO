@@ -582,6 +582,11 @@ material intervals only when both mirrored frames match all three stored referen
 and the modeled bolt point gives the same world-space intervals in both frames. The endpoints
 are ordered along the split plate normal.
 
+`ModelBolt.ResolvePassages(profileCatalog)` returns the confirmed base passages
+when available and otherwise uses the split-plate layout. Each segment carries
+its bolt pattern point index, linked part, endpoints in model millimetres and
+source. The endpoints and segment order follow the selected geometry method.
+
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
 `ModelPart.ResolveAngleProfileGeometry(profileCatalog)` also gives the root and
@@ -1094,10 +1099,9 @@ of axial separation at any vertex.
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 When `IncludeBolts` and `GenerateGeometry` are enabled, the adapter draws confirmed axis passages
-as individual line segments in metres. It first tries `ModelBolt.ResolveBasePassages()` using the
-supplied profile catalog. If that yields no passages, it tries `ModelBolt.ResolveSplitPlatePassages()`
-to draw material intervals on the split plates and their neighbours. A group with no confirmed
-passages still appears in the hierarchy.
+from `ModelBolt.ResolvePassages(profileCatalog)` as individual line segments in metres.
+It adds the split-plate segments after the base geometry segments so existing scene
+identifiers stay stable. A bolt group without a confirmed segment still appears in the hierarchy.
 
 `ReinforcementCatalog.Read(path)` and `Read(stream)` read the grade, size, nominal diameter and
 actual diameter from `rebar_database.inp`. `Entries` preserves file order and reports diameters

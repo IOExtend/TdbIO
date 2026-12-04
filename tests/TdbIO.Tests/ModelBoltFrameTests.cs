@@ -302,6 +302,7 @@ public class ModelBoltFrameTests
             extraPoints: [new(new(5, 85, 0), 0), new(new(5, 95, 0), 0), new(new(5, 101, 0), 0)]);
         Assert.Null(bolt.ResolveLocalFrame());
         Assert.Empty(bolt.ResolveBasePassages());
+        Assert.Empty(bolt.ResolvePassages());
         Assert.Null(CatalogMember("section").ResolveISectionMemberGeometry(catalog));
 
         var member = Assert.IsType<ModelISectionMemberGeometry>(part.ResolveISectionMemberGeometry(catalog));
@@ -311,10 +312,13 @@ public class ModelBoltFrameTests
         Assert.Equal(new ModelVector3D(0, 0, 1), frame.AxisZ);
 
         double halfRoot = 13 - Math.Sqrt(75);
-        Assert.Collection(bolt.ResolveBasePassages(catalog),
+        var basePassages = bolt.ResolveBasePassages(catalog);
+        Assert.Collection(basePassages,
             web => Check(web, 0, 20, 53, 47),
             root => Check(root, 1, 85, 50 + halfRoot, 50 - halfRoot),
             flange => Check(flange, 2, 95, 100, 0));
+        Assert.Equal(basePassages.Select(passage => new ModelBoltPassage(passage.PatternPointIndex, passage.Part,
+            passage.First, passage.Second, ModelBoltPassageSource.BaseGeometry)), bolt.ResolvePassages(catalog));
 
         void Check(ModelBoltBasePassage passage, int index, double y, double firstZ, double secondZ)
         {
@@ -499,6 +503,7 @@ public class ModelBoltFrameTests
         if (!resolved)
         {
             Assert.Empty(passages);
+            Assert.Empty(bolt.ResolvePassages());
             return;
         }
         Assert.Equal(
@@ -507,6 +512,8 @@ public class ModelBoltFrameTests
             new ModelBoltSplitPlatePassage(0, stock, new(2, 0, 7), new(2, 0, 15)),
             new ModelBoltSplitPlatePassage(0, neighbour, new(2, 0, -25), new(2, 0, 25)),
         ], passages);
+        Assert.Equal(passages.Select(passage => new ModelBoltPassage(passage.PatternPointIndex, passage.Part,
+            passage.Start, passage.End, ModelBoltPassageSource.SplitPlate)), bolt.ResolvePassages());
 
         static ModelVector3D[] Face(double z) =>
             [new(-20, -10, z), new(18, -10, z), new(20, -8, z), new(20, 10, z), new(-20, 10, z)];
