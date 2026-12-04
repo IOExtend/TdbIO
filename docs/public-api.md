@@ -495,6 +495,11 @@ angle to north. `Db1ProjectInfo.ProjectBasePointGuid` exposes the project base
 point reference from the 1536-byte table 34 layout. A base point marked
 `IsProjectBasePoint` is the unique match for that reference.
 
+`Db1BasePoint.ToBasePointCoordinates()` converts global model XYZ to
+easting, northing and elevation. `ToModelCoordinates()` applies the inverse.
+Both use millimetres. The conversion uses the stored model location, angle
+to north and base coordinates.
+
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.

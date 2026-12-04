@@ -31,6 +31,7 @@ API between minor releases.
 - `Db1Document.ReadOwnerRecords()` reads both saved layouts of the owner table.
 - `Db1Document.ReadProjectInfo()` reads the saved project information from both supported table 34 layouts.
 - `Db1Document.ReadBasePoints()` reads saved model base points and resolves the project base point.
+  Each base point converts between global model XYZ and base point coordinates in millimetres.
 - `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers, names and comments from the model database.
   Modification events can expose a time reference to one of these phase definitions.
   An edited phase definition can also be linked to its latest saved modification event.

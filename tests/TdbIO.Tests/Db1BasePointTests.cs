@@ -55,6 +55,34 @@ public sealed class Db1BasePointTests
         Assert.All(doc.ReadBasePoints(), point => Assert.False(point.IsProjectBasePoint));
     }
 
+    [Theory]
+    [InlineData(0, 250, -120)]
+    [InlineData(Math.PI / 2, -120, -250)]
+    [InlineData(-Math.PI / 2, 120, 250)]
+    public void ConvertsGlobalCoordinatesInBothDirections(double angle, double eastOffset, double northOffset)
+    {
+        var body = Point(21, OtherGuid, "Other");
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(920), angle);
+        var doc = Open(Db1Section(130, 928, [1], (4, body, 4, 5)));
+        var point = Assert.Single(doc.ReadBasePoints());
+        var origin = point.ModelLocation;
+        var baseOrigin = new ModelVector3D(point.EastWest, point.NorthSouth, point.Elevation);
+        var model = new ModelVector3D(origin.X + 250, origin.Y - 120, origin.Z + 11);
+        var coordinates = new ModelVector3D(baseOrigin.X + eastOffset, baseOrigin.Y + northOffset, baseOrigin.Z + 11);
+
+        Assert.Equal(baseOrigin, point.ToBasePointCoordinates(origin));
+        Assert.Equal(origin, point.ToModelCoordinates(baseOrigin));
+        AssertCoordinates(coordinates, point.ToBasePointCoordinates(model));
+        AssertCoordinates(model, point.ToModelCoordinates(coordinates));
+
+        static void AssertCoordinates(ModelVector3D expected, ModelVector3D actual)
+        {
+            Assert.Equal(expected.X, actual.X, 9);
+            Assert.Equal(expected.Y, actual.Y, 9);
+            Assert.Equal(expected.Z, actual.Z, 9);
+        }
+    }
+
     [Fact]
     public void ReportsTheFileOffsetOfAnInvalidBasePointGuid()
     {
