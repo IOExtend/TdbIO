@@ -541,6 +541,9 @@ index and the source GUID when the IFC identity resolves.
 `ReadObjectRelations()` reads the parent and child placement indices and
 the stored relationship code. In IFC caches, observed codes 1 and 3 identify
 aggregation, 2 spatial containment and 6 group membership.
+`ReadPolygonMeshes()` enumerates the polygon mesh definitions. Each mesh
+exposes mesh-local vertices and both stored polygon lists as zero-based
+vertex indices in contour order. Vertices and indices are read on enumeration.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
 Each JSON reference uses the saved model identifier and source path.

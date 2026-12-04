@@ -32,6 +32,48 @@ public sealed class TrimBimDocumentTests
         Assert.Empty(document.ReadObjectGuids());
         Assert.Empty(document.ReadObjectPlacements());
         Assert.Empty(document.ReadObjectRelations());
+        Assert.Empty(document.ReadPolygonMeshes());
+    }
+
+    [Fact]
+    public void ReadsMeshVerticesAndContoursFromBothPolygonLists()
+    {
+        using var stream = new MemoryStream(MeshPayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var mesh = Assert.Single(document.ReadPolygonMeshes());
+        Assert.Equal(0, mesh.MeshIndex);
+        Assert.Equal(4, mesh.VertexCount);
+        Assert.Equal(new ModelVector3D(-2.5, 0, 0), mesh.Vertices.ElementAt(1));
+        Assert.Equal(new ModelVector3D(0, 0, 3.25), mesh.Vertices.ElementAt(3));
+        var faces = mesh.Polygons.ToArray();
+        Assert.Equal(2, faces.Length);
+        Assert.All(faces, face => Assert.Equal(3, face.VertexCount));
+        Assert.Equal(new ushort[] { 0, 2, 1 }, faces[0].VertexIndices);
+        Assert.Equal(new ushort[] { 0, 1, 3 }, faces[1].VertexIndices);
+    }
+
+    [Fact]
+    public void RejectsAnOutOfRangePolygonIndexAtItsByteOffset()
+    {
+        byte[] payload = MeshPayload();
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(176), 4);
+        using var stream = new MemoryStream(payload);
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var polygon = Assert.Single(document.ReadPolygonMeshes()).Polygons.First();
+        var error = Assert.Throws<InvalidDataException>(() => polygon.VertexIndices.ToArray());
+        Assert.Equal(176L, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void RejectsAnInvalidMeshVectorWithoutAffectingTheObjectReader()
+    {
+        byte[] payload = MeshPayload();
+        Le32(int.MaxValue).CopyTo(payload, 88);
+        using var stream = new MemoryStream(payload);
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        Assert.Empty(document.ReadObjectGuids());
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadPolygonMeshes().ToArray());
+        Assert.Equal(92L, error.Data["Offset"]);
     }
 
     [Fact]
@@ -132,5 +174,28 @@ public sealed class TrimBimDocumentTests
         BinaryPrimitives.WriteSingleLittleEndian(body.AsSpan(44), 1);
         BinaryPrimitives.WriteSingleLittleEndian(body.AsSpan(52), -1);
         return body;
+    }
+
+    private static byte[] MeshPayload()
+    {
+        byte[] data = Concat(
+            // Header, root, and shared empty object vectors.
+            Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
+            Le32(12), Le32(8), Le32(24), Le32(3), Le32(12), Le32(8), Le32(4), Le32(0),
+            // The geometry offset vector, followed by the vector containing one mesh table.
+            Le32(7), Le32(28), Le32(24), Le32(20), Le32(16), Le32(12), Le32(8), Le32(8),
+            Le32(0), Le32(1), Le32(16),
+            // The mesh table and one offset in each of its two polygon lists.
+            [10, 0, 16, 0, 4, 0, 8, 0, 12, 0, 0, 0], Le32(12), Le32(12), Le32(16), Le32(76),
+            Le32(1), Le32(20), Le32(1), Le32(28),
+            // Polygon index fields 0 and 1 respectively, then the two index vectors.
+            [6, 0, 8, 0, 4, 0, 0, 0], Le32(8), Le32(20),
+            [8, 0, 8, 0, 0, 0, 4, 0], Le32(8), Le32(16),
+            Le32(3), [0, 0, 2, 0, 1, 0, 0, 0], Le32(3), [0, 0, 1, 0, 3, 0, 0, 0],
+            Le32(4), new byte[4 * 12]);
+        BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(212), -2.5f);
+        BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(228), 1.75f);
+        BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(244), 3.25f);
+        return data;
     }
 }

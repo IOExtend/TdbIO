@@ -2,8 +2,8 @@ using TdbIO.Internal;
 
 namespace TdbIO;
 
-/// <summary>A TRB8 TrimBIM cache file with stored source object GUIDs, placements and relationships.</summary>
-public sealed class TrimBimDocument : TdbDocument
+/// <summary>A TRB8 TrimBIM cache file with stored source objects, relationships and polygon meshes.</summary>
+public sealed partial class TrimBimDocument : TdbDocument
 {
     private const int HeaderSize = 8;
     private const int GuidSize = 16;
@@ -77,7 +77,8 @@ public sealed class TrimBimDocument : TdbDocument
         var origin = new ModelVector3D(Bytes.F64(bytes, offset + 16), Bytes.F64(bytes, offset + 24),
             Bytes.F64(bytes, offset + 32));
         ValidateVector(origin, offset + 16);
-        return new TrimBimObjectPlacement(index, guid, origin, ReadAxis(bytes, offset + 40), ReadAxis(bytes, offset + 52));
+        return new TrimBimObjectPlacement(index, guid, origin,
+            ReadFloatVector(bytes, offset + 40), ReadFloatVector(bytes, offset + 52));
     }
 
     private TrimBimObjectRelation ReadRelation(long offset, uint placementCount)
@@ -91,7 +92,7 @@ public sealed class TrimBimDocument : TdbDocument
         return new TrimBimObjectRelation((int)parent, (int)child, Bytes.I32(bytes, offset + 8));
     }
 
-    private static ModelVector3D ReadAxis(ReadOnlySpan<byte> bytes, long offset)
+    private static ModelVector3D ReadFloatVector(ReadOnlySpan<byte> bytes, long offset)
     {
         var axis = new ModelVector3D(Bytes.F32(bytes, offset), Bytes.F32(bytes, offset + 4), Bytes.F32(bytes, offset + 8));
         ValidateVector(axis, offset);
@@ -101,7 +102,7 @@ public sealed class TrimBimDocument : TdbDocument
     private static void ValidateVector(ModelVector3D vector, long offset)
     {
         if (!double.IsFinite(vector.X) || !double.IsFinite(vector.Y) || !double.IsFinite(vector.Z))
-            throw FormatError.At("Non-finite TrimBIM placement coordinate", offset);
+            throw FormatError.At("Non-finite TrimBIM coordinate", offset);
     }
 
     internal static bool HasHeader(ReadOnlySpan<byte> head) =>
@@ -112,19 +113,8 @@ public sealed class TrimBimDocument : TdbDocument
     {
         ReadOnlySpan<byte> bytes = payload;
         long root = FollowOffset(bytes, 0);
-        int vtableOffset = Bytes.I32(bytes, root);
-        long vtable = root - vtableOffset;
-        int vtableSize = Bytes.U16(bytes, vtable);
-        int rootSize = Bytes.U16(bytes, vtable + 2);
-        if (vtableOffset == 0 || vtable < HeaderSize || vtableSize < 6 || (vtableSize & 1) != 0 || rootSize < 8)
-            throw FormatError.At("Invalid TrimBIM root table", root);
-        Bytes.Need(vtable, vtableSize, bytes.Length, "TrimBIM vtable");
-        Bytes.Need(root, rootSize, bytes.Length, "TrimBIM root table");
-
-        int firstField = Bytes.U16(bytes, vtable + 4);
-        if (firstField < 4 || firstField > rootSize - 4)
-            throw FormatError.At("Invalid TrimBIM root vector field", vtable + 4);
-        long outer = FollowOffset(bytes, root + firstField);
+        long objectField = ReadTableField(bytes, root, 0) ?? throw FormatError.At("Missing TrimBIM object vectors", root);
+        long outer = FollowOffset(bytes, objectField);
         const int guidVectorIndex = 2;
         uint entryCount = ReadVectorCount(bytes, outer, sizeof(uint));
         if (entryCount <= guidVectorIndex)
@@ -133,6 +123,25 @@ public sealed class TrimBimDocument : TdbDocument
         long vector = FollowOffset(bytes, outer + sizeof(uint) * (1 + guidVectorIndex));
         uint guidCount = ReadVectorCount(bytes, vector, GuidSize);
         return new TrimBimDocument(payload, outer, (int)(vector + sizeof(uint)), (int)guidCount);
+    }
+
+    private static long? ReadTableField(ReadOnlySpan<byte> bytes, long table, int index)
+    {
+        int vtableOffset = Bytes.I32(bytes, table);
+        long vtable = table - vtableOffset;
+        int vtableSize = Bytes.U16(bytes, vtable);
+        int tableSize = Bytes.U16(bytes, vtable + 2);
+        if (vtableOffset == 0 || vtable < HeaderSize || vtableSize < 4 || (vtableSize & 1) != 0 || tableSize < 4)
+            throw FormatError.At("Invalid TrimBIM table", table);
+        Bytes.Need(vtable, vtableSize, bytes.Length, "TrimBIM vtable");
+        Bytes.Need(table, tableSize, bytes.Length, "TrimBIM table");
+        int entry = sizeof(ushort) * (2 + index);
+        if (entry >= vtableSize) return null;
+        int offset = Bytes.U16(bytes, vtable + entry);
+        if (offset == 0) return null;
+        if (offset < sizeof(int) || offset > tableSize - sizeof(uint))
+            throw FormatError.At("Invalid TrimBIM offset field", vtable + entry);
+        return table + offset;
     }
 
     private static long FollowOffset(ReadOnlySpan<byte> bytes, long field)
