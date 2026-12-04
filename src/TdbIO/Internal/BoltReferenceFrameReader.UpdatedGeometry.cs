@@ -48,15 +48,44 @@ internal static partial class BoltReferenceFrameReader
             return null;
 
         // A complete passage with the exact web thickness fixes the direction normal to the web.
-        double span = section.FirstPoint.Z - section.SecondPoint.Z;
-        if (Math.Abs(span - iSection.Member.Section.WebThickness) > SectionSpanTolerance ||
-            ResolveCandidates(origin, x, position, [iSection.Member.WidthAxis],
-                candidate => iSection.Matches(candidate, FaceTolerance, AxisTolerance)) is not { } frame ||
-            member.Intersect(frame, rectangle.FirstPoint with { Z = 0 }, FaceTolerance) is null)
+        double webSpan = section.FirstPoint.Z - section.SecondPoint.Z;
+        if (Math.Abs(webSpan - iSection.Member.Section.WebThickness) > SectionSpanTolerance)
+            return null;
+
+        var frame = ResolveCandidates(origin, x, position, [iSection.Member.WidthAxis],
+            candidate => iSection.Matches(candidate, FaceTolerance, AxisTolerance));
+        if (!frame.HasValue && section.Geometry.Part.PartRecordTimeId > times.Latest &&
+            rectangle.Geometry.Part.LocalAxesCreationTimeId is long rectangleAxes &&
+            rectangleAxes > 0 && rectangleAxes < times.Earliest)
+            frame = ResolveFromRetainedSectionSpans(section, rectangle, origin, x, position);
+
+        if (frame is not { } resolved ||
+            member.Intersect(resolved, rectangle.FirstPoint with { Z = 0 }, FaceTolerance) is null)
             return null;
 
         parts = [a.Geometry, b.Geometry];
-        return frame;
+        return resolved;
+    }
+
+    private static ModelBoltFrame? ResolveFromRetainedSectionSpans(PassageReference section, PassageReference rectangle,
+        ModelVector3D origin, ModelVector3D x, PositioningRow position)
+    {
+        var web = section.Geometry.ISection!;
+        var member = rectangle.Geometry.Member!;
+        double webSpan = web.Member.Section.WebThickness;
+        double memberSpan = rectangle.FirstPoint.Z - rectangle.SecondPoint.Z;
+        var webNormal = web.Member.WidthAxis;
+        var normals = member.Faces.Where(face => face.Minimum < 0 &&
+            Math.Abs(memberSpan - (face.Maximum - face.Minimum)) <= SectionSpanTolerance &&
+            (Close(face.Normal, webNormal) || Close(face.Normal, Negate(webNormal)))).Select(face => face.Normal);
+
+        // The axes predate the holes and both saved spans are full section widths. The current
+        // footprints must select one of the two orientations and still cross both full widths.
+        return ResolveCandidates(origin, x, position, normals, candidate =>
+            web.Intersect(candidate, section.FirstPoint with { Z = 0 }, FaceTolerance) is [var iPassage] &&
+            Close(iPassage.First, Translate(iPassage.Second, candidate.AxisZ, webSpan)) &&
+            member.Intersect(candidate, rectangle.FirstPoint with { Z = 0 }, FaceTolerance) is { } rPassage &&
+            Close(rPassage.First, Translate(rPassage.Second, candidate.AxisZ, memberSpan)));
     }
 
     private static ModelBoltFrame? ResolveFromUpdatedISection(ModelBolt bolt, ModelVector3D origin, ModelVector3D x,

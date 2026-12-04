@@ -839,6 +839,54 @@ public class ModelBoltFrameTests
             pass => Assert.Equal(new ModelBoltBasePassage(0, secondAngle, new(5, 50, 22), new(5, 50, 12)), pass));
     }
 
+    [Theory]
+    [InlineData(41, 3, 4, 70, 70, 4, true)]
+    [InlineData(40, 3, 4, 70, 70, 4, false)]
+    [InlineData(41, 11, 4, 70, 70, 4, false)]
+    [InlineData(41, 3, 11, 70, 70, 4, false)]
+    [InlineData(41, 3, 4, 0, 0, 4, false)]
+    [InlineData(41, 3, 4, 70, 70, 3.9, false)]
+    public void RetainedSectionWidthsRequireOneOrientationThroughBothCurrentParts(long webTime, long webAxesTime,
+        long rectangleAxesTime, float planeOffset, double centerY, double rectangleSpan, bool resolves)
+    {
+        var web = CatalogMember(axesTime: webAxesTime, positioningTime: 5, partTime: webTime, referenceY: centerY);
+        var member = new ModelPart(14, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, 1, centerY, 0), new(2, 9, centerY, 0), 0, null)
+        {
+            LocalFrame = new(new(1, centerY, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            LocalAxesCreationTimeId = rectangleAxesTime,
+            PositioningCreationTimeId = 42,
+            RectangularSection = new(12, 4),
+            RectangularSectionPlacement = new(0, 0, 0, 62)
+        };
+        var position = default(PositioningRow) with { PlaneOffset = planeOffset };
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = position,
+            HoleCreationTimeIds = (11, 40),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 0, 0), 0)]),
+            Penetrations =
+            [
+                Bolt(web, position, 46.98, 52.98, 5, 0).Penetrations[0],
+                Bolt(member, position, 59.8, 59.8 + rectangleSpan, 5, 0).Penetrations[0]
+            ]
+        };
+        var catalog = ISectionCatalog();
+        var frame = bolt.ResolveLocalFrame(catalog);
+        var passages = bolt.ResolveBasePassages(catalog);
+        if (!resolves)
+        {
+            Assert.Null(frame);
+            Assert.Empty(passages);
+            return;
+        }
+
+        Assert.Equal(new ModelVector3D(0, 0, 1), Assert.IsType<ModelBoltFrame>(frame).AxisZ);
+        Assert.Collection(passages,
+            pass => Assert.Equal(new ModelBoltBasePassage(0, web, new(5, centerY, 53), new(5, centerY, 47)), pass),
+            pass => Assert.Equal(new ModelBoltBasePassage(0, member, new(5, centerY, 64), new(5, centerY, 60)), pass));
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
         double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {
@@ -884,11 +932,11 @@ public class ModelBoltFrameTests
     }
 
     private static ModelPart CatalogMember(string profile = "SECTION", long? axesTime = null,
-        long? positioningTime = null, long partTime = 0) =>
+        long? positioningTime = null, long partTime = 0, double referenceY = 0) =>
         new(15, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
-            new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
+            new(1, 1, referenceY, 0), new(2, 9, referenceY, 0), 0, null)
         {
-            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            LocalFrame = new(new(1, referenceY, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
             LocalAxesCreationTimeId = axesTime,
             PartRecordTimeId = partTime,
             PositioningCreationTimeId = positioningTime,
