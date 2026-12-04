@@ -544,6 +544,11 @@ aggregation, 2 spatial containment and 6 group membership.
 `ReadPolygonMeshes()` enumerates the polygon mesh definitions. Each mesh
 exposes mesh-local vertices and both stored polygon lists as zero-based
 vertex indices in contour order. Vertices and indices are read on enumeration.
+`ReadPolygonMeshInstances()` links mesh definitions to object placements by
+their vector indices. An object can have several instances, and instances can
+share a mesh. Each instance supplies an origin and two directions in the
+object's coordinates. Apply the instance placement before the object placement
+to locate a mesh vertex in the cache's source coordinates.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
 Each JSON reference uses the saved model identifier and source path.

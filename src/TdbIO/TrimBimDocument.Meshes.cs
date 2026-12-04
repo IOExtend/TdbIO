@@ -4,22 +4,22 @@ namespace TdbIO;
 
 public sealed partial class TrimBimDocument
 {
+    private const int PolygonMeshVectorIndex = 6;
+    private const int GeometryTransformSize = 48;
+    private const int GeometryDescriptorSize = 32;
+    private const int GeometryInstanceSize = 20;
+    private const uint PolygonMeshGeometryType = 1;
+
     /// <summary>Enumerates the stored polygon meshes. Mesh vertices and contour indices are read on enumeration.</summary>
     /// <exception cref="InvalidDataException">The mesh tables, vertices or polygon indices are invalid.</exception>
     public IEnumerable<TrimBimPolygonMesh> ReadPolygonMeshes()
     {
-        long root = FollowOffset(Payload.Span, 0);
-        if (ReadTableField(Payload.Span, root, 2) is not long geometryField) yield break;
-        long geometryVectors = FollowOffset(Payload.Span, geometryField);
-        const int polygonMeshVectorIndex = 6;
-        uint geometryVectorCount = ReadVectorCount(Payload.Span, geometryVectors, sizeof(uint));
-        if (geometryVectorCount <= polygonMeshVectorIndex) yield break;
-
-        long meshes = FollowOffset(Payload.Span, geometryVectors + sizeof(uint) * (1 + polygonMeshVectorIndex));
-        uint meshCount = ReadVectorCount(Payload.Span, meshes, sizeof(uint));
+        var (geometryVectors, geometryVectorCount) = ReadGeometryVectors();
+        if (geometryVectorCount <= PolygonMeshVectorIndex) yield break;
+        var (meshes, meshCount) = ReadOffsetVector(geometryVectors, PolygonMeshVectorIndex, sizeof(uint));
         for (int i = 0; i < meshCount; i++)
         {
-            long mesh = FollowOffset(Payload.Span, meshes + sizeof(uint) * (1L + i));
+            long mesh = FollowOffset(Payload.Span, meshes + sizeof(uint) * (long)i);
             long vertexField = ReadTableField(Payload.Span, mesh, 2)
                 ?? throw FormatError.At("Missing TrimBIM mesh vertices", mesh);
             long vertices = FollowOffset(Payload.Span, vertexField);
@@ -27,6 +27,53 @@ public sealed partial class TrimBimDocument
             yield return new TrimBimPolygonMesh(i, vertexCount,
                 ReadMeshVertices(vertices + sizeof(uint), vertexCount), ReadPolygons(mesh, vertexCount));
         }
+    }
+
+    /// <summary>Enumerates polygon mesh instances in their stored order.</summary>
+    /// <exception cref="InvalidDataException">A geometry instance or a referenced table entry is invalid.</exception>
+    public IEnumerable<TrimBimPolygonMeshInstance> ReadPolygonMeshInstances()
+    {
+        var (geometryVectors, geometryVectorCount) = ReadGeometryVectors();
+        if (geometryVectorCount <= PolygonMeshVectorIndex) yield break;
+        var (_, meshCount) = ReadOffsetVector(geometryVectors, PolygonMeshVectorIndex, sizeof(uint));
+        var (instances, instanceCount) = ReadOffsetVector(geometryVectors, index: 4, GeometryInstanceSize);
+        if (instanceCount == 0) yield break;
+
+        var (_, placementCount) = ReadObjectVector(index: 0, PlacementSize);
+        var (transforms, transformCount) = ReadOffsetVector(geometryVectors, index: 0, GeometryTransformSize);
+        var (descriptors, descriptorCount) = ReadOffsetVector(geometryVectors, index: 3, GeometryDescriptorSize);
+        for (int i = 0; i < instanceCount; i++)
+        {
+            long instance = instances + (long)i * GeometryInstanceSize;
+            uint descriptorIndex = ReadBoundedIndex(instance + 8, descriptorCount, "geometry descriptor");
+            long descriptor = descriptors + (long)descriptorIndex * GeometryDescriptorSize;
+            if (Bytes.U32(Payload.Span, descriptor) != PolygonMeshGeometryType) continue;
+
+            uint meshIndex = ReadBoundedIndex(descriptor + 4, meshCount, "polygon mesh");
+            uint objectIndex = ReadBoundedIndex(instance + 4, placementCount, "object placement");
+            uint transformIndex = ReadBoundedIndex(instance, transformCount, "geometry transform");
+            long transform = transforms + (long)transformIndex * GeometryTransformSize;
+            yield return new TrimBimPolygonMeshInstance((int)objectIndex, (int)meshIndex,
+                ReadDoubleVector(Payload.Span, transform), ReadFloatVector(Payload.Span, transform + 24),
+                ReadFloatVector(Payload.Span, transform + 36));
+        }
+    }
+
+    private (long Offset, uint Count) ReadGeometryVectors()
+    {
+        var bytes = Payload.Span;
+        long root = FollowOffset(bytes, 0);
+        if (ReadTableField(bytes, root, 2) is not long geometryField) return default;
+        long vectors = FollowOffset(bytes, geometryField);
+        return (vectors, ReadVectorCount(bytes, vectors, sizeof(uint)));
+    }
+
+    private uint ReadBoundedIndex(long offset, uint count, string vector)
+    {
+        uint index = Bytes.U32(Payload.Span, offset);
+        if (index >= count)
+            throw FormatError.At($"TrimBIM {vector} index is outside the vector", offset);
+        return index;
     }
 
     private IEnumerable<ModelVector3D> ReadMeshVertices(long offset, int count)

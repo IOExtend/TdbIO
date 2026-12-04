@@ -33,6 +33,7 @@ public sealed class TrimBimDocumentTests
         Assert.Empty(document.ReadObjectPlacements());
         Assert.Empty(document.ReadObjectRelations());
         Assert.Empty(document.ReadPolygonMeshes());
+        Assert.Empty(document.ReadPolygonMeshInstances());
     }
 
     [Fact]
@@ -50,6 +51,34 @@ public sealed class TrimBimDocumentTests
         Assert.All(faces, face => Assert.Equal(3, face.VertexCount));
         Assert.Equal(new ushort[] { 0, 2, 1 }, faces[0].VertexIndices);
         Assert.Equal(new ushort[] { 0, 1, 3 }, faces[1].VertexIndices);
+        Assert.Empty(document.ReadPolygonMeshInstances());
+    }
+
+    [Fact]
+    public void ReadsSharedPolygonMeshInstancesInObjectCoordinates()
+    {
+        using var stream = new MemoryStream(MeshInstancePayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        Assert.Collection(document.ReadPolygonMeshInstances(),
+            instance => Assert.Equal(new TrimBimPolygonMeshInstance(1, 0,
+                new ModelVector3D(7.25, -2, 3), new ModelVector3D(0, 1, 0), new ModelVector3D(-1, 0, 0)), instance),
+            instance => Assert.Equal(new TrimBimPolygonMeshInstance(0, 0,
+                new ModelVector3D(0, 0, 0), new ModelVector3D(1, 0, 0), new ModelVector3D(0, 1, 0)), instance));
+    }
+
+    [Theory]
+    [InlineData(552)] // Transform index.
+    [InlineData(556)] // Object placement index.
+    [InlineData(560)] // Geometry descriptor index.
+    [InlineData(520)] // Polygon mesh index.
+    public void RejectsAnInvalidPolygonMeshInstanceIndex(int invalidField)
+    {
+        byte[] payload = MeshInstancePayload();
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(invalidField), uint.MaxValue);
+        using var stream = new MemoryStream(payload);
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadPolygonMeshInstances().ToArray());
+        Assert.Equal((long)invalidField, error.Data["Offset"]);
     }
 
     [Fact]
@@ -197,5 +226,34 @@ public sealed class TrimBimDocumentTests
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(228), 1.75f);
         BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(244), 3.25f);
         return data;
+    }
+
+    private static byte[] MeshInstancePayload()
+    {
+        byte[] objectPlacements = Concat(Le32(2), Placement(1, 0, 40), Placement(1, 0, 80));
+        byte[] transforms = Concat(Le32(2), new byte[2 * 48]);
+        BinaryPrimitives.WriteSingleLittleEndian(transforms.AsSpan(28), 1);
+        BinaryPrimitives.WriteSingleLittleEndian(transforms.AsSpan(44), 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(transforms.AsSpan(52), 7.25);
+        BinaryPrimitives.WriteDoubleLittleEndian(transforms.AsSpan(60), -2);
+        BinaryPrimitives.WriteDoubleLittleEndian(transforms.AsSpan(68), 3);
+        BinaryPrimitives.WriteSingleLittleEndian(transforms.AsSpan(80), 1);
+        BinaryPrimitives.WriteSingleLittleEndian(transforms.AsSpan(88), -1);
+        byte[] descriptors = Concat(Le32(2), Le32(5), Le32(99), new byte[24], Le32(1), Le32(0), new byte[24]);
+        byte[] instances = Concat(Le32(3),
+            Le32(1), Le32(1), Le32(1), Le32(0), Le32(0),
+            Le32(0), Le32(0), Le32(0), Le32(0), Le32(0),
+            Le32(0), Le32(0), Le32(1), Le32(0), Le32(0));
+
+        byte[] mesh = MeshPayload();
+        int placementOffset = mesh.Length;
+        int transformOffset = placementOffset + objectPlacements.Length;
+        int descriptorOffset = transformOffset + transforms.Length;
+        int instanceOffset = descriptorOffset + descriptors.Length;
+        Le32(placementOffset - 36).CopyTo(mesh, 36);
+        Le32(transformOffset - 56).CopyTo(mesh, 56);
+        Le32(descriptorOffset - 68).CopyTo(mesh, 68);
+        Le32(instanceOffset - 72).CopyTo(mesh, 72);
+        return Concat(mesh, objectPlacements, transforms, descriptors, instances);
     }
 }

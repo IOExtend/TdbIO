@@ -39,6 +39,7 @@ API between minor releases.
 - `TrimBimDocument` reads source object GUIDs from TRB8 caches. Saved revisions expose the expected TrimBIM cache path in the API and project metadata JSON.
   The native reader also exposes source object placements and the stored hierarchy.
   `ReadPolygonMeshes()` enumerates mesh-local vertices and polygon contours.
+  `ReadPolygonMeshInstances()` links polygon meshes to objects and reads their local placements.
   Reference model revisions and the current revision hash are available through the native API.
   Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.
   `ReferenceModelVisibility.ReadVisibleGuids()` reads saved per-user reference visibility from `xs_user.*`.

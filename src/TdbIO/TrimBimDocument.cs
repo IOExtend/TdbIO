@@ -54,9 +54,12 @@ public sealed partial class TrimBimDocument : TdbDocument
     }
 
     private (long Offset, uint Count) ReadObjectVector(int index, int width)
+        => ReadOffsetVector(_objectVectorsOffset, index, width);
+
+    private (long Offset, uint Count) ReadOffsetVector(long vectors, int index, int width)
     {
         var bytes = Payload.Span;
-        long target = FollowOffset(bytes, _objectVectorsOffset + sizeof(uint) * (1 + index));
+        long target = FollowOffset(bytes, vectors + sizeof(uint) * (1 + index));
         return (target + sizeof(uint), ReadVectorCount(bytes, target, width));
     }
 
@@ -74,10 +77,7 @@ public sealed partial class TrimBimDocument : TdbDocument
             guid = ReadObjectGuid((int)guidIndex);
         }
 
-        var origin = new ModelVector3D(Bytes.F64(bytes, offset + 16), Bytes.F64(bytes, offset + 24),
-            Bytes.F64(bytes, offset + 32));
-        ValidateVector(origin, offset + 16);
-        return new TrimBimObjectPlacement(index, guid, origin,
+        return new TrimBimObjectPlacement(index, guid, ReadDoubleVector(bytes, offset + 16),
             ReadFloatVector(bytes, offset + 40), ReadFloatVector(bytes, offset + 52));
     }
 
@@ -92,11 +92,18 @@ public sealed partial class TrimBimDocument : TdbDocument
         return new TrimBimObjectRelation((int)parent, (int)child, Bytes.I32(bytes, offset + 8));
     }
 
+    private static ModelVector3D ReadDoubleVector(ReadOnlySpan<byte> bytes, long offset)
+    {
+        var vector = new ModelVector3D(Bytes.F64(bytes, offset), Bytes.F64(bytes, offset + 8), Bytes.F64(bytes, offset + 16));
+        ValidateVector(vector, offset);
+        return vector;
+    }
+
     private static ModelVector3D ReadFloatVector(ReadOnlySpan<byte> bytes, long offset)
     {
-        var axis = new ModelVector3D(Bytes.F32(bytes, offset), Bytes.F32(bytes, offset + 4), Bytes.F32(bytes, offset + 8));
-        ValidateVector(axis, offset);
-        return axis;
+        var vector = new ModelVector3D(Bytes.F32(bytes, offset), Bytes.F32(bytes, offset + 4), Bytes.F32(bytes, offset + 8));
+        ValidateVector(vector, offset);
+        return vector;
     }
 
     private static void ValidateVector(ModelVector3D vector, long offset)
