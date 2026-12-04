@@ -32,6 +32,7 @@ public sealed class TrimBimDocumentTests
         Assert.Empty(document.ReadObjectGuids());
         Assert.Empty(document.ReadObjectPlacements());
         Assert.Empty(document.ReadObjectLabels());
+        Assert.Empty(document.ReadPropertySets());
         Assert.Empty(document.ReadObjectRelations());
         Assert.Empty(document.ReadPolygonMeshes());
         Assert.Empty(document.ReadPolygonMeshInstances());
@@ -54,6 +55,38 @@ public sealed class TrimBimDocumentTests
         var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
         var error = Assert.Throws<InvalidDataException>(() => document.ReadObjectLabels().ToArray());
         Assert.Contains("TrimBIM string index is outside the string vector", error.Message);
+        Assert.IsType<long>(error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void ReadsTypedSharedPropertySetsWhenDefinitionsHaveTheSameName()
+    {
+        using var stream = new MemoryStream(TrimBimLabelPayload(withProperties: true));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var sets = document.ReadPropertySets().ToArray();
+        Assert.Equal(2, sets.Length);
+        Assert.All(sets, set => Assert.Equal("Sample properties", set.Name));
+        Assert.Equal(new[] { 0, 1 }, sets[0].ObjectIndices);
+        Assert.Equal(new[] { 1 }, sets[1].ObjectIndices);
+        Assert.Equal(new[]
+        {
+            new TrimBimProperty("Label", TrimBimPropertyKind.Text, "Тест 样"),
+            new TrimBimProperty("Count", TrimBimPropertyKind.Integer, -17),
+            new TrimBimProperty("Active", TrimBimPropertyKind.Boolean, true),
+            new TrimBimProperty("Ratio", TrimBimPropertyKind.Number, -0.25),
+            new TrimBimProperty("Length", TrimBimPropertyKind.Length, 1234.5),
+            new TrimBimProperty("Unknown", (TrimBimPropertyKind)99, 171u),
+        }, sets[0].Properties);
+        Assert.Equal(new TrimBimProperty("Label", TrimBimPropertyKind.Text, string.Empty), Assert.Single(sets[1].Properties));
+    }
+
+    [Fact]
+    public void RejectsAPropertySetAssignedOutsideThePlacementVector()
+    {
+        using var stream = new MemoryStream(TrimBimLabelPayload(withProperties: true, propertyObjectIndex: 2));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadPropertySets().ToArray());
+        Assert.Contains("TrimBIM property set object index is outside the placement vector", error.Message);
         Assert.IsType<long>(error.Data["Offset"]);
     }
 

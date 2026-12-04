@@ -5,7 +5,7 @@ namespace TdbIO;
 
 public sealed partial class TrimBimDocument
 {
-    private static readonly Encoding LabelEncoding = new UTF8Encoding(false, true);
+    private static readonly Encoding TrimBimStringEncoding = new UTF8Encoding(false, true);
 
     /// <summary>Enumerates objects with a stored name, source class or description in placement order.</summary>
     /// <exception cref="InvalidDataException">A metadata vector, index or string is invalid.</exception>
@@ -14,7 +14,7 @@ public sealed partial class TrimBimDocument
         var (placements, placementCount) = ReadObjectVector(index: 0, PlacementSize);
         if (placementCount == 0) yield break;
 
-        var types = ReadLabelStrings(_objectVectorsOffset, index: 6);
+        var types = ReadStrings(_objectVectorsOffset, index: 6);
         var labels = ReadPlacementLabels(placementCount);
         if (types.Length == 0 && labels.Count == 0) yield break;
         for (int index = 0; index < placementCount; index++)
@@ -32,19 +32,15 @@ public sealed partial class TrimBimDocument
         const int labelSize = 20;
         var labels = new Dictionary<int, (string? Name, string? Description)>();
         var bytes = Payload.Span;
-        long root = FollowOffset(bytes, 0);
-        if (ReadTableField(bytes, root, index: 1) is not long field) return labels;
-
-        long vectors = FollowOffset(bytes, field);
-        uint vectorsCount = ReadVectorCount(bytes, vectors, sizeof(uint));
+        var (vectors, vectorsCount) = ReadMetadataVectors();
         if (vectorsCount == 0) return labels;
         var (links, linkCount) = ReadOffsetVector(vectors, index: 0, linkSize);
         if (linkCount == 0) return labels;
         if (vectorsCount < 2) throw FormatError.At("Missing TrimBIM object label vector", vectors);
 
         var (rows, rowCount) = ReadOffsetVector(vectors, index: 1, labelSize);
-        var names = ReadLabelStrings(vectors, index: 4);
-        var descriptions = ReadLabelStrings(vectors, index: 5);
+        var names = ReadStrings(vectors, index: 4);
+        var descriptions = ReadStrings(vectors, index: 5);
         for (int index = 0; index < linkCount; index++)
         {
             long link = links + (long)index * linkSize;
@@ -61,12 +57,21 @@ public sealed partial class TrimBimDocument
         return labels;
     }
 
-    private string?[] ReadLabelStrings(long vectors, int index)
+    private (long Offset, uint Count) ReadMetadataVectors()
+    {
+        var bytes = Payload.Span;
+        long root = FollowOffset(bytes, 0);
+        if (ReadTableField(bytes, root, index: 1) is not long field) return default;
+        long vectors = FollowOffset(bytes, field);
+        return (vectors, ReadVectorCount(bytes, vectors, sizeof(uint)));
+    }
+
+    private string[] ReadStrings(long vectors, int index)
     {
         var bytes = Payload.Span;
         if (index >= ReadVectorCount(bytes, vectors, sizeof(uint))) return [];
         var (strings, count) = ReadOffsetVector(vectors, index, sizeof(uint));
-        var values = new string?[count];
+        var values = new string[count];
         for (int i = 0; i < count; i++)
         {
             long target = FollowOffset(bytes, strings + sizeof(uint) * (long)i);
@@ -75,17 +80,22 @@ public sealed partial class TrimBimDocument
             long end = start + length;
             Bytes.Need(end, 1, bytes.Length, "TrimBIM string terminator");
             if (bytes[(int)end] != 0) throw FormatError.At("Missing TrimBIM string terminator", end);
-            if (length != 0) values[i] = Bytes.LengthDelimitedText(bytes, start, length, LabelEncoding);
+            values[i] = Bytes.LengthDelimitedText(bytes, start, length, TrimBimStringEncoding);
         }
         return values;
     }
 
-    private string? ReadLabelString(string?[] strings, long indexOffset)
+    private string? ReadLabelString(string[] strings, long indexOffset)
     {
         if (strings.Length == 0) return null;
+        string value = ReadIndexedString(strings, indexOffset);
+        return value.Length == 0 ? null : value;
+    }
+
+    private string ReadIndexedString(string[] strings, long indexOffset)
+    {
         uint index = Bytes.U32(Payload.Span, indexOffset);
-        if (index >= strings.Length)
-            throw FormatError.At("TrimBIM string index is outside the string vector", indexOffset);
+        if (index >= strings.Length) throw FormatError.At("TrimBIM string index is outside the string vector", indexOffset);
         return strings[index];
     }
 }

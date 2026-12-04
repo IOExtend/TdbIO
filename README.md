@@ -132,7 +132,7 @@ tdbio export model.db1 model.scene.json --scene-json
 tdbio export model.db1 model.scene.json --reference-models
 tdbio export model.db1 model.html --reference-visibility xs_user.name
 
-# Export TrimBIM object names, classes, descriptions and geometry
+# Export TrimBIM objects, properties and geometry
 tdbio export reference.trb reference.scene.json --scene-json
 tdbio export reference.trb reference.html
 

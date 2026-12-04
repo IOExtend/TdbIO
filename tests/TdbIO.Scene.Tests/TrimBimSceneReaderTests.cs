@@ -7,6 +7,25 @@ namespace TdbIO.Scene.Tests;
 public sealed class TrimBimSceneReaderTests
 {
     [Fact]
+    public void KeepsSharedSetsAndConvertsOnlyKnownValuesToSceneProperties()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload(withProperties: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "properties.trb");
+        Assert.Empty(result.Diagnostics);
+        var sets = result.Document.PropertySets.Where(s => s.Name == "Sample properties").ToArray();
+        Assert.Equal(2, sets.Length);
+        Assert.All(result.Document.Elements.Skip(1), e => Assert.Contains(sets[0].Id, e.PropertySetIds));
+        Assert.Single(result.Document.Elements, e => e.PropertySetIds.Contains(sets[1].Id));
+        Assert.Equal(new[]
+        {
+            SceneValue.FromText("Тест 样"), SceneValue.FromInteger(-17, "-17"), SceneValue.FromBoolean(true, "True"),
+            SceneValue.FromNumber(-0.25, null, "-0.25"), SceneValue.FromText("1234.5"),
+        }, sets[0].Properties.Select(p => p.Value).ToArray());
+        Assert.Equal(SceneValue.FromText(string.Empty), Assert.Single(sets[1].Properties).Value);
+    }
+
+    [Fact]
     public void UsesStoredNamesAndClassesAndKeepsIfcGlobalIds()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload());

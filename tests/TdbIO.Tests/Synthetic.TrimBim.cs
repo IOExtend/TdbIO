@@ -5,14 +5,14 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
-    internal static byte[] TrimBimLabelPayload(int nameIndex = 1)
+    internal static byte[] TrimBimLabelPayload(int nameIndex = 1, bool withProperties = false, int propertyObjectIndex = 1)
     {
         byte[] header = Concat(
             Le32(20), Ascii("TRB8"), [8, 0, 12, 0, 4, 0, 8, 0, 0, 0, 0, 0],
-            Le32(12), Le32(8), Le32(36), Le32(7), new byte[28], Le32(6), new byte[24], Le32(0));
-        const int empty = 92;
+            Le32(12), Le32(8), Le32(36), Le32(7), new byte[28], Le32(18), new byte[72], Le32(0));
+        const int empty = 140;
         for (int field = 36; field <= 60; field += 4) Le32(empty - field).CopyTo(header, field);
-        for (int field = 68; field <= 88; field += 4) Le32(empty - field).CopyTo(header, field);
+        for (int field = 68; field < empty; field += 4) Le32(empty - field).CopyTo(header, field);
 
         var blocks = new List<byte[]> { header };
         int offset = header.Length;
@@ -26,6 +26,17 @@ internal static partial class Synthetic
         Append(72, Concat(Le32(2), new byte[20], new byte[8], Le32(nameIndex), Le32(1), Le32(0)));
         Append(84, Strings("", "Узел 样板"));
         Append(88, Strings("", "Exterior wall"));
+        if (withProperties)
+        {
+            Append(96, Pointers(12, Set(0, [1, -17, 1, 0, 0, 171], [0, 1]), Set(1, [0], [propertyObjectIndex])));
+            Append(100, Strings("Sample properties"));
+            Append(104, Strings("Label", "Count", "Active", "Ratio", "Length", "Unknown"));
+            Append(108, Pointers(12,
+                Definition([0, 5, 1, 6, 2, 10, 3, 7, 4, 0, 5, 99]), Definition([0, 5])));
+            Append(112, Number(1234.5));
+            Append(132, Strings("", "Тест 样"));
+            Append(136, Number(-0.25));
+        }
         return Concat(blocks.ToArray());
 
         void Append(int field, byte[] value)
@@ -36,20 +47,42 @@ internal static partial class Synthetic
         }
 
         static byte[] Strings(params string[] texts)
+            => Pointers(0, texts.Select(text =>
+            {
+                byte[] value = Encoding.UTF8.GetBytes(text);
+                return Concat(Le32(value.Length), value, new byte[4 - value.Length % 4]);
+            }).ToArray());
+
+        static byte[] Pointers(int targetOffset, params byte[][] values)
         {
-            var pointers = new byte[texts.Length * sizeof(uint)];
-            var strings = new List<byte[]> { Le32(texts.Length), pointers };
+            var pointers = new byte[values.Length * sizeof(uint)];
+            var blocks = new List<byte[]> { Le32(values.Length), pointers };
             int writeAt = sizeof(uint) + pointers.Length;
-            for (int index = 0; index < texts.Length; index++)
+            for (int index = 0; index < values.Length; index++)
             {
                 int field = sizeof(uint) * (index + 1);
-                byte[] value = Encoding.UTF8.GetBytes(texts[index]);
-                byte[] entry = Concat(Le32(value.Length), value, new byte[4 - value.Length % 4]);
-                Le32(writeAt - field).CopyTo(pointers, field - sizeof(uint));
-                strings.Add(entry);
-                writeAt += entry.Length;
+                Le32(writeAt + targetOffset - field).CopyTo(pointers, field - sizeof(uint));
+                blocks.Add(values[index]);
+                writeAt += values[index].Length;
             }
-            return Concat(strings.ToArray());
+            return Concat(blocks.ToArray());
+        }
+
+        static byte[] Set(int definition, int[] values, int[] objects)
+            => Concat([10, 0, 16, 0, 4, 0, 8, 0, 12, 0, 0, 0],
+                Le32(12), Le32(definition), Le32(8), Le32((values.Length + 2) * sizeof(uint)),
+                Le32(values.Length), Concat(values.Select(Le32).ToArray()),
+                Le32(objects.Length), Concat(objects.Select(Le32).ToArray()));
+
+        static byte[] Definition(int[] pairs)
+            => Concat([8, 0, 12, 0, 4, 0, 8, 0, 0, 0, 0, 0],
+                Le32(12), Le32(0), Le32(4), Le32(pairs.Length / 2), Concat(pairs.Select(Le32).ToArray()));
+
+        static byte[] Number(double value)
+        {
+            byte[] bytes = new byte[sizeof(double)];
+            BinaryPrimitives.WriteDoubleLittleEndian(bytes, value);
+            return Concat(Le32(1), bytes);
         }
     }
 

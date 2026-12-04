@@ -56,22 +56,26 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Fact]
-    public void SharesStoredDescriptionsAcrossPlacementsOfTheSameCache()
+    public void SharesStoredPropertiesAcrossPlacementsOfTheSameCache()
     {
-        string path = CreateInput(currentCache: Synthetic.TrimBimLabelPayload());
+        string path = CreateInput(currentCache: Synthetic.TrimBimLabelPayload(withProperties: true));
         var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
         Assert.Empty(result.Diagnostics);
         var walls = result.Document.Elements.Where(e => e.IfcGuid == "0000000000000000000001").ToArray();
         Assert.Equal(2, walls.Length);
-        int descriptionId = Assert.Single(walls[0].PropertySetIds);
+        var wallSets = walls[0].PropertySetIds;
+        Assert.Equal(2, wallSets.Count);
         Assert.All(walls, wall =>
         {
             Assert.Equal("Узел 样板", wall.Name);
             Assert.Equal("IFCWALL", wall.Category);
-            Assert.Equal(descriptionId, Assert.Single(wall.PropertySetIds));
+            Assert.Equal(wallSets, wall.PropertySetIds);
         });
-        var description = Assert.Single(result.Document.PropertySets, s => s.Id == descriptionId);
+        var description = Assert.Single(result.Document.PropertySets, s => s.Id == wallSets[0]);
         Assert.Equal(SceneValue.FromText("Exterior wall"), Assert.Single(description.Properties).Value);
+        var properties = Assert.Single(result.Document.PropertySets, s => s.Id == wallSets[1]);
+        Assert.Equal("Sample properties", properties.Name);
+        Assert.Contains(properties.Properties, property => property.Value == SceneValue.FromInteger(-17, "-17"));
     }
 
     [Fact]

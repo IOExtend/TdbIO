@@ -82,6 +82,7 @@ public static partial class TrimBimSceneReader
             }
             scene.Elements.Add(element);
         }
+        AddPropertySets(scene, document);
 
         if (!generateGeometry)
         {

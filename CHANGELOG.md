@@ -50,6 +50,7 @@ API between minor releases.
   `ReferenceModelVisibility.ReadVisibleGuids()` reads saved per-user reference visibility from `xs_user.*`.
 - DB1 scene JSON and HTML can include the current external references from local TrimBIM caches.
 - TrimBIM exposes stored object names, class names and descriptions through the native reader and in standalone and linked scenes.
+- TrimBIM reads saved property sets, including sets shared across objects, through the native reader and scene adapter.
   Repeated placements share converted geometry and visibility can be selected from an explicit user settings file.
   Saved DXF and OBJ revisions also expose their verified cache paths.
 - `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers, names and comments from the model database.

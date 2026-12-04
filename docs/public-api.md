@@ -541,6 +541,10 @@ index and the source GUID when the IFC identity resolves.
 `ReadObjectLabels()` enumerates the stored names, source classes and
 descriptions by placement index. Missing or empty fields are null. Placements
 with no stored text are omitted.
+`ReadPropertySets()` enumerates stored sets with their placement indices, names,
+and typed properties. A set can apply to several placements, and distinct sets
+can have the same name. Text, integers, booleans and numeric values retain their
+native types. Measurements retain their numeric values in the cache's units.
 `ReadObjectRelations()` reads the parent and child placement indices and
 the stored relationship code. In IFC caches, observed codes 1 and 3 identify
 aggregation, 2 spatial containment and 6 group membership.
@@ -570,6 +574,8 @@ sets to an IOScene document. The adapter preserves shared meshes, holes,
 instance placement, RGBA, vertex normals and embedded textures. It uses source
 IFC GlobalIds for identity, saved names for display, and source classes as
 scene categories. Saved descriptions appear in the TrimBIM property set.
+The adapter also carries over saved property sets. Measurements display their
+stored values as text because scene numeric units must be unambiguous.
 These fields are also available when a DB1 scene includes the saved cache
 as an external reference. It uses unambiguous aggregation and containment relationships
 for the scene tree. Scene export approximates circular arcs as line segments
