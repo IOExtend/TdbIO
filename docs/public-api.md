@@ -142,6 +142,12 @@ marker whose trailing TimeId matches `Modification.ModTime - 1` and is later
 than its creation time. The saved time must be two less than the event's
 creation TimeId.
 
+`UpdatedPhaseDefinitionRow` can identify the phase definition written during
+an active code 98 event with no stored dependency ID. The event ends one step
+after the saved time. The phase write precedes it, with a gap determined by
+whether a `COMMENT` association was removed, added or reused. The property
+records the affected phase and leaves the reason for the update unspecified.
+
 For code 4, `UpdatedPourAssignmentRow` resolves a type 99 relation from table 16.
 The event's stored time must be two less than its creation TimeId. The relation
 must match the event's object ID and marker, and its trailing TimeId must be one

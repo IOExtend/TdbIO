@@ -17,6 +17,9 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
     /// <summary>The phase definition row in an unkeyed section matched by a code 98 event's stored time reference.</summary>
     public TableRow? PhaseDefinitionTimeReference { get; internal init; }
 
+    /// <summary>The phase definition written during the confirmed code 98 update, when it resolves uniquely.</summary>
+    public TableRow? UpdatedPhaseDefinitionRow { get; internal init; }
+
     /// <summary>The table 16 pour assignment row updated for this code 4 event, when it resolves uniquely.</summary>
     public TableRow? UpdatedPourAssignmentRow { get; internal init; }
 
@@ -33,9 +36,10 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
         DependencyTableKey == other.DependencyTableKey && DependencyRow == other.DependencyRow &&
         TimeReference == other.TimeReference && UpdatedPourAssignmentRow == other.UpdatedPourAssignmentRow &&
         PhaseDefinitionTimeReference == other.PhaseDefinitionTimeReference &&
+        UpdatedPhaseDefinitionRow == other.UpdatedPhaseDefinitionRow &&
         GroupedDependencyRows.SequenceEqual(other.GroupedDependencyRows);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Row, Modification, ObjectRow, DependencyTableKey, DependencyRow,
-        TimeReference, UpdatedPourAssignmentRow, PhaseDefinitionTimeReference);
+        TimeReference, UpdatedPourAssignmentRow, (PhaseDefinitionTimeReference, UpdatedPhaseDefinitionRow));
 }

@@ -17,9 +17,11 @@ internal static class Db1ModificationEventReader
         var groupedEventsByTime = events.Where(row => groupedEventTimes.Contains((row.CreationTimeId, row.Marker)))
             .ToLookup(row => (row.CreationTimeId, row.Marker));
         var timeReferences = Db1ModificationTimeReferenceReader.Create(sections, events);
-        var phaseDefinitions = Db1PhaseDefinitionReader.ReadRows(sections)
-            .Where(row => row.DeletionTimeId > row.CreationTimeId)
+        var phaseRows = Db1PhaseDefinitionReader.ReadRows(sections)
+            .Where(row => row.DeletionTimeId > row.CreationTimeId).ToList();
+        var phaseDefinitions = phaseRows
             .ToLookup(row => (Bytes.I32(row.Body.Span, 0), row.Marker, row.DeletionTimeId));
+        var phaseUpdates = Db1PhaseModificationReader.Read(sections, events, phaseRows);
         var pourModifications = Db1PourModificationReader.Read(sections, events);
         var objects = sections
             .Where(section => section.Key == ObjectRow.TableKey && section.RowSize == ObjectRow.ExpectedRowSize)
@@ -97,6 +99,7 @@ internal static class Db1ModificationEventReader
                 TimeReference = timeReference,
                 PhaseDefinitionTimeReference = timeReference is null
                     ? FindPhaseDefinitionReference(row, modification, phaseDefinitions) : null,
+                UpdatedPhaseDefinitionRow = phaseUpdates.TryGetValue(row.Offset, out var phaseUpdate) ? phaseUpdate : null,
                 UpdatedPourAssignmentRow = pourAssignment,
             };
         }

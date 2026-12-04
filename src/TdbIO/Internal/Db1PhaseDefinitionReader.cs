@@ -4,7 +4,7 @@ internal static class Db1PhaseDefinitionReader
 {
     private const int ExpectedRowSize = 992;
     private const int NameOffset = 8;
-    private const int CommentNameCode = 0x73dc0c3f;
+    internal const int CommentNameCode = 0x73dc0c3f;
     private static readonly uint[] Descriptors = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
     internal static IEnumerable<TableRow> ReadRows(IReadOnlyList<TableSection> sections) =>
@@ -51,10 +51,11 @@ internal static class Db1PhaseDefinitionReader
         var comments = new Dictionary<int, string>(associations.Count);
         foreach (var attr in associations)
         {
-            if (TableRowIndex.FindUnique(values, attr.AttrId) is { } value &&
-                value.Body.Span.Slice(8, 8).SequenceEqual("COMMENT\0"u8))
+            if (TableRowIndex.FindUnique(values, attr.AttrId) is { } value && IsCommentValue(value))
                 comments.Add(attr.FatherId, value.AsStrAttrAttr().Value);
         }
         return comments;
     }
+
+    internal static bool IsCommentValue(TableRow value) => value.Body.Span.Slice(8, 8).SequenceEqual("COMMENT\0"u8);
 }
