@@ -22,6 +22,10 @@ jobs:
           global-json-file: global.json
           dotnet-version: |
             8.0.x
+      - name: Check release ordering and retries
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: ./tests/ReleaseWorkflow.Tests.ps1
       - run: dotnet restore TdbIO.slnx
       - run: dotnet build TdbIO.slnx -c Release --no-restore
       - run: dotnet test TdbIO.slnx -c Release --no-build

@@ -159,6 +159,8 @@ and checks that all three packages are downloadable before publishing the GitHub
 symbols, source and checksums. The release notes are the section of `CHANGELOG.md` for the version, so add that section before the tag.
 If publication fails partway through, rerun the failed workflow for the same tag.
 The workflow skips package versions that NuGet.org already accepted and resumes the GitHub release if it exists.
+Run `pwsh -NoProfile -File tests/ReleaseWorkflow.Tests.ps1` to check the publication order and retry
+paths with local stand-ins for NuGet and GitHub. The Windows CI job runs the same check.
 The NuGet policy must name this repository (`IOExtend/TdbIO`), `release.yml`, the configured NuGet profile and the `TdbIO*` package pattern.
 The repository variable `NUGET_USER` must hold the name of that NuGet profile; the workflow reads it for the Trusted Publishing login.
 
