@@ -11,6 +11,9 @@ public sealed record TrimBimSceneResult(SceneDocument Document, IReadOnlyList<Sc
 /// <summary>Converts polygon meshes and curve sets in a TrimBIM cache into a neutral scene.</summary>
 public static partial class TrimBimSceneReader
 {
+    private const int NoParent = -1;
+    private const int AmbiguousParent = -2;
+
     /// <summary>Reads the cache and converts its supported geometry into a scene.</summary>
     /// <param name="path">Path to the TrimBIM cache.</param>
     /// <param name="metresPerUnit">Metres in one cache unit. IFC-derived caches use metres.</param>
@@ -54,7 +57,7 @@ public static partial class TrimBimSceneReader
         scene.Elements.Add(new SceneElement { Id = rootId, ModelId = modelId, Kind = SceneNodeKind.Model, Name = key });
         var placements = document.ReadObjectPlacements().ToArray();
         var relations = document.ReadObjectRelations().ToArray();
-        int[] parents = ReadParents(relations, placements.Length, diagnostics);
+        int[] parents = ReadParents(relations, placements.Length, diagnostics, out var spatialParents);
         var groupMembers = relations.Where(relation => relation.IsGroupMembership)
             .ToLookup(relation => relation.ParentObjectIndex, relation => relation.ChildObjectIndex);
         var labels = document.ReadObjectLabels().ToDictionary(label => label.ObjectIndex);
@@ -88,6 +91,7 @@ public static partial class TrimBimSceneReader
             }
             scene.Elements.Add(element);
         }
+        AddLevels(scene, placements, parents, spatialParents, metresPerUnit);
         AddPropertySets(scene, document);
         AddGroupMemberships(scene, groupMembers);
         AddCoordinateReferences(scene, document);
@@ -217,22 +221,21 @@ public static partial class TrimBimSceneReader
         return id;
     }
 
-    private static int[] ReadParents(IReadOnlyList<TrimBimObjectRelation> relations, int count, List<SceneDiagnostic> diagnostics)
+    private static int[] ReadParents(IReadOnlyList<TrimBimObjectRelation> relations, int count,
+        List<SceneDiagnostic> diagnostics, out int[] spatialParents)
     {
-        const int root = -1;
-        const int ambiguous = -2;
         var parent = new int[count];
-        var spatialParent = new int[count];
-        Array.Fill(parent, root);
-        Array.Fill(spatialParent, root);
+        spatialParents = new int[count];
+        Array.Fill(parent, NoParent);
+        Array.Fill(spatialParents, NoParent);
         foreach (var relation in relations)
         {
             if (!relation.IsHierarchy) continue;
             int child = relation.ChildObjectIndex;
-            var candidates = relation.KindCode == 2 ? spatialParent : parent;
+            var candidates = relation.KindCode == 2 ? spatialParents : parent;
             int previous = candidates[child];
-            if (previous == root) candidates[child] = relation.ParentObjectIndex;
-            else if (previous != relation.ParentObjectIndex) candidates[child] = ambiguous;
+            if (previous == NoParent) candidates[child] = relation.ParentObjectIndex;
+            else if (previous != relation.ParentObjectIndex) candidates[child] = AmbiguousParent;
         }
 
         var visited = new bool[count];
@@ -241,10 +244,10 @@ public static partial class TrimBimSceneReader
         int discarded = 0;
         // An element may be nested under another element and also contained in a storey.
         for (int i = 0; i < count; i++)
-            if (parent[i] == root) parent[i] = spatialParent[i];
+            if (parent[i] == NoParent) parent[i] = spatialParents[i];
         for (int i = 0; i < count; i++)
         {
-            if (parent[i] == ambiguous) discarded++;
+            if (parent[i] == AmbiguousParent) discarded++;
             int index = i;
             while (index >= 0 && !visited[index] && !onPath[index])
             {
@@ -254,7 +257,7 @@ public static partial class TrimBimSceneReader
             }
             if (index >= 0 && onPath[index])
             {
-                parent[path[^1]] = root;
+                parent[path[^1]] = NoParent;
                 discarded++;
             }
             foreach (int node in path)

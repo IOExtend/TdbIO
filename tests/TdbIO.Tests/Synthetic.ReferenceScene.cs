@@ -8,7 +8,7 @@ internal static partial class Synthetic
     internal static readonly Guid SecondReferenceGuid = new("5ba5dc8e-75f3-4342-8429-456a65b4cf65");
     internal static readonly string ReferenceSceneHash = new('b', 40);
 
-    internal static byte[] ReferenceScenePayload()
+    internal static byte[] ReferenceScenePayload(bool tiltSecond = false, double firstZ = 0, double secondZ = 0)
     {
         string otherHash = new('c', 40);
         return Gzip(Db1TablesPayload([
@@ -17,10 +17,10 @@ internal static partial class Synthetic
                 (4, Reference(12, 52, 0.5), 5, 8)),
             Db1Section(1, 72, [1], (4, Object(11, FirstReferenceGuid), 5, 8),
                 (4, Object(12, SecondReferenceGuid), 5, 8)),
-            Db1Section(3, 40, [1], (4, Coordinates(11, 21, 1000, 2000), 5, 8),
-                (4, Coordinates(12, 22, -4000, 5000), 5, 8)),
+            Db1Section(3, 40, [1], (4, Coordinates(11, 21, 1000, 2000, firstZ), 5, 8),
+                (4, Coordinates(12, 22, -4000, 5000, secondZ), 5, 8)),
             Db1Section(47, 52, [1], (4, Axes(21, rotate: true), 5, 8),
-                (4, Axes(22, rotate: false), 5, 8)),
+                (4, Axes(22, rotate: false, tilt: tiltSecond), 5, 8)),
             Db1Section(102, 60, [1], (4, Revisions(51, 31, 32), 5, 8),
                 (4, Revisions(52, 33), 5, 8)),
             Db1Section(123, 142, [1], (4, Revision(31, ReferenceSceneHash), 5, 8),
@@ -48,21 +48,23 @@ internal static partial class Synthetic
         return body;
     }
 
-    private static byte[] Coordinates(int id, int axes, double x, double y)
+    private static byte[] Coordinates(int id, int axes, double x, double y, double z)
     {
         var body = new byte[40];
         Le32(id).CopyTo(body, 0);
         Le32(axes).CopyTo(body, 4);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(8), x);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(16), y);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(24), z);
         return body;
     }
 
-    private static byte[] Axes(int id, bool rotate)
+    private static byte[] Axes(int id, bool rotate, bool tilt = false)
     {
         var body = new byte[52];
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(rotate ? 8 : 0), 1);
-        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(rotate ? 24 : 32), rotate ? -1 : 1);
+        int yAxisComponent = rotate ? 24 : tilt ? 40 : 32;
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(yAxisComponent), rotate ? -1 : 1);
         Le32(id).CopyTo(body, 48);
         return body;
     }

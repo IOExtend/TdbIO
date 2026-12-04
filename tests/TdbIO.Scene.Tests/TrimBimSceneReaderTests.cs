@@ -7,6 +7,27 @@ namespace TdbIO.Scene.Tests;
 public sealed class TrimBimSceneReaderTests
 {
     [Fact]
+    public void UsesSpatialStoreysAndKeepsSeparateAssemblyParents()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimStoreyPayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "storeys.trb", metresPerUnit: 0.5);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Collection(scene.Levels,
+            level => Assert.Equal(5, level.Elevation),
+            level => Assert.Null(level.Elevation),
+            level => Assert.Equal(0, level.Elevation));
+        Assert.Equal(scene.Levels.Select(level => level.Id), scene.Elements.Where(e => e.Kind == SceneNodeKind.Level)
+            .Select(e => Assert.IsType<int>(e.LevelId)));
+        var assembly = Assert.Single(scene.Elements, e => e.Category == "IFCELEMENTASSEMBLY");
+        var walls = scene.Elements.Where(e => e.Category == "IFCWALL").ToArray();
+        Assert.All(walls, wall => Assert.Equal(assembly.Id, wall.ParentId));
+        Assert.Equal(scene.Levels[0].Id, walls[0].LevelId);
+        Assert.Equal(scene.Levels[1].Id, walls[1].LevelId);
+    }
+
+    [Fact]
     public void ExposesCoordinateReferencesOnTheModelRootInSi()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimCoordinatePayload());

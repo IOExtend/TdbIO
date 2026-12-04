@@ -79,6 +79,39 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Fact]
+    public void RemapsStoreyIdsAndElevationsForEachLinkedPlacement()
+    {
+        string path = CreateInput(currentCache: Synthetic.TrimBimStoreyPayload(),
+            host: Synthetic.ReferenceScenePayload(firstZ: 5000, secondZ: -3000));
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var first = scene.Models[1].Id;
+        var second = scene.Models[2].Id;
+        Assert.Equal(6, scene.Levels.Select(level => level.Id).Distinct().Count());
+        Assert.Equal(new double?[] { 25, null, 5 }, scene.Levels.Where(level => level.ModelId == first).Select(level => level.Elevation));
+        Assert.Equal(new double?[] { 2, null, -3 }, scene.Levels.Where(level => level.ModelId == second).Select(level => level.Elevation));
+        var byId = scene.Levels.ToDictionary(level => level.Id);
+        Assert.All(scene.Elements.Where(element => element.LevelId != null),
+            element => Assert.Equal(element.ModelId, byId[element.LevelId!.Value].ModelId));
+    }
+
+    [Fact]
+    public void KeepsStoreyAssignmentsWhenALinkIsTilted()
+    {
+        string path = CreateInput(currentCache: Synthetic.TrimBimStoreyPayload(),
+            host: Synthetic.ReferenceScenePayload(tiltSecond: true));
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(result.Diagnostics);
+        var model = result.Document.Models[2].Id;
+        var levels = result.Document.Levels.Where(level => level.ModelId == model).ToArray();
+        Assert.Equal(3, levels.Length);
+        Assert.All(levels, level => Assert.Null(level.Elevation));
+        Assert.All(result.Document.Elements.Where(e => e.ModelId == model && e.Category == "IFCWALL"),
+            e => Assert.Contains(levels, level => level.Id == e.LevelId));
+    }
+
+    [Fact]
     public void ReportsMissingCurrentCachesWithoutReadingAnEarlierRevision()
     {
         string path = CreateInput(writeCurrent: false);
@@ -88,10 +121,10 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.All(result.Diagnostics, d => Assert.Equal("reference-cache", d.Code));
     }
 
-    private string CreateInput(bool writeCurrent = true, byte[]? currentCache = null)
+    private string CreateInput(bool writeCurrent = true, byte[]? currentCache = null, byte[]? host = null)
     {
         string path = Path.Combine(_directory, "host.db1");
-        File.WriteAllBytes(path, Synthetic.ReferenceScenePayload());
+        File.WriteAllBytes(path, host ?? Synthetic.ReferenceScenePayload());
         string cache = Path.Combine(_directory, "datastorage", "ref");
         Directory.CreateDirectory(cache);
         if (writeCurrent)

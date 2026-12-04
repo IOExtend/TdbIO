@@ -590,6 +590,12 @@ as an external reference. The scene tree uses unambiguous hierarchy relations,
 giving decomposition and nesting precedence over spatial containment.
 Group members carry a shared property set with the group's display name and
 its IFC GlobalId when available. An element can belong to multiple groups.
+IFC building storeys become levels. An element's spatial containment determines
+its level when present. Otherwise the scene follows its ancestors to a storey.
+Levels use the saved placement height in scene metres. An identity placement
+leaves elevation unspecified because the cache uses the same form for a
+missing placement. Linked levels are local to each linked model. A tilted
+reference keeps its level assignments with unspecified elevations.
 The model root carries the coordinate reference as properties. Geometry positions
 use their saved model coordinates and the linked model's placement when applicable.
 Scene export approximates circular arcs as line segments

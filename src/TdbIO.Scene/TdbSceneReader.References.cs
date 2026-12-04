@@ -19,6 +19,7 @@ public static partial class TdbSceneReader
         int textureId = scene.Textures.Select(t => t.Id).DefaultIfEmpty().Max() + 1;
         int materialId = scene.Materials.Select(m => m.Id).DefaultIfEmpty().Max() + 1;
         int propertySetId = scene.PropertySets.Select(p => p.Id).DefaultIfEmpty().Max() + 1;
+        int levelId = scene.Levels.Select(level => level.Id).DefaultIfEmpty().Max() + 1;
         foreach (var reference in model.ReferenceModels)
         {
             if (options.VisibleReferenceModelGuids is { } visible &&
@@ -85,6 +86,17 @@ public static partial class TdbSceneReader
                 Producer = Producer,
             };
             scene.Models.Add(linkedModel);
+            var levels = new Dictionary<int, int>();
+            foreach (var level in cached.Source.Levels)
+            {
+                int idInHost = levelId++;
+                levels.Add(level.Id, idInHost);
+                scene.Levels.Add(new SceneLevel
+                {
+                    Id = idInHost, ModelId = linkedModel.Id, Name = level.Name,
+                    Elevation = PlaceReferenceElevation(level.Elevation, transform),
+                });
+            }
             var elements = cached.Source.Elements.ToDictionary(e => e.Id, _ => refElementId++);
             foreach (var element in cached.Source.Elements)
             {
@@ -95,6 +107,7 @@ public static partial class TdbSceneReader
                     SourceId = element.SourceId, IfcGuid = element.IfcGuid,
                     Name = element.Kind == SceneNodeKind.Model ? name : element.Name,
                     Category = element.Category,
+                    LevelId = element.LevelId is int level ? levels[level] : null,
                     PropertySetIds = element.PropertySetIds.Select(id => cached.PropertySets[id]).ToList(),
                 });
             }
@@ -150,6 +163,13 @@ public static partial class TdbSceneReader
             }
             return new ReferenceScene(source, geometries, materials, propertySets);
         }
+    }
+
+    private static double? PlaceReferenceElevation(double? elevation, Transform3d transform)
+    {
+        if (elevation is not double height || transform.XAxis.Z != 0 || transform.YAxis.Z != 0) return null;
+        double placed = transform.Translation.Z + transform.ZAxis.Z * height;
+        return double.IsFinite(placed) ? placed : null;
     }
 
     private static bool TryReferenceTransform(Db1ReferenceModel reference, out Transform3d transform)

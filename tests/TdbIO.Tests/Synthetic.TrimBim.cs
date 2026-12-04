@@ -5,6 +5,45 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
+    internal static byte[] TrimBimStoreyPayload()
+    {
+        byte[] header = Concat(Le32(20), Ascii("TRB8"), [6, 0, 8, 0, 4, 0, 0, 0, 0, 0, 0, 0],
+            Le32(12), Le32(4), Le32(7), new byte[7 * sizeof(uint)], Le32(0));
+        const int empty = 60;
+        for (int field = 32; field < empty; field += 4) Le32(empty - field).CopyTo(header, field);
+
+        var blocks = new List<byte[]> { header };
+        int offset = header.Length;
+        Append(32, Concat(Le32(6), Placement(0, 0, 10), Placement(1, 0, 0), Placement(2, 1, 11),
+            Placement(3, 2, 11), Placement(4, 2, 12), Placement(5, 0, 0, rotated: true)));
+        Append(36, Concat(Le32(5),
+            Le32(0), Le32(2), Le32(2),
+            Le32(2), Le32(3), Le32(4),
+            Le32(2), Le32(4), Le32(4),
+            Le32(1), Le32(4), Le32(2),
+            Le32(0), Le32(5), Le32(1)));
+        var guids = new byte[6 * 16];
+        for (int i = 1; i <= 6; i++) guids[i * 16 - 1] = (byte)i;
+        Append(40, Concat(Le32(6), guids));
+        Append(56, TrimBimStrings("IFCBUILDINGSTOREY", "IFCELEMENTASSEMBLY", "IFCWALL"));
+        return Concat(blocks.ToArray());
+
+        void Append(int field, byte[] value)
+        {
+            Le32(offset - field).CopyTo(header, field);
+            blocks.Add(value);
+            offset += value.Length;
+        }
+
+        static byte[] Placement(int index, int type, double elevation, bool rotated = false)
+        {
+            var origin = new byte[24];
+            BinaryPrimitives.WriteDoubleLittleEndian(origin.AsSpan(16), elevation);
+            return Concat(Le32(0), Le32(index), Le32(type), Le32(0), origin,
+                rotated ? Floats(0, 1, 0, -1, 0, 0) : Floats(1, 0, 0, 0, 1, 0));
+        }
+    }
+
     internal static byte[] TrimBimCoordinatePayload(bool quarterTurn = true, bool badCrsOffset = false)
     {
         byte[] vtable = [34, 0, 72, 0, 24, 0, 0, 0, 32, 0, 0, 0, 40, 0, 0, 0, 4, 0,
@@ -39,11 +78,11 @@ internal static partial class Synthetic
         Append(44, Concat(Le32(2),
             Guid.Parse("00000000-0000-0000-0000-000000000001").ToByteArray(),
             Guid.Parse("00000000-0000-0000-0000-000000000002").ToByteArray()));
-        Append(60, Strings("IFCWALL", competingUnitsOwner.HasValue ? "IFCPROJECT" : "IFCBEAM"));
+        Append(60, TrimBimStrings("IFCWALL", competingUnitsOwner.HasValue ? "IFCPROJECT" : "IFCBEAM"));
         Append(68, Concat(Le32(2), Le32(1), Le32(0), Le32(0), Le32(1)));
         Append(72, Concat(Le32(2), new byte[20], new byte[8], Le32(nameIndex), Le32(1), Le32(0)));
-        Append(84, Strings("", "Узел 样板"));
-        Append(88, Strings("", "Exterior wall"));
+        Append(84, TrimBimStrings("", "Узел 样板"));
+        Append(88, TrimBimStrings("", "Exterior wall"));
         if (withProperties || competingUnitsOwner.HasValue)
         {
             var instances = new List<byte[]>
@@ -62,13 +101,13 @@ internal static partial class Synthetic
                 instances.Add(Set(2, [2, 1], [1]));
                 instances.Add(Set(2, [2, 2], [owner]));
             }
-            Append(96, Pointers(12, instances.ToArray()));
-            Append(100, Strings("Sample properties", "UnitsInContext"));
-            Append(104, Strings("Label", "Count", "Active", "Ratio", "Length", "Unknown",
+            Append(96, TrimBimPointers(12, instances.ToArray()));
+            Append(100, TrimBimStrings("Sample properties", "UnitsInContext"));
+            Append(104, TrimBimStrings("Label", "Count", "Active", "Ratio", "Length", "Unknown",
                 "LENGTHUNIT.Name", "LENGTHUNIT.ScaleFactor"));
-            Append(108, Pointers(12, definitions.ToArray()));
+            Append(108, TrimBimPointers(12, definitions.ToArray()));
             Append(112, Number(1234.5));
-            Append(132, Strings("", "Тест 样", "METRE"));
+            Append(132, TrimBimStrings("", "Тест 样", "METRE"));
             Append(136, Number(-0.25, 0.001, 100));
         }
         return Concat(blocks.ToArray());
@@ -78,28 +117,6 @@ internal static partial class Synthetic
             Le32(offset - field).CopyTo(header, field);
             blocks.Add(value);
             offset += value.Length;
-        }
-
-        static byte[] Strings(params string[] texts)
-            => Pointers(0, texts.Select(text =>
-            {
-                byte[] value = Encoding.UTF8.GetBytes(text);
-                return Concat(Le32(value.Length), value, new byte[4 - value.Length % 4]);
-            }).ToArray());
-
-        static byte[] Pointers(int targetOffset, params byte[][] values)
-        {
-            var pointers = new byte[values.Length * sizeof(uint)];
-            var blocks = new List<byte[]> { Le32(values.Length), pointers };
-            int writeAt = sizeof(uint) + pointers.Length;
-            for (int index = 0; index < values.Length; index++)
-            {
-                int field = sizeof(uint) * (index + 1);
-                Le32(writeAt + targetOffset - field).CopyTo(pointers, field - sizeof(uint));
-                blocks.Add(values[index]);
-                writeAt += values[index].Length;
-            }
-            return Concat(blocks.ToArray());
         }
 
         static byte[] Set(int definition, int[] values, int[] objects)
@@ -119,6 +136,28 @@ internal static partial class Synthetic
                 BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(index * sizeof(double)), values[index]);
             return Concat(Le32(values.Length), bytes);
         }
+    }
+
+    private static byte[] TrimBimStrings(params string[] texts)
+        => TrimBimPointers(0, texts.Select(text =>
+        {
+            byte[] value = Encoding.UTF8.GetBytes(text);
+            return Concat(Le32(value.Length), value, new byte[4 - value.Length % 4]);
+        }).ToArray());
+
+    private static byte[] TrimBimPointers(int targetOffset, params byte[][] values)
+    {
+        var pointers = new byte[values.Length * sizeof(uint)];
+        var blocks = new List<byte[]> { Le32(values.Length), pointers };
+        int writeAt = sizeof(uint) + pointers.Length;
+        for (int index = 0; index < values.Length; index++)
+        {
+            int field = sizeof(uint) * (index + 1);
+            Le32(writeAt + targetOffset - field).CopyTo(pointers, field - sizeof(uint));
+            blocks.Add(values[index]);
+            writeAt += values[index].Length;
+        }
+        return Concat(blocks.ToArray());
     }
 
     internal static byte[] TrimBimSurfacePayload(int textureIndex = 0)

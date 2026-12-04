@@ -54,6 +54,7 @@ API between minor releases.
 - TrimBIM scene export uses numeric SI values for measurements with a saved project unit declaration.
 - TrimBIM scenes retain assembly hierarchy and group and system membership in direct and linked exports.
 - TrimBIM reads saved coordinate references and exposes map conversion metadata in direct and linked scenes.
+- TrimBIM scenes expose IFC building storeys as levels and retain spatial assignments in standalone and linked scenes.
   Repeated placements share converted geometry and visibility can be selected from an explicit user settings file.
   Saved DXF and OBJ revisions also expose their verified cache paths.
 - `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers, names and comments from the model database.
