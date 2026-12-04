@@ -27,6 +27,41 @@ public sealed class Db1PhaseDefinitionTests
     }
 
     [Fact]
+    public void ResolvesOnlyUniqueActiveCommentAssociations()
+    {
+        const int commentCode = 0x73dc0c3f;
+        var doc = Open(Encoding.Latin1,
+            Db1Section(null, 992, PhaseDescriptors,
+                (12, Phase(20, 101, Ascii("Old")), 1, 4),
+                (4, Phase(20, 101, Ascii("Updated")), 5, 5),
+                (4, Phase(21, 102, Ascii("Empty")), 5, 5),
+                (4, Phase(22, 103, Ascii("Inactive")), 5, 5),
+                (4, Phase(23, 104, Ascii("Wrong name")), 5, 5),
+                (4, Phase(24, 105, Ascii("Duplicate value")), 5, 5),
+                (4, Phase(25, 106, Ascii("Duplicate link")), 5, 5)),
+            Db1Section(39, 24, [1],
+                (12, Body(24, 1, 50, 20, 0, 0, commentCode), 1, 4),
+                (4, Body(24, 2, 51, 20, 0, 0, commentCode), 5, 5),
+                (4, Body(24, 3, 52, 21, 0, 0, commentCode), 5, 5),
+                (4, Body(24, 4, 53, 22, 0, 0, commentCode), 5, 5),
+                (4, Body(24, 5, 54, 23, 0, 0, commentCode), 5, 5),
+                (4, Body(24, 6, 55, 24, 0, 0, commentCode), 5, 5),
+                (4, Body(24, 7, 51, 25, 0, 0, commentCode), 5, 5),
+                (4, Body(24, 8, 54, 25, 0, 0, commentCode), 5, 5)),
+            Db1Section(49, 120, [1],
+                (4, Value(50, "COMMENT", Ascii("Previous")), 2, 2),
+                (4, Value(51, "COMMENT", [0xc9, .. Ascii("tage")]), 5, 5),
+                (4, Value(52, "COMMENT", []), 5, 5),
+                (12, Value(53, "COMMENT", Ascii("Deleted")), 2, 5),
+                (4, Value(54, "OTHER", Ascii("Unrelated")), 5, 5),
+                (4, Value(55, "COMMENT", Ascii("First")), 5, 5),
+                (4, Value(55, "COMMENT", Ascii("Second")), 5, 5)));
+
+        Assert.Equal([null, "Étage", "", null, null, null, null],
+            doc.ReadPhaseDefinitions().Select(phase => phase.Comment));
+    }
+
+    [Fact]
     public void ReportsTheFileOffsetOfAnUnterminatedPhaseName()
     {
         var doc = Open(null, Db1Section(null, 992, PhaseDescriptors,
@@ -73,6 +108,14 @@ public sealed class Db1PhaseDefinitionTests
     {
         var body = Body(992, id, number);
         name.CopyTo(body, 8);
+        return body;
+    }
+
+    private static byte[] Value(int id, string name, byte[] text)
+    {
+        var body = Body(120, id);
+        Ascii(name).CopyTo(body, 8);
+        text.CopyTo(body, 29);
         return body;
     }
 

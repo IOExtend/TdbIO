@@ -479,6 +479,8 @@ null `Name`. A name match supplies a name only. The linked value row may still b
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.
+For active definitions, `Comment` resolves the unique saved `COMMENT`
+attribute through tables 39 and 49 when both rows are active.
 
 `Db1Document.ReadOwnerRecords()` reads active table 62 records of 164 or 180 bytes
 in file order. Match `Id` to the stored `OwnerId` of an object or attribute row.
