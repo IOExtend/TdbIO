@@ -1081,6 +1081,9 @@ contact plane on the target mesh before building the cavity.
 For supported horizontal three-point arcs, `ModelPart.PolybeamRectangularPlacement` and the native
 JSON object `polybeamRectangularPlacement` give the center offsets along model Z and radially outward
 from the reference arc. `rectangularSection` gives the vertical height and radial width.
+`ModelPart.ResolveRoundPolybeamGeometry()` returns the stock geometry of a supported hollow
+round polybeam. It provides the circular section, bend and its two endpoints, plus the endpoints
+of any tangent legs, all in model millimetres.
 `ModelPart.ResolveRectangularPolybeamGeometry()` returns the inner and outer circular boundaries
 in model millimetres. A supported vertical fitting sets each arc endpoint where its circle crosses the
 plane. Passing `applyFittings: false` returns the untrimmed boundaries.

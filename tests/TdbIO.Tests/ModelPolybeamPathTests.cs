@@ -18,6 +18,9 @@ public sealed class ModelPolybeamPathTests
         Assert.Equal([new(10, 20, 30), new(10, 20, 110), new(10, 40, 130), new(10, 120, 130)], path.Vertices);
         Assert.Equal(new ModelPolybeamArc(1, new(10, 40, 110), new(-1, 0, 0), 20, Math.PI / 2), path.Arc);
         Assert.Equal(new ModelRoundSection(28, 22), part.RoundSection);
+        var sweep = Assert.IsType<ModelRoundPolybeamGeometry>(part.ResolveRoundPolybeamGeometry());
+        Assert.Equal(new ModelRoundPolybeamGeometry(new(28, 22), path.Arc,
+            new(10, 20, 110), new(10, 40, 130), new(10, 20, 30), new(10, 120, 130)), sweep);
 
         using var json = JsonDocument.Parse(model.ToJson());
         JsonElement value = json.RootElement.GetProperty("parts")[0].GetProperty("polybeamPath");
@@ -39,6 +42,11 @@ public sealed class ModelPolybeamPathTests
         Assert.Equal(0, path.Arc.Normal.Z, 12);
         Assert.Equal(3 * Math.PI / 2, path.Arc.SweepRadians, 12);
         Assert.Equal(100, path.Arc.Radius, 12);
+        var sweep = Assert.IsType<ModelRoundPolybeamGeometry>(part.ResolveRoundPolybeamGeometry());
+        Assert.Equal(path.Vertices[0], sweep.ArcStart);
+        Assert.Equal(path.Vertices[1], sweep.ArcEnd);
+        Assert.Null(sweep.LegStart);
+        Assert.Null(sweep.LegEnd);
     }
 
     [Theory]
@@ -60,6 +68,16 @@ public sealed class ModelPolybeamPathTests
         var part = Assert.Single(Open(2, code: 20, radius: 20, depth: 1).ReadModel().Parts);
         Assert.NotNull(part.PolybeamPath);
         Assert.Null(part.RoundSection);
+        Assert.Null(part.ResolveRoundPolybeamGeometry());
+    }
+
+    [Fact]
+    public void RejectsASweepWhoseOutsideRadiusReachesTheBendCenter()
+    {
+        var part = Assert.Single(Open(2, code: 20, radius: 14).ReadModel().Parts);
+        Assert.NotNull(part.PolybeamPath);
+        Assert.Equal(new ModelRoundSection(28, 22), part.RoundSection);
+        Assert.Null(part.ResolveRoundPolybeamGeometry());
     }
 
     [Theory]

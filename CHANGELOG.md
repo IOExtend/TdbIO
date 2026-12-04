@@ -123,7 +123,8 @@ API between minor releases.
   Each point exposes its stored parameters and the corner radius for rounding and arc codes.
 - `ModelPart.CenteredPlateGeometry` and native JSON expose both face contours of supported base plates in model coordinates, including depth-positioned plates, symmetric line chamfers and circular corner arcs.
 - The native model reads supported parametric D and PD sections. Scene and HTML extrude centered circular profiles, including fixed circular hollow sections from a supplied catalog.
-- The native model exposes supported polybeam paths with tangent rounds or three-point arcs. Scene JSON and HTML sweep centered hollow round sections along those paths.
+- The native model exposes supported polybeam paths with tangent rounds or three-point arcs.
+  `ResolveRoundPolybeamGeometry()` returns the circular sweep and tangent legs for centered hollow round sections used by Scene JSON and HTML.
 - The native model reads the height and radial placement of supported rectangular sections on horizontal arcs. Scene JSON and HTML sweep those sections and apply vertical end fittings at reference endpoints.
 - The native model exposes both circular boundaries of a horizontal rectangular polybeam, including supported end fittings.
 - Scene JSON and HTML subtract horizontal plate tools from supported straight and curved rectangular prisms, including partial cuts within the height. A supplied catalog can resolve numeric plate thicknesses for these tools.

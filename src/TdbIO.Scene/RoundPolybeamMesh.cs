@@ -4,18 +4,15 @@ namespace TdbIO.Scene;
 
 internal static class RoundPolybeamMesh
 {
-    internal static SceneGeometry? Create(int id, ModelPolybeamPath path, ModelRoundSection section)
+    internal static SceneGeometry Create(int id, ModelRoundPolybeamGeometry geometry)
     {
         const double metres = SectionExtrusionFrame.MetresPerMillimetre;
-        double outer = section.OuterDiameter * (metres / 2);
-        double inner = section.InnerDiameter * (metres / 2);
-        ModelPolybeamArc arc = path.Arc;
+        double outer = geometry.Section.OuterDiameter * (metres / 2);
+        double inner = geometry.Section.InnerDiameter * (metres / 2);
+        ModelPolybeamArc arc = geometry.Arc;
         double radius = arc.Radius * metres;
-        if (!(radius > outer && outer > inner && inner > 0))
-            return null;
 
-        int first = arc.StartVertexIndex;
-        Vector3d start = ToMetres(path.Vertices[first]), end = ToMetres(path.Vertices[first + 1]);
+        Vector3d start = ToMetres(geometry.ArcStart), end = ToMetres(geometry.ArcEnd);
         Vector3d center = ToMetres(arc.Center);
         var normal = new Vector3d(arc.Normal.X, arc.Normal.Y, arc.Normal.Z);
         Vector3d radial = (start - center).Normalized();
@@ -27,7 +24,7 @@ internal static class RoundPolybeamMesh
         var normals = new List<Vector3d>();
         var indices = new List<int>();
 
-        if (first > 0) AddStation(ToMetres(path.Vertices[0]), radial);
+        if (geometry.LegStart is { } legStart) AddStation(ToMetres(legStart), radial);
         AddStation(start, radial);
         for (int j = 1; j < subdivisions; j++)
         {
@@ -36,7 +33,7 @@ internal static class RoundPolybeamMesh
             AddStation(center + direction * radius, direction);
         }
         AddStation(end, endRadial);
-        if (path.Vertices.Count > first + 2) AddStation(ToMetres(path.Vertices[^1]), endRadial);
+        if (geometry.LegEnd is { } legEnd) AddStation(ToMetres(legEnd), endRadial);
 
         int lastStation = vertices.Count - 2 * segments;
         AddCap(0, -along, startCap: true);

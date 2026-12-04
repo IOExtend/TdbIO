@@ -343,10 +343,9 @@ public static class TdbSceneReader
                 continue;
             }
 
-            ModelRoundSection? round = part.RoundSection;
-            if (part.PolybeamPath is { } polybeamPath && round is { } tube &&
-                RoundPolybeamMesh.Create(nextGeomId, polybeamPath, tube) is { } bentTube)
+            if (part.ResolveRoundPolybeamGeometry() is { } polybeam)
             {
+                var bentTube = RoundPolybeamMesh.Create(nextGeomId, polybeam);
                 if (AddSolidGeometry(bentTube)) roundSectionCount++;
                 continue;
             }

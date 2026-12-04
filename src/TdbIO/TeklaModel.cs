@@ -717,6 +717,23 @@ public sealed class ModelPart : ModelObject
     /// <summary>The open reference path of a supported polybeam or cut operand, when resolved.</summary>
     public ModelPolybeamPath? PolybeamPath { get; internal init; }
 
+    /// <summary>Resolves the circular sweep and any tangent legs of a supported hollow round polybeam.</summary>
+    /// <returns>The stock geometry in model millimetres, or null when the path and section do not define a supported sweep.</returns>
+    public ModelRoundPolybeamGeometry? ResolveRoundPolybeamGeometry()
+    {
+        if (PolybeamPath is not { } path || RoundSection is not { InnerDiameter: > 0 } section ||
+            !(path.Arc.Radius > section.OuterDiameter / 2 && section.OuterDiameter > section.InnerDiameter) ||
+            !double.IsFinite(path.Arc.Radius) || path.Arc.SweepRadians is not (> 0 and <= Math.Tau))
+            return null;
+
+        int first = path.Arc.StartVertexIndex;
+        if (first < 0 || first >= path.Vertices.Count - 1)
+            return null;
+
+        return new ModelRoundPolybeamGeometry(section, path.Arc, path.Vertices[first], path.Vertices[first + 1],
+            first > 0 ? path.Vertices[0] : null, path.Vertices.Count > first + 2 ? path.Vertices[^1] : null);
+    }
+
     /// <summary>The resolved solid operations that target this part in relation row order.</summary>
     public IReadOnlyList<ModelPartGeometryOperation> GeometryOperations { get; internal set; } = [];
 
