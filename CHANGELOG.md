@@ -34,6 +34,8 @@ API between minor releases.
   Each base point converts between global model XYZ and base point coordinates in millimetres.
 - The `--project-metadata` option adds saved project information, active phases, base points, reference models and their revisions to native model JSON.
 - `Db1Document.ReadReferenceModels()` reads saved external model references with their source paths and model-space placements.
+  Saved phase assignments are available from the reader and project metadata JSON.
+  `ReadReferenceModelObjectIdentities()` reads saved Tekla GUIDs and IFC GlobalIds of imported reference objects.
   Reference model revisions and the current revision hash are available through the native API.
   Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.
   `ReferenceModelVisibility.ReadVisibleGuids()` reads saved per-user reference visibility from `xs_user.*`.

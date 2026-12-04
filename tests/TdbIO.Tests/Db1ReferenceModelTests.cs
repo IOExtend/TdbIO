@@ -11,6 +11,7 @@ public sealed class Db1ReferenceModelTests
 {
     private static readonly Guid ObjectGuid = new("3b1eca4b-8920-4786-ba01-529775c4a96d");
     private static readonly Guid BasePointGuid = new("747bbf07-23e0-40b3-aa1d-00d06df7ebd0");
+    private const string IfcGlobalId = "0aBcD0123456789_abcde$";
 
     [Fact]
     public void ReadsTheSourceAndResolvesIdentityAndPlacement()
@@ -23,7 +24,8 @@ public sealed class Db1ReferenceModelTests
             Db1Section(55, 100, [1], (4, new byte[100], 5, 8)),
             Db1Section(1, 72, [1], (4, Object(11, 48), 5, 8)),
             Db1Section(3, 40, [1], (4, Coordinates(11, 21), 5, 8)),
-            Db1Section(47, 52, [1], (4, Axes(21), 5, 8)));
+            Db1Section(47, 52, [1], (4, Axes(21), 5, 8)),
+            Db1Section(141, 8, [1], (12, Phase(11, 2), 1, 5), (4, Phase(11, 7), 5, 8)));
 
         var reference = Assert.Single(doc.ReadReferenceModels());
         Assert.Equal(11, reference.Id);
@@ -31,10 +33,51 @@ public sealed class Db1ReferenceModelTests
         Assert.Equal(source, reference.SourcePath);
         Assert.Equal(1.25, reference.Scale);
         Assert.Equal(BasePointGuid, reference.BasePointGuid);
+        Assert.Equal(7, reference.PhaseNumber);
         Assert.Equal(new ModelVector3D(1500, -2400, 325), reference.ModelLocation);
         Assert.Equal(new CoordsysAxesRow(21, new(0, 1, 0), new(-1, 0, 0)), reference.Axes);
         Assert.Equal(8L, reference.Row.DeletionTimeId);
         Assert.Equal(reference, Assert.Single(doc.ReadModel().ReferenceModels));
+    }
+
+    [Fact]
+    public void LeavesAmbiguousReferencePhaseUnresolved()
+    {
+        var doc = Open(Db1Section(55, 361, [1], (4, Reference(11, "site.ifc"), 5, 8)),
+            Db1Section(1, 72, [1], (4, Object(11, 48), 5, 8)),
+            Db1Section(141, 8, [1], (4, Phase(11, 7), 5, 8), (4, Phase(11, 9), 5, 8)));
+
+        Assert.Null(Assert.Single(doc.ReadReferenceModels()).PhaseNumber);
+    }
+
+    [Fact]
+    public void ReadsUniqueReferenceObjectIdentitiesAndDistinguishesIfcLayout()
+    {
+        var doc = Open(
+            Db1Section(1, 72, [1], (4, Object(31, 48), 5, 8), (4, Object(32, 48), 5, 8),
+                (4, Object(33, 48), 5, 8), (4, Object(34, 2), 5, 8)),
+            Db1Section(75, 140, [1], (4, ObjectIdentity(32, 1, IfcGlobalId), 5, 8),
+                (4, ObjectIdentity(31, 2, IfcGlobalId), 5, 8), (12, ObjectIdentity(31, 1), 1, 5),
+                (4, ObjectIdentity(33, 2, IfcGlobalId), 5, 8), (4, ObjectIdentity(33, 1), 5, 8),
+                (4, ObjectIdentity(34, 2, IfcGlobalId), 5, 8), (4, ObjectIdentity(35, 2, IfcGlobalId), 5, 8)));
+
+        var identities = doc.ReadReferenceModelObjectIdentities();
+        Assert.Equal([32, 31], identities.Select(identity => identity.Id));
+        Assert.Null(identities[0].IfcGlobalId);
+        Assert.Equal(ObjectGuid, identities[1].ObjectGuid);
+        Assert.Equal(IfcGlobalId, identities[1].IfcGlobalId);
+        Assert.Equal(identities, doc.ReadModel().ReferenceModelObjectIdentities);
+    }
+
+    [Fact]
+    public void ReportsAnInvalidIfcGlobalIdAtTheSavedField()
+    {
+        var doc = Open(Db1Section(1, 72, [1], (4, Object(31, 48), 5, 8)),
+            Db1Section(75, 140, [1], (4, ObjectIdentity(31, 2, "9" + IfcGlobalId[1..]), 5, 8)));
+        var row = Assert.Single(doc.ReadTables().Single(section => section.Key == 75).Rows);
+
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadReferenceModelObjectIdentities());
+        Assert.Equal(row.Offset + 21, error.Data["Offset"]);
     }
 
     [Fact]
@@ -150,7 +193,8 @@ public sealed class Db1ReferenceModelTests
             Db1Section(3, 40, [1], (4, Coordinates(11, 21), 5, 8)),
             Db1Section(47, 52, [1], (4, Axes(21), 5, 8)),
             Db1Section(102, 60, [1], (4, ListBlock(51, 0, 31, 32), 5, 8)),
-            Db1Section(123, 142, [1], (4, later, 5, 8), (4, earlier, 5, 8))).ReadModel();
+            Db1Section(123, 142, [1], (4, later, 5, 8), (4, earlier, 5, 8)),
+            Db1Section(141, 8, [1], (4, Phase(11, 7), 5, 8))).ReadModel();
 
         using var ordinary = JsonDocument.Parse(model.ToJson());
         Assert.False(ordinary.RootElement.TryGetProperty("referenceModels", out _));
@@ -163,6 +207,7 @@ public sealed class Db1ReferenceModelTests
         Assert.Equal(BasePointGuid, saved.GetProperty("basePointGuid").GetGuid());
         Assert.Equal(source, saved.GetProperty("sourcePath").GetString());
         Assert.Equal(1.25, saved.GetProperty("scale").GetDouble());
+        Assert.Equal(7, saved.GetProperty("phaseNumber").GetInt32());
         Assert.Equal(-2400, saved.GetProperty("modelLocation").GetProperty("y").GetDouble());
         Assert.Equal(21, saved.GetProperty("axes").GetProperty("id").GetInt32());
         Assert.Equal(1, saved.GetProperty("axes").GetProperty("firstDirection").GetProperty("y").GetDouble());
@@ -180,6 +225,7 @@ public sealed class Db1ReferenceModelTests
         Assert.False(saved.TryGetProperty("visibility", out _));
         Assert.False(saved.TryGetProperty("row", out _));
         Assert.False(references[1].TryGetProperty("objectGuid", out _));
+        Assert.False(references[1].TryGetProperty("phaseNumber", out _));
         Assert.False(references[1].TryGetProperty("axes", out _));
         Assert.Empty(references[1].GetProperty("revisions").EnumerateArray());
     }
@@ -278,6 +324,17 @@ public sealed class Db1ReferenceModelTests
         Le32(ownerId).CopyTo(body, 52);
         return body;
     }
+
+    private static byte[] ObjectIdentity(int id, int kind, string ifcGlobalId = "")
+    {
+        var body = new byte[140];
+        Le32(id).CopyTo(body, 0);
+        Le32(kind).CopyTo(body, 12);
+        Ascii(ifcGlobalId).CopyTo(body, 20);
+        return body;
+    }
+
+    private static byte[] Phase(int id, int number) => [.. Le32(id), .. Le32(number)];
 
     private static byte[] Object(int id, int type)
     {

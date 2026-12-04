@@ -14,4 +14,7 @@ public sealed record Db1ReferenceModel(TableRow Row, int Id, Guid? ObjectGuid, s
 {
     /// <summary>The saved hash of the current reference model revision, when present.</summary>
     public string? CurrentRevisionHash { get; internal init; }
+
+    /// <summary>The assigned phase number when the object and its active phase assignment resolve uniquely.</summary>
+    public int? PhaseNumber { get; internal init; }
 }

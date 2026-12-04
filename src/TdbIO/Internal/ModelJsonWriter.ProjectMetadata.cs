@@ -91,6 +91,7 @@ internal static partial class ModelJsonWriter
             writer.WriteString("sourcePath", reference.SourcePath);
             WriteFiniteNumber(writer, "scale", reference.Scale, at + 8);
             if (reference.BasePointGuid is Guid basePointGuid) writer.WriteString("basePointGuid", basePointGuid);
+            if (reference.PhaseNumber is int phaseNumber) writer.WriteNumber("phaseNumber", phaseNumber);
             if (reference.ModelLocation is { } location)
             {
                 if (!double.IsFinite(location.X) || !double.IsFinite(location.Y) || !double.IsFinite(location.Z))

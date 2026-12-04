@@ -6,6 +6,8 @@ internal static class Db1ReferenceModelReader
 {
     private const int TableKey = 55;
     private const int ExpectedRowSize = 361;
+    private const int ObjectIdentityTableKey = 75;
+    private const int ObjectIdentityRowSize = 140;
     private const int RevisionTableKey = 123;
     private const int RevisionRowSize = 142;
     private const int RevisionListOffset = 276;
@@ -21,6 +23,7 @@ internal static class Db1ReferenceModelReader
         var positions = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
         var directions = TableRowIndex.Create(sections, CoordsysAxesRow.TableKey,
             CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
+        var phases = TableRowIndex.Create(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize);
         var references = new List<Db1ReferenceModel>(rows.Count);
         foreach (var row in rows)
         {
@@ -31,9 +34,11 @@ internal static class Db1ReferenceModelReader
             Guid? objectGuid = null;
             ModelVector3D? location = null;
             CoordsysAxesRow? axes = null;
+            int? phaseNumber = null;
             if (TableRowIndex.FindUnique(objects, id)?.AsObject() is { Type: 48, Subtype: 0 } modelObject)
             {
                 objectGuid = modelObject.Guid;
+                phaseNumber = TableRowIndex.FindUnique(phases, id)?.AsObjectPhase().PhaseNumber;
                 if (TableRowIndex.FindUnique(positions, id) is { } origin)
                 {
                     var coordinates = origin.AsCoordsys();
@@ -45,9 +50,45 @@ internal static class Db1ReferenceModelReader
                 ReadBasePointGuid(payload, at + 322), location, axes)
             {
                 CurrentRevisionHash = ReadCurrentHash(payload, row),
+                PhaseNumber = phaseNumber,
             });
         }
         return references.AsReadOnly();
+    }
+
+    internal static IReadOnlyList<Db1ReferenceModelObjectIdentity> ReadObjectIdentities(IReadOnlyList<TableSection> sections)
+    {
+        var identities = TableRowIndex.Create(sections, ObjectIdentityTableKey, ObjectIdentityRowSize);
+        if (identities.Count == 0) return [];
+
+        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize);
+        var results = new List<Db1ReferenceModelObjectIdentity>(identities.Count);
+        foreach (var group in identities)
+        {
+            int id = group.Key;
+            if (TableRowIndex.FindUnique(identities, id) is not { } row ||
+                TableRowIndex.FindUnique(objects, id)?.AsObject() is not { Type: 48, Subtype: 0 } obj)
+                continue;
+
+            results.Add(new Db1ReferenceModelObjectIdentity(row, id, obj.Guid, ReadIfcGlobalId(row)));
+        }
+        return results.AsReadOnly();
+    }
+
+    private static string? ReadIfcGlobalId(TableRow row)
+    {
+        var body = row.Body.Span;
+        if (Bytes.I32(body, 12) != 2) return null;
+
+        var encoded = body.Slice(20, 22);
+        long offset = row.Offset + 21;
+        if (encoded[0] is < (byte)'0' or > (byte)'3' || Bytes.U16(body, 42) != 0)
+            throw FormatError.At("Invalid reference object IFC GlobalId", offset);
+        foreach (byte digit in encoded)
+            if (!char.IsAsciiLetterOrDigit((char)digit) && digit is not ((byte)'_' or (byte)'$'))
+                throw FormatError.At("Invalid reference object IFC GlobalId", offset);
+
+        return Encoding.ASCII.GetString(encoded);
     }
 
     internal static IEnumerable<Db1ReferenceModelRevision> ReadRevisions(ReadOnlyMemory<byte> payload,

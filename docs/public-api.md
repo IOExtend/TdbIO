@@ -509,7 +509,15 @@ overloads with `includeProjectMetadata: true` include available
 active 361-byte records in table 55. A record exposes the saved source path,
 scale and base point GUID. The active table 1 object supplies the reference
 object's GUID. Unique table 3 and 47 rows supply its location and
-directions in the global model system.
+directions in the global model system. A unique active table 141 row supplies
+the assigned `PhaseNumber`.
+
+`Db1Document.ReadReferenceModelObjectIdentities()` and
+`TeklaModel.ReferenceModelObjectIdentities` join active table 75 rows to
+their active table 1 objects. Each result contains the stored object ID,
+Tekla object GUID and, for the supported IFC layout, the source `IfcGlobalId`.
+The IFC GlobalId belongs to the source model and can repeat across references.
+These records are returned in file order.
 
 `Db1Document.ReadReferenceModelRevisions()` reads the active table 123
 revisions in each reference model's table 102 list. The decoded model exposes
@@ -524,7 +532,8 @@ supported hash. IFC inputs use the cache extension `.ifczip`.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
 Each JSON reference uses the saved model identifier and source path.
-Its `modelLocation` uses global model millimetres. The `revisions` array
+Its `modelLocation` uses global model millimetres. `phaseNumber` is included when
+the phase assignment resolves. The `revisions` array
 preserves the saved list order and includes the relative cache path when available.
 
 `ReferenceModelVisibility.ReadVisibleGuids()` reads the visible reference GUIDs

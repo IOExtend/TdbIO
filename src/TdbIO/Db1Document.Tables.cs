@@ -39,6 +39,12 @@ public sealed partial class Db1Document
         ? []
         : Db1ReferenceModelReader.Read(Payload.Span, ReadTables());
 
+    /// <summary>Reads saved reference object identities from unique active records in tables 1 and 75.</summary>
+    /// <returns>The identities in table 75 order.</returns>
+    /// <exception cref="InvalidDataException">The tables or a stored IFC GlobalId cannot be read.</exception>
+    public IReadOnlyList<Db1ReferenceModelObjectIdentity> ReadReferenceModelObjectIdentities() =>
+        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ReferenceModelReader.ReadObjectIdentities(ReadTables());
+
     /// <summary>Reads saved revisions from the lists of the active external model references.</summary>
     /// <returns>The revisions in reference model and stored list order.</returns>
     /// <exception cref="InvalidDataException">A revision or its list cannot be read or resolved uniquely.</exception>
