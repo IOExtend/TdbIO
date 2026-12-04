@@ -66,6 +66,7 @@ API between minor releases.
 - The native model, scene JSON and HTML resolve supported radial stirrups with end hooks along a circular guide.
 
 - The native API exposes saved numbering relationships with both transaction bounds and their unique active entries.
+  A numbering reference can resolve its source row and GUID from table 1 or 131 using the saved identifier and marker.
 - The native API exposes saved modification events with object, event and attribute references.
 - `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
 

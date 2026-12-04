@@ -24,7 +24,8 @@ internal static class GeneratedReinforcementGroupReader
         var pourLinks = activeRelations
             .Where(row => Bytes.I32(row.Body.Span, 4) == PourObjectReader.PourMemberRelationType)
             .ToLookup(row => Bytes.I32(row.Body.Span, 8), row => Bytes.I32(row.Body.Span, 12));
-        var members = TableRowIndex.Create(sections, 131, 20);
+        var members = TableRowIndex.Create(sections, GeneratedReinforcementMemberIdentityRow.TableKey,
+            GeneratedReinforcementMemberIdentityRow.ExpectedRowSize);
         var bounds = TableRowIndex.Create(sections, 136, 48);
 
         var groupsBySource = new Dictionary<ModelReinforcement, List<ModelGeneratedReinforcementGroup>>();
@@ -46,7 +47,7 @@ internal static class GeneratedReinforcementGroupReader
             {
                 if (id <= 0 || !seen.Add(id)) continue;
                 var member = TableRowIndex.FindUnique(members, id);
-                Guid? guid = member is { } row ? Bytes.Guid(row.Body.Span, 4) : null;
+                Guid? guid = member?.AsGeneratedReinforcementMemberIdentity().Guid;
                 ReinforcementNumberingRow? number = numberingIds.TryGetValue(id, out int entry) &&
                     numbering.TryGetValue(entry, out var stored) ? stored : null;
                 linkedMembers.Add(new ModelGeneratedReinforcementMember(id, guid, number)

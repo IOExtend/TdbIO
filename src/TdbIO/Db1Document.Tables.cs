@@ -26,7 +26,7 @@ public sealed partial class Db1Document
         SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1AttributeReferenceReader.Read(Payload, ReadTables(), schema);
 
     /// <summary>Reads stored object numbering associations from table 105, including superseded rows.</summary>
-    /// <returns>The associations in file order, with a referenced active entry when its identifier resolves uniquely.</returns>
+    /// <returns>The associations in file order with the source identity and active numbering entry when each resolves uniquely.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
     public IEnumerable<Db1NumberingReference> ReadNumberingReferences() =>
         SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1NumberingReferenceReader.Read(ReadTables());

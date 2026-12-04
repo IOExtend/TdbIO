@@ -99,6 +99,9 @@ offset and both TimeIds), the decoded association, and the referenced active ent
 positive identifier resolves to a unique table 94, 95 or 96 row. Use
 `TeklaModel.GetNumberingReferences(objectId)` to select the rows for a stored identifier,
 including for a generated member. The association's `Field4` remains the original value.
+`SourceTableKey`, `SourceRow` and `SourceGuid` identify the source when exactly one row
+with the same identifier and marker exists in table 1 or 131. Table 131 stores generated
+reinforcing member identities and can be decoded with `AsGeneratedReinforcementMemberIdentity()`.
 
 `Db1Document.ReadModificationEvents()` returns table 132 events with their markers and
 transaction bounds. `TeklaModel.GetModificationEvents(objectId)` selects the rows for

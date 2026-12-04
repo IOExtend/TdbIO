@@ -136,6 +136,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="ObjectNumberingRow"/> (size 12).</summary>
     public IReadOnlyList<ObjectNumberingRow> AsObjectNumberings() => DecodeRows(ObjectNumberingRow.ExpectedRowSize, r => r.AsObjectNumbering());
 
+    /// <summary>Decodes the rows as generated reinforcement member identities (size 20).</summary>
+    public IReadOnlyList<GeneratedReinforcementMemberIdentityRow> AsGeneratedReinforcementMemberIdentities() =>
+        DecodeRows(GeneratedReinforcementMemberIdentityRow.ExpectedRowSize, r => r.AsGeneratedReinforcementMemberIdentity());
+
     /// <summary>Decodes all rows of this section as <see cref="BoltRow"/> (size 24).</summary>
     public IReadOnlyList<BoltRow> AsBolts() => DecodeRows(BoltRow.ExpectedRowSize, r => r.AsBolt());
 

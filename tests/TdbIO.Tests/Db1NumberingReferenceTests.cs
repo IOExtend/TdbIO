@@ -61,6 +61,58 @@ public sealed class Db1NumberingReferenceTests
         Assert.Empty(Model(Db1Section(94, 68, [1], (4, Entry(68, 900), 10, 10))).ReadNumberingReferences());
     }
 
+    [Fact]
+    public void ResolvesSourceObjectAndGeneratedMemberIdentitiesWithTheAssociationMarker()
+    {
+        Guid current = Guid.Parse("01234567-89ab-cdef-9012-3456789abcde");
+        Guid previous = Guid.Parse("3579bdef-2345-6678-90ab-bb0123456789");
+        var document = Model(
+            Db1Section(1, 72, [1],
+                (4, Identity(72, 110, 12, current), 23, 41),
+                (12, Identity(72, 110, 12, previous), 9, 24)),
+            Db1Section(131, 20, [1], (4, Identity(20, 207, 4, previous), 25, 25)),
+            Db1Section(105, 12, [1],
+                (12, Reference(110, 13, 0), 11, 20),
+                (4, Reference(207, 0, 0), 28, 28),
+                (4, Reference(110, 31, 0), 27, 36)));
+
+        var references = document.ReadNumberingReferences().ToArray();
+        Assert.Equal([1, 131, 1], references.Select(reference => reference.SourceTableKey));
+        Assert.Equal([previous, previous, current], references.Select(reference => reference.SourceGuid));
+        Assert.True(references[0].SourceRow!.Value.IsDeleted);
+        Assert.Equal(25L, references[1].SourceRow!.Value.CreationTimeId);
+        Assert.Equal(41L, references[2].SourceRow!.Value.DeletionTimeId);
+
+        GeneratedReinforcementMemberIdentityRow member = Assert.Single(document.ReadTables()
+            .Single(section => section.Key == 131).AsGeneratedReinforcementMemberIdentities());
+        Assert.Equal(new GeneratedReinforcementMemberIdentityRow(207, previous), member);
+        Assert.Equal(member, references[1].SourceRow!.Value.AsGeneratedReinforcementMemberIdentity());
+    }
+
+    [Fact]
+    public void LeavesSourcesUnresolvedWhenTheMarkerDiffersOrMoreThanOneIdentityMatches()
+    {
+        Guid guid = Guid.Parse("01234567-89ab-cdef-9012-3456789abcde");
+        var document = Model(
+            Db1Section(1, 72, [1],
+                (4, Identity(72, 110, 12, guid), 10, 10),
+                (4, Identity(72, 112, 12, guid), 12, 12),
+                (12, Identity(72, 113, 12, guid), 13, 14),
+                (12, Identity(72, 113, 12, guid), 14, 30)),
+            Db1Section(131, 20, [1], (4, Identity(20, 112, 4, guid), 19, 19)),
+            Db1Section(105, 12, [1],
+                (12, Reference(110, 0, 0), 15, 17),
+                (4, Reference(112, 0, 0), 20, 20),
+                (12, Reference(113, 0, 0), 16, 18)));
+
+        Assert.All(document.ReadNumberingReferences(), reference =>
+        {
+            Assert.Null(reference.SourceTableKey);
+            Assert.Null(reference.SourceRow);
+            Assert.Null(reference.SourceGuid);
+        });
+    }
+
     private static Db1Document Model(params byte[][] sections)
     {
         byte[] data = Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]);
@@ -80,6 +132,13 @@ public sealed class Db1NumberingReferenceTests
         var body = Entry(12, id);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), stamp);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(8), target);
+        return body;
+    }
+
+    private static byte[] Identity(int length, int id, int guidOffset, Guid guid)
+    {
+        var body = Entry(length, id);
+        guid.ToByteArray(bigEndian: true).CopyTo(body, guidOffset);
         return body;
     }
 }
