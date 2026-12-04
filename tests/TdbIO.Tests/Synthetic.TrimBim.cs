@@ -1,9 +1,58 @@
 using System.Buffers.Binary;
+using System.Text;
 
 namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
+    internal static byte[] TrimBimLabelPayload(int nameIndex = 1)
+    {
+        byte[] header = Concat(
+            Le32(20), Ascii("TRB8"), [8, 0, 12, 0, 4, 0, 8, 0, 0, 0, 0, 0],
+            Le32(12), Le32(8), Le32(36), Le32(7), new byte[28], Le32(6), new byte[24], Le32(0));
+        const int empty = 92;
+        for (int field = 36; field <= 60; field += 4) Le32(empty - field).CopyTo(header, field);
+        for (int field = 68; field <= 88; field += 4) Le32(empty - field).CopyTo(header, field);
+
+        var blocks = new List<byte[]> { header };
+        int offset = header.Length;
+        byte[] pose = Concat(new byte[24], Floats(1, 0, 0, 0, 1, 0));
+        Append(36, Concat(Le32(2), new byte[16], pose, Le32(0), Le32(1), Le32(1), Le32(0), pose));
+        Append(44, Concat(Le32(2),
+            Guid.Parse("00000000-0000-0000-0000-000000000001").ToByteArray(),
+            Guid.Parse("00000000-0000-0000-0000-000000000002").ToByteArray()));
+        Append(60, Strings("IFCWALL", "IFCBEAM"));
+        Append(68, Concat(Le32(2), Le32(1), Le32(0), Le32(0), Le32(1)));
+        Append(72, Concat(Le32(2), new byte[20], new byte[8], Le32(nameIndex), Le32(1), Le32(0)));
+        Append(84, Strings("", "Узел 样板"));
+        Append(88, Strings("", "Exterior wall"));
+        return Concat(blocks.ToArray());
+
+        void Append(int field, byte[] value)
+        {
+            Le32(offset - field).CopyTo(header, field);
+            blocks.Add(value);
+            offset += value.Length;
+        }
+
+        static byte[] Strings(params string[] texts)
+        {
+            var pointers = new byte[texts.Length * sizeof(uint)];
+            var strings = new List<byte[]> { Le32(texts.Length), pointers };
+            int writeAt = sizeof(uint) + pointers.Length;
+            for (int index = 0; index < texts.Length; index++)
+            {
+                int field = sizeof(uint) * (index + 1);
+                byte[] value = Encoding.UTF8.GetBytes(texts[index]);
+                byte[] entry = Concat(Le32(value.Length), value, new byte[4 - value.Length % 4]);
+                Le32(writeAt - field).CopyTo(pointers, field - sizeof(uint));
+                strings.Add(entry);
+                writeAt += entry.Length;
+            }
+            return Concat(strings.ToArray());
+        }
+    }
+
     internal static byte[] TrimBimSurfacePayload(int textureIndex = 0)
     {
         byte[] header = Concat(

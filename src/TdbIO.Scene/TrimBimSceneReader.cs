@@ -54,16 +54,33 @@ public static partial class TrimBimSceneReader
         scene.Elements.Add(new SceneElement { Id = rootId, ModelId = modelId, Kind = SceneNodeKind.Model, Name = key });
         var placements = document.ReadObjectPlacements().ToArray();
         int[] parents = ReadParents(document, placements.Length, diagnostics);
+        var labels = document.ReadObjectLabels().ToDictionary(label => label.ObjectIndex);
         foreach (var placement in placements)
         {
             int index = placement.ObjectIndex;
             string? globalId = placement.IfcGlobalId;
-            scene.Elements.Add(new SceneElement
+            var label = labels.GetValueOrDefault(index);
+            var element = new SceneElement
             {
                 Id = ElementId(index), ModelId = modelId, ParentId = parents[index] < 0 ? rootId : ElementId(parents[index]),
                 SourceId = globalId, IfcGuid = globalId,
-                Name = globalId ?? string.Create(CultureInfo.InvariantCulture, $"Object {index + 1}"),
-            });
+                Name = label.Name ?? globalId ?? string.Create(CultureInfo.InvariantCulture, $"Object {index + 1}"),
+                Category = label.TypeName ?? string.Empty,
+            };
+            if (label.Description is { } description)
+            {
+                var properties = new ScenePropertySet
+                {
+                    Id = scene.PropertySets.Count + 1, Name = "TrimBIM", Key = "trimbim:object",
+                    Properties = [new SceneProperty
+                    {
+                        Name = "Description", Key = "trimbim:object:description", Value = SceneValue.FromText(description),
+                    }],
+                };
+                scene.PropertySets.Add(properties);
+                element.PropertySetIds.Add(properties.Id);
+            }
+            scene.Elements.Add(element);
         }
 
         if (!generateGeometry)

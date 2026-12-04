@@ -5,7 +5,8 @@ namespace TdbIO.Scene;
 
 public static partial class TdbSceneReader
 {
-    private sealed record ReferenceScene(SceneDocument Source, Dictionary<int, int> Geometries, Dictionary<int, int> Materials);
+    private sealed record ReferenceScene(SceneDocument Source, Dictionary<int, int> Geometries, Dictionary<int, int> Materials,
+        Dictionary<int, int> PropertySets);
 
     private static void AddReferenceModels(SceneDocument scene, TeklaModel model, string modelDirectory,
         TdbSceneOptions options, List<SceneDiagnostic> diagnostics)
@@ -17,6 +18,7 @@ public static partial class TdbSceneReader
         int geometryId = scene.Geometries.Select(g => g.Id).DefaultIfEmpty().Max() + 1;
         int textureId = scene.Textures.Select(t => t.Id).DefaultIfEmpty().Max() + 1;
         int materialId = scene.Materials.Select(m => m.Id).DefaultIfEmpty().Max() + 1;
+        int propertySetId = scene.PropertySets.Select(p => p.Id).DefaultIfEmpty().Max() + 1;
         foreach (var reference in model.ReferenceModels)
         {
             if (options.VisibleReferenceModelGuids is { } visible &&
@@ -92,6 +94,8 @@ public static partial class TdbSceneReader
                     ParentId = element.ParentId is long parent ? elements[parent] : null,
                     SourceId = element.SourceId, IfcGuid = element.IfcGuid,
                     Name = element.Kind == SceneNodeKind.Model ? name : element.Name,
+                    Category = element.Category,
+                    PropertySetIds = element.PropertySetIds.Select(id => cached.PropertySets[id]).ToList(),
                 });
             }
 
@@ -137,7 +141,14 @@ public static partial class TdbSceneReader
                 if (material.TextureId is int texture) material.TextureId = textures[texture];
                 scene.Materials.Add(material);
             }
-            return new ReferenceScene(source, geometries, materials);
+            var propertySets = new Dictionary<int, int>();
+            foreach (var set in source.PropertySets)
+            {
+                propertySets.Add(set.Id, propertySetId);
+                set.Id = propertySetId++;
+                scene.PropertySets.Add(set);
+            }
+            return new ReferenceScene(source, geometries, materials, propertySets);
         }
     }
 

@@ -132,7 +132,7 @@ tdbio export model.db1 model.scene.json --scene-json
 tdbio export model.db1 model.scene.json --reference-models
 tdbio export model.db1 model.html --reference-visibility xs_user.name
 
-# Export TrimBIM polygon meshes and curves
+# Export TrimBIM object names, classes, descriptions and geometry
 tdbio export reference.trb reference.scene.json --scene-json
 tdbio export reference.trb reference.html
 
@@ -222,7 +222,7 @@ file name.
 | DBV@ files (gzip data that unpacks to `DBV@`) | `Dbv` | Name, GUID records, number lists, `C9` records, table sections and rows | Most numbers, row bodies |
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
-| TrimBIM caches (`.trb`, TRB8) | `TrimBim` | Source object GUIDs, placements, relationships and polygon meshes | Original cache bytes |
+| TrimBIM caches (`.trb`, TRB8) | `TrimBim` | Source object GUIDs, names, classes, descriptions, placements, relationships and geometry | Original cache bytes |
 | `history.db` | `History` | Header, revisions and linked object actions | Stored times, action codes and time GUIDs |
 | `.nc1` (DSTV NC) | `Nc1` | Header fields, geometry, manufacturing data, information entries and comments | Original lines for all blocks, including unrecognized codes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |

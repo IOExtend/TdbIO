@@ -56,6 +56,25 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Fact]
+    public void SharesStoredDescriptionsAcrossPlacementsOfTheSameCache()
+    {
+        string path = CreateInput(currentCache: Synthetic.TrimBimLabelPayload());
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(result.Diagnostics);
+        var walls = result.Document.Elements.Where(e => e.IfcGuid == "0000000000000000000001").ToArray();
+        Assert.Equal(2, walls.Length);
+        int descriptionId = Assert.Single(walls[0].PropertySetIds);
+        Assert.All(walls, wall =>
+        {
+            Assert.Equal("Узел 样板", wall.Name);
+            Assert.Equal("IFCWALL", wall.Category);
+            Assert.Equal(descriptionId, Assert.Single(wall.PropertySetIds));
+        });
+        var description = Assert.Single(result.Document.PropertySets, s => s.Id == descriptionId);
+        Assert.Equal(SceneValue.FromText("Exterior wall"), Assert.Single(description.Properties).Value);
+    }
+
+    [Fact]
     public void ReportsMissingCurrentCachesWithoutReadingAnEarlierRevision()
     {
         string path = CreateInput(writeCurrent: false);
@@ -65,14 +84,14 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.All(result.Diagnostics, d => Assert.Equal("reference-cache", d.Code));
     }
 
-    private string CreateInput(bool writeCurrent = true)
+    private string CreateInput(bool writeCurrent = true, byte[]? currentCache = null)
     {
         string path = Path.Combine(_directory, "host.db1");
         File.WriteAllBytes(path, Synthetic.ReferenceScenePayload());
         string cache = Path.Combine(_directory, "datastorage", "ref");
         Directory.CreateDirectory(cache);
         if (writeCurrent)
-            File.WriteAllBytes(Path.Combine(cache, $"{Synthetic.ReferenceSceneHash}.trb"), Synthetic.TrimBimScenePayload());
+            File.WriteAllBytes(Path.Combine(cache, $"{Synthetic.ReferenceSceneHash}.trb"), currentCache ?? Synthetic.TrimBimScenePayload());
         else
             File.WriteAllBytes(Path.Combine(cache, new string('c', 40) + ".trb"), Synthetic.TrimBimScenePayload());
         return path;

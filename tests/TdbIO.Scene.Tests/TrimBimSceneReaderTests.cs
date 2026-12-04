@@ -7,6 +7,25 @@ namespace TdbIO.Scene.Tests;
 public sealed class TrimBimSceneReaderTests
 {
     [Fact]
+    public void UsesStoredNamesAndClassesAndKeepsIfcGlobalIds()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "labels.trb");
+        Assert.Empty(result.Diagnostics);
+        var wall = result.Document.Elements.Single(e => e.IfcGuid == "0000000000000000000001");
+        var beam = result.Document.Elements.Single(e => e.IfcGuid == "0000000000000000000002");
+        Assert.Equal("Узел 样板", wall.Name);
+        Assert.Equal("IFCWALL", wall.Category);
+        Assert.Equal(wall.IfcGuid, wall.SourceId);
+        Assert.Equal(beam.IfcGuid, beam.Name);
+        Assert.Equal("IFCBEAM", beam.Category);
+        Assert.Empty(beam.PropertySetIds);
+        var description = Assert.Single(result.Document.PropertySets, s => s.Id == Assert.Single(wall.PropertySetIds));
+        Assert.Equal(SceneValue.FromText("Exterior wall"), Assert.Single(description.Properties).Value);
+    }
+
+    [Fact]
     public void KeepsUvAndNormalsAndBindsTheEmbeddedImage()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimSurfacePayload());

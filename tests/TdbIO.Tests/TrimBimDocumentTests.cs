@@ -31,9 +31,30 @@ public sealed class TrimBimDocumentTests
         Assert.Equal(0, document.ObjectGuidCount);
         Assert.Empty(document.ReadObjectGuids());
         Assert.Empty(document.ReadObjectPlacements());
+        Assert.Empty(document.ReadObjectLabels());
         Assert.Empty(document.ReadObjectRelations());
         Assert.Empty(document.ReadPolygonMeshes());
         Assert.Empty(document.ReadPolygonMeshInstances());
+    }
+
+    [Fact]
+    public void ResolvesObjectLabelsByTheirStoredLinks()
+    {
+        using var stream = new MemoryStream(TrimBimLabelPayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        Assert.Collection(document.ReadObjectLabels(),
+            label => Assert.Equal(new TrimBimObjectLabel(0, "Узел 样板", "IFCWALL", "Exterior wall"), label),
+            label => Assert.Equal(new TrimBimObjectLabel(1, null, "IFCBEAM", null), label));
+    }
+
+    [Fact]
+    public void RejectsAnObjectLabelOutsideItsStringTable()
+    {
+        using var stream = new MemoryStream(TrimBimLabelPayload(nameIndex: 2));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadObjectLabels().ToArray());
+        Assert.Contains("TrimBIM string index is outside the string vector", error.Message);
+        Assert.IsType<long>(error.Data["Offset"]);
     }
 
     [Fact]

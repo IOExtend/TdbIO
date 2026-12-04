@@ -538,6 +538,9 @@ The vector can be empty. `Payload` retains the original file bytes.
 `ReadObjectPlacements()` reads origins and two stored directions in source
 coordinates, with origins in metres for IFC. Each placement exposes its cache
 index and the source GUID when the IFC identity resolves.
+`ReadObjectLabels()` enumerates the stored names, source classes and
+descriptions by placement index. Missing or empty fields are null. Placements
+with no stored text are omitted.
 `ReadObjectRelations()` reads the parent and child placement indices and
 the stored relationship code. In IFC caches, observed codes 1 and 3 identify
 aggregation, 2 spatial containment and 6 group membership.
@@ -564,8 +567,11 @@ Arc parameters are stored in local coordinates with a sweep in radians.
 `ReadCurveSetInstances()` links a curve set to its object, local placement and color.
 `TrimBimSceneReader.Read(path)` in `TdbIO.Scene` converts polygon meshes and curve
 sets to an IOScene document. The adapter preserves shared meshes, holes,
-instance placement, RGBA, vertex normals and embedded textures. It uses source IFC GlobalIds for object identity
-when available. It uses unambiguous aggregation and containment relationships
+instance placement, RGBA, vertex normals and embedded textures. It uses source
+IFC GlobalIds for identity, saved names for display, and source classes as
+scene categories. Saved descriptions appear in the TrimBIM property set.
+These fields are also available when a DB1 scene includes the saved cache
+as an external reference. It uses unambiguous aggregation and containment relationships
 for the scene tree. Scene export approximates circular arcs as line segments
 and displays coincident line endpoints as points.
 Coordinates default to metres for IFC-derived caches. Pass `metresPerUnit`
