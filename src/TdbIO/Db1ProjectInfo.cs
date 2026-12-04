@@ -22,4 +22,8 @@ namespace TdbIO;
 /// <param name="Description">The description from the active project attribute, when it resolves uniquely.</param>
 public sealed record Db1ProjectInfo(TableRow Row, int Id, string ProjectNumber, string Name, string Builder,
     string Location, string Address, string PostalBox, string Town, string Region, string PostalCode, string Country,
-    string Designer, string StartDate, string EndDate, string Object, string Info1, string Info2, string? Description);
+    string Designer, string StartDate, string EndDate, string Object, string Info1, string Info2, string? Description)
+{
+    /// <summary>The GUID of the project base point saved in the supported table 34 layout, when present.</summary>
+    public Guid? ProjectBasePointGuid { get; internal init; }
+}

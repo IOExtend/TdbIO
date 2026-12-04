@@ -489,6 +489,12 @@ name, address fields, dates as text, and other project text. The optional
 39 and 49. The original table 34 row remains available through `Row` and the
 project GUID through `Db1Document.ModelGuid`.
 
+`Db1Document.ReadBasePoints()` reads active 928-byte rows from table 130.
+Each point exposes its identity, names, saved coordinates, model location and
+angle to north. `Db1ProjectInfo.ProjectBasePointGuid` exposes the project base
+point reference from the 1536-byte table 34 layout. A base point marked
+`IsProjectBasePoint` is the unique match for that reference.
+
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.

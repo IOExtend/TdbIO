@@ -25,6 +25,13 @@ public sealed partial class Db1Document
         ? null
         : Db1ProjectInfoReader.Read(Payload.Span, ReadTables());
 
+    /// <summary>Reads active base points from the supported table 130 layout.</summary>
+    /// <returns>The saved base points in file order.</returns>
+    /// <exception cref="InvalidDataException">The tables or base point data cannot be read.</exception>
+    public IReadOnlyList<Db1BasePoint> ReadBasePoints() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+        ? []
+        : Db1BasePointReader.Read(Payload, ReadTables());
+
     /// <summary>Reads active attribute references from tables 38 and 39 and resolves their names.</summary>
     /// <param name="schema">An optional schema from the model's environment database, used as an additional source of names.</param>
     /// <returns>The references in file order, including those without a resolved name or value row.</returns>
