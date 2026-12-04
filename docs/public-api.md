@@ -175,6 +175,10 @@ Each all-zero range is null. Bounds with equal edges are preserved.
 `TeklaModel.FindObject(Guid)` on the corresponding model. `PaperOrigin` gives the stored paper
 origin at `Field353`. `ToPaperPoint(point)` converts displayed view coordinates to paper millimetres
 using the stored origin and scale. `Field1337` preserves the second position pair by its byte offset.
+`ReadViewShorteningIntervals()` returns the stored X-axis cut intervals in section 8.
+Match `ViewNumber` to `DrawingView.Number`. `StartX` and `EndX` delimit each cut in the original
+view coordinates. `StoredShorteningGap` on `DrawingViewGeometry` gives the gap left by each cut
+in paper millimetres.
 `ReadViewPlacementLinks()` returns the stored placement links in section 45. Match the source
 `ViewNumber` and any non-null `RelatedViewNumber` to `DrawingView.Number`. `Direction` gives the
 paper axis and sign from the source view to the related view. Unspecified and unrecognized

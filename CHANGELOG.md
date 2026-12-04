@@ -91,6 +91,7 @@ API between minor releases.
   `ReadViewGeometry()` exposes the two stored view coordinate systems, their planar bounds and the scale value.
   It also exposes the view's optional model object GUID and stored position pairs.
   `PaperOrigin` and `ToPaperPoint()` expose the view's paper placement.
+  `ReadViewShorteningIntervals()` exposes the stored X-axis cut bounds, and view geometry exposes the paper gap.
   `ReadViewPlacementLinks()` exposes the stored relative directions between views on the sheet.
   `TransformPlanePoint()` maps local XY points through a stored coordinate system.
   `ReadViewLabelLinks()` exposes the links from views to their label XML.

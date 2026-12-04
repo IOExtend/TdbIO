@@ -10,6 +10,8 @@ public sealed class DrawingViewTests
     private const int ViewRowOffset = ViewSectionOffset + 8;
     private const int MarkSectionOffset = ViewRowOffset + 4741 + 8;
     private const int MarkRowOffset = MarkSectionOffset + 8;
+    private const int ViewShorteningRowSize = 32;
+    private const int ViewShorteningRowOffset = ViewRowOffset + 4741 + 4 * 8;
     private const int ViewPlacementRowSize = 60;
     private const int ViewPlacementRowOffset = 26 + 7 + 46 * 8;
 
@@ -89,6 +91,7 @@ public sealed class DrawingViewTests
         Assert.Null(geometry.ModelObjectGuid);
         Assert.Equal(new DrawingPoint2D(0, 0), geometry.Field353);
         Assert.Equal(new DrawingPoint2D(0, 0), geometry.Field1337);
+        Assert.Equal(0, geometry.StoredShorteningGap);
         Assert.Equal(1, geometry.StoredScale);
     }
 
@@ -211,6 +214,50 @@ public sealed class DrawingViewTests
     }
 
     [Fact]
+    public void ReadsViewShorteningIntervalsInFileOrderAndThePaperGapFromTheView()
+    {
+        byte[] payload = WithViewShorteningRows(ViewShorteningRowSize, ShorteningRow(91, 202, 6, 7, 400, 2000),
+            ShorteningRow(89, 99, 0, 0, -70.5, -42));
+        WriteViewNumbers(payload, 385, [0.05]);
+        WriteViewNumbers(payload, 409, [2.25]);
+        var drawing = Open(payload);
+
+        Assert.Equal(
+            [new(ViewShorteningRowOffset, 91, 202, 6, 7, 400, 2000),
+             new(ViewShorteningRowOffset + ViewShorteningRowSize + 1, 89, 99, 0, 0, -70.5, -42)],
+            drawing.ReadViewShorteningIntervals());
+        DrawingViewGeometry view = Assert.Single(drawing.ReadViewGeometry());
+        Assert.Equal(202u, view.View.Number);
+        Assert.Equal(0.05, view.StoredScale);
+        Assert.Equal(2.25, view.StoredShorteningGap);
+    }
+
+    [Fact]
+    public void EmptyViewShorteningSectionReturnsNoIntervals()
+    {
+        Assert.Empty(Open(WithViewShorteningRows(ViewShorteningRowSize)).ReadViewShorteningIntervals());
+    }
+
+    [Fact]
+    public void UnexpectedViewShorteningWidthReportsTheWidthField()
+    {
+        var drawing = Open(WithViewShorteningRows(ViewShorteningRowSize - 1));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewShorteningIntervals().ToArray());
+        Assert.Equal(ViewShorteningRowOffset - 4L, error.Data["Offset"]);
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 200, 17)]
+    [InlineData(100, double.PositiveInfinity, 25)]
+    [InlineData(100, 90, 25)]
+    public void InvalidViewShorteningBoundaryReportsItsOffset(double start, double end, int offset)
+    {
+        var drawing = Open(WithViewShorteningRows(ViewShorteningRowSize, ShorteningRow(91, 202, 0, 0, start, end)));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewShorteningIntervals().ToArray());
+        Assert.Equal((long)ViewShorteningRowOffset + offset, error.Data["Offset"]);
+    }
+
+    [Fact]
     public void ReadsViewPlacementLinksInFileOrderAndPreservesUnknownFields()
     {
         byte[] tail = Enumerable.Range(1, 40).Select(i => (byte)i).ToArray();
@@ -274,6 +321,14 @@ public sealed class DrawingViewTests
     private static byte[] WithViewPlacementRows(int width, params byte[][] rows) =>
         Concat(Prefix(), Concat(Enumerable.Repeat(Concat(Le32(0), Le32(7)), 41).ToArray()),
             Le32(rows.Length), Le32(width), Concat(rows));
+
+    private static byte[] WithViewShorteningRows(int width, params byte[][] rows) =>
+        Concat(WithViewAndMark()[..MarkSectionOffset], Concat(Enumerable.Repeat(Concat(Le32(0), Le32(7)), 2).ToArray()),
+            Le32(rows.Length), Le32(width), Concat(rows));
+
+    private static byte[] ShorteningRow(uint id, uint view, uint field9, uint field13, double start, double end) =>
+        Concat([4], Le32(id), Le32(view), Le32(field9), Le32(field13),
+            Le64(BitConverter.DoubleToUInt64Bits(start)), Le64(BitConverter.DoubleToUInt64Bits(end)));
 
     private static byte[] PlacementRow(uint id, uint view, uint related, uint direction, uint code, byte[] tail) =>
         Concat([4], Le32(id), Le32(view), Le32(related), Le32(direction), Le32(code), tail);

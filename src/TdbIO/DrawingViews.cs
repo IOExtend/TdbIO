@@ -86,6 +86,9 @@ public readonly record struct DrawingViewGeometry(
     /// <summary>The raw coordinate pair starting at offset 1337 from the view row flag.</summary>
     public DrawingPoint2D Field1337 { get; init; }
 
+    /// <summary>The stored gap left by each shortening interval, in paper millimetres.</summary>
+    public double StoredShorteningGap { get; init; }
+
     /// <summary>Scales a point in view coordinates and translates it by the stored paper origin.</summary>
     /// <param name="point">The point in the displayed view coordinate plane.</param>
     /// <returns>The position in paper millimetres.</returns>
@@ -104,6 +107,17 @@ public readonly record struct DrawingViewGeometry(
         return result;
     }
 }
+
+/// <summary>A stored interval that shortens a view along its X axis.</summary>
+/// <param name="Offset">The offset of the row flag in the unpacked file.</param>
+/// <param name="Id">The stored interval identifier within the drawing.</param>
+/// <param name="ViewNumber">The stored number of the view to shorten.</param>
+/// <param name="Field9">The raw value at offset 9 from the row flag.</param>
+/// <param name="Field13">The raw value at offset 13 from the row flag.</param>
+/// <param name="StartX">The start of the removed span, in original view coordinates.</param>
+/// <param name="EndX">The end of the removed span, in original view coordinates.</param>
+public readonly record struct DrawingViewShorteningInterval(long Offset, uint Id, uint ViewNumber, uint Field9,
+    uint Field13, double StartX, double EndX);
 
 /// <summary>The name of a stored view property preset and its assignment to a view.</summary>
 /// <param name="View">The view resolved in this drawing.</param>

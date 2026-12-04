@@ -15,9 +15,12 @@ public sealed partial class DrawingDocument
     private const int SecondViewPlanarBoundsOffset = 241;
     private const int FirstViewPositionOffset = 353;
     private const int ViewScaleOffset = 385;
+    private const int ViewShorteningGapOffset = 409;
     private const int SecondViewPositionOffset = 1337;
     private const int MarkSectionOrdinal = 6;
     private const int MarkRowSize = 584;
+    private const int ViewShorteningSectionOrdinal = 8;
+    private const int ViewShorteningRowSize = 32;
     private const int ViewPlacementLinkSectionOrdinal = 45;
     private const int ViewPlacementLinkRowSize = 60;
     private const string ViewPropertyPresetKey = "gr_cl_view_prop";
@@ -76,6 +79,27 @@ public sealed partial class DrawingDocument
         }
     }
 
+    /// <summary>Reads the stored X-axis shortening intervals in drawing section 8 in file order.</summary>
+    /// <returns>View numbers, interval boundaries in view coordinates and the original reserved fields.</returns>
+    /// <exception cref="InvalidDataException">A section through the shortening section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingViewShorteningInterval> ReadViewShorteningIntervals()
+    {
+        DrawingSection section = ReadSection(ViewShorteningSectionOrdinal, ViewShorteningRowSize, "view shortening");
+        long start = section.Offset + SectionHeaderLength;
+        for (int offset = 0; offset < section.Rows.Length; offset += ViewShorteningRowSize + 1)
+        {
+            long row = start + offset;
+            double startX = ReadFiniteCoordinate(row + 17, "drawing view shortening start");
+            double endX = ReadFiniteCoordinate(row + 25, "drawing view shortening end");
+            if (endX < startX)
+                throw FormatError.At("drawing view shortening end precedes start", row + 25);
+
+            yield return new DrawingViewShorteningInterval(row, Bytes.U32(_payload, row + 1),
+                Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9), Bytes.U32(_payload, row + 13),
+                startX, endX);
+        }
+    }
+
     /// <summary>Reads the stored links from views to the text chains that describe their labels.</summary>
     /// <returns>Nonzero text links in view and field order.</returns>
     /// <exception cref="InvalidDataException">A section through the view section or a view record is malformed.</exception>
@@ -93,7 +117,7 @@ public sealed partial class DrawingDocument
     }
 
     /// <summary>Reads the stored view geometry and associated model object GUIDs in view order.</summary>
-    /// <returns>View records with coordinate systems, planar bounds, scale and stored positions.</returns>
+    /// <returns>View records with coordinate systems, planar bounds, scale, stored positions and shortening gaps.</returns>
     /// <exception cref="InvalidDataException">The view section, a view record, or a stored geometry field is malformed.</exception>
     public IEnumerable<DrawingViewGeometry> ReadViewGeometry()
     {
@@ -113,6 +137,7 @@ public sealed partial class DrawingDocument
                 ModelObjectGuid = modelObjectGuid == Guid.Empty ? null : modelObjectGuid,
                 Field353 = ReadViewPosition(view.Offset + FirstViewPositionOffset),
                 Field1337 = ReadViewPosition(view.Offset + SecondViewPositionOffset),
+                StoredShorteningGap = Bytes.F64(_payload, view.Offset + ViewShorteningGapOffset),
             };
         }
     }
