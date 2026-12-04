@@ -1,0 +1,198 @@
+using System.Globalization;
+using IOScene;
+
+namespace TdbIO.Scene;
+
+/// <summary>The exported TrimBIM scene and any conversion or scene validation diagnostics.</summary>
+/// <param name="Document">The scene in metres with Z up.</param>
+/// <param name="Diagnostics">Findings from conversion and scene validation.</param>
+public sealed record TrimBimSceneResult(SceneDocument Document, IReadOnlyList<SceneDiagnostic> Diagnostics);
+
+/// <summary>Converts the polygon geometry of a TrimBIM cache into a neutral scene.</summary>
+public static class TrimBimSceneReader
+{
+    /// <summary>Reads the cache and converts its polygon geometry into a scene.</summary>
+    /// <param name="path">Path to the TrimBIM cache.</param>
+    /// <param name="metresPerUnit">Metres in one cache unit. IFC-derived caches use metres.</param>
+    /// <returns>The scene and conversion diagnostics.</returns>
+    public static TrimBimSceneResult Read(string path, double metresPerUnit = 1)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (TdbFile.Open(path) is not TrimBimDocument document)
+            throw new NotSupportedException("A TRB8 TrimBIM cache is required.");
+        return Convert(document, Path.GetFileName(path), path, metresPerUnit);
+    }
+
+    /// <summary>Converts an already opened TrimBIM cache into a scene.</summary>
+    /// <param name="document">The source cache.</param>
+    /// <param name="modelKey">The stable key for the source model in the scene.</param>
+    /// <param name="metresPerUnit">Metres in one cache unit. IFC-derived caches use metres.</param>
+    /// <returns>The scene and conversion diagnostics.</returns>
+    public static TrimBimSceneResult Read(TrimBimDocument document, string modelKey, double metresPerUnit = 1)
+        => Convert(document, modelKey, null, metresPerUnit);
+
+    private static TrimBimSceneResult Convert(TrimBimDocument document, string key, string? path, double metresPerUnit)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        if (!double.IsFinite(metresPerUnit) || metresPerUnit <= 0)
+            throw new ArgumentOutOfRangeException(nameof(metresPerUnit));
+        const int modelId = 1;
+        const int rootId = 1;
+        var diagnostics = new List<SceneDiagnostic>();
+        var scene = new SceneDocument { Title = key };
+        scene.Models.Add(new SceneModel
+        {
+            Id = modelId, Key = key, Name = key, Path = path, SourceFormat = "trb",
+            SourceLengthUnit = metresPerUnit == 1 ? "m" : null,
+            Application = "Tekla Structures",
+        });
+        scene.Elements.Add(new SceneElement { Id = rootId, ModelId = modelId, Kind = SceneNodeKind.Model, Name = key });
+        var placements = document.ReadObjectPlacements().ToArray();
+        int[] parents = ReadParents(document, placements.Length, diagnostics);
+        foreach (var placement in placements)
+        {
+            int index = placement.ObjectIndex;
+            string? globalId = placement.IfcGlobalId;
+            scene.Elements.Add(new SceneElement
+            {
+                Id = ElementId(index), ModelId = modelId, ParentId = parents[index] < 0 ? rootId : ElementId(parents[index]),
+                SourceId = globalId, IfcGuid = globalId,
+                Name = globalId ?? string.Create(CultureInfo.InvariantCulture, $"Object {index + 1}"),
+            });
+        }
+
+        var meshIds = new HashSet<int>();
+        foreach (var mesh in document.ReadPolygonMeshes())
+        {
+            var vertices = mesh.Vertices.Select(Vector).ToArray();
+            var outer = new List<ushort[]>();
+            var holes = new Dictionary<int, List<ushort[]>>();
+            foreach (var contour in mesh.Polygons)
+            {
+                ushort[] indices = ContourIndices(contour, vertices);
+                if (contour.OuterContourIndex is not int parent) outer.Add(indices);
+                else
+                {
+                    if (!holes.TryGetValue(parent, out var rings)) holes.Add(parent, rings = []);
+                    rings.Add(indices);
+                }
+            }
+            var triangles = new List<int>();
+            int skipped = 0;
+            for (int i = 0; i < outer.Count; i++)
+            {
+                holes.TryGetValue(i, out var rings);
+                if (TrimBimMeshTriangulation.Triangulate(vertices, outer[i], rings) is { } face)
+                    triangles.AddRange(face);
+                else
+                    skipped++;
+            }
+            if (skipped > 0)
+            {
+                diagnostics.Add(new(SceneSeverity.Warning, "trimbim-untriangulated",
+                    string.Create(CultureInfo.InvariantCulture, $"TrimBIM mesh {mesh.MeshIndex} omitted {skipped} of {outer.Count} faces that could not be triangulated.")));
+            }
+            if (triangles.Count == 0) continue;
+            int id = mesh.MeshIndex + 1;
+            meshIds.Add(id);
+            scene.Geometries.Add(new SceneGeometry
+            {
+                Id = id, Topology = SceneTopology.Triangles,
+                Vertices = metresPerUnit == 1 ? vertices : vertices.Select(v => v * metresPerUnit).ToArray(),
+                Indices = triangles,
+            });
+        }
+
+        foreach (var instance in document.ReadPolygonMeshInstances())
+        {
+            int id = instance.MeshIndex + 1;
+            if (!meshIds.Contains(id)) continue;
+            var placement = placements[instance.ObjectIndex];
+            var local = Transform(instance.Origin, instance.AxisX, instance.AxisY, metresPerUnit);
+            var source = Transform(placement.Origin, placement.AxisX, placement.AxisY, metresPerUnit);
+            var sourceAxes = source with { Translation = Vector3d.Zero };
+            var transform = new Transform3d(sourceAxes.Apply(local.XAxis), sourceAxes.Apply(local.YAxis),
+                sourceAxes.Apply(local.ZAxis), source.Apply(local.Translation));
+            scene.Instances.Add(new SceneInstance
+            {
+                ElementId = ElementId(instance.ObjectIndex), GeometryId = id,
+                Transform = transform == Transform3d.Identity ? null : transform,
+                Color = instance.Color is { } color ? new RgbaColor(color.Red, color.Green, color.Blue, color.Alpha) : null,
+            });
+        }
+        diagnostics.AddRange(scene.Validate());
+        return new TrimBimSceneResult(scene, diagnostics);
+    }
+
+    private static ushort[] ContourIndices(TrimBimPolygon contour, Vector3d[] vertices)
+    {
+        var indices = new List<ushort>(contour.VertexCount);
+        foreach (ushort index in contour.VertexIndices)
+        {
+            if (indices.Count == 0 || vertices[indices[^1]] != vertices[index]) indices.Add(index);
+        }
+        if (indices.Count > 1 && vertices[indices[^1]] == vertices[indices[0]])
+            indices.RemoveAt(indices.Count - 1);
+        return indices.ToArray();
+    }
+
+    private static int[] ReadParents(TrimBimDocument document, int count, List<SceneDiagnostic> diagnostics)
+    {
+        const int root = -1;
+        const int ambiguous = -2;
+        var parent = new int[count];
+        Array.Fill(parent, root);
+        foreach (var relation in document.ReadObjectRelations())
+        {
+            // The tree represents aggregation and spatial containment. Group membership can be many-to-many.
+            if (relation.KindCode is not (1 or 2 or 3)) continue;
+            int child = relation.ChildObjectIndex;
+            int previous = parent[child];
+            if (previous == root) parent[child] = relation.ParentObjectIndex;
+            else if (previous != relation.ParentObjectIndex) parent[child] = ambiguous;
+        }
+
+        var visited = new bool[count];
+        var onPath = new bool[count];
+        var path = new List<int>();
+        int discarded = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (parent[i] == ambiguous) discarded++;
+            int index = i;
+            while (index >= 0 && !visited[index] && !onPath[index])
+            {
+                path.Add(index);
+                onPath[index] = true;
+                index = parent[index];
+            }
+            if (index >= 0 && onPath[index])
+            {
+                parent[path[^1]] = root;
+                discarded++;
+            }
+            foreach (int node in path)
+            {
+                visited[node] = true;
+                onPath[node] = false;
+            }
+            path.Clear();
+        }
+        if (discarded > 0)
+        {
+            diagnostics.Add(new(SceneSeverity.Warning, "trimbim-parent",
+                string.Create(CultureInfo.InvariantCulture, $"TrimBIM left {discarded} objects at the scene root after encountering conflicting or cyclic parents.")));
+        }
+        return parent;
+    }
+
+    private static long ElementId(int index) => index + 2L;
+    private static Vector3d Vector(ModelVector3D v) => new(v.X, v.Y, v.Z);
+
+    private static Transform3d Transform(ModelVector3D origin, ModelVector3D x, ModelVector3D y, double scale)
+    {
+        Vector3d axisX = Vector(x), axisY = Vector(y);
+        return new(axisX, axisY, Vector3d.Cross(axisX, axisY), Vector(origin) * scale);
+    }
+}

@@ -61,6 +61,26 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ExportsTrimBimToSceneJsonAndHtml()
+    {
+        string file = File("cache.trb", TrimBimScenePayload());
+        var jsonResult = Run("export", file, "--scene-json");
+        Assert.Equal(Cli.ExitOk, jsonResult.Exit);
+        Assert.Empty(jsonResult.Err);
+        using var json = JsonDocument.Parse(jsonResult.Out);
+        Assert.Equal("ioscene", json.RootElement.GetProperty("Kind").GetString());
+        Assert.Equal(2, json.RootElement.GetProperty("Instances").GetArrayLength());
+        Assert.Equal(24, json.RootElement.GetProperty("Geometries")[0].GetProperty("Indices").GetArrayLength());
+
+        string htmlPath = Path.Combine(_folder, "viewer.html");
+        var htmlResult = Run("export", file, htmlPath);
+        Assert.Equal(Cli.ExitOk, htmlResult.Exit);
+        Assert.Empty(htmlResult.Err);
+        Assert.Contains("<!DOCTYPE html>", System.IO.File.ReadAllText(htmlPath), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(Cli.ExitInput, Run("export", file, "--ifc").Exit);
+    }
+
+    [Fact]
     public void HistoryJsonIncludesLinksAndKeepsPrivateColumnsOut()
     {
         string file = File("history.db", HistoryChangeTests.Database());

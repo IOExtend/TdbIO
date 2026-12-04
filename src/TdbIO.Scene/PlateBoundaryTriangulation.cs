@@ -20,7 +20,7 @@ internal static class PlateBoundaryTriangulation
         return ClipEars(points);
     }
 
-    private static Vector2d[] Project(Vector3d[] boundary, Vector3d normal)
+    internal static Vector2d[] Project(Vector3d[] boundary, Vector3d normal)
     {
         double x = Math.Abs(normal.X);
         double y = Math.Abs(normal.Y);

@@ -555,6 +555,14 @@ to locate a mesh vertex in the cache's source coordinates.
 Each instance's `Color` contains its palette RGBA when the palette is present.
 An alpha of 0 is fully transparent and 255 is opaque. Instances that share a
 mesh can have different colors.
+`TrimBimSceneReader.Read(path)` in `TdbIO.Scene` converts a cache's polygon
+meshes into an IOScene document. The adapter preserves shared meshes, holes,
+instance placement and RGBA, and uses source IFC GlobalIds for object identity
+when available. It uses unambiguous aggregation and containment relationships
+for the scene tree. Non-polygon geometry stays outside this conversion.
+Coordinates default to metres for IFC-derived caches. Pass `metresPerUnit`
+when the cache uses another known scale. The result reports faces that could
+not be triangulated. The CLI accepts `.trb` for scene JSON and HTML output.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
 Each JSON reference uses the saved model identifier and source path.

@@ -1,0 +1,64 @@
+using IOScene;
+using TdbIO.Tests;
+using Xunit;
+
+namespace TdbIO.Scene.Tests;
+
+public sealed class TrimBimSceneReaderTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetainsTheHoleAndSharesTheMeshBetweenColoredInstances(bool extraBoundaryPoints)
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(extraBoundaryPoints: extraBoundaryPoints));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "test.trb");
+        var scene = result.Document;
+        Assert.Empty(result.Diagnostics);
+        var mesh = Assert.Single(scene.Geometries);
+        Assert.Equal(24, mesh.Indices.Count);
+        double area = 0;
+        foreach (int[] tri in mesh.Indices.Chunk(3))
+        {
+            Vector3d a = mesh.Vertices[tri[0]], b = mesh.Vertices[tri[1]], c = mesh.Vertices[tri[2]];
+            double twiceArea = Vector3d.Cross(b - a, c - a).Z;
+            Assert.True(twiceArea > 0);
+            area += twiceArea / 2;
+            Vector3d center = (a + b + c) / 3;
+            Assert.False(center.X > 2 && center.X < 4 && center.Y > 1 && center.Y < 3);
+        }
+        Assert.Equal(76, area, 10);
+        var first = scene.Elements.Single(e => e.IfcGuid == "0000000000000000000001");
+        var second = scene.Elements.Single(e => e.IfcGuid == "0000000000000000000002");
+        Assert.Equal(first.Id, second.ParentId);
+        Assert.Equal(second.IfcGuid, second.SourceId);
+        Assert.Collection(scene.Instances,
+            instance =>
+            {
+                Assert.Equal(mesh.Id, instance.GeometryId);
+                Assert.Equal(first.Id, instance.ElementId);
+                Assert.Equal(new RgbaColor(255, 0, 0, 255), instance.Color);
+            },
+            instance =>
+            {
+                Assert.Equal(mesh.Id, instance.GeometryId);
+                Assert.Equal(second.Id, instance.ElementId);
+                Assert.Equal(new RgbaColor(0, 0, 255, 64), instance.Color);
+                var transform = instance.Transform.GetValueOrDefault();
+                Assert.Equal(new Vector3d(-4, 23, 0), transform.Apply(Vector3d.Zero));
+                Assert.Equal(new Vector3d(-5, 23, 0), transform.Apply(Vector3d.UnitX));
+            });
+    }
+
+    [Fact]
+    public void ScalesCoordinatesAndReportsCyclicParentRecords()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(reverseRelation: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "test.trb", metresPerUnit: 0.5);
+        Assert.Equal("trimbim-parent", Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(new Vector3d(5, 4, 0), Assert.Single(result.Document.Geometries).Vertices[2]);
+        Assert.Equal(new Vector3d(-2, 11.5, 0), result.Document.Instances[1].Transform?.Translation);
+    }
+}

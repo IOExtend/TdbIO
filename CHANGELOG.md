@@ -42,6 +42,7 @@ API between minor releases.
   Hole contours identify their outer contours by index.
   `ReadPolygonMeshInstances()` links polygon meshes to objects and reads their local placements.
   Polygon mesh instances also expose their RGBA color from the saved appearance palette.
+  `TrimBimSceneReader` and `tdbio export` convert polygon meshes to IOScene JSON and HTML, preserving holes and shared instances.
   Reference model revisions and the current revision hash are available through the native API.
   Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.
   `ReferenceModelVisibility.ReadVisibleGuids()` reads saved per-user reference visibility from `xs_user.*`.

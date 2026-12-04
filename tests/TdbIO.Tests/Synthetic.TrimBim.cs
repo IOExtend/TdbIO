@@ -1,0 +1,70 @@
+using System.Buffers.Binary;
+
+namespace TdbIO.Tests;
+
+internal static partial class Synthetic
+{
+    internal static byte[] TrimBimScenePayload(bool reverseRelation = false, bool extraBoundaryPoints = false)
+    {
+        byte[] mesh = Concat(
+            Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
+            Le32(12), Le32(8), Le32(24), Le32(3), Le32(12), Le32(8), Le32(4), Le32(0),
+            Le32(7), Le32(28), Le32(24), Le32(20), Le32(16), Le32(12), Le32(8), Le32(8),
+            Le32(0), Le32(1), Le32(16),
+            [10, 0, 16, 0, 4, 0, 8, 0, 12, 0, 0, 0], Le32(12), Le32(12), Le32(16), Le32(76),
+            Le32(1), Le32(20), Le32(1), Le32(28),
+            [6, 0, 8, 0, 4, 0, 0, 0], Le32(8), Le32(20),
+            [8, 0, 8, 0, 0, 0, 4, 0], Le32(8), Le32(16),
+            Le32(4), [0, 0, 1, 0, 2, 0, 3, 0], Le32(4), [4, 0, 5, 0, 6, 0, 7, 0],
+            Le32(9), Floats(0, 0, 0, 10, 0, 0, 10, 8, 0, 0, 8, 0, 2, 1, 0, 2, 3, 0, 4, 3, 0, 4, 1, 0, 3, 3, 0));
+
+        var vectors = new List<byte[]> { mesh };
+        int offset = mesh.Length;
+        if (extraBoundaryPoints)
+        {
+            AppendVector(152, Concat(Le32(5), [0, 0, 1, 0, 1, 0, 2, 0, 3, 0, 0, 0]));
+            AppendVector(168, Concat(Le32(5), [4, 0, 5, 0, 8, 0, 6, 0, 7, 0, 0, 0]));
+        }
+        AppendVector(36, Concat(Le32(2), Le32(0), Le32(0), new byte[8], Pose(50, 0, false),
+            Le32(0), Le32(1), new byte[8], Pose(0, 20, true)));
+        byte[] relation = Concat(Le32(0), Le32(1), Le32(2));
+        AppendVector(40, reverseRelation
+            ? Concat(Le32(2), relation, Le32(1), Le32(0), Le32(1))
+            : Concat(Le32(1), relation));
+        AppendVector(44, Concat(Le32(2),
+            Guid.Parse("00000000-0000-0000-0000-000000000001").ToByteArray(),
+            Guid.Parse("00000000-0000-0000-0000-000000000002").ToByteArray()));
+        AppendVector(56, Concat(Le32(2), Pose(0, 0, false), Pose(3, 4, true)));
+        AppendVector(60, Concat(Le32(2),
+            [255, 0, 0, 255], new byte[16],
+            [0, 0, 255, 64], new byte[16]));
+        AppendVector(68, Concat(Le32(1), Le32(1), Le32(0), new byte[24]));
+        AppendVector(72, Concat(Le32(2),
+            Le32(0), Le32(0), Le32(0), Le32(0), Le32(0),
+            Le32(1), Le32(1), Le32(0), Le32(1), Le32(0)));
+        return Concat(vectors.ToArray());
+
+        void AppendVector(int field, byte[] value)
+        {
+            Le32(offset - field).CopyTo(mesh, field);
+            vectors.Add(value);
+            offset += value.Length;
+        }
+
+        static byte[] Pose(double x, double y, bool rotated)
+        {
+            var origin = new byte[24];
+            BinaryPrimitives.WriteDoubleLittleEndian(origin, x);
+            BinaryPrimitives.WriteDoubleLittleEndian(origin.AsSpan(8), y);
+            return Concat(origin, rotated ? Floats(0, 1, 0, -1, 0, 0) : Floats(1, 0, 0, 0, 1, 0));
+        }
+
+        static byte[] Floats(params float[] values)
+        {
+            var result = new byte[values.Length * sizeof(float)];
+            for (int i = 0; i < values.Length; i++)
+                BinaryPrimitives.WriteSingleLittleEndian(result.AsSpan(i * sizeof(float)), values[i]);
+            return result;
+        }
+    }
+}

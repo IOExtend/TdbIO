@@ -7,4 +7,8 @@ namespace TdbIO;
 /// <param name="AxisX">The stored X direction.</param>
 /// <param name="AxisY">The stored Y direction.</param>
 public readonly record struct TrimBimObjectPlacement(int ObjectIndex, Guid? ObjectGuid, ModelVector3D Origin,
-    ModelVector3D AxisX, ModelVector3D AxisY);
+    ModelVector3D AxisX, ModelVector3D AxisY)
+{
+    /// <summary>The source IFC GlobalId in its 22-character form, when available.</summary>
+    public string? IfcGlobalId => ObjectGuid is Guid guid && guid != Guid.Empty ? Internal.IfcGuid.ToIfcGuid(guid) : null;
+}

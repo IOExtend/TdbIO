@@ -33,6 +33,7 @@ internal static class Cli
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
           history   Revisions and object actions in a main history.db file.
           export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
+                    TrimBIM caches (.trb) export as scene JSON or a 3D HTML viewer.
                     Drawing snapshots (.dg.dpm), profile catalogs (profdb.bin) and shape files (.xml, .tez)
                     export as native JSON.
 
@@ -579,6 +580,8 @@ internal static class Cli
             return ExportNativeJson(w, cmd, shape.ToJson, shape.WriteJson, "Shape definition");
         if (doc is ShapeGeometryDocument geometry)
             return ExportNativeJson(w, cmd, geometry.ToJson, geometry.WriteJson, "Shape geometry");
+        if (doc is TrimBimDocument trimBim)
+            return ExportTrimBim(w, trimBim, cmd);
 
         var geometryWarnings = new List<string>();
         if (doc is not Db1Document db1)
@@ -600,58 +603,12 @@ internal static class Cli
                 w.Write(model.ToIfc());
             }
         }
-        else if (cmd.Html)
+        else if (cmd.Html || cmd.SceneJson)
         {
-            if (cmd.OutputPath == null)
-            {
-                throw new UsageException("HTML viewer export requires an output file path (e.g. 'tdbio export model.db1 viewer.html').");
-            }
+            RequireSceneOutputPath(cmd);
             var sceneResult = TdbSceneReader.Read(model, SceneOptions(cmd));
-            var errors = sceneResult.Document.Validate().Where(d => d.Severity == SceneSeverity.Error).ToList();
-            if (errors.Count > 0)
-            {
-                throw new InvalidDataException(errors[0].Message);
-            }
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
-            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => HtmlViewerExporter.Save(sceneResult.Document, tmp),
-                cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath, cmd.ReinforcementModelOptionsPath);
-        }
-        else if (cmd.SceneJson)
-        {
-            var sceneResult = TdbSceneReader.Read(model, SceneOptions(cmd));
-            var errors = sceneResult.Document.Validate().Where(d => d.Severity == SceneSeverity.Error).ToList();
-            if (errors.Count > 0)
-            {
-                throw new InvalidDataException(errors[0].Message);
-            }
-            geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
-            if (cmd.OutputPath != null)
-            {
-                WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
-                {
-                    if (cmd.Indent)
-                    {
-                        using var fs = File.Create(tmp);
-                        var options = SceneJson.CreateOptions();
-                        options.WriteIndented = true;
-                        System.Text.Json.JsonSerializer.Serialize(fs, sceneResult.Document, options);
-                    }
-                    else
-                    {
-                        SceneJson.Save(sceneResult.Document, tmp);
-                    }
-                }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath, cmd.ReinforcementModelOptionsPath);
-            }
-            else if (cmd.Indent)
-            {
-                var options = SceneJson.CreateOptions();
-                options.WriteIndented = true;
-                w.WriteLine(System.Text.Json.JsonSerializer.Serialize(sceneResult.Document, options));
-            }
-            else
-            {
-                w.WriteLine(SceneJson.Write(sceneResult.Document));
-            }
+            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd);
         }
         else
         {
@@ -669,6 +626,57 @@ internal static class Cli
             }
         }
         return geometryWarnings;
+    }
+
+    private static IReadOnlyList<string> ExportTrimBim(TextWriter w, TrimBimDocument document, Command cmd)
+    {
+        if (!cmd.SceneJson && !cmd.Html)
+            throw new WrongKindException("TrimBIM export supports scene JSON and HTML.");
+        if (cmd.ProfileCatalogPath != null || cmd.ShapeCatalogPath != null || cmd.ReinforcementCatalogPath != null ||
+            cmd.ReinforcementModelOptionsPath != null)
+            throw new UsageException("Model catalogs and reinforcement options apply to model databases (.db1).");
+        RequireSceneOutputPath(cmd);
+        var result = TrimBimSceneReader.Read(document, Path.GetFileName(cmd.Path));
+        WriteScene(w, result.Document, result.Diagnostics, cmd);
+        return result.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning).Select(d => d.Message).ToArray();
+    }
+
+    private static void RequireSceneOutputPath(Command cmd)
+    {
+        if (cmd.Html && cmd.OutputPath == null)
+            throw new UsageException("HTML viewer export requires an output file path (e.g. 'tdbio export model.db1 viewer.html').");
+    }
+
+    private static void WriteScene(TextWriter w, SceneDocument scene, IReadOnlyList<SceneDiagnostic> diagnostics, Command cmd)
+    {
+        if (diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
+            throw new InvalidDataException(error.Message);
+
+        if (cmd.OutputPath != null)
+        {
+            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
+            {
+                if (cmd.Html) HtmlViewerExporter.Save(scene, tmp);
+                else if (cmd.Indent)
+                {
+                    using var fs = File.Create(tmp);
+                    var options = SceneJson.CreateOptions();
+                    options.WriteIndented = true;
+                    System.Text.Json.JsonSerializer.Serialize(fs, scene, options);
+                }
+                else SceneJson.Save(scene, tmp);
+            }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath, cmd.ReinforcementModelOptionsPath);
+        }
+        else if (cmd.Indent)
+        {
+            var options = SceneJson.CreateOptions();
+            options.WriteIndented = true;
+            w.WriteLine(System.Text.Json.JsonSerializer.Serialize(scene, options));
+        }
+        else
+        {
+            w.WriteLine(SceneJson.Write(scene));
+        }
     }
 
     private static TdbSceneOptions SceneOptions(Command cmd)
