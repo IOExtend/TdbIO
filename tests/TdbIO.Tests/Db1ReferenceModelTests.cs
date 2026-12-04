@@ -113,6 +113,37 @@ public sealed class Db1ReferenceModelTests
     }
 
     [Theory]
+    [InlineData(@"C:\source\référence.IFC", "référence.IFC", 39, true, ".ifczip")]
+    [InlineData("source/site.ifczip", "site.ifczip", 40, true, ".ifczip")]
+    [InlineData("source/site.DWG", "site.DWG", 40, true, ".dwg")]
+    [InlineData("site.skp", "site.skp", 39, true, ".skp")]
+    [InlineData("source/site.dgn", "site.dgn", 40, true, null)]
+    [InlineData("source/site.ifc", "site.ifc", 40, false, null)]
+    [InlineData("source/site.ifc", "site.ifc", 38, true, null)]
+    public void ReadsRevisionFileNameDatesAndTheSupportedCachePath(string path, string fileName, int hashLength,
+        bool validHash, string? cacheExtension)
+    {
+        string hash = new(validHash ? 'b' : '/', hashLength);
+        const uint imported = 1_770_000_000;
+        const uint modified = 1_443_200_425;
+        var revision = Revision(31, hash);
+        BinaryPrimitives.WriteUInt32LittleEndian(revision.AsSpan(48), imported);
+        BinaryPrimitives.WriteUInt32LittleEndian(revision.AsSpan(56), modified);
+        Encoding.Latin1.GetBytes(path).CopyTo(revision, 60);
+        var doc = Open(
+            Db1Section(55, 361, [1], (4, Reference(11, "site.ifc", revisionList: 51, currentHash: hash), 5, 8)),
+            Db1Section(102, 60, [1], (4, ListBlock(51, 0, 31), 5, 8)),
+            Db1Section(123, 142, [1], (4, revision, 5, 8)));
+
+        var result = Assert.Single(doc.ReadReferenceModelRevisions());
+        Assert.Equal(fileName, result.FileName);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(imported), result.ImportedAtUtc);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(modified), result.SourceModifiedAtUtc);
+        Assert.Equal(cacheExtension is null ? null : $"datastorage/ref/{hash}{cacheExtension}", result.CachedRelativePath);
+        Assert.True(result.IsCurrentRevision);
+    }
+
+    [Theory]
     [InlineData(51, false)]
     [InlineData(52, false)]
     [InlineData(0, true)]

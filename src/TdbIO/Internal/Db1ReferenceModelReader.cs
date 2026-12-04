@@ -70,17 +70,44 @@ internal static class Db1ReferenceModelReader
             {
                 if (TableRowIndex.FindUnique(revisions, id) is not { } revision)
                     throw FormatError.At("missing or ambiguous reference model revision", offset);
-                string hash = Bytes.Text(payload.Span, revision.Offset + 5, HashWidth, revision.TextEncoding, revision.Text?.CodePage);
-                if (hash.Equals(currentHash, StringComparison.OrdinalIgnoreCase))
+                var entry = ReadRevision(payload.Span, revision, id, model.Key);
+                if (entry.Hash.Equals(currentHash, StringComparison.OrdinalIgnoreCase))
                 {
                     current = listed.Count;
                     matches++;
                 }
-                listed.Add(new Db1ReferenceModelRevision(revision, id, model.Key, hash, false));
+                listed.Add(entry);
             }
             if (matches == 1) listed[current] = listed[current] with { IsCurrentRevision = true };
             foreach (var revision in listed) yield return revision;
         }
+    }
+
+    private static Db1ReferenceModelRevision ReadRevision(ReadOnlySpan<byte> payload, TableRow row, int id, int owner)
+    {
+        long at = row.Offset + 1;
+        string hash = Bytes.Text(payload, at + 4, HashWidth, row.TextEncoding, row.Text?.CodePage);
+        string path = Bytes.Text(payload, at + 60, 82, row.TextEncoding, row.Text?.CodePage);
+        string fileName = path[(path.AsSpan().LastIndexOfAny('/', '\\') + 1)..];
+        return new Db1ReferenceModelRevision(row, id, owner, hash, false)
+        {
+            FileName = fileName,
+            ImportedAtUtc = DateTimeOffset.FromUnixTimeSeconds(Bytes.U32(row.Body.Span, 48)),
+            SourceModifiedAtUtc = DateTimeOffset.FromUnixTimeSeconds(Bytes.U32(row.Body.Span, 56)),
+            CachedRelativePath = GetCachedRelativePath(hash, fileName),
+        };
+    }
+
+    private static string? GetCachedRelativePath(string hash, string fileName)
+    {
+        if (hash.Length is not (39 or 40) || !hash.All(char.IsAsciiHexDigit)) return null;
+        string extension = Path.GetExtension(fileName).ToLowerInvariant();
+        return extension switch
+        {
+            ".ifc" or ".ifczip" => $"datastorage/ref/{hash}.ifczip",
+            ".dwg" or ".skp" => $"datastorage/ref/{hash}{extension}",
+            _ => null,
+        };
     }
 
     private static IEnumerable<TableRow> ReadRows(IReadOnlyList<TableSection> sections) =>

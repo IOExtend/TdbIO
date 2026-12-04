@@ -517,6 +517,10 @@ the same list through `GetReferenceModelRevisions(referenceModelId)`.
 `Db1ReferenceModel.CurrentRevisionHash` preserves the hash stored in table 55.
 An entry is marked `IsCurrentRevision` when its stored hash uniquely matches
 that value in the model's own revision list.
+Each revision includes its saved file name, import time and source file
+modification time. The times are in UTC. `CachedRelativePath` gives the path
+relative to the model folder for IFC, IFCZIP, DWG and SKP revisions with a
+supported hash. IFC inputs use the cache extension `.ifczip`.
 
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
