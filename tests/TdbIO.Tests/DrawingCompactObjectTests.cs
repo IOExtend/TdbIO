@@ -9,6 +9,8 @@ public sealed class DrawingCompactObjectTests
     private const int TextOrdinal = 17;
     private const int PluginOrdinal = 26;
     private const int PositionOrdinal = 32;
+    private const int PlaneLabelOrdinal = 36;
+    private const int PlaneLabelWidth = 56;
     private const int PreambleEnd = 26 + 7;
 
     [Fact]
@@ -73,14 +75,52 @@ public sealed class DrawingCompactObjectTests
     }
 
     [Fact]
+    public void ReadsPlaneLabelReferencesAndTheirStoredPairs()
+    {
+        byte[] text = Section(45, TextRow(301, 0, 2, Ascii("ExamplePlane"))[..46],
+            TextRow(302, 0, 0, [])[..46]);
+        byte[] references = Section(PlaneLabelWidth,
+            PlaneLabelRow(200, 93, 301, 10.5, -3.25, 7, 8),
+            PlaneLabelRow(201, 94, 302, 0, 0, 0, 0));
+        var drawing = Open((TextOrdinal, text), (PlaneLabelOrdinal, references));
+        long firstRow = RowStart(PlaneLabelOrdinal) + text.Length - 8;
+
+        Assert.Equal([new DrawingPlaneLabelReference(firstRow, 200, 93, 301, new(10.5, -3.25), new(7, 8)),
+            new DrawingPlaneLabelReference(firstRow + PlaneLabelWidth + 1, 201, 94, 302, new(0, 0), new(0, 0))],
+            drawing.ReadPlaneLabelReferences());
+        var names = drawing.ReadTextSection().Chains.ToDictionary(chain => chain.HeadId);
+        Assert.Equal(Ascii("ExamplePlane"), names[301].Text.ToArray());
+        Assert.Empty(names[302].Text.ToArray());
+    }
+
+    [Fact]
+    public void NonfinitePlaneLabelCoordinateReportsTheFieldOffset()
+    {
+        var drawing = Open((PlaneLabelOrdinal, Section(PlaneLabelWidth,
+            PlaneLabelRow(200, 93, 301, 1, 2, 3, double.PositiveInfinity))));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadPlaneLabelReferences().ToArray());
+        Assert.Equal(RowStart(PlaneLabelOrdinal) + 41L, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void InvalidPlaneLabelReferenceWidthReportsTheWidthField()
+    {
+        var drawing = Open((PlaneLabelOrdinal, Section(PlaneLabelWidth - 1)));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadPlaneLabelReferences().ToArray());
+        Assert.Equal(RowStart(PlaneLabelOrdinal) - 4L, error.Data["Offset"]);
+    }
+
+    [Fact]
     public void EmptySectionsReturnNoReferencesOrPositions()
     {
-        var drawing = Open((AssociationOrdinal, Section(32)), (PluginOrdinal, Section(64)), (PositionOrdinal, Section(120)));
+        var drawing = Open((AssociationOrdinal, Section(32)), (PluginOrdinal, Section(64)),
+            (PositionOrdinal, Section(120)), (PlaneLabelOrdinal, Section(PlaneLabelWidth)));
         Assert.Empty(drawing.ReadPluginReferences());
         Assert.Empty(drawing.ReadMarkPositionLinks());
         Assert.Empty(drawing.ReadMarkPositions());
         Assert.Empty(drawing.ReadModelObjectAssociations());
         Assert.Empty(drawing.ReadPluginObjectLinks());
+        Assert.Empty(drawing.ReadPlaneLabelReferences());
     }
 
     [Fact]
@@ -103,7 +143,7 @@ public sealed class DrawingCompactObjectTests
 
     private static DrawingDocument Open(params (int Ordinal, byte[] Bytes)[] sections)
     {
-        byte[][] content = Enumerable.Repeat(Section(7), PositionOrdinal + 1).ToArray();
+        byte[][] content = Enumerable.Repeat(Section(7), PlaneLabelOrdinal + 1).ToArray();
         foreach (var (ordinal, bytes) in sections) content[ordinal] = bytes;
         byte[] payload = Concat(DrawingPayload()[..26], [0, 0, 0, 0x80, 0, 0, 0], Concat(content));
         return Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
@@ -122,6 +162,10 @@ public sealed class DrawingCompactObjectTests
     private static byte[] PositionRow(uint id, double firstX, double firstY, double secondX, double secondY, uint field61) =>
         Concat([4], Le32(0), Le32(id), new byte[16], Double(firstX), Double(firstY), Double(secondX), Double(secondY),
             Le32(0), Le32(field61), new byte[56]);
+
+    private static byte[] PlaneLabelRow(uint id, uint owner, uint text, double firstX, double firstY, double secondX, double secondY) =>
+        Concat([4], Le32(id), Le32(owner), Le32(text), Le32(0), Double(firstX), Double(firstY), Double(secondX), Double(secondY),
+            new byte[8]);
 
     private static byte[] Double(double value) => Le64(BitConverter.DoubleToUInt64Bits(value));
 }

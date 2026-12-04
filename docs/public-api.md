@@ -276,6 +276,11 @@ within the same drawing. `FieldOffset` gives the link's position relative to the
 within the same drawing. A mark can have several positions. `ReadMarkPositions()` preserves both stored
 X/Y pairs, including zero values, and the raw `Field61`. Use `ReadObjectIndex()` for the stored view number.
 
+`ReadPlaneLabelReferences()` returns the owner ID, the plane label's text head ID and two stored pairs
+from section 36. Match `TextHeadId` to `TextChain.HeadId` from `ReadTextSection()`. The original label
+bytes can contain a plane name, `dr_plane_name_none` or an empty value. Some owner IDs have no entry
+in `ReadObjectIndex()`. The unit and role of the two pairs are still unknown.
+
 `ReadNumericProperties()` returns records with `Offset`, `Id`, `TypeCode`, `Name` and a double-precision `Value`.
 The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offset`, `Id`, `Name` and a text
 `Value`. Names are decoded as strict ASCII. Text values use the encoding in `TdbReadOptions.TextEncoding` when

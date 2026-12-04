@@ -17,3 +17,13 @@ public readonly record struct DrawingMarkPositionLink(long Offset, uint Id, uint
 /// <param name="Field61">The raw value at offset 61 from the row flag.</param>
 public readonly record struct DrawingMarkPosition(long Offset, uint Id, double FirstX, double FirstY,
     double SecondX, double SecondY, uint Field61);
+
+/// <summary>A stored plane label reference in a drawing.</summary>
+/// <param name="Offset">The offset of the row flag in the unpacked file.</param>
+/// <param name="Id">The stored reference ID.</param>
+/// <param name="ObjectId">The stored owner ID, which can be absent from the drawing's object index.</param>
+/// <param name="TextHeadId">The ID of the plane label's text chain in the same drawing.</param>
+/// <param name="FirstPair">The pair stored at offset 17 from the row flag.</param>
+/// <param name="SecondPair">The pair stored at offset 33 from the row flag.</param>
+public readonly record struct DrawingPlaneLabelReference(long Offset, uint Id, uint ObjectId, uint TextHeadId,
+    DrawingPoint2D FirstPair, DrawingPoint2D SecondPair);
