@@ -135,6 +135,13 @@ earlier creation TimeId. This requires the stored time to be two less than the
 event's creation TimeId and a separate, earlier dependency event for a different
 object with the same marker.
 
+For a code 98 event, `PhaseDefinitionTimeReference` can identify a phase
+definition from an unkeyed section. This requires no keyed time reference,
+no stored dependency ID, and exactly one definition with the saved ID and
+marker whose trailing TimeId matches `Modification.ModTime - 1` and is later
+than its creation time. The saved time must be two less than the event's
+creation TimeId.
+
 For code 4, `UpdatedPourAssignmentRow` resolves a type 99 relation from table 16.
 The event's stored time must be two less than its creation TimeId. The relation
 must match the event's object ID and marker, and its trailing TimeId must be one
@@ -468,6 +475,10 @@ same `NameCode` is used, considering stored names in the model and names in the 
 environment schema. The code starts at zero and adds each stored name byte to the
 previous code multiplied by 65,599, modulo 2^32. Unresolved or ambiguous names have a
 null `Name`. A name match supplies a name only. The linked value row may still be null.
+
+`Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
+the supported 992-byte rows of an unkeyed section. Each definition retains
+its original row. Table 141 references the phase number in object assignments.
 
 `Db1Document.ReadOwnerRecords()` reads active table 62 records of 164 or 180 bytes
 in file order. Match `Id` to the stored `OwnerId` of an object or attribute row.

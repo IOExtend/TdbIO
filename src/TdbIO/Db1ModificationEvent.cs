@@ -11,8 +11,11 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
 {
     private readonly IReadOnlyList<TableRow>? _groupedDependencyRows;
 
-    /// <summary>The supported row matched by the stored time reference, when it resolves uniquely.</summary>
+    /// <summary>The supported row from a keyed table matched by the stored time reference, when it resolves uniquely.</summary>
     public Db1ModificationTimeReference? TimeReference { get; internal init; }
+
+    /// <summary>The phase definition row in an unkeyed section matched by a code 98 event's stored time reference.</summary>
+    public TableRow? PhaseDefinitionTimeReference { get; internal init; }
 
     /// <summary>The table 16 pour assignment row updated for this code 4 event, when it resolves uniquely.</summary>
     public TableRow? UpdatedPourAssignmentRow { get; internal init; }
@@ -29,9 +32,10 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
         Row == other.Row && Modification == other.Modification && ObjectRow == other.ObjectRow &&
         DependencyTableKey == other.DependencyTableKey && DependencyRow == other.DependencyRow &&
         TimeReference == other.TimeReference && UpdatedPourAssignmentRow == other.UpdatedPourAssignmentRow &&
+        PhaseDefinitionTimeReference == other.PhaseDefinitionTimeReference &&
         GroupedDependencyRows.SequenceEqual(other.GroupedDependencyRows);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Row, Modification, ObjectRow, DependencyTableKey, DependencyRow,
-        TimeReference, UpdatedPourAssignmentRow);
+        TimeReference, UpdatedPourAssignmentRow, PhaseDefinitionTimeReference);
 }

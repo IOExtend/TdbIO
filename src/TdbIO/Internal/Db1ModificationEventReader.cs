@@ -17,6 +17,9 @@ internal static class Db1ModificationEventReader
         var groupedEventsByTime = events.Where(row => groupedEventTimes.Contains((row.CreationTimeId, row.Marker)))
             .ToLookup(row => (row.CreationTimeId, row.Marker));
         var timeReferences = Db1ModificationTimeReferenceReader.Create(sections, events);
+        var phaseDefinitions = Db1PhaseDefinitionReader.ReadRows(sections)
+            .Where(row => row.DeletionTimeId > row.CreationTimeId)
+            .ToLookup(row => (Bytes.I32(row.Body.Span, 0), row.Marker, row.DeletionTimeId));
         var pourModifications = Db1PourModificationReader.Read(sections, events);
         var objects = sections
             .Where(section => section.Key == ObjectRow.TableKey && section.RowSize == ObjectRow.ExpectedRowSize)
@@ -92,9 +95,24 @@ internal static class Db1ModificationEventReader
             yield return new Db1ModificationEvent(row, modification, modelObject, dependency?.TableKey, dependency?.Row)
             {
                 TimeReference = timeReference,
+                PhaseDefinitionTimeReference = timeReference is null
+                    ? FindPhaseDefinitionReference(row, modification, phaseDefinitions) : null,
                 UpdatedPourAssignmentRow = pourAssignment,
             };
         }
+    }
+
+    private static TableRow? FindPhaseDefinitionReference(TableRow row, ObjectModificationRow modification,
+        ILookup<(int Id, byte Marker, long TimeId), TableRow> definitions)
+    {
+        if (modification is not { ModType: 98, Id: > 0, DependencyId: 0 } ||
+            modification.ModTime != row.CreationTimeId - 2)
+            return null;
+
+        using var matches = definitions[(modification.Id, row.Marker, (long)modification.ModTime - 1)].GetEnumerator();
+        if (!matches.MoveNext()) return null;
+        var definition = matches.Current;
+        return matches.MoveNext() ? null : definition;
     }
 
     private static Db1ModificationTimeReference? FindGroupedEventReference(TableRow row, ObjectModificationRow modification,

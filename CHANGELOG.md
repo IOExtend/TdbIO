@@ -29,6 +29,8 @@ API between minor releases.
 - `Db1Document.ReadAttributeReferences()` reads active attribute associations and recovers names by their stored name code.
 - `TeklaModel.GetAttributeReferences(objectId)` looks up the original attribute associations, including repeated names and links without a value row.
 - `Db1Document.ReadOwnerRecords()` reads both saved layouts of the owner table.
+- `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers and names from the model database.
+  Modification events can expose a time reference to one of these phase definitions.
 - The native model and JSON expose pour object classes, type names and saved relationship identifiers.
 - Pour units expose their reciprocal saved association with pour objects and the linked membership.
 - Generated reinforcement members have ID and GUID lookups and expose saved pour assignments in the native model and JSON.

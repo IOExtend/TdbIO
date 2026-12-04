@@ -37,6 +37,13 @@ public sealed partial class Db1Document
     public IEnumerable<Db1ModificationEvent> ReadModificationEvents() =>
         SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ModificationEventReader.Read(ReadTables());
 
+    /// <summary>Reads saved phase definitions from the supported unkeyed section layout.</summary>
+    /// <returns>The definitions in file order, including superseded rows.</returns>
+    /// <exception cref="InvalidDataException">The model tables or a phase name cannot be read.</exception>
+    public IEnumerable<Db1PhaseDefinition> ReadPhaseDefinitions() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+        ? []
+        : Db1PhaseDefinitionReader.ReadRows(ReadTables()).Select(row => Db1PhaseDefinitionReader.Read(Payload.Span, row));
+
     /// <summary>Reads the saved bolt hole snapshots from the 32-byte layout of table 10000212.</summary>
     /// <returns>The snapshots in file order, including superseded rows and identifiers without active model objects.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
