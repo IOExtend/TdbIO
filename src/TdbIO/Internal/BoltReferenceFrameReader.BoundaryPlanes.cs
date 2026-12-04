@@ -16,22 +16,49 @@ internal static partial class BoltReferenceFrameReader
         var auxiliary = Math.Abs(x.Z) < 0.9 ? new ModelVector3D(0, 0, 1) : new ModelVector3D(0, 1, 0);
         if (x.Cross(auxiliary).Unit() is not { } u) return null;
         var v = x.Cross(u);
-        ModelBoltFrame? resolved = null;
+        var candidates = new List<ModelBoltFrame>();
         foreach (var reference in new[] { a, b })
         foreach (var point in new[] { reference.FirstPoint, reference.SecondPoint })
         foreach (var plane in BoundaryPlanes(reference.Geometry))
         foreach (var z in BoundaryAxes(point, plane, origin, x, u, v, position))
         {
-            if (resolved is { } previous && Close(previous.AxisZ, z)) continue;
+            if (candidates.Any(previous => Close(previous.AxisZ, z))) continue;
             var candidate = CreateFrame(origin, x, z.Cross(x), z, position);
             if (!a.Matches(candidate) || !b.Matches(candidate)) continue;
-            if (resolved.HasValue) return null;
-            resolved = candidate;
+            candidates.Add(candidate);
         }
 
+        var resolved = candidates.Count switch
+        {
+            0 => null,
+            1 => candidates[0],
+            _ => ResolvePerpendicularSectionPassage(a, b, candidates, origin, x, position)
+        };
         if (resolved.HasValue)
             parts = [a.Geometry, b.Geometry];
         return resolved;
+    }
+
+    private static ModelBoltFrame? ResolvePerpendicularSectionPassage(PassageReference a, PassageReference b,
+        List<ModelBoltFrame> candidates, ModelVector3D origin, ModelVector3D x, PositioningRow position)
+    {
+        var member = (a.Geometry.Member ?? b.Geometry.Member)!;
+        double span = member.FirstPoint.Z - member.SecondPoint.Z;
+        const double spanTolerance = 1e-8;
+        var normals = member.Faces.Where(face => face.Minimum < 0 &&
+            Math.Abs(span - (face.Maximum - face.Minimum)) <= spanTolerance &&
+            candidates.All(candidate => EndsOnOpposingFaces(candidate, face))).Select(face => face.Normal);
+
+        // A segment crossing the same parallel faces has their spacing as its length only at normal incidence.
+        return ResolveCandidates(origin, x, position, normals, frame => a.Matches(frame) && b.Matches(frame));
+
+        bool EndsOnOpposingFaces(ModelBoltFrame frame, RectangularBoltReference.FacePair face)
+        {
+            double first = RelativeTo(frame.ToModelPoint(member.FirstPoint), member.Origin).Dot(face.Normal);
+            double second = RelativeTo(frame.ToModelPoint(member.SecondPoint), member.Origin).Dot(face.Normal);
+            return Math.Abs(Math.Min(first, second) - face.Minimum) <= FaceTolerance &&
+                Math.Abs(Math.Max(first, second) - face.Maximum) <= FaceTolerance;
+        }
     }
 
     private static IEnumerable<(ModelVector3D Origin, ModelVector3D Normal)> BoundaryPlanes(PassagePart part)

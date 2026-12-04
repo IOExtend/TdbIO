@@ -73,6 +73,47 @@ public class ModelBoltFrameTests
     }
 
     [Theory]
+    [InlineData(0, true)]
+    [InlineData(0.0000005, false)]
+    public void AnExactSectionWidthSelectsThePerpendicularAxis(double widthResidual, bool resolves)
+    {
+        var (sine, cosine) = Math.SinCos(0.004);
+        var plate = new ModelPart(14, Guid.Empty, 2, 1, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            null, null, 0, null)
+        {
+            CenteredPlateGeometry = new ModelPlateGeometry(4, new(0, sine, cosine), Face(20), Face(24))
+        };
+        var member = new ModelPart(15, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
+        {
+            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            RectangularSection = new(30, 0.2),
+            RectangularSectionPlacement = default(ModelRectangularSectionPlacement)
+        };
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 0, 0), 0)]),
+            Penetrations =
+            [
+                Bolt(plate, default, 20 / cosine, 24 / cosine, 5, 0).Penetrations[0],
+                Bolt(member, default, -0.1, 0.1 + widthResidual, 5, 0).Penetrations[0]
+            ]
+        };
+
+        var frame = bolt.ResolveLocalFrame();
+        if (resolves)
+            Assert.Equal(new ModelVector3D(0, 0, 1), Assert.IsType<ModelBoltFrame>(frame).AxisZ);
+        else
+            Assert.Null(frame);
+
+        ModelVector3D[] Face(double depth) => [Point(1, -12, depth), Point(8, -12, depth),
+            Point(8, 12, depth), Point(1, 12, depth)];
+        ModelVector3D Point(double x, double y, double depth) => new(x, y * cosine + depth * sine,
+            depth * cosine - y * sine);
+    }
+
+    [Theory]
     [InlineData(2, true)]
     [InlineData(-12, false)]
     public void ResolvesASlantedAxisOnlyWhenAllLinkedFacesSelectOneOrientation(double plateBottom, bool resolved)
