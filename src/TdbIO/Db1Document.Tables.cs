@@ -18,6 +18,13 @@ public sealed partial class Db1Document
     /// <returns>A new <see cref="TeklaModel"/> representing the decoded model object graph.</returns>
     public TeklaModel ReadModel() => ModelBuilder.Build(this);
 
+    /// <summary>Reads saved project information from the supported table 34 layouts.</summary>
+    /// <returns>The project information, or null when the active row is missing or ambiguous.</returns>
+    /// <exception cref="InvalidDataException">The model tables or project text cannot be read.</exception>
+    public Db1ProjectInfo? ReadProjectInfo() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+        ? null
+        : Db1ProjectInfoReader.Read(Payload.Span, ReadTables());
+
     /// <summary>Reads active attribute references from tables 38 and 39 and resolves their names.</summary>
     /// <param name="schema">An optional schema from the model's environment database, used as an additional source of names.</param>
     /// <returns>The references in file order, including those without a resolved name or value row.</returns>

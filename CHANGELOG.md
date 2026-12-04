@@ -29,6 +29,7 @@ API between minor releases.
 - `Db1Document.ReadAttributeReferences()` reads active attribute associations and recovers names by their stored name code.
 - `TeklaModel.GetAttributeReferences(objectId)` looks up the original attribute associations, including repeated names and links without a value row.
 - `Db1Document.ReadOwnerRecords()` reads both saved layouts of the owner table.
+- `Db1Document.ReadProjectInfo()` reads the saved project information from both supported table 34 layouts.
 - `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers, names and comments from the model database.
   Modification events can expose a time reference to one of these phase definitions.
   An edited phase definition can also be linked to its latest saved modification event.

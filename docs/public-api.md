@@ -482,6 +482,13 @@ environment schema. The code starts at zero and adds each stored name byte to th
 previous code multiplied by 65,599, modulo 2^32. Unresolved or ambiguous names have a
 null `Name`. A name match supplies a name only. The linked value row may still be null.
 
+`Db1Document.ReadProjectInfo()` reads the active project record from the
+1392- or 1536-byte layout of table 34. It exposes the saved project number,
+name, address fields, dates as text, and other project text. The optional
+`Description` comes from the active `ProjectDescription` attribute in tables
+39 and 49. The original table 34 row remains available through `Row` and the
+project GUID through `Db1Document.ModelGuid`.
+
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.
