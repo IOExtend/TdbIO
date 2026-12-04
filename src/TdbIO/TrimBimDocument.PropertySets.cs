@@ -13,7 +13,9 @@ public sealed partial class TrimBimDocument
     /// <summary>Enumerates saved property sets and their object placements, in cache order.
     /// Numeric values use the saved property units.</summary>
     /// <exception cref="InvalidDataException">A property set, definition or value is malformed.</exception>
-    public IEnumerable<TrimBimPropertySet> ReadPropertySets()
+    public IEnumerable<TrimBimPropertySet> ReadPropertySets() => ReadPropertySets(null);
+
+    private IEnumerable<TrimBimPropertySet> ReadPropertySets(string? requestedName)
     {
         var (metadata, count) = ReadMetadataVectors();
         if (count <= PropertySetVector) yield break;
@@ -29,8 +31,15 @@ public sealed partial class TrimBimDocument
         var (_, placements) = ReadObjectVector(index: 0, PlacementSize);
         for (int index = 0; index < setCount; index++)
         {
-            long table = FollowOffset(Payload.Span, sets + (long)index * sizeof(uint));
-            yield return ReadPropertySet(table, metadata, count, placements, defs, texts);
+            var bytes = Payload.Span;
+            long table = FollowOffset(bytes, sets + (long)index * sizeof(uint));
+            long? field = ReadTableField(bytes, table, index: 0);
+            uint definition = field is long offset ? Bytes.U32(bytes, offset) : 0;
+            if (definition >= defs.Length)
+                throw FormatError.At("TrimBIM property set definition index is outside the vector", field ?? table);
+            var spec = defs[definition];
+            if (requestedName == null || spec.Name == requestedName)
+                yield return ReadPropertySet(table, metadata, count, placements, spec, texts);
         }
     }
 
@@ -61,14 +70,10 @@ public sealed partial class TrimBimDocument
     }
 
     private TrimBimPropertySet ReadPropertySet(long table, long metadata, uint count, uint placements,
-        (string Name, (string Name, TrimBimPropertyKind Kind)[] Properties)[] definitions, string[] texts)
+        (string Name, (string Name, TrimBimPropertyKind Kind)[] Properties) definition, string[] texts)
     {
         var bytes = Payload.Span;
-        long? field = ReadTableField(bytes, table, index: 0);
-        uint index = field is long definition ? Bytes.U32(bytes, definition) : 0;
-        if (index >= definitions.Length)
-            throw FormatError.At("TrimBIM property set definition index is outside the vector", field ?? table);
-        var (name, spec) = definitions[index];
+        var (name, spec) = definition;
         var (values, valueCount) = ReadPropertyTableVector(table, index: 1, sizeof(uint));
         if (valueCount != spec.Length)
             throw FormatError.At("TrimBIM property values do not match their definition", values == 0 ? table : values - sizeof(uint));

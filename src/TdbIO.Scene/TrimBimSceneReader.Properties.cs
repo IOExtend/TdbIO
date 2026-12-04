@@ -7,6 +7,7 @@ public static partial class TrimBimSceneReader
 {
     private static void AddPropertySets(SceneDocument scene, TrimBimDocument document)
     {
+        var units = document.ReadPropertyUnits().ToDictionary(unit => unit.Kind);
         foreach (var source in document.ReadPropertySets())
         {
             if (source.ObjectIndices.Count == 0) continue;
@@ -18,7 +19,7 @@ public static partial class TrimBimSceneReader
             var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var property in source.Properties)
             {
-                if (ConvertProperty(property) is not SceneValue value) continue;
+                if (ConvertProperty(property, units) is not SceneValue value) continue;
                 int occurrence = occurrences.GetValueOrDefault(property.Name) + 1;
                 occurrences[property.Name] = occurrence;
                 string key = $"{set.Key}:{Uri.EscapeDataString(property.Name)}";
@@ -32,7 +33,8 @@ public static partial class TrimBimSceneReader
         }
     }
 
-    private static SceneValue? ConvertProperty(TrimBimProperty property)
+    private static SceneValue? ConvertProperty(TrimBimProperty property,
+        IReadOnlyDictionary<TrimBimPropertyKind, TrimBimPropertyUnit> units)
         => property.Value switch
         {
             string text => SceneValue.FromText(text),
@@ -40,8 +42,23 @@ public static partial class TrimBimSceneReader
             bool flag => SceneValue.FromBoolean(flag, flag ? "True" : "False"),
             double number when property.Kind == TrimBimPropertyKind.Number =>
                 SceneValue.FromNumber(number, null, number.ToString("G", CultureInfo.InvariantCulture)),
-            // Cache measurement units depend on import settings. Keep the stored text until the unit is known.
+            double measurement when units.TryGetValue(property.Kind, out var unit) => ToSceneMeasurement(measurement, unit),
             double measurement => SceneValue.FromText(measurement.ToString("G", CultureInfo.InvariantCulture)),
             _ => null,
         };
+
+    private static SceneValue ToSceneMeasurement(double value, TrimBimPropertyUnit unit)
+    {
+        string symbol = unit.Kind switch
+        {
+            TrimBimPropertyKind.Length => SceneUnits.Metre,
+            TrimBimPropertyKind.Area => SceneUnits.SquareMetre,
+            TrimBimPropertyKind.Volume => SceneUnits.CubicMetre,
+            TrimBimPropertyKind.Mass => SceneUnits.Kilogram,
+            TrimBimPropertyKind.Angle => SceneUnits.Radian,
+            _ => throw new ArgumentOutOfRangeException(nameof(unit)),
+        };
+        double number = value * unit.SiUnitsPerCacheUnit;
+        return SceneValue.FromNumber(number, symbol, string.Create(CultureInfo.InvariantCulture, $"{number:G} {symbol}"));
+    }
 }

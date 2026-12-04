@@ -5,7 +5,8 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
-    internal static byte[] TrimBimLabelPayload(int nameIndex = 1, bool withProperties = false, int propertyObjectIndex = 1)
+    internal static byte[] TrimBimLabelPayload(int nameIndex = 1, bool withProperties = false,
+        int propertyObjectIndex = 1, int? competingUnitsOwner = null)
     {
         byte[] header = Concat(
             Le32(20), Ascii("TRB8"), [8, 0, 12, 0, 4, 0, 8, 0, 0, 0, 0, 0],
@@ -21,21 +22,37 @@ internal static partial class Synthetic
         Append(44, Concat(Le32(2),
             Guid.Parse("00000000-0000-0000-0000-000000000001").ToByteArray(),
             Guid.Parse("00000000-0000-0000-0000-000000000002").ToByteArray()));
-        Append(60, Strings("IFCWALL", "IFCBEAM"));
+        Append(60, Strings("IFCWALL", competingUnitsOwner.HasValue ? "IFCPROJECT" : "IFCBEAM"));
         Append(68, Concat(Le32(2), Le32(1), Le32(0), Le32(0), Le32(1)));
         Append(72, Concat(Le32(2), new byte[20], new byte[8], Le32(nameIndex), Le32(1), Le32(0)));
         Append(84, Strings("", "Узел 样板"));
         Append(88, Strings("", "Exterior wall"));
-        if (withProperties)
+        if (withProperties || competingUnitsOwner.HasValue)
         {
-            Append(96, Pointers(12, Set(0, [1, -17, 1, 0, 0, 171], [0, 1]), Set(1, [0], [propertyObjectIndex])));
-            Append(100, Strings("Sample properties"));
-            Append(104, Strings("Label", "Count", "Active", "Ratio", "Length", "Unknown"));
-            Append(108, Pointers(12,
-                Definition([0, 5, 1, 6, 2, 10, 3, 7, 4, 0, 5, 99]), Definition([0, 5])));
+            var instances = new List<byte[]>
+            {
+                Set(0, [1, -17, 1, 0, 0, 171], [0, 1]),
+                Set(1, [0], [propertyObjectIndex]),
+            };
+            var definitions = new List<byte[]>
+            {
+                Definition([0, 5, 1, 6, 2, 10, 3, 7, 4, 0, 5, 99]),
+                Definition([0, 5]),
+            };
+            if (competingUnitsOwner is int owner)
+            {
+                definitions.Add(Definition([6, 5, 7, 7], name: 1));
+                instances.Add(Set(2, [2, 1], [1]));
+                instances.Add(Set(2, [2, 2], [owner]));
+            }
+            Append(96, Pointers(12, instances.ToArray()));
+            Append(100, Strings("Sample properties", "UnitsInContext"));
+            Append(104, Strings("Label", "Count", "Active", "Ratio", "Length", "Unknown",
+                "LENGTHUNIT.Name", "LENGTHUNIT.ScaleFactor"));
+            Append(108, Pointers(12, definitions.ToArray()));
             Append(112, Number(1234.5));
-            Append(132, Strings("", "Тест 样"));
-            Append(136, Number(-0.25));
+            Append(132, Strings("", "Тест 样", "METRE"));
+            Append(136, Number(-0.25, 0.001, 100));
         }
         return Concat(blocks.ToArray());
 
@@ -74,15 +91,16 @@ internal static partial class Synthetic
                 Le32(values.Length), Concat(values.Select(Le32).ToArray()),
                 Le32(objects.Length), Concat(objects.Select(Le32).ToArray()));
 
-        static byte[] Definition(int[] pairs)
+        static byte[] Definition(int[] pairs, int name = 0)
             => Concat([8, 0, 12, 0, 4, 0, 8, 0, 0, 0, 0, 0],
-                Le32(12), Le32(0), Le32(4), Le32(pairs.Length / 2), Concat(pairs.Select(Le32).ToArray()));
+                Le32(12), Le32(name), Le32(4), Le32(pairs.Length / 2), Concat(pairs.Select(Le32).ToArray()));
 
-        static byte[] Number(double value)
+        static byte[] Number(params double[] values)
         {
-            byte[] bytes = new byte[sizeof(double)];
-            BinaryPrimitives.WriteDoubleLittleEndian(bytes, value);
-            return Concat(Le32(1), bytes);
+            var bytes = new byte[values.Length * sizeof(double)];
+            for (int index = 0; index < values.Length; index++)
+                BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(index * sizeof(double)), values[index]);
+            return Concat(Le32(values.Length), bytes);
         }
     }
 

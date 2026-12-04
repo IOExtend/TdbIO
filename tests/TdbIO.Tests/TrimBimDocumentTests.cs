@@ -91,6 +91,23 @@ public sealed class TrimBimDocumentTests
     }
 
     [Fact]
+    public void ReadsUnitDeclarationsOnlyFromTheIfcProject()
+    {
+        using var stream = new MemoryStream(TrimBimLabelPayload(competingUnitsOwner: 0));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        Assert.Equal(new TrimBimPropertyUnit(TrimBimPropertyKind.Length, "METRE", 0.001, 0.001),
+            Assert.Single(document.ReadPropertyUnits()));
+    }
+
+    [Fact]
+    public void LeavesUnitsUnknownWhenTheProjectHasTwoDeclarations()
+    {
+        using var stream = new MemoryStream(TrimBimLabelPayload(competingUnitsOwner: 1));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        Assert.Empty(document.ReadPropertyUnits());
+    }
+
+    [Fact]
     public void ReadsMeshVerticesAndContoursFromBothPolygonLists()
     {
         using var stream = new MemoryStream(MeshPayload());

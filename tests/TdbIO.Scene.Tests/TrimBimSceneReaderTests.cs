@@ -6,6 +6,23 @@ namespace TdbIO.Scene.Tests;
 
 public sealed class TrimBimSceneReaderTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void WritesMeasurementsInSiWhenTheProjectUnitIsUnambiguous(int competingOwner)
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload(competingUnitsOwner: competingOwner));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "units.trb");
+        Assert.Empty(result.Diagnostics);
+        var length = Assert.Single(result.Document.PropertySets
+            .SelectMany(set => set.Properties), property => property.Name == "Length");
+        var expected = competingOwner == 0
+            ? SceneValue.FromNumber(1.2345, SceneUnits.Metre, "1.2345 m")
+            : SceneValue.FromText("1234.5");
+        Assert.Equal(expected, length.Value);
+    }
+
     [Fact]
     public void KeepsSharedSetsAndConvertsOnlyKnownValuesToSceneProperties()
     {

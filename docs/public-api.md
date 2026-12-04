@@ -545,6 +545,9 @@ with no stored text are omitted.
 and typed properties. A set can apply to several placements, and distinct sets
 can have the same name. Text, integers, booleans and numeric values retain their
 native types. Measurements retain their numeric values in the cache's units.
+`ReadPropertyUnits()` reads an unambiguous IFC project's unit declarations.
+Each declaration gives the source unit name and the multipliers from cache
+units to the source unit and to coherent SI.
 `ReadObjectRelations()` reads the parent and child placement indices and
 the stored relationship code. In IFC caches, observed codes 1 and 3 identify
 aggregation, 2 spatial containment and 6 group membership.
@@ -574,8 +577,9 @@ sets to an IOScene document. The adapter preserves shared meshes, holes,
 instance placement, RGBA, vertex normals and embedded textures. It uses source
 IFC GlobalIds for identity, saved names for display, and source classes as
 scene categories. Saved descriptions appear in the TrimBIM property set.
-The adapter also carries over saved property sets. Measurements display their
-stored values as text because scene numeric units must be unambiguous.
+The adapter also carries over saved property sets. It exports measurements in
+coherent SI for kinds with a resolved project declaration. Otherwise the
+stored measurement is displayed as text.
 These fields are also available when a DB1 scene includes the saved cache
 as an external reference. It uses unambiguous aggregation and containment relationships
 for the scene tree. Scene export approximates circular arcs as line segments
