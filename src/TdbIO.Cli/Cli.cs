@@ -24,7 +24,7 @@ internal static class Cli
                tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>] [--rebar-catalog <file>]
-                      [--rebar-model-options <file>]
+                      [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                tdbio --help | -h | --version
 
         Commands:
@@ -50,6 +50,8 @@ internal static class Cli
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
+          --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
+          --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
           --shape-catalog <model-folder>  Use Shapes and ShapeGeometries to draw items in scene JSON or HTML.
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
@@ -81,7 +83,9 @@ internal static class Cli
         string? ShapeCatalogPath,
         string? ReinforcementCatalogPath,
         string? ReinforcementModelOptionsPath,
-        bool PoolSaveStamps);
+        bool PoolSaveStamps,
+        bool IncludeReferenceModels,
+        string? ReferenceVisibilityPath);
 
     // A usage error found while parsing or after the kind is known.
     private sealed class UsageException(string message) : Exception(message);
@@ -169,6 +173,7 @@ internal static class Cli
         string? shapeCatalogPath = null;
         string? reinforcementCatalogPath = null;
         string? reinforcementModelOptionsPath = null;
+        string? referenceVisibilityPath = null;
         bool json = false;
         bool indent = false;
         bool projectMetadata = false;
@@ -176,6 +181,7 @@ internal static class Cli
         bool ifc = false;
         bool html = false;
         bool poolSaveStamps = false;
+        bool referenceModels = false;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -214,6 +220,18 @@ internal static class Cli
             {
                 if (html) throw new UsageException("Option '--html' is repeated.");
                 html = true;
+            }
+            else if (arg == "--reference-models" && name == "export")
+            {
+                if (referenceModels) throw new UsageException("Option '--reference-models' is repeated.");
+                referenceModels = true;
+            }
+            else if (arg == "--reference-visibility" && name == "export")
+            {
+                if (referenceVisibilityPath != null) throw new UsageException("Option '--reference-visibility' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--reference-visibility' needs an xs_user.* file path.");
+                referenceVisibilityPath = args[++i];
             }
             else if (arg == "--profile-catalog" && name == "export")
             {
@@ -305,10 +323,15 @@ internal static class Cli
             throw new UsageException("Option '--rebar-model-options' applies to scene JSON and HTML exports with '--rebar-catalog'.");
         if (reinforcementModelOptionsPath != null && outputPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
             throw new UsageException("The output file path must not be the same as the reinforcement model options.");
+        bool includeReferenceModels = referenceModels || referenceVisibilityPath != null;
+        if (includeReferenceModels && !sceneJson && !html)
+            throw new UsageException("Reference model options apply to DB1 scene JSON and HTML exports.");
+        if (referenceVisibilityPath != null && outputPath != null && AreSameFile(referenceVisibilityPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the reference visibility file.");
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
-            reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps);
+            reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, includeReferenceModels, referenceVisibilityPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -572,6 +595,8 @@ internal static class Cli
     {
         if (cmd.ProjectMetadata && doc is not Db1Document)
             throw new UsageException("Option '--project-metadata' applies to native model JSON.");
+        if (cmd.IncludeReferenceModels && doc is not Db1Document)
+            throw new UsageException("Reference model options apply to model databases (.db1).");
         if (doc is DrawingSnapshotDocument snapshot)
             return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
         if (doc is ProfileCatalogDocument catalog)
@@ -608,7 +633,9 @@ internal static class Cli
             RequireSceneOutputPath(cmd);
             var sceneResult = TdbSceneReader.Read(model, SceneOptions(cmd));
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
-            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd);
+            geometryWarnings.AddRange(sceneResult.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning &&
+                d.Code.StartsWith("reference-", StringComparison.Ordinal)).Select(d => d.Message));
+            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd));
         }
         else
         {
@@ -647,7 +674,8 @@ internal static class Cli
             throw new UsageException("HTML viewer export requires an output file path (e.g. 'tdbio export model.db1 viewer.html').");
     }
 
-    private static void WriteScene(TextWriter w, SceneDocument scene, IReadOnlyList<SceneDiagnostic> diagnostics, Command cmd)
+    private static void WriteScene(TextWriter w, SceneDocument scene, IReadOnlyList<SceneDiagnostic> diagnostics, Command cmd,
+        IReadOnlyList<string>? referenceInputs = null)
     {
         if (diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
             throw new InvalidDataException(error.Message);
@@ -665,7 +693,8 @@ internal static class Cli
                     System.Text.Json.JsonSerializer.Serialize(fs, scene, options);
                 }
                 else SceneJson.Save(scene, tmp);
-            }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath, cmd.ReinforcementModelOptionsPath);
+            }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath,
+                cmd.ReinforcementModelOptionsPath, referenceInputs);
         }
         else if (cmd.Indent)
         {
@@ -682,6 +711,13 @@ internal static class Cli
     private static TdbSceneOptions SceneOptions(Command cmd)
     {
         var options = new TdbSceneOptions { ModelKey = Path.GetFileNameWithoutExtension(cmd.Path) };
+        if (cmd.IncludeReferenceModels)
+        {
+            options.IncludeReferenceModels = true;
+            options.ReferenceModelDirectory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path));
+            if (cmd.ReferenceVisibilityPath is { } visibility)
+                options.VisibleReferenceModelGuids = ReferenceModelVisibility.ReadVisibleGuids(File.ReadAllBytes(visibility));
+        }
         if (cmd.ProfileCatalogPath is { } path)
             options.ProfileCatalog = TdbFile.Open(path) as ProfileCatalogDocument
                 ?? throw new WrongKindException("Option '--profile-catalog' needs a supported profile catalog.");
@@ -694,6 +730,18 @@ internal static class Cli
                 ? modelOptions
                 : throw new WrongKindException("Option '--rebar-model-options' needs an EnvModelOptions database.");
         return options;
+    }
+
+    private static IReadOnlyList<string>? ReferenceInputs(TeklaModel model, Command cmd)
+    {
+        if (!cmd.IncludeReferenceModels || cmd.OutputPath == null) return null;
+        string directory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path))!;
+        var inputs = model.ReferenceModels.SelectMany(reference => model.GetReferenceModelRevisions(reference.Id))
+            .Where(revision => revision.IsCurrentRevision)
+            .Select(revision => revision.CachedTrimBimRelativePath)
+            .OfType<string>().Select(path => Path.Combine(directory, path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (cmd.ReferenceVisibilityPath is { } visibility) inputs.Add(visibility);
+        return inputs;
     }
 
     private static IReadOnlyList<string> ExportNativeJson(TextWriter w, Command cmd,
@@ -771,7 +819,7 @@ internal static class Cli
 
     private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
         string? catalogPath = null, string? shapeCatalogPath = null, string? reinforcementCatalogPath = null,
-        string? reinforcementModelOptionsPath = null)
+        string? reinforcementModelOptionsPath = null, IReadOnlyList<string>? referenceInputs = null)
     {
         CheckInputPaths();
 
@@ -818,6 +866,8 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
             if (reinforcementModelOptionsPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
                 throw new UsageException("The output file path must not be the same as the reinforcement model options.");
+            if (referenceInputs?.Any(path => AreSameFile(path, outputPath)) == true)
+                throw new UsageException("The output file path must not be the same as a reference cache or visibility file.");
             if (shapeCatalogPath is { } root && File.Exists(outputPath) &&
                 (OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")))
                 throw new UsageException("The output file path must not be the same as a shape catalog file.");

@@ -28,6 +28,21 @@ public sealed class TdbSceneOptions
     /// </summary>
     public bool GenerateGeometry { get; set; } = true;
 
+    /// <summary>Includes external reference models from their saved TrimBIM caches. Default is false.</summary>
+    public bool IncludeReferenceModels { get; set; }
+
+    /// <summary>
+    /// Folder containing the reference model cache directory. Null uses the DB1 input folder.
+    /// Supply a folder when reading references from an in-memory model.
+    /// </summary>
+    public string? ReferenceModelDirectory { get; set; }
+
+    /// <summary>
+    /// Reference object GUIDs visible in a caller-selected user settings file. Null includes all saved references.
+    /// Use <see cref="ReferenceModelVisibility.ReadVisibleGuids(ReadOnlySpan{byte})"/> to read the file.
+    /// </summary>
+    public IReadOnlySet<Guid>? VisibleReferenceModelGuids { get; set; }
+
     /// <summary>Optional catalog for fixed section geometry and rectangular proxy dimensions by exact profile name.</summary>
     public ProfileCatalogDocument? ProfileCatalog { get; set; }
 

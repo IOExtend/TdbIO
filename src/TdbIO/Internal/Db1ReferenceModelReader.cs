@@ -147,7 +147,7 @@ internal static class Db1ReferenceModelReader
         return extension switch
         {
             ".ifc" or ".ifczip" => $"datastorage/ref/{hash}.ifczip",
-            ".dwg" or ".skp" => $"datastorage/ref/{hash}{extension}",
+            ".dwg" or ".dxf" or ".skp" or ".obj" => $"datastorage/ref/{hash}{extension}",
             _ => null,
         };
     }

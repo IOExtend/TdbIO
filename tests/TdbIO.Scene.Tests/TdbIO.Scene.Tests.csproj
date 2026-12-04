@@ -23,6 +23,7 @@
     <Compile Include="..\TdbIO.Tests\Synthetic.Container.cs" Link="Synthetic.Container.cs" />
     <Compile Include="..\TdbIO.Tests\Synthetic.Tables.cs" Link="Synthetic.Tables.cs" />
     <Compile Include="..\TdbIO.Tests\Synthetic.TrimBim.cs" Link="Synthetic.TrimBim.cs" />
+    <Compile Include="..\TdbIO.Tests\Synthetic.ReferenceScene.cs" Link="Synthetic.ReferenceScene.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(BuildNativeCoreOnly)' != 'true'">

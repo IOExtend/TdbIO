@@ -81,6 +81,29 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ExportsOnlyReferencesVisibleInTheSelectedFileAndProtectsTheirCache()
+    {
+        string db = File("host.db1", ReferenceScenePayload());
+        string refFolder = Path.Combine(_folder, "datastorage", "ref");
+        Directory.CreateDirectory(refFolder);
+        string cache = Path.Combine(refFolder, $"{ReferenceSceneHash}.trb");
+        byte[] trb = TrimBimScenePayload();
+        System.IO.File.WriteAllBytes(cache, trb);
+        string settings = File("xs_user.local", Ascii($"REFE {FirstReferenceGuid:D} 1\nREFE {SecondReferenceGuid:D} 0\n"));
+        var visible = Run("export", db, "--scene-json", "--reference-visibility", settings);
+        Assert.Equal(Cli.ExitOk, visible.Exit);
+        Assert.Empty(visible.Err);
+        using var json = JsonDocument.Parse(visible.Out);
+        var models = json.RootElement.GetProperty("Models");
+        Assert.Equal(2, models.GetArrayLength());
+        Assert.EndsWith(FirstReferenceGuid.ToString("D"), models[1].GetProperty("Key").GetString());
+        var overwrite = Run("export", db, cache, "--scene-json", "--reference-models");
+        Assert.Equal(Cli.ExitUsage, overwrite.Exit);
+        Assert.Contains("reference cache", overwrite.Err);
+        Assert.Equal(trb, System.IO.File.ReadAllBytes(cache));
+    }
+
+    [Fact]
     public void HistoryJsonIncludesLinksAndKeepsPrivateColumnsOut()
     {
         string file = File("history.db", HistoryChangeTests.Database());

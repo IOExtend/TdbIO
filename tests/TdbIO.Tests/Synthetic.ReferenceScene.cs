@@ -1,0 +1,88 @@
+using System.Buffers.Binary;
+
+namespace TdbIO.Tests;
+
+internal static partial class Synthetic
+{
+    internal static readonly Guid FirstReferenceGuid = new("f4459dee-0dd7-46db-8c95-da1fba64e050");
+    internal static readonly Guid SecondReferenceGuid = new("5ba5dc8e-75f3-4342-8429-456a65b4cf65");
+    internal static readonly string ReferenceSceneHash = new('b', 40);
+
+    internal static byte[] ReferenceScenePayload()
+    {
+        string otherHash = new('c', 40);
+        return Gzip(Db1TablesPayload([
+            Db1Section(null, 4, [1]),
+            Db1Section(55, 361, [1], (4, Reference(11, 51, 2), 5, 8),
+                (4, Reference(12, 52, 0.5), 5, 8)),
+            Db1Section(1, 72, [1], (4, Object(11, FirstReferenceGuid), 5, 8),
+                (4, Object(12, SecondReferenceGuid), 5, 8)),
+            Db1Section(3, 40, [1], (4, Coordinates(11, 21, 1000, 2000), 5, 8),
+                (4, Coordinates(12, 22, -4000, 5000), 5, 8)),
+            Db1Section(47, 52, [1], (4, Axes(21, rotate: true), 5, 8),
+                (4, Axes(22, rotate: false), 5, 8)),
+            Db1Section(102, 60, [1], (4, Revisions(51, 31, 32), 5, 8),
+                (4, Revisions(52, 33), 5, 8)),
+            Db1Section(123, 142, [1], (4, Revision(31, ReferenceSceneHash), 5, 8),
+                (4, Revision(32, otherHash), 5, 8), (4, Revision(33, ReferenceSceneHash), 5, 8)),
+        ]));
+    }
+
+    private static byte[] Reference(int id, int list, double scale)
+    {
+        var body = new byte[361];
+        Le32(id).CopyTo(body, 0);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(8), scale);
+        Ascii("missing-source/reference.ifc").CopyTo(body, 20);
+        Le32(list).CopyTo(body, 276);
+        Ascii(ReferenceSceneHash).CopyTo(body, 280);
+        return body;
+    }
+
+    private static byte[] Object(int id, Guid guid)
+    {
+        var body = new byte[72];
+        Le32(id).CopyTo(body, 0);
+        guid.ToByteArray(bigEndian: true).CopyTo(body, 12);
+        Le32(48).CopyTo(body, 28);
+        return body;
+    }
+
+    private static byte[] Coordinates(int id, int axes, double x, double y)
+    {
+        var body = new byte[40];
+        Le32(id).CopyTo(body, 0);
+        Le32(axes).CopyTo(body, 4);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(8), x);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(16), y);
+        return body;
+    }
+
+    private static byte[] Axes(int id, bool rotate)
+    {
+        var body = new byte[52];
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(rotate ? 8 : 0), 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(rotate ? 24 : 32), rotate ? -1 : 1);
+        Le32(id).CopyTo(body, 48);
+        return body;
+    }
+
+    private static byte[] Revisions(int id, params int[] revisions)
+    {
+        var body = new byte[60];
+        Le32(id).CopyTo(body, 0);
+        Le32(revisions.Length).CopyTo(body, 8);
+        for (int i = 0; i < revisions.Length; i++)
+            Le32(revisions[i]).CopyTo(body, 20 + i * sizeof(int));
+        return body;
+    }
+
+    private static byte[] Revision(int id, string hash)
+    {
+        var body = new byte[142];
+        Le32(id).CopyTo(body, 0);
+        Ascii(hash).CopyTo(body, 4);
+        Ascii("reference.ifc").CopyTo(body, 60);
+        return body;
+    }
+}

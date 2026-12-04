@@ -1,0 +1,80 @@
+using IOScene;
+using TdbIO.Tests;
+using Xunit;
+
+namespace TdbIO.Scene.Tests;
+
+public sealed class TdbSceneReferenceTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("tdbio-references-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public void IncludesTwoPlacementsOfTheCurrentRevisionWithOneSharedMesh()
+    {
+        string path = CreateInput();
+        var host = TdbSceneReader.Read(path);
+        Assert.Single(host.Document.Models);
+        Assert.Empty(host.Document.Instances);
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(3, scene.Models.Count);
+        Assert.Single(scene.Geometries);
+        foreach (var model in scene.Models.Skip(1))
+            Assert.Equal("ifc", model.SourceFormat);
+        var first = scene.Models.Single(m => m.Key.EndsWith(Synthetic.FirstReferenceGuid.ToString("D"), StringComparison.Ordinal));
+        var second = scene.Models.Single(m => m.Key.EndsWith(Synthetic.SecondReferenceGuid.ToString("D"), StringComparison.Ordinal));
+        var firstObject = scene.Elements.Single(e => e.ModelId == first.Id && e.IfcGuid == "0000000000000000000001");
+        var secondObject = scene.Elements.Single(e => e.ModelId == second.Id && e.IfcGuid == firstObject.IfcGuid);
+        var a = Assert.Single(scene.Instances, i => i.ElementId == firstObject.Id);
+        var b = Assert.Single(scene.Instances, i => i.ElementId == secondObject.Id);
+        Assert.Equal(a.GeometryId, b.GeometryId);
+        Assert.Equal(new Vector3d(1, 104, 0), a.Transform?.Apply(Vector3d.UnitX));
+        Assert.Equal(new Vector3d(21.5, 5, 0), b.Transform?.Apply(Vector3d.UnitX));
+        Assert.Equal(0, result.PartCount);
+    }
+
+    [Fact]
+    public void AppliesVisibilityAndKeepsObjectsWhenGeometryIsDisabled()
+    {
+        string path = CreateInput();
+        var options = new TdbSceneOptions
+        {
+            IncludeReferenceModels = true, GenerateGeometry = false,
+            VisibleReferenceModelGuids = new HashSet<Guid> { Synthetic.SecondReferenceGuid },
+        };
+        var result = TdbSceneReader.Read(path, options);
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(2, result.Document.Models.Count);
+        Assert.EndsWith(Synthetic.SecondReferenceGuid.ToString("D"), result.Document.Models[1].Key);
+        Assert.Contains(result.Document.Elements, e => e.ModelId == result.Document.Models[1].Id && e.IfcGuid != null);
+        Assert.Empty(result.Document.Geometries);
+        Assert.Empty(result.Document.Instances);
+    }
+
+    [Fact]
+    public void ReportsMissingCurrentCachesWithoutReadingAnEarlierRevision()
+    {
+        string path = CreateInput(writeCurrent: false);
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        Assert.Single(result.Document.Models);
+        Assert.Equal(2, result.Diagnostics.Count);
+        Assert.All(result.Diagnostics, d => Assert.Equal("reference-cache", d.Code));
+    }
+
+    private string CreateInput(bool writeCurrent = true)
+    {
+        string path = Path.Combine(_directory, "host.db1");
+        File.WriteAllBytes(path, Synthetic.ReferenceScenePayload());
+        string cache = Path.Combine(_directory, "datastorage", "ref");
+        Directory.CreateDirectory(cache);
+        if (writeCurrent)
+            File.WriteAllBytes(Path.Combine(cache, $"{Synthetic.ReferenceSceneHash}.trb"), Synthetic.TrimBimScenePayload());
+        else
+            File.WriteAllBytes(Path.Combine(cache, new string('c', 40) + ".trb"), Synthetic.TrimBimScenePayload());
+        return path;
+    }
+}

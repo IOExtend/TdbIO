@@ -15,7 +15,7 @@ namespace TdbIO.Scene;
 /// <see cref="TdbSceneResult.GeometryDiagnostics"/> reports default proxy dimensions
 /// and parts without a mesh.
 /// </summary>
-public static class TdbSceneReader
+public static partial class TdbSceneReader
 {
     private const int ModelId = 1;
 
@@ -67,6 +67,13 @@ public static class TdbSceneReader
     {
         model.ValidateFiniteNumbers();
         options ??= new TdbSceneOptions();
+        string? referenceDirectory = options.ReferenceModelDirectory;
+        if (options.IncludeReferenceModels)
+        {
+            referenceDirectory ??= path is not null ? Path.GetDirectoryName(Path.GetFullPath(path))
+                : throw new ArgumentException("A reference model directory is required when reading an in-memory model.", nameof(options));
+            referenceDirectory = Path.GetFullPath(referenceDirectory!);
+        }
         var scene = new SceneDocument { Title = key };
 
         scene.Models.Add(new SceneModel
@@ -895,7 +902,10 @@ public static class TdbSceneReader
             }
         }
 
-        var diagnostics = scene.Validate();
+        var diagnostics = new List<SceneDiagnostic>();
+        if (options.IncludeReferenceModels)
+            AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
+        diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,

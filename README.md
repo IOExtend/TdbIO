@@ -128,6 +128,10 @@ tdbio export model.db1 model.json --project-metadata
 # Export to neutral IOScene JSON
 tdbio export model.db1 model.scene.json --scene-json
 
+# Include saved external reference caches, or select visibility from one settings file
+tdbio export model.db1 model.scene.json --reference-models
+tdbio export model.db1 model.html --reference-visibility xs_user.name
+
 # Export TrimBIM polygon meshes and curves
 tdbio export reference.trb reference.scene.json --scene-json
 tdbio export reference.trb reference.html

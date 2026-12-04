@@ -31,7 +31,11 @@ public static partial class TrimBimSceneReader
     public static TrimBimSceneResult Read(TrimBimDocument document, string modelKey, double metresPerUnit = 1)
         => Convert(document, modelKey, null, metresPerUnit);
 
-    private static TrimBimSceneResult Convert(TrimBimDocument document, string key, string? path, double metresPerUnit)
+    internal static TrimBimSceneResult ReadReference(TrimBimDocument document, string key, bool generateGeometry)
+        => Convert(document, key, null, metresPerUnit: 1, generateGeometry);
+
+    private static TrimBimSceneResult Convert(TrimBimDocument document, string key, string? path, double metresPerUnit,
+        bool generateGeometry = true)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrEmpty(key);
@@ -60,6 +64,12 @@ public static partial class TrimBimSceneReader
                 SourceId = globalId, IfcGuid = globalId,
                 Name = globalId ?? string.Create(CultureInfo.InvariantCulture, $"Object {index + 1}"),
             });
+        }
+
+        if (!generateGeometry)
+        {
+            diagnostics.AddRange(scene.Validate());
+            return new TrimBimSceneResult(scene, diagnostics);
         }
 
         var meshIds = new HashSet<int>();

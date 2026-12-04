@@ -528,7 +528,7 @@ An entry is marked `IsCurrentRevision` when its stored hash uniquely matches
 that value in the model's own revision list.
 Each revision includes its saved file name, import time and source file
 modification time. The times are in UTC. `CachedRelativePath` gives the path
-relative to the model folder for IFC, IFCZIP, DWG and SKP revisions with a
+relative to the model folder for IFC, IFCZIP, DWG, DXF, SKP and OBJ revisions with a
 supported hash. IFC inputs use the cache extension `.ifczip`.
 `CachedTrimBimRelativePath` gives the expected `.trb` path for the same revision.
 Open an available cache file explicitly using `TdbFile.Open`.
@@ -1273,6 +1273,16 @@ of axial separation at any vertex.
 | `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions, optional `ShapeCatalog` for items, optional `ReinforcementCatalog` for supported bars and groups, and optional `ReinforcementModelOptions` for supported plane-cut bars. |
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `BentReinforcementGroupCount`, `BoltPassageGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
+
+Set `TdbSceneOptions.IncludeReferenceModels` to include saved external references in a DB1 scene.
+The adapter uses the current revision's local TrimBIM cache and applies the saved
+scale, axes and origin. Repeated placements use separate scene models and share
+the converted geometry from the common cache. Missing caches and unresolved
+placements are reported in `Diagnostics`. Set `ReferenceModelDirectory` when passing
+a `TeklaModel` from memory, or to override the database folder used by `Read(path)`.
+`VisibleReferenceModelGuids` optionally filters the set of placements by the visible
+GUIDs from a caller-selected `xs_user.*` file. The CLI exposes these options as
+`--reference-models` and `--reference-visibility <file>` for scene JSON and HTML.
 
 When `IncludeBolts` and `GenerateGeometry` are enabled, the adapter draws confirmed axis passages
 from `ModelBolt.ResolvePassages(profileCatalog)` as individual line segments in metres.
