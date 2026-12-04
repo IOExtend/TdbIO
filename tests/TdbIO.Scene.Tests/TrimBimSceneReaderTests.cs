@@ -7,6 +7,36 @@ namespace TdbIO.Scene.Tests;
 public sealed class TrimBimSceneReaderTests
 {
     [Fact]
+    public void ShowsSavedImportMetadataAndNamesTheSceneProducer()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimImportPayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "import.trb");
+        Assert.Empty(result.Diagnostics);
+        var root = Assert.Single(result.Document.Elements);
+        Assert.StartsWith("TdbIO.Scene ", Assert.Single(result.Document.Models).Producer);
+        var set = Assert.Single(result.Document.PropertySets);
+        Assert.Equal(set.Id, Assert.Single(root.PropertySetIds));
+        Assert.Equal("Import metadata", set.Name);
+        Assert.Equal(4, set.Properties.Select(property => property.Key).Distinct().Count());
+        var names = set.Properties.Where(property => property.Name == "PluginName").ToArray();
+        Assert.Equal(new[] { SceneValue.FromText("Probe.dll"), SceneValue.FromText("") }, names.Select(p => p.Value));
+    }
+
+    [Fact]
+    public void WarnsWhenOptionalImportMetadataIsMalformed()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimImportPayload(malformedName: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "import.trb");
+        var warning = Assert.Single(result.Diagnostics);
+        Assert.Equal(SceneSeverity.Warning, warning.Severity);
+        Assert.Equal("trimbim-import-metadata", warning.Code);
+        Assert.Single(result.Document.Models);
+        Assert.Empty(result.Document.PropertySets);
+    }
+
+    [Fact]
     public void UsesSpatialStoreysAndKeepsSeparateAssemblyParents()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimStoreyPayload());

@@ -5,6 +5,20 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
+    internal static byte[] TrimBimImportPayload(bool malformedName = false)
+        => Concat(Le32(24), Ascii("TRB8"), [14, 0, 12, 0, 4, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0],
+            Le32(16), Le32(8), Le32(24), Le32(3), Le32(12), Le32(8), Le32(4), Le32(0),
+            TrimBimPointers(8, Attribute("PluginName", "Probe.dll", malformedName),
+                Attribute("PluginVersion", "2.7 样\t"), Attribute("TrimBimConverter", "2026.9"),
+                Attribute("PluginName", "")));
+
+    private static byte[] Attribute(string name, string value, bool malformed = false)
+    {
+        byte[] nameString = TrimBimString(name);
+        return Concat([8, 0, 12, 0, 4, 0, 8, 0], Le32(8), Le32(malformed ? 16384 : 8),
+            Le32(4 + nameString.Length), nameString, TrimBimString(value));
+    }
+
     internal static byte[] TrimBimStoreyPayload()
     {
         byte[] header = Concat(Le32(20), Ascii("TRB8"), [6, 0, 8, 0, 4, 0, 0, 0, 0, 0, 0, 0],
@@ -139,11 +153,13 @@ internal static partial class Synthetic
     }
 
     private static byte[] TrimBimStrings(params string[] texts)
-        => TrimBimPointers(0, texts.Select(text =>
-        {
-            byte[] value = Encoding.UTF8.GetBytes(text);
-            return Concat(Le32(value.Length), value, new byte[4 - value.Length % 4]);
-        }).ToArray());
+        => TrimBimPointers(0, texts.Select(TrimBimString).ToArray());
+
+    private static byte[] TrimBimString(string text)
+    {
+        byte[] value = Encoding.UTF8.GetBytes(text);
+        return Concat(Le32(value.Length), value, new byte[4 - value.Length % 4]);
+    }
 
     private static byte[] TrimBimPointers(int targetOffset, params byte[][] values)
     {

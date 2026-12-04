@@ -35,8 +35,32 @@ public sealed class TrimBimDocumentTests
         Assert.Empty(document.ReadObjectLabels());
         Assert.Empty(document.ReadPropertySets());
         Assert.Empty(document.ReadObjectRelations());
+        Assert.Empty(document.ReadImportMetadata());
         Assert.Empty(document.ReadPolygonMeshes());
         Assert.Empty(document.ReadPolygonMeshInstances());
+    }
+
+    [Fact]
+    public void PreservesImportAttributeOrderDuplicateNamesAndEmptyValues()
+    {
+        using var stream = new MemoryStream(TrimBimImportPayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        Assert.Equal(new[]
+        {
+            new TrimBimImportAttribute("PluginName", "Probe.dll"),
+            new TrimBimImportAttribute("PluginVersion", "2.7 样\t"),
+            new TrimBimImportAttribute("TrimBimConverter", "2026.9"),
+            new TrimBimImportAttribute("PluginName", ""),
+        }, document.ReadImportMetadata().ToArray());
+    }
+
+    [Fact]
+    public void RejectsAnImportAttributeNameOutsideTheCache()
+    {
+        using var stream = new MemoryStream(TrimBimImportPayload(malformedName: true));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadImportMetadata().ToArray());
+        Assert.IsType<long>(error.Data["Offset"]);
     }
 
     [Theory]

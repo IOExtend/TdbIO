@@ -53,6 +53,7 @@ public static partial class TrimBimSceneReader
             Id = modelId, Key = key, Name = key, Path = path, SourceFormat = "trb",
             SourceLengthUnit = metresPerUnit == 1 ? "m" : null,
             Application = "Tekla Structures",
+            Producer = TdbSceneReader.Producer,
         });
         scene.Elements.Add(new SceneElement { Id = rootId, ModelId = modelId, Kind = SceneNodeKind.Model, Name = key });
         var placements = document.ReadObjectPlacements().ToArray();
@@ -95,6 +96,7 @@ public static partial class TrimBimSceneReader
         AddPropertySets(scene, document);
         AddGroupMemberships(scene, groupMembers);
         AddCoordinateReferences(scene, document);
+        AddImportMetadata(scene, document, diagnostics);
 
         if (!generateGeometry)
         {

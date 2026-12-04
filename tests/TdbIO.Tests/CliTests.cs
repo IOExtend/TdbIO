@@ -58,6 +58,44 @@ public sealed class CliTests : IDisposable
         using var json = JsonDocument.Parse(stdout);
         Assert.Equal("TrimBim", json.RootElement.GetProperty("kind").GetString());
         Assert.Equal(1, json.RootElement.GetProperty("objectGuids").GetInt32());
+        Assert.False(json.RootElement.TryGetProperty("importMetadata", out _));
+    }
+
+    [Fact]
+    public void InfoShowsSavedTrimBimImportMetadata()
+    {
+        string file = File("import.trb", TrimBimImportPayload());
+        var (exit, stdout, stderr) = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var json = JsonDocument.Parse(stdout);
+        var entries = json.RootElement.GetProperty("importMetadata").EnumerateArray();
+        Assert.Collection(entries,
+            e => AssertEntry(e, "PluginName", "Probe.dll"),
+            e => AssertEntry(e, "PluginVersion", "2.7 样\t"),
+            e => AssertEntry(e, "TrimBimConverter", "2026.9"),
+            e => AssertEntry(e, "PluginName", ""));
+        var text = Run("info", file);
+        Assert.Equal(Cli.ExitOk, text.Exit);
+        Assert.Contains(@"PluginVersion=2.7 样\x09", text.Out);
+
+        static void AssertEntry(JsonElement element, string name, string value)
+        {
+            Assert.Equal(name, element.GetProperty("name").GetString());
+            Assert.Equal(value, element.GetProperty("value").GetString());
+        }
+    }
+
+    [Fact]
+    public void InfoReportsMalformedTrimBimImportMetadata()
+    {
+        string file = File("import.trb", TrimBimImportPayload(malformedName: true));
+        var (exit, stdout, stderr) = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitInput, exit);
+        Assert.Contains("offset", stderr);
+        using var json = JsonDocument.Parse(stdout);
+        Assert.Equal("TrimBim", json.RootElement.GetProperty("kind").GetString());
+        Assert.False(json.RootElement.TryGetProperty("importMetadata", out _));
     }
 
     [Fact]

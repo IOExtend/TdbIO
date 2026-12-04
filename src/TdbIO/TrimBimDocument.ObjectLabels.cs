@@ -90,6 +90,10 @@ public sealed partial class TrimBimDocument
         return Bytes.LengthDelimitedText(bytes, start, length, TrimBimStringEncoding);
     }
 
+    private static string? ReadTrimBimStringField(ReadOnlySpan<byte> bytes, long table, int index)
+        => ReadTableField(bytes, table, index) is long field
+            ? ReadTrimBimString(bytes, FollowOffset(bytes, field)) : null;
+
     private string? ReadLabelString(string[] strings, long indexOffset)
     {
         if (strings.Length == 0) return null;

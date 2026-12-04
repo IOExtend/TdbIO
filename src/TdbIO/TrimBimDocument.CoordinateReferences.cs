@@ -46,9 +46,7 @@ public sealed partial class TrimBimDocument
 
     private string? ReadCoordinateString(long table, int index)
     {
-        var bytes = Payload.Span;
-        if (ReadTableField(bytes, table, index) is not long field) return null;
-        string value = ReadTrimBimString(bytes, FollowOffset(bytes, field));
-        return value.Length == 0 ? null : value;
+        string? value = ReadTrimBimStringField(Payload.Span, table, index);
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 }

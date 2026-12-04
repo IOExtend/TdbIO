@@ -348,6 +348,7 @@ internal static class Cli
     private static string? Info(TextWriter w, TdbDocument doc, bool json, List<string> infoWarnings)
     {
         var fields = new List<KeyValuePair<string, object?>>();
+        TrimBimImportAttribute[] importMetadata = [];
         void Add(string key, object? value) => fields.Add(new(key, value));
 
         string? error = null;
@@ -433,6 +434,14 @@ internal static class Cli
                 break;
             case TrimBimDocument trimBim:
                 Add("objectGuids", trimBim.ObjectGuidCount);
+                try
+                {
+                    importMetadata = trimBim.ReadImportMetadata().ToArray();
+                }
+                catch (InvalidDataException e)
+                {
+                    error = e.Message;
+                }
                 break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
@@ -481,11 +490,15 @@ internal static class Cli
             Output.WriteJson(w, j =>
             {
                 Output.WriteProperties(j, fields);
+                if (importMetadata.Length > 0)
+                    Output.WriteObjects(j, "importMetadata", ["name", "value"], importMetadata.Select(a => new object?[] { a.Name, a.Value }));
                 Output.WriteProperties(j, [new("warnings", (string[])[.. doc.Warnings, .. infoWarnings])]);
             });
         }
         else
         {
+            if (importMetadata.Length > 0)
+                Add("importMetadata", importMetadata.Select(attribute => $"{attribute.Name}={attribute.Value}"));
             Add("warnings", doc.Warnings.Count + infoWarnings.Count);
             Output.WriteFields(w, fields);
         }

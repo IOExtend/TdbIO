@@ -5,6 +5,32 @@ namespace TdbIO.Scene;
 
 public static partial class TrimBimSceneReader
 {
+    private static void AddImportMetadata(SceneDocument scene, TrimBimDocument document, List<SceneDiagnostic> diagnostics)
+    {
+        TrimBimImportAttribute[] attributes;
+        try
+        {
+            attributes = document.ReadImportMetadata().ToArray();
+        }
+        catch (InvalidDataException error)
+        {
+            diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "trimbim-import-metadata", error.Message));
+            return;
+        }
+        if (attributes.Length == 0) return;
+
+        const string key = "trimbim:import";
+        var set = new ScenePropertySet { Id = scene.PropertySets.Count + 1, Key = key, Name = "Import metadata" };
+        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var attribute in attributes)
+        {
+            string propertyKey = PropertyKey(key, attribute.Name, occurrences);
+            set.Properties.Add(new SceneProperty { Key = propertyKey, Name = attribute.Name, Value = SceneValue.FromText(attribute.Value) });
+        }
+        scene.PropertySets.Add(set);
+        scene.Elements[0].PropertySetIds.Add(set.Id);
+    }
+
     private static void AddGroupMemberships(SceneDocument scene, ILookup<int, int> groupMembers)
     {
         foreach (var members in groupMembers)
@@ -45,10 +71,7 @@ public static partial class TrimBimSceneReader
             foreach (var property in source.Properties)
             {
                 if (ConvertProperty(property, units) is not SceneValue value) continue;
-                int occurrence = occurrences.GetValueOrDefault(property.Name) + 1;
-                occurrences[property.Name] = occurrence;
-                string key = $"{set.Key}:{Uri.EscapeDataString(property.Name)}";
-                if (occurrence > 1) key = string.Create(CultureInfo.InvariantCulture, $"{key}:{occurrence}");
+                string key = PropertyKey(set.Key, property.Name, occurrences);
                 set.Properties.Add(new SceneProperty { Name = property.Name, Key = key, Value = value });
             }
             if (set.Properties.Count == 0) continue;
@@ -56,6 +79,14 @@ public static partial class TrimBimSceneReader
             foreach (int index in source.ObjectIndices.Distinct())
                 scene.Elements[index + 1].PropertySetIds.Add(set.Id);
         }
+    }
+
+    private static string PropertyKey(string scope, string name, Dictionary<string, int> occurrences)
+    {
+        int occurrence = occurrences.GetValueOrDefault(name) + 1;
+        occurrences[name] = occurrence;
+        string key = $"{scope}:{Uri.EscapeDataString(name)}";
+        return occurrence == 1 ? key : string.Create(CultureInfo.InvariantCulture, $"{key}:{occurrence}");
     }
 
     private static SceneValue? ConvertProperty(TrimBimProperty property,

@@ -552,6 +552,9 @@ units to the source unit and to coherent SI.
 conversion parameters, including the CRS description and map unit when stored.
 Map origin coordinates use the saved map unit. A missing direction defaults
 to the map's east axis.
+`ReadImportMetadata()` returns the saved importer fields in cache order.
+The values include the plugin name, plugin version and converter version
+when the cache records them. The model root exposes these fields in scenes.
 `ReadObjectRelations()` reads the parent and child placement indices and
 the stored relationship code. `IsHierarchy` covers codes 1–4. These include
 decomposition, spatial containment, nesting and assembly aggregation.
