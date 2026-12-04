@@ -4,29 +4,47 @@ namespace TdbIO;
 
 public sealed partial class TrimBimDocument
 {
-    private const int PolygonMeshVectorIndex = 6;
     private const int GeometryTransformSize = 48;
     private const int GeometryAppearanceSize = 20;
     private const int GeometryDescriptorSize = 32;
     private const int GeometryInstanceSize = 20;
-    private const uint PolygonMeshGeometryType = 1;
+    private const uint TexturedMeshType = 6;
+    private const uint MeshWithNormalsType = 7;
+    private static readonly GeometryLayout[] PolygonLayouts =
+    [
+        new(6, 1, "polygon mesh", 12),
+        new(12, TexturedMeshType, "textured mesh", 20),
+        new(13, MeshWithNormalsType, "mesh with normals", 24),
+    ];
+
+    private readonly record struct GeometryLayout(int VectorIndex, uint Type, string Name, int VertexSize = 0);
+    private readonly record struct GeometryGroup(GeometryLayout Layout, long Offset, uint Count, int FirstIndex);
 
     /// <summary>Enumerates the stored polygon meshes. Mesh vertices and contour indices are read on enumeration.</summary>
     /// <exception cref="InvalidDataException">The mesh tables, vertices or polygon indices are invalid.</exception>
     public IEnumerable<TrimBimPolygonMesh> ReadPolygonMeshes()
     {
-        var (geometryVectors, geometryVectorCount) = ReadGeometryVectors();
-        if (geometryVectorCount <= PolygonMeshVectorIndex) yield break;
-        var (meshes, meshCount) = ReadOffsetVector(geometryVectors, PolygonMeshVectorIndex, sizeof(uint));
-        for (int i = 0; i < meshCount; i++)
+        var (vectors, vectorCount) = ReadGeometryVectors();
+        foreach (var group in ReadGeometryGroups(vectors, vectorCount, PolygonLayouts))
         {
-            long mesh = FollowOffset(Payload.Span, meshes + sizeof(uint) * (long)i);
-            long vertexField = ReadTableField(Payload.Span, mesh, 2)
-                ?? throw FormatError.At("Missing TrimBIM mesh vertices", mesh);
-            long vertices = FollowOffset(Payload.Span, vertexField);
-            int vertexCount = (int)ReadVectorCount(Payload.Span, vertices, sizeof(float) * 3);
-            yield return new TrimBimPolygonMesh(i, vertexCount,
-                ReadMeshVertices(vertices + sizeof(uint), vertexCount), ReadPolygons(mesh, vertexCount));
+            int stride = group.Layout.VertexSize;
+            for (int i = 0; i < group.Count; i++)
+            {
+                long mesh = FollowOffset(Payload.Span, group.Offset + sizeof(uint) * (long)i);
+                long vertexField = ReadTableField(Payload.Span, mesh, 2)
+                    ?? throw FormatError.At("Missing TrimBIM mesh vertices", mesh);
+                long vertexVector = FollowOffset(Payload.Span, vertexField);
+                int vertexCount = (int)ReadVectorCount(Payload.Span, vertexVector, stride);
+                long vertices = vertexVector + sizeof(uint);
+                yield return new TrimBimPolygonMesh(group.FirstIndex + i, vertexCount,
+                    ReadMeshVectors(vertices, vertexCount, stride), ReadPolygons(mesh, vertexCount))
+                {
+                    TextureCoordinates = group.Layout.Type == TexturedMeshType
+                        ? ReadTextureCoordinates(vertices + 12, vertexCount, stride) : null,
+                    Normals = group.Layout.Type == MeshWithNormalsType
+                        ? ReadMeshVectors(vertices + 12, vertexCount, stride) : null,
+                };
+            }
         }
     }
 
@@ -34,19 +52,23 @@ public sealed partial class TrimBimDocument
     /// <exception cref="InvalidDataException">A geometry instance or a referenced table entry is invalid.</exception>
     public IEnumerable<TrimBimPolygonMeshInstance> ReadPolygonMeshInstances()
     {
-        foreach (var instance in ReadGeometryInstances(PolygonMeshVectorIndex, PolygonMeshGeometryType, "polygon mesh"))
+        foreach (var instance in ReadGeometryInstances(PolygonLayouts))
         {
             yield return new TrimBimPolygonMeshInstance(instance.ObjectIndex, instance.GeometryIndex,
-                instance.Origin, instance.AxisX, instance.AxisY) { Color = instance.Color };
+                instance.Origin, instance.AxisX, instance.AxisY)
+            {
+                Color = instance.Color,
+                TextureIndex = instance.TextureIndex,
+            };
         }
     }
 
     private IEnumerable<(int ObjectIndex, int GeometryIndex, ModelVector3D Origin, ModelVector3D AxisX,
-        ModelVector3D AxisY, TrimBimColor? Color)> ReadGeometryInstances(int vectorIndex, uint geometryType, string geometryName)
+        ModelVector3D AxisY, TrimBimColor? Color, int? TextureIndex)> ReadGeometryInstances(GeometryLayout[] layouts)
     {
         var (geometryVectors, geometryVectorCount) = ReadGeometryVectors();
-        if (geometryVectorCount <= vectorIndex) yield break;
-        var (_, geometryCount) = ReadOffsetVector(geometryVectors, vectorIndex, sizeof(uint));
+        var groups = ReadGeometryGroups(geometryVectors, geometryVectorCount, layouts).ToDictionary(g => g.Layout.Type);
+        if (groups.Count == 0) yield break;
         var (instances, instanceCount) = ReadOffsetVector(geometryVectors, index: 4, GeometryInstanceSize);
         if (instanceCount == 0) yield break;
 
@@ -54,29 +76,51 @@ public sealed partial class TrimBimDocument
         var (transforms, transformCount) = ReadOffsetVector(geometryVectors, index: 0, GeometryTransformSize);
         var (appearances, appearanceCount) = ReadOffsetVector(geometryVectors, index: 1, GeometryAppearanceSize);
         var (descriptors, descriptorCount) = ReadOffsetVector(geometryVectors, index: 3, GeometryDescriptorSize);
+        uint textureCount = groups.ContainsKey(TexturedMeshType)
+            ? ReadOffsetVector(geometryVectors, TextureVectorIndex, sizeof(uint)).Count : 0;
         for (int i = 0; i < instanceCount; i++)
         {
             long instance = instances + (long)i * GeometryInstanceSize;
             uint descriptorIndex = ReadBoundedIndex(instance + 8, descriptorCount, "geometry descriptor");
             long descriptor = descriptors + (long)descriptorIndex * GeometryDescriptorSize;
-            if (Bytes.U32(Payload.Span, descriptor) != geometryType) continue;
+            if (!groups.TryGetValue(Bytes.U32(Payload.Span, descriptor), out var group)) continue;
 
-            uint geometryIndex = ReadBoundedIndex(descriptor + 4, geometryCount, geometryName);
+            uint geometryIndex = ReadBoundedIndex(descriptor + 4, group.Count, group.Layout.Name);
             uint objectIndex = ReadBoundedIndex(instance + 4, placementCount, "object placement");
             uint transformIndex = ReadBoundedIndex(instance, transformCount, "geometry transform");
             long transform = transforms + (long)transformIndex * GeometryTransformSize;
-            yield return ((int)objectIndex, (int)geometryIndex,
+            var (color, textureIndex) = ReadInstanceAppearance(instance + 12, appearances, appearanceCount,
+                group.Layout.Type == TexturedMeshType, textureCount);
+            yield return ((int)objectIndex, group.FirstIndex + (int)geometryIndex,
                 ReadDoubleVector(Payload.Span, transform), ReadFloatVector(Payload.Span, transform + 24),
-                ReadFloatVector(Payload.Span, transform + 36), ReadInstanceColor(instance + 12, appearances, appearanceCount));
+                ReadFloatVector(Payload.Span, transform + 36), color, textureIndex);
         }
     }
 
-    private TrimBimColor? ReadInstanceColor(long indexOffset, long appearances, uint count)
+    private IEnumerable<GeometryGroup> ReadGeometryGroups(long vectors, uint vectorCount, GeometryLayout[] layouts)
     {
-        if (count == 0) return null;
+        int first = 0;
+        foreach (var layout in layouts)
+        {
+            if (vectorCount <= layout.VectorIndex) continue;
+            var (offset, count) = ReadOffsetVector(vectors, layout.VectorIndex, sizeof(uint));
+            yield return new GeometryGroup(layout, offset, count, first);
+            first += (int)count;
+        }
+    }
+
+    private (TrimBimColor? Color, int? TextureIndex) ReadInstanceAppearance(long indexOffset, long appearances,
+        uint count, bool includeTexture, uint textureCount)
+    {
+        if (count == 0) return default;
         uint index = ReadBoundedIndex(indexOffset, count, "geometry appearance");
-        uint rgba = Bytes.U32(Payload.Span, appearances + (long)index * GeometryAppearanceSize);
-        return new TrimBimColor((byte)rgba, (byte)(rgba >> 8), (byte)(rgba >> 16), (byte)(rgba >> 24));
+        long offset = appearances + (long)index * GeometryAppearanceSize;
+        uint rgba = Bytes.U32(Payload.Span, offset);
+        var color = new TrimBimColor((byte)rgba, (byte)(rgba >> 8), (byte)(rgba >> 16), (byte)(rgba >> 24));
+        int textureIndex = includeTexture ? Bytes.I32(Payload.Span, offset + 4) : -1;
+        if (textureIndex < -1 || (textureIndex >= 0 && (uint)textureIndex >= textureCount))
+            throw FormatError.At("Invalid TrimBIM texture index", offset + 4);
+        return (color, textureIndex < 0 ? null : textureIndex);
     }
 
     private (long Offset, uint Count) ReadGeometryVectors()
@@ -96,10 +140,22 @@ public sealed partial class TrimBimDocument
         return index;
     }
 
-    private IEnumerable<ModelVector3D> ReadMeshVertices(long offset, int count)
+    private IEnumerable<ModelVector3D> ReadMeshVectors(long offset, int count, int stride)
     {
         for (int i = 0; i < count; i++)
-            yield return ReadFloatVector(Payload.Span, offset + sizeof(float) * 3L * i);
+            yield return ReadFloatVector(Payload.Span, offset + (long)stride * i);
+    }
+
+    private IEnumerable<TrimBimTextureCoordinate> ReadTextureCoordinates(long offset, int count, int stride)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            long row = offset + (long)stride * i;
+            float u = Bytes.F32(Payload.Span, row), v = Bytes.F32(Payload.Span, row + 4);
+            if (!float.IsFinite(u) || !float.IsFinite(v))
+                throw FormatError.At("Non-finite TrimBIM texture coordinate", row);
+            yield return new TrimBimTextureCoordinate(u, v);
+        }
     }
 
     private IEnumerable<TrimBimPolygon> ReadPolygons(long mesh, int meshVertexCount)

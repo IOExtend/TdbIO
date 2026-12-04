@@ -108,6 +108,36 @@ public sealed class TrimBimDocumentTests
     }
 
     [Fact]
+    public void ReadsTheExtendedVertexLayoutsAndPreservesStoredInstanceOrder()
+    {
+        using var stream = new MemoryStream(TrimBimSurfacePayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var meshes = source.ReadPolygonMeshes().ToArray();
+        Assert.Equal(new[] { 0, 1, 2 }, meshes.Select(mesh => mesh.MeshIndex));
+        Assert.All(meshes, mesh => Assert.Equal(new ModelVector3D(0, 1, 0), mesh.Vertices.Last()));
+        Assert.Null(meshes[0].TextureCoordinates);
+        Assert.Null(meshes[0].Normals);
+        Assert.Equal(new TrimBimTextureCoordinate(0.25f, 0.75f), meshes[1].TextureCoordinates!.First());
+        Assert.All(meshes[2].Normals!, normal => Assert.Equal(new ModelVector3D(0, 0, -1), normal));
+        var instances = source.ReadPolygonMeshInstances().ToArray();
+        Assert.Equal(new[] { 2, 0, 1 }, instances.Select(instance => instance.MeshIndex));
+        Assert.Null(instances[0].TextureIndex);
+        Assert.Equal(0, instances[2].TextureIndex);
+        var texture = Assert.Single(source.ReadTextures());
+        Assert.Equal(0, texture.TextureIndex);
+        Assert.Equal(0x89, texture.ImageBytes.Span[0]);
+    }
+
+    [Fact]
+    public void RejectsAnOutOfRangeSurfaceTextureIndex()
+    {
+        using var stream = new MemoryStream(TrimBimSurfacePayload(textureIndex: 1));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var error = Assert.Throws<InvalidDataException>(() => source.ReadPolygonMeshInstances().ToArray());
+        Assert.Contains("texture index", error.Message);
+    }
+
+    [Fact]
     public void ReportsNonFiniteArcSweepAtItsByteOffset()
     {
         byte[] payload = TrimBimCurvePayload();

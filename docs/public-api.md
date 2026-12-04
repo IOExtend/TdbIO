@@ -547,6 +547,10 @@ Outer contours appear first, followed by hole contours. Each hole's
 `OuterContourIndex` identifies its zero-based outer contour in that mesh.
 Outer contours have a null `OuterContourIndex`. Vertices and indices are read
 on enumeration.
+Textured meshes expose `TextureCoordinates`. Meshes with saved vertex normals
+expose `Normals`. The mesh index runs through plain, textured and normal-bearing
+meshes in that order. Instances reference that combined index. A textured
+instance's `TextureIndex` identifies the image returned by `ReadTextures()`.
 `ReadPolygonMeshInstances()` links mesh definitions to object placements by
 their vector indices. An object can have several instances, and instances can
 share a mesh. Each instance supplies an origin and two directions in the
@@ -560,7 +564,7 @@ Arc parameters are stored in local coordinates with a sweep in radians.
 `ReadCurveSetInstances()` links a curve set to its object, local placement and color.
 `TrimBimSceneReader.Read(path)` in `TdbIO.Scene` converts polygon meshes and curve
 sets to an IOScene document. The adapter preserves shared meshes, holes,
-instance placement and RGBA, and uses source IFC GlobalIds for object identity
+instance placement, RGBA, vertex normals and embedded textures. It uses source IFC GlobalIds for object identity
 when available. It uses unambiguous aggregation and containment relationships
 for the scene tree. Scene export approximates circular arcs as line segments
 and displays coincident line endpoints as points.

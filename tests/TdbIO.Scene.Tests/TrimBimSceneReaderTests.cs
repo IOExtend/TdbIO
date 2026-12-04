@@ -7,6 +7,27 @@ namespace TdbIO.Scene.Tests;
 public sealed class TrimBimSceneReaderTests
 {
     [Fact]
+    public void KeepsUvAndNormalsAndBindsTheEmbeddedImage()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimSurfacePayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(document, "surfaces.trb");
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var texture = Assert.Single(scene.Textures);
+        Assert.Equal("image/png", texture.MimeType);
+        Assert.Equal(Assert.Single(document.ReadTextures()).ImageBytes.ToArray(), texture.Data);
+        var material = Assert.Single(scene.Materials);
+        Assert.Equal(texture.Id, material.TextureId);
+        var textured = Assert.Single(scene.Instances, instance => instance.MaterialId == material.Id);
+        var uvMesh = scene.Geometries.Single(geometry => geometry.Id == textured.GeometryId);
+        Assert.Equal(new Vector2d(0.25, 0.75), uvMesh.UVs![0]);
+        var normalMesh = Assert.Single(scene.Geometries, geometry => geometry.Normals != null);
+        Assert.Equal(new Vector3d(0, 0, -1), normalMesh.Normals![0]);
+        Assert.Equal(new[] { 0, 2, 1 }, normalMesh.Indices);
+    }
+
+    [Fact]
     public void PlacesStraightLinesSampledArcsAndPointsInTheScene()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload());

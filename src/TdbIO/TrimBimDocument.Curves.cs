@@ -8,6 +8,7 @@ public sealed partial class TrimBimDocument
     private const uint CurveSetGeometryType = 5;
     private const int LineSegmentSize = sizeof(float) * 6;
     private const int CircularArcSize = sizeof(float) * 11;
+    private static readonly GeometryLayout[] CurveLayouts = [new(CurveSetVectorIndex, CurveSetGeometryType, "curve set")];
 
     /// <summary>Enumerates the stored sets of lines and circular arcs in vector order.</summary>
     /// <exception cref="InvalidDataException">A curve table or its coordinates are invalid.</exception>
@@ -27,7 +28,7 @@ public sealed partial class TrimBimDocument
     /// <exception cref="InvalidDataException">A geometry instance or a referenced table entry is invalid.</exception>
     public IEnumerable<TrimBimCurveSetInstance> ReadCurveSetInstances()
     {
-        foreach (var instance in ReadGeometryInstances(CurveSetVectorIndex, CurveSetGeometryType, "curve set"))
+        foreach (var instance in ReadGeometryInstances(CurveLayouts))
         {
             yield return new TrimBimCurveSetInstance(instance.ObjectIndex, instance.GeometryIndex,
                 instance.Origin, instance.AxisX, instance.AxisY) { Color = instance.Color };

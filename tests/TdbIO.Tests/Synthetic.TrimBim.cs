@@ -4,6 +4,51 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
+    internal static byte[] TrimBimSurfacePayload(int textureIndex = 0)
+    {
+        byte[] header = Concat(
+            Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
+            Le32(12), Le32(8), Le32(24), Le32(3), Le32(12), Le32(8), Le32(4), Le32(0),
+            Le32(14), new byte[14 * sizeof(uint)], Le32(0));
+        const int emptyVector = 112;
+        for (int field = 56; field < emptyVector; field += 4)
+            Le32(emptyVector - field).CopyTo(header, field);
+
+        byte[] pose = Concat(new byte[24], Floats(1, 0, 0, 0, 1, 0));
+        byte[] image = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOoN/oPAALkAbHBlGKbAAAAAElFTkSuQmCC");
+        int offset = header.Length;
+        var vectors = new List<byte[]> { header };
+        AppendVector(36, Concat(Le32(1), Le32(1), new byte[12], pose));
+        AppendVector(56, Concat(Le32(1), pose));
+        AppendVector(60, Concat(Le32(1), [255, 255, 255, 255], Le32(textureIndex), new byte[12]));
+        AppendVector(68, Concat(Le32(3), Descriptor(1), Descriptor(6), Descriptor(7)));
+        AppendVector(72, Concat(Le32(3), Instance(2), Instance(0), Instance(1)));
+        AppendVector(76, Concat(Le32(1), Le32(12), [8, 0, 8, 0, 0, 0, 4, 0],
+            Le32(8), Le32(4), Le32(image.Length), image));
+        AppendVector(80, Mesh(Floats(0, 0, 0, 1, 0, 0, 0, 1, 0)));
+        AppendVector(104, Mesh(Floats(0, 0, 0, 0.25f, 0.75f, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1)));
+        AppendVector(108, Mesh(Floats(0, 0, 0, 0, 0, -1, 1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -1)));
+        return Concat(vectors.ToArray());
+
+        void AppendVector(int field, byte[] value)
+        {
+            Le32(offset - field).CopyTo(header, field);
+            vectors.Add(value);
+            offset += value.Length;
+        }
+
+        static byte[] Descriptor(int kind) => Concat(Le32(kind), new byte[28]);
+        static byte[] Instance(int descriptor) => Concat(new byte[8], Le32(descriptor), new byte[8]);
+
+        static byte[] Mesh(byte[] vertices) => Concat(
+            Le32(1), Le32(16), [10, 0, 16, 0, 4, 0, 0, 0, 12, 0, 0, 0],
+            Le32(12), Le32(12), Le32(0), Le32(40),
+            Le32(1), Le32(12), [6, 0, 8, 0, 4, 0, 0, 0],
+            Le32(8), Le32(4), Le32(3), [0, 0, 1, 0, 2, 0, 0, 0],
+            Le32(3), vertices);
+    }
+
     internal static byte[] TrimBimCurvePayload()
     {
         byte[] header = Concat(

@@ -66,6 +66,7 @@ public static partial class TrimBimSceneReader
         foreach (var mesh in document.ReadPolygonMeshes())
         {
             var vertices = mesh.Vertices.Select(Vector).ToArray();
+            var normals = mesh.Normals?.Select(Vector).ToArray();
             var outer = new List<ushort[]>();
             var holes = new Dictionary<int, List<ushort[]>>();
             foreach (var contour in mesh.Polygons)
@@ -84,7 +85,10 @@ public static partial class TrimBimSceneReader
             {
                 holes.TryGetValue(i, out var rings);
                 if (TrimBimMeshTriangulation.Triangulate(vertices, outer[i], rings) is { } face)
+                {
+                    if (normals != null) OrientFace(face, vertices, normals, outer[i]);
                     triangles.AddRange(face);
+                }
                 else
                     skipped++;
             }
@@ -100,16 +104,30 @@ public static partial class TrimBimSceneReader
             {
                 Id = id, Topology = SceneTopology.Triangles,
                 Vertices = metresPerUnit == 1 ? vertices : vertices.Select(v => v * metresPerUnit).ToArray(),
+                Normals = normals,
+                UVs = mesh.TextureCoordinates?.Select(uv => new Vector2d(uv.U, uv.V)).ToArray(),
                 Indices = triangles,
             });
         }
 
+        var textures = new Lazy<Dictionary<int, TrimBimTexture>>(() => document.ReadTextures().ToDictionary(t => t.TextureIndex));
+        var textureMaterials = new Dictionary<int, int?>();
         foreach (var instance in document.ReadPolygonMeshInstances())
         {
             int id = instance.MeshIndex + 1;
             if (!meshIds.Contains(id)) continue;
-            scene.Instances.Add(CreateInstance(id, placements[instance.ObjectIndex], instance.Origin,
-                instance.AxisX, instance.AxisY, instance.Color, metresPerUnit));
+            var placed = CreateInstance(id, placements[instance.ObjectIndex], instance.Origin,
+                instance.AxisX, instance.AxisY, instance.Color, metresPerUnit);
+            if (instance.TextureIndex is int texture)
+            {
+                if (!textureMaterials.TryGetValue(texture, out int? material))
+                {
+                    material = AddTextureMaterial(scene, textures.Value[texture], diagnostics);
+                    textureMaterials.Add(texture, material);
+                }
+                placed.MaterialId = material;
+            }
+            scene.Instances.Add(placed);
         }
         AddCurves(scene, document, placements, metresPerUnit);
         diagnostics.AddRange(scene.Validate());
@@ -126,6 +144,41 @@ public static partial class TrimBimSceneReader
         if (indices.Count > 1 && vertices[indices[^1]] == vertices[indices[0]])
             indices.RemoveAt(indices.Count - 1);
         return indices.ToArray();
+    }
+
+    private static void OrientFace(int[] face, Vector3d[] vertices, Vector3d[] normals, ushort[] contour)
+    {
+        var expected = Vector3d.Zero;
+        foreach (ushort i in contour) expected += normals[i];
+        var actual = Vector3d.Zero;
+        for (int i = 0; i < face.Length; i += 3)
+        {
+            Vector3d origin = vertices[face[i]];
+            actual += Vector3d.Cross(vertices[face[i + 1]] - origin, vertices[face[i + 2]] - origin);
+        }
+        if (Vector3d.Dot(actual, expected) >= 0) return;
+        for (int i = 0; i < face.Length; i += 3)
+            (face[i + 1], face[i + 2]) = (face[i + 2], face[i + 1]);
+    }
+
+    private static int? AddTextureMaterial(SceneDocument scene, TrimBimTexture texture, List<SceneDiagnostic> diagnostics)
+    {
+        ReadOnlySpan<byte> bytes = texture.ImageBytes.Span;
+        string? mime = bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
+            : bytes.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }) ? "image/jpeg" : null;
+        if (mime == null)
+        {
+            diagnostics.Add(new(SceneSeverity.Warning, "trimbim-texture-format",
+                string.Create(CultureInfo.InvariantCulture, $"TrimBIM texture {texture.TextureIndex} uses an unsupported image format.")));
+            return null;
+        }
+        int id = texture.TextureIndex + 1;
+        scene.Textures.Add(new SceneTexture { Id = id, MimeType = mime, Data = texture.ImageBytes.ToArray() });
+        scene.Materials.Add(new SceneMaterial
+        {
+            Id = id, TextureId = id, Color = new RgbaColor(255, 255, 255, 255),
+        });
+        return id;
     }
 
     private static int[] ReadParents(TrimBimDocument document, int count, List<SceneDiagnostic> diagnostics)
