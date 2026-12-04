@@ -108,6 +108,20 @@ public sealed class TrimBimDocumentTests
     }
 
     [Fact]
+    public void IdentifiesAssemblyAndGroupRolesWhilePreservingTheirStoredCodes()
+    {
+        using var stream = new MemoryStream(TrimBimScenePayload(withGroups: true));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var relations = document.ReadObjectRelations().ToArray();
+        Assert.Equal(new[] { 4, 5, 6, 5, 5, 2 }, relations.Select(relation => relation.KindCode).ToArray());
+        Assert.Equal(new[] { new TrimBimObjectRelation(0, 1, 4), new TrimBimObjectRelation(4, 1, 2) },
+            relations.Where(relation => relation.IsHierarchy).ToArray());
+        Assert.Equal(4, relations.Count(relation => relation.IsGroupMembership));
+        Assert.False(new TrimBimObjectRelation(0, 1, 72).IsHierarchy);
+        Assert.False(new TrimBimObjectRelation(0, 1, 72).IsGroupMembership);
+    }
+
+    [Fact]
     public void ReadsMeshVerticesAndContoursFromBothPolygonLists()
     {
         using var stream = new MemoryStream(MeshPayload());

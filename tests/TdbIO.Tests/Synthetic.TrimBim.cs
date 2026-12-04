@@ -183,7 +183,7 @@ internal static partial class Synthetic
         }
     }
 
-    internal static byte[] TrimBimScenePayload(bool reverseRelation = false, bool extraBoundaryPoints = false)
+    internal static byte[] TrimBimScenePayload(bool reverseRelation = false, bool extraBoundaryPoints = false, bool withGroups = false)
     {
         byte[] mesh = Concat(
             Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
@@ -204,15 +204,27 @@ internal static partial class Synthetic
             AppendVector(152, Concat(Le32(5), [0, 0, 1, 0, 1, 0, 2, 0, 3, 0, 0, 0]));
             AppendVector(168, Concat(Le32(5), [4, 0, 5, 0, 8, 0, 6, 0, 7, 0, 0, 0]));
         }
-        AppendVector(36, Concat(Le32(2), Le32(0), Le32(0), new byte[8], Pose(50, 0, false),
-            Le32(0), Le32(1), new byte[8], Pose(0, 20, true)));
+        var groupPlacements = withGroups ? Concat(Placement(2, 0, 0, false), Placement(3, 0, 0, false),
+            Placement(4, 0, 0, false)) : [];
+        AppendVector(36, Concat(Le32(withGroups ? 5 : 2), Placement(0, 50, 0, false), Placement(1, 0, 20, true),
+            groupPlacements));
         byte[] relation = Concat(Le32(0), Le32(1), Le32(2));
-        AppendVector(40, reverseRelation
-            ? Concat(Le32(2), relation, Le32(1), Le32(0), Le32(1))
-            : Concat(Le32(1), relation));
-        AppendVector(44, Concat(Le32(2),
-            Guid.Parse("00000000-0000-0000-0000-000000000001").ToByteArray(),
-            Guid.Parse("00000000-0000-0000-0000-000000000002").ToByteArray()));
+        if (withGroups)
+        {
+            AppendVector(40, Concat(Le32(6), Le32(0), Le32(1), Le32(4), Le32(2), Le32(1), Le32(5),
+                Le32(3), Le32(1), Le32(6), Le32(2), Le32(3), Le32(5), Le32(2), Le32(1), Le32(5),
+                Le32(4), Le32(1), Le32(2)));
+        }
+        else
+        {
+            AppendVector(40, reverseRelation
+                ? Concat(Le32(2), relation, Le32(1), Le32(0), Le32(1))
+                : Concat(Le32(1), relation));
+        }
+        int objectCount = withGroups ? 5 : 2;
+        var guids = new byte[objectCount * 16];
+        for (int i = 1; i <= objectCount; i++) guids[i * 16 - 1] = (byte)i;
+        AppendVector(44, Concat(Le32(objectCount), guids));
         AppendVector(56, Concat(Le32(2), Pose(0, 0, false), Pose(3, 4, true)));
         AppendVector(60, Concat(Le32(2),
             [255, 0, 0, 255], new byte[16],
@@ -229,6 +241,9 @@ internal static partial class Synthetic
             vectors.Add(value);
             offset += value.Length;
         }
+
+        static byte[] Placement(int guid, double x, double y, bool rotated)
+            => Concat(Le32(0), Le32(guid), new byte[8], Pose(x, y, rotated));
 
         static byte[] Pose(double x, double y, bool rotated)
         {

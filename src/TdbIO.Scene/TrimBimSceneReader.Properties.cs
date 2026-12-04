@@ -5,6 +5,31 @@ namespace TdbIO.Scene;
 
 public static partial class TrimBimSceneReader
 {
+    private static void AddGroupMemberships(SceneDocument scene, ILookup<int, int> groupMembers)
+    {
+        foreach (var members in groupMembers)
+        {
+            var group = scene.Elements[members.Key + 1];
+            string key = group.SourceId is { } id ? $"trimbim:group:{id}"
+                : string.Create(CultureInfo.InvariantCulture, $"trimbim:group:{members.Key}");
+            var set = new ScenePropertySet
+            {
+                Id = scene.PropertySets.Count + 1, Name = "Group membership", Key = key,
+                Properties = [new SceneProperty { Name = "Group", Key = $"{key}:name", Value = SceneValue.FromText(group.Name) }],
+            };
+            if (group.IfcGuid is { } guid)
+            {
+                set.Properties.Add(new SceneProperty
+                {
+                    Name = "IFC GlobalId", Key = $"{key}:ifc-guid", Value = SceneValue.FromText(guid),
+                });
+            }
+            scene.PropertySets.Add(set);
+            foreach (int index in members.Distinct())
+                scene.Elements[index + 1].PropertySetIds.Add(set.Id);
+        }
+    }
+
     private static void AddPropertySets(SceneDocument scene, TrimBimDocument document)
     {
         var units = document.ReadPropertyUnits().ToDictionary(unit => unit.Kind);

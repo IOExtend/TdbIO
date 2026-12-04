@@ -53,7 +53,10 @@ public static partial class TrimBimSceneReader
         });
         scene.Elements.Add(new SceneElement { Id = rootId, ModelId = modelId, Kind = SceneNodeKind.Model, Name = key });
         var placements = document.ReadObjectPlacements().ToArray();
-        int[] parents = ReadParents(document, placements.Length, diagnostics);
+        var relations = document.ReadObjectRelations().ToArray();
+        int[] parents = ReadParents(relations, placements.Length, diagnostics);
+        var groupMembers = relations.Where(relation => relation.IsGroupMembership)
+            .ToLookup(relation => relation.ParentObjectIndex, relation => relation.ChildObjectIndex);
         var labels = document.ReadObjectLabels().ToDictionary(label => label.ObjectIndex);
         foreach (var placement in placements)
         {
@@ -64,6 +67,9 @@ public static partial class TrimBimSceneReader
             {
                 Id = ElementId(index), ModelId = modelId, ParentId = parents[index] < 0 ? rootId : ElementId(parents[index]),
                 SourceId = globalId, IfcGuid = globalId,
+                Kind = groupMembers.Contains(index) || label.TypeName is "IFCGROUP" or "IFCSYSTEM" or "IFCBUILDINGSYSTEM"
+                    or "IFCDISTRIBUTIONSYSTEM" or "IFCDISTRIBUTIONCIRCUIT" or "IFCZONE"
+                    ? SceneNodeKind.Group : SceneNodeKind.Element,
                 Name = label.Name ?? globalId ?? string.Create(CultureInfo.InvariantCulture, $"Object {index + 1}"),
                 Category = label.TypeName ?? string.Empty,
             };
@@ -83,6 +89,7 @@ public static partial class TrimBimSceneReader
             scene.Elements.Add(element);
         }
         AddPropertySets(scene, document);
+        AddGroupMemberships(scene, groupMembers);
 
         if (!generateGeometry)
         {
@@ -209,26 +216,31 @@ public static partial class TrimBimSceneReader
         return id;
     }
 
-    private static int[] ReadParents(TrimBimDocument document, int count, List<SceneDiagnostic> diagnostics)
+    private static int[] ReadParents(IReadOnlyList<TrimBimObjectRelation> relations, int count, List<SceneDiagnostic> diagnostics)
     {
         const int root = -1;
         const int ambiguous = -2;
         var parent = new int[count];
+        var spatialParent = new int[count];
         Array.Fill(parent, root);
-        foreach (var relation in document.ReadObjectRelations())
+        Array.Fill(spatialParent, root);
+        foreach (var relation in relations)
         {
-            // The tree represents aggregation and spatial containment. Group membership can be many-to-many.
-            if (relation.KindCode is not (1 or 2 or 3)) continue;
+            if (!relation.IsHierarchy) continue;
             int child = relation.ChildObjectIndex;
-            int previous = parent[child];
-            if (previous == root) parent[child] = relation.ParentObjectIndex;
-            else if (previous != relation.ParentObjectIndex) parent[child] = ambiguous;
+            var candidates = relation.KindCode == 2 ? spatialParent : parent;
+            int previous = candidates[child];
+            if (previous == root) candidates[child] = relation.ParentObjectIndex;
+            else if (previous != relation.ParentObjectIndex) candidates[child] = ambiguous;
         }
 
         var visited = new bool[count];
         var onPath = new bool[count];
         var path = new List<int>();
         int discarded = 0;
+        // An element may be nested under another element and also contained in a storey.
+        for (int i = 0; i < count; i++)
+            if (parent[i] == root) parent[i] = spatialParent[i];
         for (int i = 0; i < count; i++)
         {
             if (parent[i] == ambiguous) discarded++;

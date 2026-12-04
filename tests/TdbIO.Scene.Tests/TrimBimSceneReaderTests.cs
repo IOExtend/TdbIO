@@ -6,6 +6,29 @@ namespace TdbIO.Scene.Tests;
 
 public sealed class TrimBimSceneReaderTests
 {
+    [Fact]
+    public void KeepsAssemblyHierarchyAndBothMembershipsOfAGroupedPart()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(withGroups: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "groups.trb");
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var assembly = Assert.Single(scene.Elements, e => e.IfcGuid == "0000000000000000000001");
+        var part = Assert.Single(scene.Elements, e => e.IfcGuid == "0000000000000000000002");
+        var groups = scene.Elements.Where(e => e.Kind == SceneNodeKind.Group).ToArray();
+        Assert.Equal(2, groups.Length);
+        Assert.Equal(assembly.Id, part.ParentId);
+        Assert.Equal(2, part.PropertySetIds.Count);
+        for (int i = 0; i < groups.Length; i++)
+        {
+            var set = Assert.Single(scene.PropertySets, set => set.Id == part.PropertySetIds[i]);
+            var guid = Assert.Single(set.Properties, prop => prop.Name == "IFC GlobalId");
+            Assert.Equal(SceneValue.FromText(groups[i].IfcGuid!), guid.Value);
+        }
+        Assert.Contains(part.PropertySetIds[0], groups[1].PropertySetIds);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

@@ -549,8 +549,9 @@ native types. Measurements retain their numeric values in the cache's units.
 Each declaration gives the source unit name and the multipliers from cache
 units to the source unit and to coherent SI.
 `ReadObjectRelations()` reads the parent and child placement indices and
-the stored relationship code. In IFC caches, observed codes 1 and 3 identify
-aggregation, 2 spatial containment and 6 group membership.
+the stored relationship code. `IsHierarchy` covers codes 1–4. These include
+decomposition, spatial containment, nesting and assembly aggregation.
+`IsGroupMembership` covers codes 5 and 6, including IFC groups and systems.
 `ReadPolygonMeshes()` enumerates the polygon mesh definitions. Each mesh
 exposes mesh-local vertices and polygon contours with zero-based vertex indices.
 Outer contours appear first, followed by hole contours. Each hole's
@@ -581,8 +582,11 @@ The adapter also carries over saved property sets. It exports measurements in
 coherent SI for kinds with a resolved project declaration. Otherwise the
 stored measurement is displayed as text.
 These fields are also available when a DB1 scene includes the saved cache
-as an external reference. It uses unambiguous aggregation and containment relationships
-for the scene tree. Scene export approximates circular arcs as line segments
+as an external reference. The scene tree uses unambiguous hierarchy relations,
+giving decomposition and nesting precedence over spatial containment.
+Group members carry a shared property set with the group's display name and
+its IFC GlobalId when available. An element can belong to multiple groups.
+Scene export approximates circular arcs as line segments
 and displays coincident line endpoints as points.
 Coordinates default to metres for IFC-derived caches. Pass `metresPerUnit`
 when the cache uses another known scale. The result reports faces that could
