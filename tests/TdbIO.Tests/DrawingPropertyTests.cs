@@ -20,6 +20,40 @@ public sealed class DrawingPropertyTests
             drawing.ReadNumericProperties().ToArray());
         Assert.Equal(new DrawingTextProperty(TextRow, 901u, "Caption", "North"),
             Assert.Single(drawing.ReadTextProperties()));
+        Assert.Null(drawing.ReadNextObjectId());
+    }
+
+    [Theory]
+    [InlineData(0.0, 0u)]
+    [InlineData(25.0, 25u)]
+    [InlineData(uint.MaxValue, uint.MaxValue)]
+    public void ReadsTheStoredCounterAsAnUnsignedInteger(double value, uint expected)
+    {
+        byte[] payload = DrawingWithProperties(Ascii("North"));
+        PutCounter(payload, NumericRow, value);
+        Assert.Equal(expected, Open(payload).ReadNextObjectId());
+    }
+
+    [Theory]
+    [InlineData(-1.0)]
+    [InlineData(2.5)]
+    [InlineData(4294967296.0)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void RejectsCounterValuesOutsideTheStoredIntegerDomain(double value)
+    {
+        byte[] payload = DrawingWithProperties(Ascii("North"));
+        PutCounter(payload, NumericRow, value);
+        CheckOffset(NumericRow + 9, () => Open(payload).ReadNextObjectId());
+    }
+
+    [Fact]
+    public void RejectsARepeatedCounter()
+    {
+        byte[] payload = DrawingWithProperties(Ascii("North"));
+        PutCounter(payload, NumericRow, 25);
+        PutCounter(payload, NumericRow + 38, 42);
+        CheckOffset(NumericRow + 38 + 17, () => Open(payload).ReadNextObjectId());
     }
 
     [Fact]
@@ -83,6 +117,12 @@ public sealed class DrawingPropertyTests
     {
         var error = Assert.Throws<InvalidDataException>(read);
         Assert.Equal(offset, error.Data["Offset"]);
+    }
+
+    private static void PutCounter(byte[] payload, int row, double value)
+    {
+        BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(row + 9), BitConverter.DoubleToUInt64Bits(value));
+        Field(Ascii("gr_next_object_id"), 21).CopyTo(payload, row + 17);
     }
 
     private static byte[] DrawingWithProperties(byte[] value) => Concat(

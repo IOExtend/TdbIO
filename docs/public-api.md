@@ -204,6 +204,8 @@ view number and dimension set ID. Match `DimensionSetId` to `DrawingDimensionSet
 `ReadDimensionSets()`. Any nonzero `MarkTextHeadId` or `DimensionMarkTextHeadId` identifies an XML
 text chain from `ReadTextSection()`. `ReadDimensionModelObjectLinks()` returns the stored associations
 with a dimension ID, a dimension set ID and a model object GUID.
+`ReadDimensionObjectReferences()` returns references in sections 29 and 30, including their dimension IDs,
+stored codes, model GUIDs and original trailing bytes.
 The dimension also exposes the stored set reference point and its signed `PaperLineOffset`.
 `GetLinePoint(view)` uses the matching `DrawingViewGeometry` from the same drawing. It displaces
 the start point along the stored direction by `PaperLineOffset * StoredScale` for scales at least one,
@@ -279,6 +281,10 @@ The type codes 0 and 1 are given as stored. `ReadTextProperties()` returns `Offs
 `Value`. Names are decoded as strict ASCII. Text values use the encoding in `TdbReadOptions.TextEncoding` when
 provided or strict ASCII by default. Offsets of both records point to their row flag. Each method checks the
 sections through the requested property section.
+
+`ReadNextObjectId()` reads the drawing object counter from `gr_next_object_id`. It returns an unsigned
+integer when present, or `null` when the property is absent. Property and property-link IDs can extend
+beyond the counter.
 
 `ReadNumericPropertyLinks()` and `ReadTextPropertyLinks()` return the stored link IDs, property IDs and scope
 values in file order. Match `PropertyId` to the corresponding numeric or text property in the same drawing.

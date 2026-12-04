@@ -30,6 +30,29 @@ public sealed partial class DrawingDocument
     public IEnumerable<DrawingPropertyLink> ReadTextPropertyLinks() =>
         ReadPropertyLinks(TextPropertyLinkSectionOrdinal, "text property link");
 
+    /// <summary>Reads the object ID counter stored in the numeric property <c>gr_next_object_id</c>.</summary>
+    /// <returns>The stored counter, or <c>null</c> when the property is absent.</returns>
+    /// <exception cref="InvalidDataException">The numeric property section is malformed, the counter is repeated,
+    /// or its value is outside the unsigned 32-bit integer domain.</exception>
+    public uint? ReadNextObjectId()
+    {
+        uint? counter = null;
+        foreach (var property in ReadNumericProperties())
+        {
+            if (property.Name != "gr_next_object_id")
+                continue;
+
+            if (counter.HasValue)
+                throw FormatError.At("repeated drawing object ID counter", property.Offset + NumericNameOffset);
+            double value = property.Value;
+            if (value is not (>= 0 and <= uint.MaxValue) || value != Math.Truncate(value))
+                throw FormatError.At("invalid drawing object ID counter", property.Offset + 1 + 2 * sizeof(uint));
+
+            counter = (uint)value;
+        }
+        return counter;
+    }
+
     /// <summary>Reads the numeric properties in file order.</summary>
     /// <returns>The properties from the numeric property section, validated during enumeration.</returns>
     /// <exception cref="InvalidDataException">A section through the numeric property section or one of its properties is malformed.</exception>

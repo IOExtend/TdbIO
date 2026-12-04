@@ -8,7 +8,10 @@ public sealed class DrawingDimensionTests
     private const int DimensionSize = 1496;
     private const int SetSize = 144;
     private const int LinkSize = 28;
+    private const int ReferenceSize = 48;
+    private const int CompactReferenceSize = 32;
     private const int DimensionRowOffset = 26 + 7 + 2 * 8;
+    private const int ReferenceRowOffset = 26 + 7 + 30 * 8;
 
     [Fact]
     public void ReadsDimensionsAndTheirSetTextAndModelObjectLinks()
@@ -42,10 +45,44 @@ public sealed class DrawingDimensionTests
     [Fact]
     public void EmptyDimensionSectionsReturnNoRows()
     {
-        var drawing = Open((1, Section(DimensionSize)), (2, Section(SetSize)), (27, Section(LinkSize)));
+        var drawing = Open((1, Section(DimensionSize)), (2, Section(SetSize)), (27, Section(LinkSize)),
+            (29, Section(ReferenceSize)), (30, Section(CompactReferenceSize)));
         Assert.Empty(drawing.ReadDimensions());
         Assert.Empty(drawing.ReadDimensionSets());
         Assert.Empty(drawing.ReadDimensionModelObjectLinks());
+        Assert.Empty(drawing.ReadDimensionObjectReferences());
+    }
+
+    [Fact]
+    public void ReadsBothSectionLayoutsAndKeepsTheirTrailingBytes()
+    {
+        Guid firstGuid = Guid.Parse("01234567-89ab-cdef-9012-3456789abcde");
+        Guid secondGuid = Guid.Parse("3579bdef-2345-6678-90ab-bb0123456789");
+        byte[] firstTail = Concat(Le32(9), Le32(0), Le32(7), Double(0.75));
+        byte[] secondTail = Le32(3);
+        var drawing = Open((29, Section(ReferenceSize, ReferenceRow(71, 57, 2, firstGuid, firstTail))),
+            (30, Section(CompactReferenceSize, ReferenceRow(72, 56, 3, secondGuid, secondTail))));
+
+        Assert.Collection(drawing.ReadDimensionObjectReferences(),
+            reference => Check(reference, ReferenceRowOffset, 29, 71, 57, 2, firstGuid, firstTail),
+            reference => Check(reference, ReferenceRowOffset + ReferenceSize + 1 + 8,
+                30, 72, 56, 3, secondGuid, secondTail));
+
+        static void Check(DrawingDimensionObjectReference record, long offset, int ordinal, uint id, uint dimension,
+            uint code, Guid guid, byte[] tail)
+        {
+            Assert.Equal(new DrawingDimensionObjectReference(offset, ordinal, id, dimension, code, guid, default),
+                record with { RawTail = default });
+            Assert.Equal(tail, record.RawTail.ToArray());
+        }
+    }
+
+    [Fact]
+    public void InvalidCompactReferenceWidthReportsTheWidthField()
+    {
+        var drawing = Open((29, Section(ReferenceSize)), (30, Section(CompactReferenceSize - 1)));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadDimensionObjectReferences().ToArray());
+        Assert.Equal(ReferenceRowOffset + 4L, error.Data["Offset"]);
     }
 
     [Fact]
@@ -114,13 +151,16 @@ public sealed class DrawingDimensionTests
 
     private static DrawingDocument Open(params (int Ordinal, byte[] Bytes)[] sections)
     {
-        byte[][] content = Enumerable.Repeat(Section(7), 28).ToArray();
+        byte[][] content = Enumerable.Repeat(Section(7), 31).ToArray();
         foreach (var (ordinal, bytes) in sections) content[ordinal] = bytes;
         byte[] payload = Concat(DrawingPayload()[..26], [0, 0, 0, 0x80, 0, 0, 0], Concat(content));
         return Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
     }
 
     private static byte[] Section(int width, params byte[][] rows) => Concat(Le32(rows.Length), Le32(width), Concat(rows));
+
+    private static byte[] ReferenceRow(uint id, uint owner, uint code, Guid guid, byte[] tail) =>
+        Concat([4], Le32(id), Le32(owner), Le32(code), guid.ToByteArray(bigEndian: true), tail);
 
     private static byte[] DimensionRow(uint id, uint setId, uint markHead, uint dimensionMarkHead)
     {

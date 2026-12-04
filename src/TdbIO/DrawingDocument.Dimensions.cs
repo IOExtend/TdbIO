@@ -12,6 +12,10 @@ public sealed partial class DrawingDocument
     private const uint DimensionSetType = 257;
     private const int DimensionModelObjectLinkSectionOrdinal = 27;
     private const int DimensionModelObjectLinkRowSize = 28;
+    private const int DimensionReferenceSectionOrdinal = 29;
+    private const int DimensionReferenceRowSize = 48;
+    private const int CompactDimensionReferenceSectionOrdinal = 30;
+    private const int CompactDimensionReferenceRowSize = 32;
 
     /// <summary>Reads the drawing's stored dimensions in file order.</summary>
     /// <returns>Dimensions with their set IDs, endpoint geometry, direction and mark text links.</returns>
@@ -66,6 +70,27 @@ public sealed partial class DrawingDocument
             long row = start + offset;
             yield return new DrawingDimensionModelObjectLink(row, Bytes.U32(_payload, row + 1),
                 Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9), Bytes.Guid(_payload, row + 13));
+        }
+    }
+
+    /// <summary>Reads the dimension-to-model references stored in drawing sections 29 and 30 in file order.</summary>
+    /// <returns>The stored dimension IDs, codes, model GUIDs and original trailing bytes.</returns>
+    /// <exception cref="InvalidDataException">A section through the reference sections or one of their rows is malformed.</exception>
+    public IEnumerable<DrawingDimensionObjectReference> ReadDimensionObjectReferences() =>
+        ReadDimensionObjectReferences(DimensionReferenceSectionOrdinal, DimensionReferenceRowSize)
+            .Concat(ReadDimensionObjectReferences(CompactDimensionReferenceSectionOrdinal, CompactDimensionReferenceRowSize));
+
+    private IEnumerable<DrawingDimensionObjectReference> ReadDimensionObjectReferences(int ordinal, int rowSize)
+    {
+        DrawingSection section = ReadSection(ordinal, (uint)rowSize, "dimension object reference");
+        const int prefixSize = 3 * sizeof(uint) + 16;
+        long start = section.Offset + SectionHeaderLength;
+        for (int offset = 0; offset < section.Rows.Length; offset += rowSize + 1)
+        {
+            long row = start + offset;
+            yield return new DrawingDimensionObjectReference(row, ordinal, Bytes.U32(_payload, row + 1),
+                Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9), Bytes.Guid(_payload, row + 13),
+                section.Rows.Slice(offset + 1 + prefixSize, rowSize - prefixSize));
         }
     }
 
