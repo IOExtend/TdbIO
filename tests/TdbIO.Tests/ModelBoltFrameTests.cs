@@ -567,6 +567,54 @@ public class ModelBoltFrameTests
         }
     }
 
+    [Theory]
+    [InlineData(1, 0, 0, true)]
+    [InlineData(0, 0, 0, false)]
+    [InlineData(1, 1, 0, false)]
+    [InlineData(1, 0, 2, false)]
+    [InlineData(1, 0, -12, false)]
+    public void ResolvesAnObliqueRoundHoleAndReturnsCenterlinePassages(float tolerance, int holeType,
+        double plateBottom, bool resolves)
+    {
+        var plate = Bolt(default, 4, 8, -5, 8, plateBottom, 12, 2, 0).Penetrations[0].First.Part!;
+        var member = new ModelPart(15, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
+        {
+            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            RectangularSection = new(30, 4),
+            RectangularSectionPlacement = new(0, 0, 0, 12)
+        };
+        var platePassage = Bolt(plate, default, 3.5, 11.5, 2, 0).Penetrations[0];
+        platePassage = platePassage with { First = platePassage.First with { LongHoleType = holeType } };
+        var memberPassage = Bolt(member, default, 12.5, 17.5, 2, 0).Penetrations[0];
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredAttributes = new BoltAttrRow(1, 1, "", "", "", 3) { HoleTolerance = tolerance },
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(2, 0, 0), 0)]),
+            Penetrations = [platePassage, memberPassage]
+        };
+
+        var frame = bolt.ResolveLocalFrame();
+        var passages = bolt.ResolveBasePassages();
+        if (!resolves)
+        {
+            Assert.Null(frame);
+            Assert.Empty(passages);
+            return;
+        }
+
+        var matched = Assert.IsType<ModelBoltFrame>(frame);
+        Assert.Equal(0.6, matched.AxisZ.Y, 12);
+        Assert.Equal(0.8, matched.AxisZ.Z, 12);
+        Assert.Equal(2, passages.Count);
+        var result = Assert.Single(passages, passage => ReferenceEquals(plate, passage.Part));
+        Assert.Equal(6, result.First.Y, 12);
+        Assert.Equal(8, result.First.Z, 12);
+        Assert.Equal(3, result.Second.Y, 12);
+        Assert.Equal(4, result.Second.Z, 12);
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
         double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {

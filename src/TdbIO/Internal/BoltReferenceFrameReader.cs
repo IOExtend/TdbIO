@@ -110,7 +110,8 @@ internal static partial class BoltReferenceFrameReader
             return frame;
         return ResolveFromFaceSpacing(bolt, origin, x, position, catalog, out verifiedParts) ??
             ResolveFromStoredAngleCenters(bolt, origin, x, position, catalog, out verifiedParts) ??
-            ResolveFromBoundaryPlanes(bolt, origin, x, position, out verifiedParts);
+            ResolveFromBoundaryPlanes(bolt, origin, x, position, out verifiedParts) ??
+            ResolveFromRoundHoleExtent(bolt, origin, x, position, out verifiedParts);
     }
 
     private static ModelBoltFrame? ResolveWithoutCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,
@@ -200,7 +201,8 @@ internal static partial class BoltReferenceFrameReader
     }
 
     private static (ModelVector3D First, ModelVector3D Second)? IntersectPlate(
-        ModelBoltFrame frame, ModelVector3D point, ModelPlateGeometry plate, bool allowTilted = false)
+        ModelBoltFrame frame, ModelVector3D point, ModelPlateGeometry plate, bool allowTilted = false,
+        double edgeTolerance = FaceTolerance)
     {
         var normal = plate.Normal;
         // The projected boundary moves by at most this amount between the two faces.
@@ -218,15 +220,15 @@ internal static partial class BoltReferenceFrameReader
         var negative = frame.ToModelPoint(point with { Z = negativeZ });
         var positive = frame.ToModelPoint(point with { Z = positiveZ });
         if (negativeZ == positiveZ ||
-            !OnFace(negative, plate.NegativeFace, normal, frame, requireInterior: true) ||
-            !OnFace(positive, plate.PositiveFace, normal, frame, requireInterior: true))
+            !OnFace(negative, plate.NegativeFace, normal, frame, requireInterior: true, edgeTolerance) ||
+            !OnFace(positive, plate.PositiveFace, normal, frame, requireInterior: true, edgeTolerance))
             return null;
 
         return positiveZ > negativeZ ? (positive, negative) : (negative, positive);
     }
 
     private static bool OnFace(ModelVector3D point, IReadOnlyList<ModelVector3D> face, ModelVector3D normal,
-        ModelBoltFrame frame, bool requireInterior = false)
+        ModelBoltFrame frame, bool requireInterior = false, double edgeTolerance = FaceTolerance)
     {
         var displacement = RelativeTo(face[0], point);
         if (!(Math.Abs(displacement.Dot(normal)) <= FaceTolerance))
@@ -239,7 +241,7 @@ internal static partial class BoltReferenceFrameReader
             var current = RelativeTo(vertex, point);
             double x1 = previous.Dot(frame.AxisX), y1 = previous.Dot(frame.AxisY);
             double x2 = current.Dot(frame.AxisX), y2 = current.Dot(frame.AxisY);
-            if (requireInterior && IsNearEdge(x1, y1, x2, y2))
+            if (requireInterior && IsNearEdge(x1, y1, x2, y2, edgeTolerance))
                 return false;
             if ((y1 > 0) != (y2 > 0) && x1 - y1 * (x2 - x1) / (y2 - y1) > FaceTolerance)
                 inside = !inside;
