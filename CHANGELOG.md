@@ -107,6 +107,8 @@ API between minor releases.
   Dimensions expose the set reference point and paper line offset, and compute a line point in view coordinates.
   `ReadSectionMarks()` reads straight section marks with their two stored points, text chain links and section view number.
   `ReadSectionViewLinks()` reads the stored links between section views and section marks from section 34.
+  `ReadDetailMarks()` reads circular detail marks, their view links and label references.
+  `ReadTextAnnotations()` and `ReadAnnotationPlaneLinks()` expose text annotations and their model plane links.
   `ReadType278Objects()` reads local coordinate systems. `ReadGeometryGroups()` and `ReadGeometryGroupLinks()`
   read the geometry group records and their associations with those objects.
   `ReadGeometryPointRecords()` reads XYZ points from the stored geometry records.

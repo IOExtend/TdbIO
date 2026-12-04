@@ -236,6 +236,18 @@ own section view number even when the link table has no row for it.
 `TextHeadId401`, `TextHeadId405`, `TextHeadId609` and `TextHeadId613` are the four stored links
 to mark XML in `ReadTextSection()`. A zero ID means the link is absent. `Field13` preserves the raw value.
 
+`ReadDetailMarks()` returns type-303 circular detail marks. Match `ViewNumber` to the
+containing view and `DetailViewNumber` to the associated detail view. `Center` and `Radius` come
+from the two stored ends of the diameter in view-local paper millimetres. `LabelPoint` gives
+the start of the label line. The mark, detail name and scale each have a stored text chain link.
+
+`ReadTextAnnotations()` returns type-254 annotations with their view numbers and text frame
+centers in view coordinates. If present, `TextHeadId521` and `TextHeadId585` resolve to text
+chains in the same drawing. Some annotations have visible text while both stored links are zero.
+`ReadAnnotationPlaneLinks()` returns the two stored model GUID and plane-name pairs for each
+link. Match `AnnotationId` to `DrawingTextAnnotation.Id` and each nonzero `TextHeadId` to a
+text chain. The three remaining numeric fields are preserved as stored.
+
 `ReadType278Objects()` returns the object ID, containing view number and stored coordinate system of each
 type-278 record. `Field89` and `Field97` preserve the two following doubles.
 `ReadGeometryGroupLinks()` returns the type-279 associations. Match `DrawingObjectId` to the type-278
