@@ -32,6 +32,13 @@ public sealed partial class Db1Document
         ? []
         : Db1BasePointReader.Read(Payload, ReadTables());
 
+    /// <summary>Reads active external model references from the supported table 55 layout.</summary>
+    /// <returns>The references in file order, including entries with unresolved object or placement links.</returns>
+    /// <exception cref="InvalidDataException">The tables or reference model data cannot be read.</exception>
+    public IReadOnlyList<Db1ReferenceModel> ReadReferenceModels() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+        ? []
+        : Db1ReferenceModelReader.Read(Payload.Span, ReadTables());
+
     /// <summary>Reads active attribute references from tables 38 and 39 and resolves their names.</summary>
     /// <param name="schema">An optional schema from the model's environment database, used as an additional source of names.</param>
     /// <returns>The references in file order, including those without a resolved name or value row.</returns>

@@ -33,6 +33,7 @@ API between minor releases.
 - `Db1Document.ReadBasePoints()` reads saved model base points and resolves the project base point.
   Each base point converts between global model XYZ and base point coordinates in millimetres.
 - The native model JSON can include saved project information, active phases and base points with `--project-metadata`.
+- `Db1Document.ReadReferenceModels()` reads saved external model references with their source paths and model-space placements.
 - `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers, names and comments from the model database.
   Modification events can expose a time reference to one of these phase definitions.
   An edited phase definition can also be linked to its latest saved modification event.

@@ -505,6 +505,12 @@ same saved metadata on the decoded model. The `ToJson` and `WriteJson`
 overloads with `includeProjectMetadata: true` include available
 `projectInfo`, `phaseDefinitions` and `basePoints` in native model JSON.
 
+`Db1Document.ReadReferenceModels()` and `TeklaModel.ReferenceModels` read the
+active 361-byte records in table 55. A record exposes the saved source path,
+scale and base point GUID. The active table 1 object supplies the reference
+object's GUID. Unique table 3 and 47 rows supply its location and
+directions in the global model system.
+
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.
