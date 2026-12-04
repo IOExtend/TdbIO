@@ -95,6 +95,7 @@ API between minor releases.
   `TransformPlanePoint()` maps local XY points through a stored coordinate system.
   `ReadViewLabelLinks()` exposes the links from views to their label XML.
   `ReadModelObjectReferences()` reads stored links from drawing records to model objects.
+  `ReadViewObjectLinks()` and `ReadViewObjectDetails()` expose the model object and assembly links in sections 43 and 44.
   `ReadObjectIndex()` reads the drawing's stored object IDs, types, view numbers and related object IDs.
   `ReadPluginReferences()` exposes the stored links to plug-in names.
   `ReadModelObjectAssociations()` and `ReadPluginObjectLinks()` expose direct drawing-to-model links and plug-in associations.

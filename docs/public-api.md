@@ -186,11 +186,19 @@ drawing record ID, a view number and a stored model object GUID. Match the view 
 same drawing and use `TeklaModel.FindObject(Guid)` on the corresponding model to resolve the object.
 The stored GUID remains available when the current model has no matching object.
 
+`ReadViewObjectLinks()` reads links in section 43. Match `ViewNumber` to `DrawingView.Number`.
+The model object and assembly fields both store GUIDs and can be resolved against the model.
+`ReadViewObjectDetails()` reads section 44. Match `ViewObjectLinkId` to the section 43 link's `Id`.
+The detail can reference a different model object from its linked record. When
+`SupplementalValueFlag` is one, `GetSupplementalValue(slot)` returns the original double for
+each slot selected by `SupplementalValueMask`. Both readers preserve the original row bodies.
+
 `ReadObjectIndex()` returns the stored object IDs, type codes, view numbers and related object IDs in file
 order. The index may include objects with no separate record. Join a nonzero `RelatedObjectId` to `Id` in
 the same index. Some view numbers have no matching `DrawingView`.
 `DrawingModelObjectLabelLink.DrawingObjectId` and object-scoped `DrawingPropertyLink.ScopeId` values can
 be matched to `Id` in this index within the same drawing.
+The model object label link can also refer to an `Id` from `ReadViewObjectLinks()`.
 
 `ReadPluginReferences()` returns plug-in object IDs, stored view numbers and `NameTextHeadId` links.
 Match a name link to `TextChain.HeadId` from `ReadTextSection()` in the same drawing. The plug-in object
