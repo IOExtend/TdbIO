@@ -535,6 +535,12 @@ Open an available cache file explicitly using `TdbFile.Open`.
 `TrimBimDocument.ReadObjectGuids()` enumerates the stored source GUID vector
 in file order. In IFC caches these are the expanded source IFC GlobalIds.
 The vector can be empty. `Payload` retains the original file bytes.
+`ReadObjectPlacements()` reads origins and two stored directions in source
+coordinates, with origins in metres for IFC. Each placement exposes its cache
+index and the source GUID when the IFC identity resolves.
+`ReadObjectRelations()` reads the parent and child placement indices and
+the stored relationship code. In IFC caches, observed codes 1 and 3 identify
+aggregation, 2 spatial containment and 6 group membership.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
 Each JSON reference uses the saved model identifier and source path.

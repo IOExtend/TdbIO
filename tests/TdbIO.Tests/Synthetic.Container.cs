@@ -30,9 +30,13 @@ internal static partial class Synthetic
         Concat(XsteelHead(), IdMapBody(entries), Concat(rest));
 
     public static byte[] TrimBimPayload(params Guid[] objectGuids) =>
+        TrimBimPayload([], [], objectGuids);
+
+    public static byte[] TrimBimPayload(byte[][] objects, byte[][] relations, Guid[] objectGuids) =>
         Concat(Le32(16), Ascii("TRB8"), [6, 0, 8, 0, 4, 0, 0, 0],
-            Le32(8), Le32(4), Le32(3), Le32(12), Le32(12), Le32(12),
-            Le32(0), Le32(0), Le32(objectGuids.Length),
+            Le32(8), Le32(4), Le32(3), Le32(12), Le32(12 + objects.Sum(row => row.Length)),
+            Le32(12 + objects.Sum(row => row.Length) + relations.Sum(row => row.Length)),
+            Le32(objects.Length), Concat(objects), Le32(relations.Length), Concat(relations), Le32(objectGuids.Length),
             Concat(objectGuids.Select(guid => guid.ToByteArray()).ToArray()));
 
     public static byte[] ProfileCatalogPayload(byte[][] profiles, params byte[][] properties) =>
