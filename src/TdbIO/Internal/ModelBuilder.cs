@@ -18,7 +18,8 @@ internal static class ModelBuilder
         // 1. Decoded active row collections (Marker == 0x0C excluded)
         var objRows = GetActiveRows(FindSection(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize), ObjectRow.ExpectedRowSize, r => r.AsObject());
         var assRows = GetActiveRows(FindSection(sections, AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize), AssemblyRow.ExpectedRowSize, r => r.AsAssembly());
-        var partRows = GetActiveRows(FindSection(sections, PartRow.TableKey, PartRow.ExpectedRowSize), PartRow.ExpectedRowSize, r => (Row: r.AsPart(), Offset: r.Offset + 1));
+        var partRows = GetActiveRows(FindSection(sections, PartRow.TableKey, PartRow.ExpectedRowSize), PartRow.ExpectedRowSize,
+            r => (Row: r.AsPart(), Offset: r.Offset + 1, TimeId: r.DeletionTimeId));
         var boltRows = GetActiveRows(FindSection(sections, BoltRow.TableKey, BoltRow.ExpectedRowSize), BoltRow.ExpectedRowSize, r => (Row: r.AsBolt(), Offset: r.Offset + 1));
         var weldRows = GetActiveRows(FindSection(sections, WeldingRow.TableKey, WeldingRow.ExpectedRowSize), WeldingRow.ExpectedRowSize, r => r.AsWelding());
         var ptRows = GetActiveRows(FindSection(sections, PointRow.TableKey, PointRow.ExpectedRowSize), PointRow.ExpectedRowSize, r => (Row: r.AsPoint(), Offset: r.Offset + 1));
@@ -149,7 +150,7 @@ internal static class ModelBuilder
         // 5. Build Parts
         var parts = new List<ModelPart>(partRows.Count);
         var partsById = new Dictionary<int, ModelPart>(partRows.Count);
-        foreach (var (p, pBodyOffset) in partRows)
+        foreach (var (p, pBodyOffset, partTimeId) in partRows)
         {
             var obj = objects.GetValueOrDefault(p.Id);
             int phase = phases.GetValueOrDefault(p.Id);
@@ -223,6 +224,7 @@ internal static class ModelBuilder
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
                 LocalFrame = localFrame,
                 LocalAxesCreationTimeId = savedAxes?.CreationTimeId,
+                PartRecordTimeId = partTimeId,
                 StoredGeometry = geometry,
                 CatalogShapeId = catalogShapeId,
                 CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position)
@@ -232,6 +234,7 @@ internal static class ModelBuilder
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = positionRow is { } saved && saved.Body.Span[sizeof(int)..].IndexOfAnyExcept((byte)0) < 0,
                 StoredPositioning = position,
+                PositioningCreationTimeId = positionRow?.CreationTimeId,
                 ISectionPlacement = sectionPlacement,
                 TaperedISection = ParametricSectionReader.ReadTaperedISection(obj, pa, paramStr, position, localFrame, startPt),
                 RoundSection = round,

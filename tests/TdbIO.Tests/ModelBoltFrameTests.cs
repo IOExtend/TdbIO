@@ -709,6 +709,93 @@ public class ModelBoltFrameTests
             new(8, 12, z), new(0, 12, z)];
     }
 
+    [Theory]
+    [InlineData(41, 2, 3, 0, true)]
+    [InlineData(40, 2, 3, 0, false)]
+    [InlineData(41, 11, 3, 0, false)]
+    [InlineData(41, 2, 11, 0, false)]
+    [InlineData(41, 2, 3, 0.00003, false)]
+    public void AnExactWebPassageCanFixTheAxisAfterTheRectangularPartIsRepositioned(long rectangleTime,
+        long webAxesTime, long webPositionTime, double webShift, bool resolves)
+    {
+        var web = CatalogMember(axesTime: webAxesTime, positioningTime: webPositionTime);
+        var rectangle = RectangularMember(widthOffset: 62, id: 14, positioningTime: rectangleTime);
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            HoleCreationTimeIds = (11, 40),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 1, 0), 0)]),
+            Penetrations =
+            [
+                Bolt(rectangle, default, 59.8, 63.8, 5, 1).Penetrations[0],
+                Bolt(web, default, 47 + webShift, 53 + webShift, 5, 1).Penetrations[0]
+            ]
+        };
+
+        Assert.Empty(bolt.ResolveBasePassages());
+        var catalog = ISectionCatalog();
+        var frame = bolt.ResolveLocalFrame(catalog);
+        var passages = bolt.ResolveBasePassages(catalog);
+        if (!resolves)
+        {
+            Assert.Null(frame);
+            Assert.Empty(passages);
+            return;
+        }
+
+        Assert.Equal(new ModelVector3D(0, 0, 1), Assert.IsType<ModelBoltFrame>(frame).AxisZ);
+        Assert.Collection(passages,
+            pass => Assert.Equal(new ModelBoltBasePassage(0, rectangle, new(5, 1, 64), new(5, 1, 60)), pass),
+            pass => Assert.Equal(new ModelBoltBasePassage(0, web, new(5, 1, 53), new(5, 1, 47)), pass));
+    }
+
+    [Theory]
+    [InlineData(41, 5, 6, true)]
+    [InlineData(40, 5, 6, false)]
+    [InlineData(41, 11, 6, false)]
+    [InlineData(41, 5, 5.5, false)]
+    public void TwoAnglePassagesCanFixTheAxisAfterTheISectionIsUpdated(long webTime, long angleTime,
+        double webSpan, bool resolves)
+    {
+        const double widthShift = 0.0008;
+        var firstAngle = AngleMember(storedOrigin: new(1.5, 68.5, 38.5 + widthShift), id: 13, partTime: angleTime);
+        var secondAngle = AngleMember(widthOffset: 12, partTime: 5);
+        var web = CatalogMember(partTime: webTime);
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            HoleCreationTimeIds = (11, 40),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 50, 0), 0)]),
+            Penetrations =
+            [
+                Bolt(firstAngle, default, -4 + widthShift, 6 + widthShift, 5, 50).Penetrations[0],
+                Bolt(web, default, 46.98, 46.98 + webSpan, 5, 50).Penetrations[0],
+                Bolt(secondAngle, default, 12, 22, 5, 50).Penetrations[0]
+            ]
+        };
+
+        var catalog = ISectionCatalog();
+        var frame = bolt.ResolveLocalFrame(catalog);
+        var passages = bolt.ResolveBasePassages(catalog);
+        if (!resolves)
+        {
+            Assert.Null(frame);
+            Assert.Empty(passages);
+            return;
+        }
+
+        Assert.Equal(new ModelVector3D(0, 0, 1), Assert.IsType<ModelBoltFrame>(frame).AxisZ);
+        Assert.Collection(passages,
+            pass =>
+            {
+                Assert.Same(firstAngle, pass.Part);
+                Assert.Equal(6 + widthShift, pass.First.Z, 12);
+                Assert.Equal(-4 + widthShift, pass.Second.Z, 12);
+            },
+            pass => Assert.Equal(new ModelBoltBasePassage(0, web, new(5, 50, 53), new(5, 50, 47)), pass),
+            pass => Assert.Equal(new ModelBoltBasePassage(0, secondAngle, new(5, 50, 22), new(5, 50, 12)), pass));
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
         double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {
@@ -723,22 +810,25 @@ public class ModelBoltFrameTests
         ModelVector3D[] Face(double z) => [new(left, bottom, z), new(right, bottom, z), new(right, top, z), new(left, top, z)];
     }
 
-    private static ModelPart RectangularMember(double widthOffset, int id = 14) =>
+    private static ModelPart RectangularMember(double widthOffset, int id = 14, long? positioningTime = null) =>
         new(id, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
             new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
         {
             LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            PositioningCreationTimeId = positioningTime,
             RectangularSection = new(6, 4),
             RectangularSectionPlacement = new(0.5, -0.5, 1, widthOffset)
         };
 
-    private static ModelPart AngleMember(ModelAngleSection? section = null, string profile = "", ModelVector3D? storedOrigin = null) =>
-        new(14, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
+    private static ModelPart AngleMember(ModelAngleSection? section = null, string profile = "",
+        ModelVector3D? storedOrigin = null, int id = 14, double widthOffset = -4, long partTime = 0) =>
+        new(id, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
             new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
         {
             LocalFrame = new(storedOrigin ?? new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            PartRecordTimeId = partTime,
             AngleSection = section ?? new(135, 85, 10),
-            AngleSectionPlacement = new(0.5, -0.5, 1, -4)
+            AngleSectionPlacement = new(0.5, -0.5, 1, widthOffset)
         };
 
     private static ProfileCatalogDocument AngleCatalog()
@@ -750,11 +840,15 @@ public class ModelBoltFrameTests
         return Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
     }
 
-    private static ModelPart CatalogMember(string profile = "SECTION") =>
+    private static ModelPart CatalogMember(string profile = "SECTION", long? axesTime = null,
+        long? positioningTime = null, long partTime = 0) =>
         new(15, Guid.Empty, 2, 0, 1, null, null, "", profile, "", "", 1, 0, 0, "",
             new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
         {
             LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            LocalAxesCreationTimeId = axesTime,
+            PartRecordTimeId = partTime,
+            PositioningCreationTimeId = positioningTime,
             ISectionPlacement = new(0, 0.5)
         };
 

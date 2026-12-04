@@ -2,6 +2,8 @@ namespace TdbIO.Internal;
 
 internal static partial class BoltReferenceFrameReader
 {
+    private const double SectionSpanTolerance = 1e-8;
+
     private static ModelBoltFrame? ResolveFromBoundaryPlanes(ModelBolt bolt, ModelVector3D origin, ModelVector3D x,
         PositioningRow position, out List<PassagePart>? parts)
     {
@@ -21,34 +23,6 @@ internal static partial class BoltReferenceFrameReader
         if (resolved.HasValue)
             parts = [a.Geometry, b.Geometry];
         return resolved;
-    }
-
-    private static ModelBoltFrame? ResolveFromUpdatedPlate(ModelBolt bolt, ModelVector3D origin, ModelVector3D x,
-        PositioningRow position, out List<PassagePart>? parts)
-    {
-        parts = null;
-        if (bolt.HoleCreationTimeIds is not { Earliest: > 0 } times || ReadPlateAndRectangle(bolt) is not { } pair)
-            return null;
-
-        var (a, b) = pair;
-        var (plate, section) = a.Geometry.Plate is not null ? (a, b) : (b, a);
-        if (plate.Geometry is not { Plate: { } geometry, AllowTiltedPlate: true } ||
-            plate.Geometry.Part.LocalAxesCreationTimeId is not long plateTime || plateTime <= times.Latest ||
-            section.Geometry.Part.LocalAxesCreationTimeId is not long sectionTime ||
-            sectionTime <= 0 || sectionTime >= times.Earliest)
-            return null;
-
-        // The current plate axes were inserted after the saved hole boundaries.
-        // The older rectangular section must determine the bolt direction on its own.
-        var candidates = FindBoundaryCandidates([section], origin, x, position);
-        if (candidates.Count == 0 ||
-            ResolvePerpendicularSectionPassage(section.Geometry.Member!, candidates, origin, x,
-                position, section.Matches) is not { } frame ||
-            IntersectPlate(frame, plate.FirstPoint with { Z = 0 }, geometry, allowTilted: true) is null)
-            return null;
-
-        parts = [a.Geometry, b.Geometry];
-        return frame;
     }
 
     private static (PassageReference First, PassageReference Second)? ReadPlateAndRectangle(ModelBolt bolt)
@@ -88,9 +62,8 @@ internal static partial class BoltReferenceFrameReader
         Func<ModelBoltFrame, bool> matches)
     {
         double span = member.FirstPoint.Z - member.SecondPoint.Z;
-        const double spanTolerance = 1e-8;
         var normals = member.Faces.Where(face => face.Minimum < 0 &&
-            Math.Abs(span - (face.Maximum - face.Minimum)) <= spanTolerance &&
+            Math.Abs(span - (face.Maximum - face.Minimum)) <= SectionSpanTolerance &&
             candidates.All(candidate => EndsOnOpposingFaces(candidate, face))).Select(face => face.Normal);
 
         // A segment crossing the same parallel faces has their spacing as its length only at normal incidence.
