@@ -10,6 +10,8 @@ public sealed class DrawingViewTests
     private const int ViewRowOffset = ViewSectionOffset + 8;
     private const int MarkSectionOffset = ViewRowOffset + 4741 + 8;
     private const int MarkRowOffset = MarkSectionOffset + 8;
+    private const int ViewPlacementRowSize = 60;
+    private const int ViewPlacementRowOffset = 26 + 7 + 46 * 8;
 
     [Fact]
     public void ReadsTheViewAndItsStoredMarkTextLinks()
@@ -208,11 +210,73 @@ public sealed class DrawingViewTests
         Assert.Equal(MarkSectionOffset + 4L, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsViewPlacementLinksInFileOrderAndPreservesUnknownFields()
+    {
+        byte[] tail = Enumerable.Range(1, 40).Select(i => (byte)i).ToArray();
+        var drawing = Open(WithViewPlacementRows(ViewPlacementRowSize,
+            PlacementRow(84, 13, 52, 1, 7, tail), PlacementRow(83, 52, 13, 3, 8, tail),
+            PlacementRow(82, 90, uint.MaxValue, 0, 0, tail), PlacementRow(81, 13, 52, 22, 9, tail)));
+
+        DrawingViewPlacementLink[] links = drawing.ReadViewPlacementLinks().ToArray();
+        Assert.Equal(
+            [new(ViewPlacementRowOffset, 84, 13, 52, DrawingViewPlacementDirection.PositiveY, 7, default),
+             new(ViewPlacementRowOffset + 61, 83, 52, 13, DrawingViewPlacementDirection.NegativeY, 8, default),
+             new(ViewPlacementRowOffset + 122, 82, 90, uint.MaxValue, DrawingViewPlacementDirection.Unspecified, 0, default),
+             new(ViewPlacementRowOffset + 183, 81, 13, 52, (DrawingViewPlacementDirection)22, 9, default)],
+            links.Select(link => link with { RawTail = default }));
+        Assert.Equal(new uint?[] { 52, 13, null, null }, links.Select(link => link.RelatedViewNumber));
+        Assert.All(links, link => Assert.Equal(tail, link.RawTail.ToArray()));
+    }
+
+    [Theory]
+    [InlineData(2u, DrawingViewPlacementDirection.PositiveX)]
+    [InlineData(4u, DrawingViewPlacementDirection.NegativeX)]
+    public void ReadsHorizontalViewPlacementLinks(uint code, DrawingViewPlacementDirection direction)
+    {
+        byte[] row = PlacementRow(84, 13, 52, code, 7, new byte[40]);
+        DrawingViewPlacementLink link = Assert.Single(Open(WithViewPlacementRows(ViewPlacementRowSize, row))
+            .ReadViewPlacementLinks());
+        Assert.Equal(direction, link.Direction);
+        Assert.Equal(52u, link.RelatedViewNumber);
+    }
+
+    [Fact]
+    public void EmptyViewPlacementSectionReturnsNoLinks()
+    {
+        Assert.Empty(Open(WithViewPlacementRows(ViewPlacementRowSize)).ReadViewPlacementLinks());
+    }
+
+    [Fact]
+    public void UnexpectedViewPlacementWidthReportsTheWidthField()
+    {
+        var drawing = Open(WithViewPlacementRows(ViewPlacementRowSize - 1));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewPlacementLinks().ToArray());
+        Assert.Equal(ViewPlacementRowOffset - 4L, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void InvalidViewPlacementFlagReportsTheRowOffset()
+    {
+        byte[] row = PlacementRow(84, 13, 52, 1, 7, new byte[40]);
+        row[0] = 3;
+        var drawing = Open(WithViewPlacementRows(ViewPlacementRowSize, row));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewPlacementLinks().ToArray());
+        Assert.Equal((long)ViewPlacementRowOffset, error.Data["Offset"]);
+    }
+
     private static DrawingDocument Open(byte[] payload) =>
         Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
 
     private static byte[] Prefix() => Concat(DrawingPayload()[..26], [0, 0, 0, 0x80, 0, 0, 0],
         Concat(Enumerable.Repeat(Concat(Le32(0), Le32(7)), 4).ToArray()));
+
+    private static byte[] WithViewPlacementRows(int width, params byte[][] rows) =>
+        Concat(Prefix(), Concat(Enumerable.Repeat(Concat(Le32(0), Le32(7)), 41).ToArray()),
+            Le32(rows.Length), Le32(width), Concat(rows));
+
+    private static byte[] PlacementRow(uint id, uint view, uint related, uint direction, uint code, byte[] tail) =>
+        Concat([4], Le32(id), Le32(view), Le32(related), Le32(direction), Le32(code), tail);
 
     private static void WriteViewNumbers(byte[] payload, int field, ReadOnlySpan<double> values)
     {

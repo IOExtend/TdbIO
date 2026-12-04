@@ -175,6 +175,11 @@ Each all-zero range is null. Bounds with equal edges are preserved.
 `TeklaModel.FindObject(Guid)` on the corresponding model. `PaperOrigin` gives the stored paper
 origin at `Field353`. `ToPaperPoint(point)` converts displayed view coordinates to paper millimetres
 using the stored origin and scale. `Field1337` preserves the second position pair by its byte offset.
+`ReadViewPlacementLinks()` returns the stored placement links in section 45. Match the source
+`ViewNumber` and any non-null `RelatedViewNumber` to `DrawingView.Number`. `Direction` gives the
+paper axis and sign from the source view to the related view. Unspecified and unrecognized
+directions leave `RelatedViewNumber` null. The original related-view field, code and trailing bytes
+remain available.
 
 `ReadModelObjectReferences()` reads drawing records of type 259 in file order. Each reference has a
 drawing record ID, a view number and a stored model object GUID. Match the view number within the

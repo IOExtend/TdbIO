@@ -18,6 +18,8 @@ public sealed partial class DrawingDocument
     private const int SecondViewPositionOffset = 1337;
     private const int MarkSectionOrdinal = 6;
     private const int MarkRowSize = 584;
+    private const int ViewPlacementLinkSectionOrdinal = 45;
+    private const int ViewPlacementLinkRowSize = 60;
     private const string ViewPropertyPresetKey = "gr_cl_view_prop";
     private static readonly int[] MarkTextOffsets = [409, 413, 417, 429, 433];
     private static readonly int[] ViewLabelTextOffsets = [2793, 2797, 2801, 2805];
@@ -53,6 +55,24 @@ public sealed partial class DrawingDocument
             if (Bytes.U32(_payload, row + 1) != 260)
                 throw FormatError.At("unexpected drawing view type", row + 1);
             yield return new DrawingView(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9));
+        }
+    }
+
+    /// <summary>Reads the view placement links stored in drawing section 45 in file order.</summary>
+    /// <returns>View numbers, relative directions on paper, and the original trailing bytes.</returns>
+    /// <exception cref="InvalidDataException">A section through the view placement section or one of its rows is malformed.</exception>
+    public IEnumerable<DrawingViewPlacementLink> ReadViewPlacementLinks()
+    {
+        DrawingSection section = ReadSection(ViewPlacementLinkSectionOrdinal, ViewPlacementLinkRowSize, "view placement link");
+        const int prefixSize = 5 * sizeof(uint);
+        long start = section.Offset + SectionHeaderLength;
+        for (int offset = 0; offset < section.Rows.Length; offset += ViewPlacementLinkRowSize + 1)
+        {
+            long row = start + offset;
+            yield return new DrawingViewPlacementLink(row, Bytes.U32(_payload, row + 1), Bytes.U32(_payload, row + 5),
+                Bytes.U32(_payload, row + 9), (DrawingViewPlacementDirection)Bytes.U32(_payload, row + 13),
+                Bytes.U32(_payload, row + 17),
+                section.Rows.Slice(offset + 1 + prefixSize, ViewPlacementLinkRowSize - prefixSize));
         }
     }
 
