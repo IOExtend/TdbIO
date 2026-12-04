@@ -31,7 +31,12 @@ internal static partial class BoltReferenceFrameReader
         var forward = CreateFrame(origin, x, y, z, position);
         var reverse = CreateFrame(origin, x, Negate(y), Negate(z), position);
         var referencePoint = reference with { Z = 0 };
-        if (!MatchesReferences(forward) || !MatchesReferences(reverse))
+        bool updatedPlates = bolt.HoleCreationTimeIds is { Earliest: > 0 } times &&
+            stock.LocalAxesCreationTimeId > times.Latest && neighbour.PartRecordTimeId > times.Latest &&
+            cut.Operand.PartRecordTimeId > 0 && cut.Operand.PartRecordTimeId < times.Earliest;
+        bool forwardMatches = MatchesReferences(forward);
+        bool reverseMatches = MatchesReferences(reverse);
+        if (!(forwardMatches && reverseMatches) && !(updatedPlates && (forwardMatches || reverseMatches)))
             return [];
 
         var result = new List<ModelBoltSplitPlatePassage>();
@@ -52,11 +57,33 @@ internal static partial class BoltReferenceFrameReader
         }
         return result.AsReadOnly();
 
-        bool MatchesReferences(ModelBoltFrame frame) =>
-            ReadSplitSections(frame, referencePoint, plate, otherPlate, cutter) is { } sections &&
-            MatchesSplit(head, stock, sections.High, frame, referencePoint) &&
-            MatchesSplit(tail, stock, sections.Low, frame, referencePoint) &&
-            MatchesSplit(adjacent, neighbour, sections.Adjacent, frame, referencePoint);
+        bool MatchesReferences(ModelBoltFrame frame)
+        {
+            if (ReadSplitSections(frame, referencePoint, plate, otherPlate, cutter) is not { } sections ||
+                ReadSplitReference(head, stock, referencePoint) is not { } high ||
+                ReadSplitReference(tail, stock, referencePoint) is not { } low ||
+                ReadSplitReference(adjacent, neighbour, referencePoint) is not { } plainReference)
+                return false;
+
+            if (!Close(frame.ToModelPoint(high.Second), sections.High.Second) ||
+                !Close(frame.ToModelPoint(low.First), sections.Low.First))
+                return false;
+
+            if (Close(frame.ToModelPoint(high.First), sections.High.First) &&
+                Close(frame.ToModelPoint(low.Second), sections.Low.Second) &&
+                Close(frame.ToModelPoint(plainReference.First), sections.Adjacent.First) &&
+                Close(frame.ToModelPoint(plainReference.Second), sections.Adjacent.Second))
+                return true;
+
+            // The older cutter still fixes both inner faces. Later plate records can translate the
+            // outer faces and the neighbour, provided both complete plate spans are preserved.
+            return updatedPlates &&
+                SpanMatches(sections.High.First, sections.Low.Second, high.First.Z - low.Second.Z) &&
+                SpanMatches(sections.Adjacent.First, sections.Adjacent.Second, plainReference.First.Z - plainReference.Second.Z);
+
+            bool SpanMatches(ModelVector3D first, ModelVector3D second, double span) =>
+                Math.Abs(RelativeTo(first, second).Dot(frame.AxisZ) - span) <= FaceTolerance;
+        }
     }
 
     private static SplitSections? ReadSplitSections(ModelBoltFrame frame, ModelVector3D point,
@@ -93,12 +120,11 @@ internal static partial class BoltReferenceFrameReader
         return true;
     }
 
-    private static bool MatchesSplit(ModelBoltPenetration reference, ModelPart part,
-        (ModelVector3D First, ModelVector3D Second) segment, ModelBoltFrame frame, ModelVector3D point) =>
+    private static (ModelVector3D First, ModelVector3D Second)? ReadSplitReference(
+        ModelBoltPenetration reference, ModelPart part, ModelVector3D point) =>
         reference.Second.Part == part &&
         reference.FirstLocalPoint is { } a && reference.SecondLocalPoint is { } b &&
-        a.X == point.X && a.Y == point.Y && b.X == point.X && b.Y == point.Y &&
-        Close(frame.ToModelPoint(a), segment.First) && Close(frame.ToModelPoint(b), segment.Second);
+        a.X == point.X && a.Y == point.Y && b.X == point.X && b.Y == point.Y ? (a, b) : null;
 
     private static bool Reversed((ModelVector3D First, ModelVector3D Second) a, (ModelVector3D First, ModelVector3D Second) b) =>
         Close(a.First, b.Second) && Close(a.Second, b.First);
