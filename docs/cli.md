@@ -216,6 +216,7 @@ JSON.
 | `DrawingLayout` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in file bytes |
 | `DrawingSnapshot` | `title`, `width`, `height`, `firstViewId`, `contentOffset` and `contentLength` |
 | `GuidMapper` | `pairs` |
+| `TrimBim` | `objectGuids` (count in the stored source object GUID vector) |
 | `IdRanges` | `next`, `ranges` |
 | `History` | `pageSize`, `pageCount`, `length` |
 | `Dbv` | `name`, `records` (GUID records), `sections`, `rows` (the sum over all sections) |

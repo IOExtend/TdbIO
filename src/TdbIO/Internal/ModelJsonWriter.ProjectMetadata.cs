@@ -120,6 +120,8 @@ internal static partial class ModelJsonWriter
                 writer.WriteString("sourceModifiedAtUtc", revision.SourceModifiedAtUtc);
                 writer.WriteNumber("ownerId", revision.OwnerId);
                 if (revision.CachedRelativePath is { } path) writer.WriteString("cachedRelativePath", path);
+                if (revision.CachedTrimBimRelativePath is { } trimBimPath)
+                    writer.WriteString("cachedTrimBimRelativePath", trimBimPath);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();

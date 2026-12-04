@@ -23,4 +23,7 @@ public readonly record struct Db1ReferenceModelRevision(TableRow Row, int Id, in
 
     /// <summary>The cache file path relative to the model folder for supported file types, when available.</summary>
     public string? CachedRelativePath { get; internal init; }
+
+    /// <summary>The expected converted TrimBIM cache path relative to the model folder for a supported source format.</summary>
+    public string? CachedTrimBimRelativePath => Path.ChangeExtension(CachedRelativePath, ".trb");
 }

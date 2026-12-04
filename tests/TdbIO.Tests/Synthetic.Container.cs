@@ -29,6 +29,12 @@ internal static partial class Synthetic
     public static byte[] Db1Payload((uint Sequence, Guid Id, int Value)[] entries, params byte[][] rest) =>
         Concat(XsteelHead(), IdMapBody(entries), Concat(rest));
 
+    public static byte[] TrimBimPayload(params Guid[] objectGuids) =>
+        Concat(Le32(16), Ascii("TRB8"), [6, 0, 8, 0, 4, 0, 0, 0],
+            Le32(8), Le32(4), Le32(3), Le32(12), Le32(12), Le32(12),
+            Le32(0), Le32(0), Le32(objectGuids.Length),
+            Concat(objectGuids.Select(guid => guid.ToByteArray()).ToArray()));
+
     public static byte[] ProfileCatalogPayload(byte[][] profiles, params byte[][] properties) =>
         ProfileCatalogPayload(profiles, properties, []);
 

@@ -407,6 +407,9 @@ internal static class Cli
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
                 break;
+            case TrimBimDocument trimBim:
+                Add("objectGuids", trimBim.ObjectGuidCount);
+                break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
                 Add("ranges", ranges.Ranges.Count);

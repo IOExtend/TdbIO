@@ -49,6 +49,18 @@ public sealed class CliTests : IDisposable
     private string Dbv() => File("d.db5", Gzip(new DbvParts { Sections = [DbvSection(4, [1], (1, Counting(4), 0x401, 0x402))] }.Build()));
 
     [Fact]
+    public void InfoShowsTrimBimObjectGuidCount()
+    {
+        string file = File("cache.trb", TrimBimPayload(A));
+        var (exit, stdout, stderr) = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var json = JsonDocument.Parse(stdout);
+        Assert.Equal("TrimBim", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, json.RootElement.GetProperty("objectGuids").GetInt32());
+    }
+
+    [Fact]
     public void HistoryJsonIncludesLinksAndKeepsPrivateColumnsOut()
     {
         string file = File("history.db", HistoryChangeTests.Database());

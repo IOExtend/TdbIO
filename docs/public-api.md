@@ -17,7 +17,7 @@ from several threads.
 | Type | Use |
 | --- | --- |
 | `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` tell the kind of a file from its first bytes (at most 64 KiB) without reading it whole; they never throw for the content and give `Unknown` for data that is short, cut or not recognised. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed; `fileName` is used only to recognise reports. |
-| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`. |
+| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`, `TrimBim`. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
 
@@ -32,6 +32,7 @@ The kind of each document:
 | `DrawingSnapshot` | `DrawingSnapshotDocument` | raw `DPM` header (`.dg.dpm`) |
 | `IdRanges` | `IdRangeDocument` | gzip data that unpacks to `IdRangeMapper` |
 | `GuidMapper` | `GuidMapperDocument` | gzip data that unpacks to `!Guid mapping for ` |
+| `TrimBim` | `TrimBimDocument` | an uncompressed file with the `TRB8` identifier at byte 4 |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
@@ -529,12 +530,17 @@ Each revision includes its saved file name, import time and source file
 modification time. The times are in UTC. `CachedRelativePath` gives the path
 relative to the model folder for IFC, IFCZIP, DWG and SKP revisions with a
 supported hash. IFC inputs use the cache extension `.ifczip`.
+`CachedTrimBimRelativePath` gives the expected `.trb` path for the same revision.
+Open an available cache file explicitly using `TdbFile.Open`.
+`TrimBimDocument.ReadObjectGuids()` enumerates the stored source GUID vector
+in file order. In IFC caches these are the expanded source IFC GlobalIds.
+The vector can be empty. `Payload` retains the original file bytes.
 `OwnerId` gives the stored identifier for the table 62 owner record.
 
 Each JSON reference uses the saved model identifier and source path.
 Its `modelLocation` uses global model millimetres. `phaseNumber` is included when
 the phase assignment resolves. The `revisions` array
-preserves the saved list order and includes the relative cache path when available.
+preserves the saved list order and includes the expected relative cache paths for supported formats.
 
 `ReferenceModelVisibility.ReadVisibleGuids()` reads the visible reference GUIDs
 from an explicitly supplied `xs_user.*` settings file. Match the result

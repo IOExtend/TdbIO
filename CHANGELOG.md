@@ -36,6 +36,7 @@ API between minor releases.
 - `Db1Document.ReadReferenceModels()` reads saved external model references with their source paths and model-space placements.
   Saved phase assignments are available from the reader and project metadata JSON.
   `ReadReferenceModelObjectIdentities()` reads saved Tekla GUIDs and IFC GlobalIds of imported reference objects.
+- `TrimBimDocument` reads source object GUIDs from TRB8 caches. Saved revisions expose the expected TrimBIM cache path in the API and project metadata JSON.
   Reference model revisions and the current revision hash are available through the native API.
   Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.
   `ReferenceModelVisibility.ReadVisibleGuids()` reads saved per-user reference visibility from `xs_user.*`.

@@ -54,4 +54,7 @@ public enum TdbFileKind
 
     /// <summary>A shape geometry XML file, optionally gzip-compressed as a <c>.tez</c> file.</summary>
     ShapeGeometry,
+
+    /// <summary>An uncompressed TrimBIM cache file with the <c>TRB8</c> identifier.</summary>
+    TrimBim,
 }

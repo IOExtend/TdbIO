@@ -221,7 +221,9 @@ public sealed class Db1ReferenceModelTests
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_770_000_000), revisions[0].GetProperty("importedAtUtc").GetDateTimeOffset());
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_443_200_425), revisions[0].GetProperty("sourceModifiedAtUtc").GetDateTimeOffset());
         Assert.Equal($"datastorage/ref/{earlierHash}.ifczip", revisions[0].GetProperty("cachedRelativePath").GetString());
+        Assert.Equal($"datastorage/ref/{earlierHash}.trb", revisions[0].GetProperty("cachedTrimBimRelativePath").GetString());
         Assert.False(revisions[1].TryGetProperty("cachedRelativePath", out _));
+        Assert.False(revisions[1].TryGetProperty("cachedTrimBimRelativePath", out _));
         Assert.False(saved.TryGetProperty("visibility", out _));
         Assert.False(saved.TryGetProperty("row", out _));
         Assert.False(references[1].TryGetProperty("objectGuid", out _));
@@ -270,6 +272,7 @@ public sealed class Db1ReferenceModelTests
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(imported), result.ImportedAtUtc);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(modified), result.SourceModifiedAtUtc);
         Assert.Equal(cacheExtension is null ? null : $"datastorage/ref/{hash}{cacheExtension}", result.CachedRelativePath);
+        Assert.Equal(cacheExtension is null ? null : $"datastorage/ref/{hash}.trb", result.CachedTrimBimRelativePath);
         Assert.True(result.IsCurrentRevision);
     }
 
