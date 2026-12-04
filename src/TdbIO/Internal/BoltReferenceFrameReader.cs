@@ -111,7 +111,8 @@ internal static partial class BoltReferenceFrameReader
         return ResolveFromFaceSpacing(bolt, origin, x, position, catalog, out verifiedParts) ??
             ResolveFromStoredAngleCenters(bolt, origin, x, position, catalog, out verifiedParts) ??
             ResolveFromBoundaryPlanes(bolt, origin, x, position, out verifiedParts) ??
-            ResolveFromRoundHoleExtent(bolt, origin, x, position, out verifiedParts);
+            ResolveFromRoundHoleExtent(bolt, origin, x, position, out verifiedParts) ??
+            ResolveFromUpdatedPlate(bolt, origin, x, position, out verifiedParts);
     }
 
     private static ModelBoltFrame? ResolveWithoutCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,

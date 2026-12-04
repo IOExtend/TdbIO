@@ -656,6 +656,59 @@ public class ModelBoltFrameTests
         Assert.Equal(4, result.Second.Z, 12);
     }
 
+    [Theory]
+    [InlineData(41, 5, 0, 14, true)]
+    [InlineData(40, 5, 0, 14, false)]
+    [InlineData(41, 11, 0, 14, false)]
+    [InlineData(41, 5, 9, 14, false)]
+    [InlineData(41, 5, 0, 14.1, false)]
+    public void ASectionCanFixTheBoltAxisAfterTheOtherPartIsReoriented(long plateTime, long sectionTime,
+        double plateBottom, double sectionHigh, bool resolves)
+    {
+        var plate = new ModelPart(14, Guid.Empty, 2, 1, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            null, null, 0, null)
+        {
+            LocalAxesCreationTimeId = plateTime,
+            CenteredPlateGeometry = new ModelPlateGeometry(4, new(0, 0, 1), Face(20), Face(24))
+        };
+        var member = new ModelPart(15, Guid.Empty, 2, 0, 1, null, null, "", "", "", "", 1, 0, 0, "",
+            new(1, 1, 0, 0), new(2, 9, 0, 0), 0, null)
+        {
+            LocalFrame = new(new(1, 0, 0), new(1, new(1, 0, 0), new(0, 1, 0))),
+            LocalAxesCreationTimeId = sectionTime,
+            RectangularSection = new(6, 4),
+            RectangularSectionPlacement = new(0, 0, 0, 12)
+        };
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            HoleCreationTimeIds = (11, 40),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 1, 0), 0)]),
+            Penetrations =
+            [
+                Bolt(plate, default, 20.5, 24.5, 5, 1).Penetrations[0],
+                Bolt(member, default, 10, sectionHigh, 5, 1).Penetrations[0]
+            ]
+        };
+
+        var frame = bolt.ResolveLocalFrame();
+        var passages = bolt.ResolveBasePassages();
+        if (!resolves)
+        {
+            Assert.Null(frame);
+            Assert.Empty(passages);
+            return;
+        }
+
+        Assert.Equal(new ModelVector3D(0, 0, 1), Assert.IsType<ModelBoltFrame>(frame).AxisZ);
+        Assert.Collection(passages,
+            pass => Assert.Equal(new ModelBoltBasePassage(0, plate, new(5, 1, 24), new(5, 1, 20)), pass),
+            pass => Assert.Equal(new ModelBoltBasePassage(0, member, new(5, 1, 14), new(5, 1, 10)), pass));
+
+        ModelVector3D[] Face(double z) => [new(0, plateBottom, z), new(8, plateBottom, z),
+            new(8, 12, z), new(0, 12, z)];
+    }
+
     private static ModelBolt Bolt(PositioningRow position, double low, double high, double left, double right,
         double bottom, double top, double localX, double localY, GeometryListPoint[]? extraPoints = null)
     {

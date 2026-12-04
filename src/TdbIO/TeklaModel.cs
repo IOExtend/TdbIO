@@ -570,6 +570,8 @@ public sealed class ModelPart : ModelObject
     /// <summary>The origin and stored axes of the part, or null when the directions could not be resolved.</summary>
     public ModelPartFrame? LocalFrame { get; internal init; }
 
+    internal long? LocalAxesCreationTimeId { get; init; }
+
     /// <summary>True when one active table 119 positioning record resolves and all fields after its ID are zero.</summary>
     public bool HasDefaultPositioning { get; internal init; }
 
@@ -786,6 +788,8 @@ public sealed class ModelBolt : ModelObject
 
     /// <summary>The paired boundaries of part penetrations in hole-number order, when the stored rows agree.</summary>
     public IReadOnlyList<ModelBoltPenetration> Penetrations { get; internal init; } = [];
+
+    internal (long Earliest, long Latest) HoleCreationTimeIds { get; init; }
 
     /// <summary>The saved table 36 point list reference, or null when the bolt row has no positive list identifier.</summary>
     public ModelBoltPointList? StoredPointList { get; internal init; }

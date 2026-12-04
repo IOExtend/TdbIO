@@ -32,7 +32,8 @@ internal static class ModelBuilder
         var partNumRows = GetActiveRows(FindSection(sections, PartNumberingRow.TableKey, PartNumberingRow.ExpectedRowSize), PartNumberingRow.ExpectedRowSize, r => r.AsPartNumbering());
         var assNumRows = GetActiveRows(FindSection(sections, AssemblyNumberingRow.TableKey, AssemblyNumberingRow.ExpectedRowSize), AssemblyNumberingRow.ExpectedRowSize, r => r.AsAssemblyNumbering());
         var objNumRows = GetActiveRows(FindSection(sections, ObjectNumberingRow.TableKey, ObjectNumberingRow.ExpectedRowSize), ObjectNumberingRow.ExpectedRowSize, r => r.AsObjectNumbering());
-        var holeRows = GetActiveRows(FindSection(sections, BoltHoleRow.TableKey, BoltHoleRow.ExpectedRowSize), BoltHoleRow.ExpectedRowSize, r => (Row: r.AsBoltHole(), Offset: r.Offset + 1));
+        var holeRows = GetActiveRows(FindSection(sections, BoltHoleRow.TableKey, BoltHoleRow.ExpectedRowSize), BoltHoleRow.ExpectedRowSize,
+            r => (Row: r.AsBoltHole(), Offset: r.Offset + 1, TimeId: r.CreationTimeId));
         var boltPtRows = GetActiveRows(FindSection(sections, BoltHolePointsRow.TableKey, BoltHolePointsRow.ExpectedRowSize), BoltHolePointsRow.ExpectedRowSize, r => (Row: r.AsBoltHolePoints(), Offset: r.Offset + 1));
 
         // 2. Primary lookups
@@ -175,7 +176,8 @@ internal static class ModelBuilder
             var strAttrs = strAttrsByObj.GetValueOrDefault(p.Id);
 
             int? assId = obj.AssemblyId > 0 ? obj.AssemblyId : null;
-            ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, partAxes);
+            var savedAxes = FindLinkedRow(partAxes, p.CoordsysAttrId, pBodyOffset + 24, "coordinate system direction");
+            ModelPartFrame? localFrame = ReadPartFrame(p, pBodyOffset, savedAxes);
             ModelPartGeometry? geometry = ReadPartGeometry(p, pBodyOffset, geometryRoots, geometryPoints);
             ModelPolybeamPath? polybeamPath = PolybeamPathReader.Read(obj, startPt, endPt, geometry);
             TableRow? positionRow = TableRowIndex.FindUnique(positioning, p.PositioningAttrId);
@@ -220,6 +222,7 @@ internal static class ModelBuilder
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
                 LocalFrame = localFrame,
+                LocalAxesCreationTimeId = savedAxes?.CreationTimeId,
                 StoredGeometry = geometry,
                 CatalogShapeId = catalogShapeId,
                 CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position)
@@ -253,14 +256,15 @@ internal static class ModelBuilder
 
         // 6. Build Bolts and Bolt Holes
         var boltAttributes = TableRowIndex.Create(sections, BoltAttrRow.TableKey, BoltAttrRow.ExpectedRowSize);
-        var holesByBolt = new Dictionary<int, List<ModelBoltHole>>();
-        foreach (var (h, offset) in holeRows)
+        var holesByBolt = new Dictionary<int, (List<ModelBoltHole> Holes, long EarliestTimeId, long LatestTimeId)>();
+        foreach (var (h, offset, timeId) in holeRows)
         {
-            if (!holesByBolt.TryGetValue(h.BoltId, out var list))
-                holesByBolt[h.BoltId] = list = new List<ModelBoltHole>();
+            if (!holesByBolt.TryGetValue(h.BoltId, out var group))
+                group = (new List<ModelBoltHole>(), timeId, timeId);
+            holesByBolt[h.BoltId] = (group.Holes, Math.Min(timeId, group.EarliestTimeId), Math.Max(timeId, group.LatestTimeId));
 
             var connectedPart = partsById.GetValueOrDefault(h.PartId);
-            list.Add(new ModelBoltHole(
+            group.Holes.Add(new ModelBoltHole(
                 h.No,
                 h.PartId,
                 connectedPart,
@@ -292,7 +296,8 @@ internal static class ModelBuilder
             int phase = phases.GetValueOrDefault(b.Id);
             var pt1 = points.TryGetValue(b.FirstPointId, out var p1) ? p1 : (ModelPoint?)null;
             var pt2 = points.TryGetValue(b.SecondPointId, out var p2) ? p2 : (ModelPoint?)null;
-            var holes = holesByBolt.GetValueOrDefault(b.Id) ?? (IReadOnlyList<ModelBoltHole>)Array.Empty<ModelBoltHole>();
+            var holeGroup = holesByBolt.GetValueOrDefault(b.Id);
+            IReadOnlyList<ModelBoltHole> holes = holeGroup.Holes ?? (IReadOnlyList<ModelBoltHole>)Array.Empty<ModelBoltHole>();
             IReadOnlyList<ModelBoltHoleSpan> spans = holeSpansByBolt.TryGetValue(b.Id, out var savedSpans) ? savedSpans.AsReadOnly() : [];
             ModelPoint[] positions = spans.Count == 0 ? [] : new ModelPoint[checked(spans.Count * 2)];
             for (int i = 0; i < spans.Count; i++)
@@ -323,6 +328,7 @@ internal static class ModelBuilder
             {
                 NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
                 HoleSpans = spans,
+                HoleCreationTimeIds = (holeGroup.EarliestTimeId, holeGroup.LatestTimeId),
                 Penetrations = BoltPenetrationReader.Read(holes, spans, pointList),
                 StoredAttributes = TableRowIndex.FindUnique(boltAttributes, b.BoltAttrId)?.AsBoltAttr(),
                 StoredPositioning = TableRowIndex.FindUnique(positioning, b.PositioningAttrId)?.AsPositioning(),
@@ -1048,9 +1054,9 @@ internal static class ModelBuilder
             parts[target].GeometryOperations = operations.AsReadOnly();
     }
 
-    private static ModelPartFrame? ReadPartFrame(PartRow part, long offset, ILookup<int, TableRow> axes)
+    private static ModelPartFrame? ReadPartFrame(PartRow part, long offset, TableRow? axes)
     {
-        if (FindLinkedRow(axes, part.CoordsysAttrId, offset + 24, "coordinate system direction") is not { } row)
+        if (axes is not { } row)
             return null;
 
         var origin = new ModelVector3D(ReadOriginCoordinate(part.CoordsysX, offset + 32),
