@@ -43,7 +43,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--pool-save-stamps` | `text` | Lists the string pool's save stamps by head ID, row offset, and saved date and time. JSON uses the `poolSaveStamps` array. |
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
-| `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases and active base points when available. |
+| `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, active base points and reference models with their saved source paths and revisions when available. |
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |

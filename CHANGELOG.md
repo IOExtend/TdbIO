@@ -32,7 +32,7 @@ API between minor releases.
 - `Db1Document.ReadProjectInfo()` reads the saved project information from both supported table 34 layouts.
 - `Db1Document.ReadBasePoints()` reads saved model base points and resolves the project base point.
   Each base point converts between global model XYZ and base point coordinates in millimetres.
-- The native model JSON can include saved project information, active phases and base points with `--project-metadata`.
+- The `--project-metadata` option adds saved project information, active phases, base points, reference models and their revisions to native model JSON.
 - `Db1Document.ReadReferenceModels()` reads saved external model references with their source paths and model-space placements.
   Reference model revisions and the current revision hash are available through the native API.
   Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.

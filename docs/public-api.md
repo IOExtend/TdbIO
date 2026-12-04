@@ -503,7 +503,7 @@ to north and base coordinates.
 `TeklaModel.ProjectInfo`, `PhaseDefinitions` and `BasePoints` expose the
 same saved metadata on the decoded model. The `ToJson` and `WriteJson`
 overloads with `includeProjectMetadata: true` include available
-`projectInfo`, `phaseDefinitions` and `basePoints` in native model JSON.
+`projectInfo`, `phaseDefinitions`, `basePoints` and `referenceModels` in native model JSON.
 
 `Db1Document.ReadReferenceModels()` and `TeklaModel.ReferenceModels` read the
 active 361-byte records in table 55. A record exposes the saved source path,
@@ -522,6 +522,10 @@ modification time. The times are in UTC. `CachedRelativePath` gives the path
 relative to the model folder for IFC, IFCZIP, DWG and SKP revisions with a
 supported hash. IFC inputs use the cache extension `.ifczip`.
 `OwnerId` gives the stored identifier for the table 62 owner record.
+
+Each JSON reference uses the saved model identifier and source path.
+Its `modelLocation` uses global model millimetres. The `revisions` array
+preserves the saved list order and includes the relative cache path when available.
 
 `ReferenceModelVisibility.ReadVisibleGuids()` reads the visible reference GUIDs
 from an explicitly supplied `xs_user.*` settings file. Match the result

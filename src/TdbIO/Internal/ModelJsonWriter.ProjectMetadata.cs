@@ -46,6 +46,8 @@ internal static partial class ModelJsonWriter
             writer.WriteEndArray();
         }
 
+        WriteReferenceModels(writer, model);
+
         if (model.BasePoints.Count == 0) return;
         writer.WriteStartArray("basePoints");
         foreach (var point in model.BasePoints)
@@ -70,6 +72,56 @@ internal static partial class ModelJsonWriter
             WriteFiniteNumber(writer, "z", point.ModelLocation.Z, at + 912);
             writer.WriteEndObject();
             WriteFiniteNumber(writer, "angleToNorthRadians", point.AngleToNorthRadians, at + 920);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+    }
+
+    private static void WriteReferenceModels(Utf8JsonWriter writer, TeklaModel model)
+    {
+        if (model.ReferenceModels.Count == 0) return;
+
+        writer.WriteStartArray("referenceModels");
+        foreach (var reference in model.ReferenceModels)
+        {
+            long at = reference.Row.Offset + 1;
+            writer.WriteStartObject();
+            writer.WriteNumber("id", reference.Id);
+            if (reference.ObjectGuid is Guid objectGuid) writer.WriteString("objectGuid", objectGuid);
+            writer.WriteString("sourcePath", reference.SourcePath);
+            WriteFiniteNumber(writer, "scale", reference.Scale, at + 8);
+            if (reference.BasePointGuid is Guid basePointGuid) writer.WriteString("basePointGuid", basePointGuid);
+            if (reference.ModelLocation is { } location)
+            {
+                if (!double.IsFinite(location.X) || !double.IsFinite(location.Y) || !double.IsFinite(location.Z))
+                    throw FormatError.At("Non-finite reference model location", at);
+                WriteVector(writer, "modelLocation", location);
+            }
+            if (reference.Axes is { } axes)
+            {
+                writer.WriteStartObject("axes");
+                writer.WriteNumber("id", axes.Id);
+                WriteVector(writer, "firstDirection", axes.FirstDirection);
+                WriteVector(writer, "secondDirection", axes.SecondDirection);
+                writer.WriteEndObject();
+            }
+            if (reference.CurrentRevisionHash is { } hash) writer.WriteString("currentRevisionHash", hash);
+
+            writer.WriteStartArray("revisions");
+            foreach (var revision in model.GetReferenceModelRevisions(reference.Id))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("id", revision.Id);
+                writer.WriteString("hash", revision.Hash);
+                writer.WriteBoolean("isCurrentRevision", revision.IsCurrentRevision);
+                writer.WriteString("fileName", revision.FileName);
+                writer.WriteString("importedAtUtc", revision.ImportedAtUtc);
+                writer.WriteString("sourceModifiedAtUtc", revision.SourceModifiedAtUtc);
+                writer.WriteNumber("ownerId", revision.OwnerId);
+                if (revision.CachedRelativePath is { } path) writer.WriteString("cachedRelativePath", path);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
             writer.WriteEndObject();
         }
         writer.WriteEndArray();

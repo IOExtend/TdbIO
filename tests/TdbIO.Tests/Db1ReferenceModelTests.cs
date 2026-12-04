@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
 using TdbIO.Internal;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
@@ -127,6 +128,72 @@ public sealed class Db1ReferenceModelTests
         var revisions = doc.ReadModel().GetReferenceModelRevisions(11).ToList();
         Assert.Equal([71, 72, 0], revisions.Select(revision => revision.OwnerId));
         Assert.Equal(Assert.Single(doc.ReadOwnerRecords()).Id, revisions[0].OwnerId);
+    }
+
+    [Fact]
+    public void NativeJsonIncludesSavedReferencesAndTheirOrderedRevisionsWhenRequested()
+    {
+        const string source = @"C:\examples\building.ifc";
+        string earlierHash = new('a', 39);
+        string laterHash = new('b', 40);
+        var earlier = Revision(31, earlierHash, ownerId: 71);
+        var later = Revision(32, laterHash);
+        Ascii("building.ifc").CopyTo(earlier, 60);
+        Ascii("building.dgn").CopyTo(later, 60);
+        BinaryPrimitives.WriteUInt32LittleEndian(earlier.AsSpan(48), 1_770_000_000);
+        BinaryPrimitives.WriteUInt32LittleEndian(earlier.AsSpan(56), 1_443_200_425);
+        var model = Open(
+            Db1Section(55, 361, [1],
+                (4, Reference(11, source, BasePointGuid.ToString("D"), 51, earlierHash), 5, 8),
+                (4, Reference(12, "site.dwg"), 5, 8)),
+            Db1Section(1, 72, [1], (4, Object(11, 48), 5, 8)),
+            Db1Section(3, 40, [1], (4, Coordinates(11, 21), 5, 8)),
+            Db1Section(47, 52, [1], (4, Axes(21), 5, 8)),
+            Db1Section(102, 60, [1], (4, ListBlock(51, 0, 31, 32), 5, 8)),
+            Db1Section(123, 142, [1], (4, later, 5, 8), (4, earlier, 5, 8))).ReadModel();
+
+        using var ordinary = JsonDocument.Parse(model.ToJson());
+        Assert.False(ordinary.RootElement.TryGetProperty("referenceModels", out _));
+
+        using var json = JsonDocument.Parse(model.ToJson(indented: false, includeProjectMetadata: true));
+        var references = json.RootElement.GetProperty("referenceModels").EnumerateArray().ToArray();
+        Assert.Equal([11, 12], references.Select(reference => reference.GetProperty("id").GetInt32()));
+        var saved = references[0];
+        Assert.Equal(ObjectGuid, saved.GetProperty("objectGuid").GetGuid());
+        Assert.Equal(BasePointGuid, saved.GetProperty("basePointGuid").GetGuid());
+        Assert.Equal(source, saved.GetProperty("sourcePath").GetString());
+        Assert.Equal(1.25, saved.GetProperty("scale").GetDouble());
+        Assert.Equal(-2400, saved.GetProperty("modelLocation").GetProperty("y").GetDouble());
+        Assert.Equal(21, saved.GetProperty("axes").GetProperty("id").GetInt32());
+        Assert.Equal(1, saved.GetProperty("axes").GetProperty("firstDirection").GetProperty("y").GetDouble());
+        Assert.Equal(earlierHash, saved.GetProperty("currentRevisionHash").GetString());
+        var revisions = saved.GetProperty("revisions").EnumerateArray().ToArray();
+        Assert.Equal([31, 32], revisions.Select(revision => revision.GetProperty("id").GetInt32()));
+        Assert.Equal([true, false], revisions.Select(revision => revision.GetProperty("isCurrentRevision").GetBoolean()));
+        Assert.Equal(earlierHash, revisions[0].GetProperty("hash").GetString());
+        Assert.Equal(71, revisions[0].GetProperty("ownerId").GetInt32());
+        Assert.Equal("building.ifc", revisions[0].GetProperty("fileName").GetString());
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_770_000_000), revisions[0].GetProperty("importedAtUtc").GetDateTimeOffset());
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_443_200_425), revisions[0].GetProperty("sourceModifiedAtUtc").GetDateTimeOffset());
+        Assert.Equal($"datastorage/ref/{earlierHash}.ifczip", revisions[0].GetProperty("cachedRelativePath").GetString());
+        Assert.False(revisions[1].TryGetProperty("cachedRelativePath", out _));
+        Assert.False(saved.TryGetProperty("visibility", out _));
+        Assert.False(saved.TryGetProperty("row", out _));
+        Assert.False(references[1].TryGetProperty("objectGuid", out _));
+        Assert.False(references[1].TryGetProperty("axes", out _));
+        Assert.Empty(references[1].GetProperty("revisions").EnumerateArray());
+    }
+
+    [Fact]
+    public void MetadataJsonReportsNonFiniteReferenceScaleAtTheSavedField()
+    {
+        var reference = Reference(11, "site.ifc");
+        BinaryPrimitives.WriteDoubleLittleEndian(reference.AsSpan(8), double.NaN);
+        var model = Open(Db1Section(55, 361, [1], (4, reference, 5, 8))).ReadModel();
+
+        Assert.DoesNotContain("referenceModels", model.ToJson());
+        var error = Assert.Throws<InvalidDataException>(() => model.ToJson(indented: false, includeProjectMetadata: true));
+        Assert.Equal(Assert.Single(model.ReferenceModels).Row.Offset + 9, error.Data["Offset"]);
     }
 
     [Theory]

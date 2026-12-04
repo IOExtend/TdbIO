@@ -644,11 +644,16 @@ public sealed class CliTests : IDisposable
         Ascii(A.ToString("D")).CopyTo(point, 4);
         Ascii("Reference").CopyTo(point, 82);
         BinaryPrimitives.WriteDoubleLittleEndian(point.AsSpan(872), 17.125);
+        var reference = new byte[361];
+        Le32(41).CopyTo(reference, 0);
+        BinaryPrimitives.WriteDoubleLittleEndian(reference.AsSpan(8), 1.0);
+        Ascii("reference.ifc").CopyTo(reference, 20);
         string source = File("model.db1", Gzip(Db1TablesPayload(
             Db1Section(null, 4, [1]),
             Db1Section(null, 992, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 (12, phase, 4, 8), (4, phase, 9, 12)),
             Db1Section(34, 1536, [1], (4, project, 4, 8)),
+            Db1Section(55, 361, [1], (4, reference, 4, 8)),
             Db1Section(130, 928, [1], (4, point, 4, 8)))));
 
         var model = Assert.IsType<Db1Document>(TdbFile.Open(source)).ReadModel();
@@ -663,6 +668,7 @@ public sealed class CliTests : IDisposable
         Assert.False(ordinary.RootElement.TryGetProperty("projectInfo", out _));
         Assert.False(ordinary.RootElement.TryGetProperty("phaseDefinitions", out _));
         Assert.False(ordinary.RootElement.TryGetProperty("basePoints", out _));
+        Assert.False(ordinary.RootElement.TryGetProperty("referenceModels", out _));
 
         var full = Run("export", source, "--project-metadata");
         Assert.Equal(Cli.ExitOk, full.Exit);
@@ -676,6 +682,9 @@ public sealed class CliTests : IDisposable
         Assert.True(savedPoint.GetProperty("isProjectBasePoint").GetBoolean());
         Assert.Equal(17.125, savedPoint.GetProperty("elevation").GetDouble());
         Assert.False(savedPoint.TryGetProperty("row", out _));
+        var savedReference = Assert.Single(root.GetProperty("referenceModels").EnumerateArray());
+        Assert.Equal("reference.ifc", savedReference.GetProperty("sourcePath").GetString());
+        Assert.Empty(savedReference.GetProperty("revisions").EnumerateArray());
 
         using var stream = new MemoryStream();
         using var writer = new Utf8JsonWriter(stream);
