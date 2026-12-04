@@ -75,14 +75,19 @@ public sealed partial class TrimBimDocument
         for (int i = 0; i < count; i++)
         {
             long target = FollowOffset(bytes, strings + sizeof(uint) * (long)i);
-            long start = target + sizeof(uint);
-            int length = (int)ReadVectorCount(bytes, target, sizeof(byte));
-            long end = start + length;
-            Bytes.Need(end, 1, bytes.Length, "TrimBIM string terminator");
-            if (bytes[(int)end] != 0) throw FormatError.At("Missing TrimBIM string terminator", end);
-            values[i] = Bytes.LengthDelimitedText(bytes, start, length, TrimBimStringEncoding);
+            values[i] = ReadTrimBimString(bytes, target);
         }
         return values;
+    }
+
+    private static string ReadTrimBimString(ReadOnlySpan<byte> bytes, long target)
+    {
+        long start = target + sizeof(uint);
+        int length = (int)ReadVectorCount(bytes, target, sizeof(byte));
+        long end = start + length;
+        Bytes.Need(end, 1, bytes.Length, "TrimBIM string terminator");
+        if (bytes[(int)end] != 0) throw FormatError.At("Missing TrimBIM string terminator", end);
+        return Bytes.LengthDelimitedText(bytes, start, length, TrimBimStringEncoding);
     }
 
     private string? ReadLabelString(string[] strings, long indexOffset)

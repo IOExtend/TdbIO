@@ -5,6 +5,23 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
+    internal static byte[] TrimBimCoordinatePayload(bool quarterTurn = true, bool badCrsOffset = false)
+    {
+        byte[] vtable = [34, 0, 72, 0, 24, 0, 0, 0, 32, 0, 0, 0, 40, 0, 0, 0, 4, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 16, 0, 48, 0];
+        if (!quarterTurn) vtable[12] = 0;
+        double[] values = [0.3048, 125.5, -2.25, -1, 17.375, -23.5, 3.625];
+        var coordinates = new byte[values.Length * sizeof(double)];
+        for (int i = 0; i < values.Length; i++)
+            BinaryPrimitives.WriteDoubleLittleEndian(coordinates.AsSpan(i * sizeof(double)), values[i]);
+        return Concat(
+            Le32(24), Ascii("TRB8"), [12, 0, 12, 0, 4, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0],
+            Le32(16), Le32(8), Le32(24), Le32(3), Le32(12), Le32(8), Le32(4), Le32(0),
+            Le32(1), Le32(44), vtable, new byte[6],
+            Le32(40), Le32(badCrsOffset ? 4096 : 68), Le32(76), Le32(0), coordinates,
+            Le32(5), Ascii("LOCAL"), new byte[3], Le32(4), Ascii("foot"), new byte[4]);
+    }
+
     internal static byte[] TrimBimLabelPayload(int nameIndex = 1, bool withProperties = false,
         int propertyObjectIndex = 1, int? competingUnitsOwner = null)
     {

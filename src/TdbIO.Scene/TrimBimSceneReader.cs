@@ -90,6 +90,7 @@ public static partial class TrimBimSceneReader
         }
         AddPropertySets(scene, document);
         AddGroupMemberships(scene, groupMembers);
+        AddCoordinateReferences(scene, document);
 
         if (!generateGeometry)
         {

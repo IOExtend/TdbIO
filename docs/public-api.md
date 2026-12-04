@@ -548,6 +548,10 @@ native types. Measurements retain their numeric values in the cache's units.
 `ReadPropertyUnits()` reads an unambiguous IFC project's unit declarations.
 Each declaration gives the source unit name and the multipliers from cache
 units to the source unit and to coherent SI.
+`ReadCoordinateReferences()` reads the saved world origin in metres and map
+conversion parameters, including the CRS description and map unit when stored.
+Map origin coordinates use the saved map unit. A missing direction defaults
+to the map's east axis.
 `ReadObjectRelations()` reads the parent and child placement indices and
 the stored relationship code. `IsHierarchy` covers codes 1–4. These include
 decomposition, spatial containment, nesting and assembly aggregation.
@@ -586,6 +590,8 @@ as an external reference. The scene tree uses unambiguous hierarchy relations,
 giving decomposition and nesting precedence over spatial containment.
 Group members carry a shared property set with the group's display name and
 its IFC GlobalId when available. An element can belong to multiple groups.
+The model root carries the coordinate reference as properties. Geometry positions
+use their saved model coordinates and the linked model's placement when applicable.
 Scene export approximates circular arcs as line segments
 and displays coincident line endpoints as points.
 Coordinates default to metres for IFC-derived caches. Pass `metresPerUnit`

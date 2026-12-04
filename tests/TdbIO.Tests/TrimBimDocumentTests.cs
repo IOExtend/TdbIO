@@ -31,11 +31,40 @@ public sealed class TrimBimDocumentTests
         Assert.Equal(0, document.ObjectGuidCount);
         Assert.Empty(document.ReadObjectGuids());
         Assert.Empty(document.ReadObjectPlacements());
+        Assert.Empty(document.ReadCoordinateReferences());
         Assert.Empty(document.ReadObjectLabels());
         Assert.Empty(document.ReadPropertySets());
         Assert.Empty(document.ReadObjectRelations());
         Assert.Empty(document.ReadPolygonMeshes());
         Assert.Empty(document.ReadPolygonMeshInstances());
+    }
+
+    [Theory]
+    [InlineData(true, 0, -1)]
+    [InlineData(false, 1, 0)]
+    public void ReadsCoordinateReferenceWithStoredAndDefaultDirections(bool quarterTurn, double x, double y)
+    {
+        using var stream = new MemoryStream(TrimBimCoordinatePayload(quarterTurn));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var reference = Assert.Single(document.ReadCoordinateReferences());
+        Assert.Equal(new ModelVector3D(17.375, -23.5, 3.625), reference.WorldOrigin);
+        Assert.Equal(new ModelVector3D(125.5, 0, -2.25), reference.MapOrigin);
+        Assert.Equal(x, reference.XAxisAbscissa);
+        Assert.Equal(y, reference.XAxisOrdinate);
+        Assert.Equal(1, reference.Scale);
+        Assert.Equal("LOCAL", reference.CrsName);
+        Assert.Null(reference.Description);
+        Assert.Equal("foot", reference.MapUnit);
+        Assert.Equal(0.3048, reference.MetresPerMapUnit);
+    }
+
+    [Fact]
+    public void RejectsACrsNameOffsetOutsideTheCache()
+    {
+        using var stream = new MemoryStream(TrimBimCoordinatePayload(badCrsOffset: true));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadCoordinateReferences().ToArray());
+        Assert.IsType<long>(error.Data["Offset"]);
     }
 
     [Fact]

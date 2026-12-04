@@ -7,6 +7,22 @@ namespace TdbIO.Scene.Tests;
 public sealed class TrimBimSceneReaderTests
 {
     [Fact]
+    public void ExposesCoordinateReferencesOnTheModelRootInSi()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimCoordinatePayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "map.trb");
+        Assert.Empty(result.Diagnostics);
+        var root = Assert.Single(result.Document.Elements);
+        var set = Assert.Single(result.Document.PropertySets, properties => properties.Id == Assert.Single(root.PropertySetIds));
+        var easting = Assert.Single(set.Properties, property => property.Name == "Eastings");
+        Assert.Equal(SceneValue.FromNumber(125.5 * 0.3048, SceneUnits.Metre, "125.5 foot"), easting.Value);
+        Assert.Contains(set.Properties, p => p.Name == "World origin Z" &&
+            p.Value.Equals(SceneValue.FromNumber(3.625, SceneUnits.Metre, "3.625 m")));
+        Assert.Contains(set.Properties, p => p.Name == "CRS" && p.Value.Equals(SceneValue.FromText("LOCAL")));
+    }
+
+    [Fact]
     public void KeepsAssemblyHierarchyAndBothMembershipsOfAGroupedPart()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(withGroups: true));
