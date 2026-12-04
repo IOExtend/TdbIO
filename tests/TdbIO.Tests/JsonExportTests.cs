@@ -108,6 +108,23 @@ public class JsonExportTests
     }
 
     [Fact]
+    public void ValidatesBasePointCoordinatesOnlyWhenWritingProjectMetadata()
+    {
+        var body = new byte[928];
+        Synthetic.Ascii("a53d5834-e7e1-4a2a-9be9-b52245ec9b6a").CopyTo(body, 4);
+        System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(896), double.PositiveInfinity);
+        var doc = Db1Document.Create(Synthetic.Db1TablesPayload(Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(130, 928, [1], (4, body, 1, 1))));
+        var model = doc.ReadModel();
+        long rowOffset = Assert.Single(model.BasePoints).Row.Offset;
+
+        using var ordinary = JsonDocument.Parse(model.ToJson());
+        Assert.False(ordinary.RootElement.TryGetProperty("basePoints", out _));
+        var error = Assert.Throws<InvalidDataException>(() => model.ToJson(indented: false, includeProjectMetadata: true));
+        Assert.Equal(rowOffset + 897, error.Data["Offset"]);
+    }
+
+    [Fact]
     public void NonFiniteCoordinatesThrowInvalidDataException()
     {
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));

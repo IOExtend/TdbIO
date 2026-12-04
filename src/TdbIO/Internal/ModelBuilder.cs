@@ -618,7 +618,7 @@ internal static class ModelBuilder
         allObjects.AddRange(welds);
         allObjects.AddRange(remainingObjectsById.Values);
 
-        return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects)
+        return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects, sections)
         {
             PlaneOperations = planeOperations,
             Reinforcements = reinforcements.AsReadOnly(),

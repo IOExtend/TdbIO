@@ -19,6 +19,9 @@ public sealed partial class TeklaModel
     private readonly Lazy<ILookup<int, Db1BoltHoleSnapshot>> _boltHoleSnapshots;
     private readonly Lazy<Dictionary<int, ModelGeneratedReinforcementMember>> _generatedMembersById;
     private readonly Lazy<ILookup<Guid, ModelGeneratedReinforcementMember>> _generatedMembersByGuid;
+    private readonly Lazy<Db1ProjectInfo?> _projectInfo;
+    private readonly Lazy<IReadOnlyList<Db1PhaseDefinition>> _phaseDefinitions;
+    private readonly Lazy<IReadOnlyList<Db1BasePoint>> _basePoints;
 
     internal TeklaModel(
         Db1Document document,
@@ -27,7 +30,8 @@ public sealed partial class TeklaModel
         IReadOnlyList<ModelPart> parts,
         IReadOnlyList<ModelBolt> bolts,
         IReadOnlyList<ModelWeld> welds,
-        IReadOnlyList<ModelObject> objects)
+        IReadOnlyList<ModelObject> objects,
+        IReadOnlyList<TableSection>? sections = null)
     {
         Document = document ?? throw new ArgumentNullException(nameof(document));
         ModelGuid = modelGuid;
@@ -40,6 +44,11 @@ public sealed partial class TeklaModel
         _numberingReferences = new(() => Document.ReadNumberingReferences().ToLookup(reference => reference.Association.Id));
         _modificationEvents = new(() => Document.ReadModificationEvents().ToLookup(item => item.Modification.Id));
         _boltHoleSnapshots = new(() => Document.ReadBoltHoleSnapshots().ToLookup(item => item.Snapshot.BoltId));
+        var metadataSections = new Lazy<IReadOnlyList<TableSection>>(() => sections ?? Document.ReadTables());
+        _projectInfo = new(() => Internal.Db1ProjectInfoReader.Read(Document.Payload.Span, metadataSections.Value));
+        _phaseDefinitions = new(() => Internal.Db1PhaseDefinitionReader.Read(Document.Payload, metadataSections.Value,
+            activeOnly: true).ToList().AsReadOnly());
+        _basePoints = new(() => Internal.Db1BasePointReader.Read(Document.Payload, metadataSections.Value));
         _generatedMembersById = new(() => GeneratedReinforcementGroups.SelectMany(group => group.Members)
             .DistinctBy(member => member.Id).ToDictionary(member => member.Id));
         _generatedMembersByGuid = new(() => _generatedMembersById.Value.Values
@@ -73,6 +82,15 @@ public sealed partial class TeklaModel
 
     /// <summary>The unique model identifier (GUID).</summary>
     public Guid ModelGuid { get; }
+
+    /// <summary>The saved project information, when the active record is available and unambiguous.</summary>
+    public Db1ProjectInfo? ProjectInfo => _projectInfo.Value;
+
+    /// <summary>The active saved phase definitions in file order.</summary>
+    public IReadOnlyList<Db1PhaseDefinition> PhaseDefinitions => _phaseDefinitions.Value;
+
+    /// <summary>The active saved base points in file order.</summary>
+    public IReadOnlyList<Db1BasePoint> BasePoints => _basePoints.Value;
 
     /// <summary>All assemblies in the model.</summary>
     public IReadOnlyList<ModelAssembly> Assemblies { get; }
@@ -198,16 +216,36 @@ public sealed partial class TeklaModel
     /// <summary>Serializes the decoded model to a JSON string.</summary>
     /// <param name="indented">Whether to format the JSON with indentation.</param>
     /// <returns>A JSON string representation of the model.</returns>
-    public string ToJson(bool indented = false) => Internal.ModelJsonWriter.ToJson(this, indented);
+    public string ToJson(bool indented = false) => ToJson(indented, includeProjectMetadata: false);
+
+    /// <summary>Serializes the decoded model to a JSON string.</summary>
+    /// <param name="indented">Whether to format the JSON with indentation.</param>
+    /// <param name="includeProjectMetadata">Whether to include saved project information, active phases and base points.</param>
+    /// <returns>A JSON string representation of the model.</returns>
+    public string ToJson(bool indented, bool includeProjectMetadata) =>
+        Internal.ModelJsonWriter.ToJson(this, indented, includeProjectMetadata);
 
     /// <summary>Writes the decoded model as JSON to a stream.</summary>
     /// <param name="stream">The output stream.</param>
     /// <param name="indented">Whether to format the JSON with indentation.</param>
-    public void WriteJson(Stream stream, bool indented = false) => Internal.ModelJsonWriter.Write(this, stream, indented);
+    public void WriteJson(Stream stream, bool indented = false) => WriteJson(stream, indented, includeProjectMetadata: false);
+
+    /// <summary>Writes the decoded model as JSON to a stream.</summary>
+    /// <param name="stream">The output stream.</param>
+    /// <param name="indented">Whether to format the JSON with indentation.</param>
+    /// <param name="includeProjectMetadata">Whether to include saved project information, active phases and base points.</param>
+    public void WriteJson(Stream stream, bool indented, bool includeProjectMetadata) =>
+        Internal.ModelJsonWriter.Write(this, stream, indented, includeProjectMetadata);
 
     /// <summary>Writes the decoded model as JSON using a <see cref="System.Text.Json.Utf8JsonWriter"/>.</summary>
     /// <param name="writer">The UTF-8 JSON writer.</param>
-    public void WriteJson(System.Text.Json.Utf8JsonWriter writer) => Internal.ModelJsonWriter.Write(this, writer);
+    public void WriteJson(System.Text.Json.Utf8JsonWriter writer) => WriteJson(writer, includeProjectMetadata: false);
+
+    /// <summary>Writes the decoded model as JSON using a <see cref="System.Text.Json.Utf8JsonWriter"/>.</summary>
+    /// <param name="writer">The UTF-8 JSON writer.</param>
+    /// <param name="includeProjectMetadata">Whether to include saved project information, active phases and base points.</param>
+    public void WriteJson(System.Text.Json.Utf8JsonWriter writer, bool includeProjectMetadata) =>
+        Internal.ModelJsonWriter.Write(this, writer, includeProjectMetadata);
 
     /// <summary>Validates that all geometric coordinates, lengths and numeric attributes are finite floating-point numbers.</summary>
     /// <exception cref="InvalidDataException">Thrown when any coordinate, dimension or numeric attribute is NaN or Infinity.</exception>

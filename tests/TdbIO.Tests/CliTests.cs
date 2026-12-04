@@ -630,6 +630,87 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ModelJsonIncludesProjectMetadataWhenRequested()
+    {
+        var phase = new byte[992];
+        Le32(21).CopyTo(phase, 0);
+        Le32(9).CopyTo(phase, 4);
+        Ascii("Documentation").CopyTo(phase, 8);
+        var project = new byte[1536];
+        Ascii("Example project").CopyTo(project, 90);
+        Ascii(A.ToString("D")).CopyTo(project, 1074);
+        var point = new byte[928];
+        Le32(31).CopyTo(point, 0);
+        Ascii(A.ToString("D")).CopyTo(point, 4);
+        Ascii("Reference").CopyTo(point, 82);
+        BinaryPrimitives.WriteDoubleLittleEndian(point.AsSpan(872), 17.125);
+        string source = File("model.db1", Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(null, 992, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                (12, phase, 4, 8), (4, phase, 9, 12)),
+            Db1Section(34, 1536, [1], (4, project, 4, 8)),
+            Db1Section(130, 928, [1], (4, point, 4, 8)))));
+
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(source)).ReadModel();
+        Assert.Equal("Example project", model.ProjectInfo?.Name);
+        Assert.Equal(9, Assert.Single(model.PhaseDefinitions).PhaseNumber);
+        Assert.True(Assert.Single(model.BasePoints).IsProjectBasePoint);
+
+        var everyday = Run("export", source);
+        Assert.Equal(Cli.ExitOk, everyday.Exit);
+        Assert.Equal(model.ToJson(), everyday.Out.TrimEnd());
+        using var ordinary = JsonDocument.Parse(everyday.Out);
+        Assert.False(ordinary.RootElement.TryGetProperty("projectInfo", out _));
+        Assert.False(ordinary.RootElement.TryGetProperty("phaseDefinitions", out _));
+        Assert.False(ordinary.RootElement.TryGetProperty("basePoints", out _));
+
+        var full = Run("export", source, "--project-metadata");
+        Assert.Equal(Cli.ExitOk, full.Exit);
+        Assert.Empty(full.Err);
+        Assert.Equal(model.ToJson(indented: false, includeProjectMetadata: true), full.Out.TrimEnd());
+        using var enriched = JsonDocument.Parse(full.Out);
+        var root = enriched.RootElement;
+        Assert.Equal(A, root.GetProperty("projectInfo").GetProperty("projectBasePointGuid").GetGuid());
+        Assert.Equal(9, Assert.Single(root.GetProperty("phaseDefinitions").EnumerateArray()).GetProperty("phaseNumber").GetInt32());
+        var savedPoint = Assert.Single(root.GetProperty("basePoints").EnumerateArray());
+        Assert.True(savedPoint.GetProperty("isProjectBasePoint").GetBoolean());
+        Assert.Equal(17.125, savedPoint.GetProperty("elevation").GetDouble());
+        Assert.False(savedPoint.TryGetProperty("row", out _));
+
+        using var stream = new MemoryStream();
+        using var writer = new Utf8JsonWriter(stream);
+        model.WriteJson(writer, includeProjectMetadata: true);
+        writer.Flush();
+        Assert.Equal(full.Out.TrimEnd(), Encoding.UTF8.GetString(stream.ToArray()));
+        string output = Path.Combine(_folder, "with-project-metadata.json");
+        Assert.Equal(Cli.ExitOk, Run("export", source, output, "--project-metadata").Exit);
+        Assert.Equal(full.Out.TrimEnd(), System.IO.File.ReadAllText(output));
+    }
+
+    [Theory]
+    [InlineData("--scene-json")]
+    [InlineData("--ifc")]
+    [InlineData("--html")]
+    [InlineData("out.scene.json")]
+    public void ProjectMetadataOptionRequiresNativeModelJson(string other)
+    {
+        var (exit, stdout, stderr) = Run("export", Db1WithTables(), other, "--project-metadata");
+        Assert.Equal(Cli.ExitUsage, exit);
+        Assert.Empty(stdout);
+        Assert.Contains("Option '--project-metadata' applies to native model JSON.", stderr);
+    }
+
+    [Fact]
+    public void ProjectMetadataOptionRequiresAModelDatabase()
+    {
+        string source = File("view.dg.dpm", SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 0)));
+        var (exit, stdout, stderr) = Run("export", source, "--project-metadata");
+        Assert.Equal(Cli.ExitUsage, exit);
+        Assert.Empty(stdout);
+        Assert.Contains("Option '--project-metadata' applies to native model JSON.", stderr);
+    }
+
+    [Fact]
     public void SnapshotExportPreservesDestinationWhenALaterViewIsTruncated()
     {
         string path = File("view.dg.dpm", SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 8, 20, 1),

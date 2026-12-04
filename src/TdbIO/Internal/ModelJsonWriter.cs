@@ -4,25 +4,25 @@ using System.Text.Json;
 
 namespace TdbIO.Internal;
 
-internal static class ModelJsonWriter
+internal static partial class ModelJsonWriter
 {
-    public static string ToJson(TeklaModel model, bool indented)
+    public static string ToJson(TeklaModel model, bool indented, bool includeProjectMetadata)
     {
         using var stream = new MemoryStream();
-        Write(model, stream, indented);
+        Write(model, stream, indented, includeProjectMetadata);
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
-    public static void Write(TeklaModel model, Stream stream, bool indented)
+    public static void Write(TeklaModel model, Stream stream, bool indented, bool includeProjectMetadata)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(stream);
 
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = indented });
-        Write(model, writer);
+        Write(model, writer, includeProjectMetadata);
     }
 
-    public static void Write(TeklaModel model, Utf8JsonWriter writer)
+    public static void Write(TeklaModel model, Utf8JsonWriter writer, bool includeProjectMetadata)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(writer);
@@ -31,6 +31,7 @@ internal static class ModelJsonWriter
 
         writer.WriteString("modelGuid", model.ModelGuid.ToString("D"));
         writer.WriteString("version", model.Document.Version);
+        if (includeProjectMetadata) WriteProjectMetadata(writer, model);
 
         writer.WriteStartObject("counts");
         writer.WriteNumber("assemblies", model.Assemblies.Count);

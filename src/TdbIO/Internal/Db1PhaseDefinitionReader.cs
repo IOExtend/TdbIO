@@ -11,9 +11,10 @@ internal static class Db1PhaseDefinitionReader
         sections.Where(section => section.Key is null && section.RowSize == ExpectedRowSize &&
             section.Descriptors.SequenceEqual(Descriptors)).SelectMany(section => section.Rows);
 
-    internal static IEnumerable<Db1PhaseDefinition> Read(ReadOnlyMemory<byte> payload, IReadOnlyList<TableSection> sections)
+    internal static IEnumerable<Db1PhaseDefinition> Read(ReadOnlyMemory<byte> payload, IReadOnlyList<TableSection> sections,
+        bool activeOnly = false)
     {
-        var rows = ReadRows(sections).ToList();
+        var rows = ReadRows(sections).Where(row => !activeOnly || row.IsActive).ToList();
         var activeIds = rows.Where(row => row.IsActive).GroupBy(row => Bytes.I32(row.Body.Span, 0))
             .Where(group => group.Key > 0 && group.Count() == 1).Select(group => group.Key).ToHashSet();
         var comments = ReadComments(sections, activeIds);

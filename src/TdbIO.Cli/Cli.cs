@@ -21,7 +21,7 @@ internal static class Cli
                tdbio tables <file> [--json]
                tdbio text <file> [--json] [--pool-save-stamps]
                tdbio history <file> [--json]
-               tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
+               tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>]
@@ -45,6 +45,7 @@ internal static class Cli
           --json        Write one JSON object instead of text (info, tables, text, history).
           --pool-save-stamps  List save times from the model's string pool instead of text sections (text only).
           --indent      Format the JSON output with indentation (export only).
+          --project-metadata  Include saved project information, active phases and base points in native model JSON.
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
@@ -70,6 +71,7 @@ internal static class Cli
         string? OutputPath,
         bool Json,
         bool Indent,
+        bool ProjectMetadata,
         bool SceneJson,
         bool Ifc,
         bool Html,
@@ -168,6 +170,7 @@ internal static class Cli
         string? reinforcementModelOptionsPath = null;
         bool json = false;
         bool indent = false;
+        bool projectMetadata = false;
         bool sceneJson = false;
         bool ifc = false;
         bool html = false;
@@ -190,6 +193,11 @@ internal static class Cli
             {
                 if (indent) throw new UsageException("Option '--indent' is repeated.");
                 indent = true;
+            }
+            else if (arg == "--project-metadata" && name == "export")
+            {
+                if (projectMetadata) throw new UsageException("Option '--project-metadata' is repeated.");
+                projectMetadata = true;
             }
             else if (arg == "--scene-json" && name == "export")
             {
@@ -279,6 +287,8 @@ internal static class Cli
             }
         }
 
+        if (projectMetadata && (sceneJson || ifc || html))
+            throw new UsageException("Option '--project-metadata' applies to native model JSON.");
         if (profileCatalogPath != null && !sceneJson && !html)
             throw new UsageException("Option '--profile-catalog' applies to scene JSON and HTML exports.");
         if (profileCatalogPath != null && outputPath != null && AreSameFile(profileCatalogPath, outputPath))
@@ -295,7 +305,7 @@ internal static class Cli
         if (reinforcementModelOptionsPath != null && outputPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
             throw new UsageException("The output file path must not be the same as the reinforcement model options.");
 
-        return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html,
+        return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
             reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps);
     }
@@ -556,6 +566,8 @@ internal static class Cli
 
     private static IReadOnlyList<string> Export(TextWriter w, TdbDocument doc, Command cmd)
     {
+        if (cmd.ProjectMetadata && doc is not Db1Document)
+            throw new UsageException("Option '--project-metadata' applies to native model JSON.");
         if (doc is DrawingSnapshotDocument snapshot)
             return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
         if (doc is ProfileCatalogDocument catalog)
@@ -645,12 +657,12 @@ internal static class Cli
                 WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
                 {
                     using var fs = File.Create(tmp);
-                    model.WriteJson(fs, cmd.Indent);
+                    model.WriteJson(fs, cmd.Indent, cmd.ProjectMetadata);
                 });
             }
             else
             {
-                w.WriteLine(model.ToJson(cmd.Indent));
+                w.WriteLine(model.ToJson(cmd.Indent, cmd.ProjectMetadata));
             }
         }
         return geometryWarnings;
