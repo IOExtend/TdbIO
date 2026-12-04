@@ -10,4 +10,8 @@ namespace TdbIO;
 /// <param name="ModelLocation">The stored location in global model millimetres, when it resolves uniquely.</param>
 /// <param name="Axes">The two saved model-space directions, when they resolve uniquely.</param>
 public sealed record Db1ReferenceModel(TableRow Row, int Id, Guid? ObjectGuid, string SourcePath, double Scale,
-    Guid? BasePointGuid, ModelVector3D? ModelLocation, CoordsysAxesRow? Axes);
+    Guid? BasePointGuid, ModelVector3D? ModelLocation, CoordsysAxesRow? Axes)
+{
+    /// <summary>The saved hash of the current reference model revision, when present.</summary>
+    public string? CurrentRevisionHash { get; internal init; }
+}

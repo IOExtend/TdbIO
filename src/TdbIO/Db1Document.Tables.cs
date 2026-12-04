@@ -39,6 +39,12 @@ public sealed partial class Db1Document
         ? []
         : Db1ReferenceModelReader.Read(Payload.Span, ReadTables());
 
+    /// <summary>Reads saved revisions from the lists of the active external model references.</summary>
+    /// <returns>The revisions in reference model and stored list order.</returns>
+    /// <exception cref="InvalidDataException">A revision or its list cannot be read or resolved uniquely.</exception>
+    public IEnumerable<Db1ReferenceModelRevision> ReadReferenceModelRevisions() =>
+        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ReferenceModelReader.ReadRevisions(Payload, ReadTables());
+
     /// <summary>Reads active attribute references from tables 38 and 39 and resolves their names.</summary>
     /// <param name="schema">An optional schema from the model's environment database, used as an additional source of names.</param>
     /// <returns>The references in file order, including those without a resolved name or value row.</returns>

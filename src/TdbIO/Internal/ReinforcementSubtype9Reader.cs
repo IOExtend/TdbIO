@@ -7,7 +7,8 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
 {
     private readonly ILookup<int, TableRow> origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
     private readonly ILookup<int, TableRow> attributes = TableRowIndex.Create(sections, 114, 58);
-    private readonly ILookup<int, TableRow> blocks = TableRowIndex.Create(sections, 102, 60);
+    private readonly ILookup<int, TableRow> blocks = TableRowIndex.Create(sections, Db1IdListReader.TableKey,
+        Db1IdListReader.ExpectedRowSize);
     private readonly ILookup<int, TableRow> elements8 = TableRowIndex.Create(sections, 115, 28, alternateRowSize: 32);
     private readonly ILookup<int, TableRow> elements12 = TableRowIndex.Create(sections, 117, 32);
     private readonly ILookup<int, TableRow> elementSettings = TableRowIndex.Create(sections, 150, 12);
@@ -113,37 +114,8 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
     private IReadOnlyList<int> ReadAssociationIds(TableRow row, int offset) =>
         ReadIdList(row, offset).Select(entry => entry.Id).ToList().AsReadOnly();
 
-    private IEnumerable<(int Id, long Offset)> ReadIdList(TableRow row, int fieldOffset)
-    {
-        int id = Bytes.I32(row.Body.Span, fieldOffset);
-        if (id == 0) yield break;
-        long linkOffset = row.Offset + 1 + fieldOffset;
-        const int nextOffset = 4;
-        const int countOffset = 8;
-        const int firstElementOffset = 20;
-        var seen = new HashSet<int>();
-        while (id != 0)
-        {
-            if (!seen.Add(id))
-                throw FormatError.At("cycle in reinforcement subtype-9 list blocks", linkOffset);
-            if (TableRowIndex.FindUnique(blocks, id) is not { } block)
-                throw FormatError.At("missing or ambiguous reinforcement subtype-9 list block", linkOffset);
-            long offset = block.Offset + 1;
-            int count = Bytes.I32(block.Body.Span, countOffset);
-            if (count < 0 || count > (block.Body.Length - firstElementOffset) / sizeof(int))
-                throw FormatError.At("invalid reinforcement subtype-9 list count", offset + countOffset);
-            for (int i = 0; i < count; i++)
-            {
-                int at = firstElementOffset + i * sizeof(int);
-                int value = Bytes.I32(block.Body.Span, at);
-                if (value <= 0)
-                    throw FormatError.At("invalid reinforcement subtype-9 list identifier", offset + at);
-                yield return (value, offset + at);
-            }
-            id = Bytes.I32(block.Body.Span, nextOffset);
-            linkOffset = offset + nextOffset;
-        }
-    }
+    private IEnumerable<(int Id, long Offset)> ReadIdList(TableRow row, int fieldOffset) =>
+        Db1IdListReader.Read(blocks, row, fieldOffset, "reinforcement subtype-9");
 
     private ReinforcementSubtype9Settings? ReadSettings(int id)
     {

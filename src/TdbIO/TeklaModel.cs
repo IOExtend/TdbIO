@@ -23,6 +23,7 @@ public sealed partial class TeklaModel
     private readonly Lazy<IReadOnlyList<Db1PhaseDefinition>> _phaseDefinitions;
     private readonly Lazy<IReadOnlyList<Db1BasePoint>> _basePoints;
     private readonly Lazy<IReadOnlyList<Db1ReferenceModel>> _referenceModels;
+    private readonly Lazy<ILookup<int, Db1ReferenceModelRevision>> _referenceModelRevisions;
 
     internal TeklaModel(
         Db1Document document,
@@ -51,6 +52,8 @@ public sealed partial class TeklaModel
             activeOnly: true).ToList().AsReadOnly());
         _basePoints = new(() => Internal.Db1BasePointReader.Read(Document.Payload, metadataSections.Value));
         _referenceModels = new(() => Internal.Db1ReferenceModelReader.Read(Document.Payload.Span, metadataSections.Value));
+        _referenceModelRevisions = new(() => Internal.Db1ReferenceModelReader.ReadRevisions(Document.Payload, metadataSections.Value)
+            .ToLookup(revision => revision.ReferenceModelId));
         _generatedMembersById = new(() => GeneratedReinforcementGroups.SelectMany(group => group.Members)
             .DistinctBy(member => member.Id).ToDictionary(member => member.Id));
         _generatedMembersByGuid = new(() => _generatedMembersById.Value.Values
@@ -96,6 +99,13 @@ public sealed partial class TeklaModel
 
     /// <summary>The active saved references to external models in file order.</summary>
     public IReadOnlyList<Db1ReferenceModel> ReferenceModels => _referenceModels.Value;
+
+    /// <summary>Gets the revisions of the reference model with the given saved identifier, in stored list order.</summary>
+    /// <param name="referenceModelId">The identifier of the saved reference model.</param>
+    /// <returns>The revisions, or an empty sequence when the reference model has no saved revision list.</returns>
+    /// <exception cref="InvalidDataException">A revision or its list cannot be read or resolved uniquely.</exception>
+    public IEnumerable<Db1ReferenceModelRevision> GetReferenceModelRevisions(int referenceModelId) =>
+        _referenceModelRevisions.Value[referenceModelId];
 
     /// <summary>All assemblies in the model.</summary>
     public IReadOnlyList<ModelAssembly> Assemblies { get; }

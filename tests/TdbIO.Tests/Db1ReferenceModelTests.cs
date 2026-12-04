@@ -69,16 +69,97 @@ public sealed class Db1ReferenceModelTests
         Assert.Equal(row.Offset + 323, error.Data[FormatError.OffsetKey]);
     }
 
+    [Fact]
+    public void ReadsRevisionListsInOrderAndMatchesCurrentHashWithinEachModel()
+    {
+        string firstHash = new('a', 39);
+        string secondHash = new('b', 40);
+        var doc = Open(
+            Db1Section(55, 361, [1],
+                (4, Reference(11, "site.ifc", revisionList: 51, currentHash: secondHash), 5, 8),
+                (4, Reference(12, "building.ifc", revisionList: 53, currentHash: secondHash), 5, 8)),
+            Db1Section(102, 60, [1],
+                (4, ListBlock(51, 52, 31), 5, 8),
+                (4, ListBlock(52, 0, 32), 5, 8),
+                (4, ListBlock(53, 0, 33), 5, 8)),
+            Db1Section(123, 142, [1],
+                (4, Revision(32, secondHash), 5, 8),
+                (4, Revision(33, secondHash), 5, 8),
+                (12, Revision(31, secondHash), 4, 5),
+                (4, Revision(31, firstHash), 5, 8)));
+
+        var references = doc.ReadReferenceModels();
+        Assert.All(references, reference => Assert.Equal(secondHash, reference.CurrentRevisionHash));
+        var revisions = doc.ReadReferenceModelRevisions().ToArray();
+        Assert.Equal([31, 32, 33], revisions.Select(item => item.Id));
+        Assert.Equal([11, 11, 12], revisions.Select(item => item.ReferenceModelId));
+        Assert.Equal([firstHash, secondHash, secondHash], revisions.Select(item => item.Hash));
+        Assert.Equal([false, true, true], revisions.Select(item => item.IsCurrentRevision));
+        var model = doc.ReadModel();
+        Assert.Equal(revisions.Take(2), model.GetReferenceModelRevisions(11));
+        Assert.Empty(model.GetReferenceModelRevisions(999));
+    }
+
+    [Fact]
+    public void LeavesTheCurrentRevisionUnresolvedWhenTheHashRepeatsInTheList()
+    {
+        string hash = new('a', 39);
+        var doc = Open(
+            Db1Section(55, 361, [1], (4, Reference(11, "site.ifc", revisionList: 51, currentHash: hash), 5, 8)),
+            Db1Section(102, 60, [1], (4, ListBlock(51, 0, 31, 32), 5, 8)),
+            Db1Section(123, 142, [1], (4, Revision(31, hash), 5, 8), (4, Revision(32, hash), 5, 8)));
+
+        Assert.All(doc.ReadReferenceModelRevisions(), item => Assert.False(item.IsCurrentRevision));
+    }
+
+    [Theory]
+    [InlineData(51, false)]
+    [InlineData(52, false)]
+    [InlineData(0, true)]
+    public void ReportsTheBrokenRevisionLinkOffset(int nextId, bool missingRevision)
+    {
+        int[] ids = missingRevision ? [31] : [];
+        var doc = Open(
+            Db1Section(55, 361, [1], (4, Reference(11, "site.ifc", revisionList: 51), 5, 8)),
+            Db1Section(102, 60, [1], (4, ListBlock(51, nextId, ids), 5, 8)));
+        var block = Assert.Single(doc.ReadTables().Single(section => section.Key == 102).Rows);
+
+        Assert.Single(doc.ReadReferenceModels());
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadReferenceModelRevisions().ToArray());
+        Assert.Equal(block.Offset + (missingRevision ? 21 : 5), error.Data[FormatError.OffsetKey]);
+    }
+
     private static Db1Document Open(params byte[][] sections) =>
         Db1Document.Create(Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]), Encoding.Latin1);
 
-    private static byte[] Reference(int id, string path, string basePoint = "")
+    private static byte[] Reference(int id, string path, string basePoint = "", int revisionList = 0, string currentHash = "")
     {
         var body = new byte[361];
         Le32(id).CopyTo(body, 0);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(8), 1.25);
         Encoding.Latin1.GetBytes(path).CopyTo(body, 20);
+        Le32(revisionList).CopyTo(body, 276);
+        Ascii(currentHash).CopyTo(body, 280);
         Ascii(basePoint).CopyTo(body, 322);
+        return body;
+    }
+
+    private static byte[] ListBlock(int id, int next, params int[] items)
+    {
+        var body = new byte[60];
+        Le32(id).CopyTo(body, 0);
+        Le32(next).CopyTo(body, 4);
+        Le32(items.Length).CopyTo(body, 8);
+        for (int index = 0; index < items.Length; index++)
+            Le32(items[index]).CopyTo(body, 20 + index * sizeof(int));
+        return body;
+    }
+
+    private static byte[] Revision(int id, string hash)
+    {
+        var body = new byte[142];
+        Le32(id).CopyTo(body, 0);
+        Ascii(hash).CopyTo(body, 4);
         return body;
     }
 

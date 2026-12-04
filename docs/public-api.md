@@ -511,6 +511,13 @@ scale and base point GUID. The active table 1 object supplies the reference
 object's GUID. Unique table 3 and 47 rows supply its location and
 directions in the global model system.
 
+`Db1Document.ReadReferenceModelRevisions()` reads the active table 123
+revisions in each reference model's table 102 list. The decoded model exposes
+the same list through `GetReferenceModelRevisions(referenceModelId)`.
+`Db1ReferenceModel.CurrentRevisionHash` preserves the hash stored in table 55.
+An entry is marked `IsCurrentRevision` when its stored hash uniquely matches
+that value in the model's own revision list.
+
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.
