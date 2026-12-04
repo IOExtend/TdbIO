@@ -7,6 +7,7 @@ public sealed class DrawingSectionMarkTests
 {
     private const int MarkSize = 964;
     private const int ViewSize = 4740;
+    private const int LinkSize = 64;
     private const int FirstRowOffset = 26 + 7 + 11 * 8 + 2 * (ViewSize + 1);
 
     [Fact]
@@ -72,18 +73,52 @@ public sealed class DrawingSectionMarkTests
         Assert.Equal(FirstRowOffset + 57L, error.Data["Offset"]);
     }
 
-    private static DrawingDocument Open(byte[] marks, params byte[][] text)
+    [Fact]
+    public void ReadsSectionViewLinksInFileOrderAndKeepsMissingTargets()
     {
-        byte[][] sections = Enumerable.Repeat(Section(7), 18).ToArray();
+        byte[] marks = Section(MarkSize, Mark(24, 0, 0, 0, 0, sectionView: 11));
+        var drawing = Open(marks, text: [], links: Section(LinkSize, Link(72, 11, 24), Link(71, 19, 25)));
+        long firstLink = FirstRowOffset + 24 * 8 + MarkSize + 1;
+
+        Assert.Equal([new DrawingSectionViewLink(firstLink, 72, 11, 24),
+            new DrawingSectionViewLink(firstLink + LinkSize + 1, 71, 19, 25)], drawing.ReadSectionViewLinks());
+        Assert.Equal(24u, Assert.Single(drawing.ReadSectionMarks()).Id);
+        Assert.Contains(drawing.ReadViews(), view => view.Number == 11);
+        Assert.DoesNotContain(drawing.ReadViews(), view => view.Number == 19);
+    }
+
+    [Fact]
+    public void RejectsAnInvalidSectionViewLinkWidth()
+    {
+        var drawing = Open(Section(MarkSize), text: [], links: Section(LinkSize - 1));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadSectionViewLinks().ToArray());
+        Assert.Equal(FirstRowOffset + 24 * 8 - 4L, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void EmptySectionViewLinkTableReturnsNoRows()
+    {
+        Assert.Empty(Open(Section(MarkSize)).ReadSectionViewLinks());
+    }
+
+    private static DrawingDocument Open(byte[] marks, params byte[][] text) => Open(marks, text, Section(LinkSize));
+
+    private static DrawingDocument Open(byte[] marks, byte[][] text, byte[] links)
+    {
+        byte[][] sections = Enumerable.Repeat(Section(7), 35).ToArray();
         sections[4] = Section(ViewSize, View(100, 9), View(200, 11));
         sections[10] = marks;
         sections[17] = Section(45, text);
+        sections[34] = links;
         byte[] payload = Concat(DrawingPayload()[..26], [0, 0, 0, 0x80, 0, 0, 0], Concat(sections));
         return Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
     }
 
     private static byte[] View(uint id, uint number) =>
         Concat([4], Le32(260), Le32(id), Le32(number), new byte[ViewSize - 12]);
+
+    private static byte[] Link(uint id, uint view, uint mark) =>
+        Concat([4], Le32(id), Le32(view), Le32(mark), new byte[LinkSize - 12]);
 
     private static byte[] Mark(uint id, uint first, uint second, uint third, uint fourth, uint sectionView = 0)
     {

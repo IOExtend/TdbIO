@@ -99,10 +99,12 @@ API between minor releases.
   `ReadModelObjectAssociations()` and `ReadPluginObjectLinks()` expose direct drawing-to-model links and plug-in associations.
   `ReadDimensions()`, `ReadDimensionSets()` and `ReadDimensionModelObjectLinks()` expose drawing dimensions, sets and model links.
   `ReadDimensionObjectReferences()` exposes the dimension references from sections 29 and 30.
+  `ReadDimensionSetObjectReferences()` reads the dimension set references from section 35.
   `ReadNextObjectId()` reads the stored drawing object counter.
   `ReadPlaneLabelReferences()` exposes stored plane label references and their coordinate pairs.
   Dimensions expose the set reference point and paper line offset, and compute a line point in view coordinates.
   `ReadSectionMarks()` reads straight section marks with their two stored points, text chain links and section view number.
+  `ReadSectionViewLinks()` reads the stored links between section views and section marks from section 34.
   `ReadType278Objects()` reads local coordinate systems. `ReadGeometryGroups()` and `ReadGeometryGroupLinks()`
   read the geometry group records and their associations with those objects.
   `ReadGeometryPointRecords()` reads XYZ points from the stored geometry records.

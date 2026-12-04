@@ -206,6 +206,8 @@ text chain from `ReadTextSection()`. `ReadDimensionModelObjectLinks()` returns t
 with a dimension ID, a dimension set ID and a model object GUID.
 `ReadDimensionObjectReferences()` returns references in sections 29 and 30, including their dimension IDs,
 stored codes, model GUIDs and original trailing bytes.
+`ReadDimensionSetObjectReferences()` reads section 35, with the stored dimension set IDs, model GUIDs
+and trailing bytes. It preserves set IDs missing from `ReadDimensionSets()` and empty model GUIDs.
 The dimension also exposes the stored set reference point and its signed `PaperLineOffset`.
 `GetLinePoint(view)` uses the matching `DrawingViewGeometry` from the same drawing. It displaces
 the start point along the stored direction by `PaperLineOffset * StoredScale` for scales at least one,
@@ -215,6 +217,9 @@ or `PaperLineOffset / StoredScale` for scales below one. The result uses the sto
 Match `ViewNumber` to `DrawingView.Number` from `ReadViews()` for the view that contains the mark.
 Match `SectionViewNumber` to the same field for the view created by the cut. It is null when no
 reference is stored.
+`ReadSectionViewLinks()` reads the section 34 link table. Match each `SectionMarkId` to
+`DrawingSectionMark.Id` and each `SectionViewNumber` to `DrawingView.Number`. A mark can carry its
+own section view number even when the link table has no row for it.
 `TextHeadId401`, `TextHeadId405`, `TextHeadId609` and `TextHeadId613` are the four stored links
 to mark XML in `ReadTextSection()`. A zero ID means the link is absent. `Field13` preserves the raw value.
 

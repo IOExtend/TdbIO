@@ -69,3 +69,12 @@ public readonly record struct DrawingDimensionModelObjectLink(long Offset, uint 
 /// <param name="RawTail">The original bytes following the GUID.</param>
 public readonly record struct DrawingDimensionObjectReference(long Offset, int SectionOrdinal, uint Id,
     uint DimensionId, uint StoredCode, Guid ModelObjectGuid, ReadOnlyMemory<byte> RawTail);
+
+/// <summary>A stored reference from a dimension set to a model object.</summary>
+/// <param name="Offset">The offset of the row flag in the unpacked file.</param>
+/// <param name="Id">The stored reference identifier within the drawing.</param>
+/// <param name="DimensionSetId">The stored dimension set ID, which may be absent from the drawing's set table.</param>
+/// <param name="ModelObjectGuid">The stored model object GUID, or an empty GUID when absent.</param>
+/// <param name="RawTail">The original bytes following the GUID.</param>
+public readonly record struct DrawingDimensionSetObjectReference(long Offset, uint Id, uint DimensionSetId,
+    Guid ModelObjectGuid, ReadOnlyMemory<byte> RawTail);
