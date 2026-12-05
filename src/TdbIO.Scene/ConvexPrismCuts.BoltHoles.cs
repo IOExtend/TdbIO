@@ -10,6 +10,7 @@ internal static partial class ConvexPrismCuts
         var original = mesh;
         var filletCutters = new List<CutPlane[]>();
         var planarRims = new List<ModelBoltRoundHoleRim>();
+        var unresolved = new List<(Vector3d[] Entry, Vector3d[] Exit, Vector3d Axis)>();
         foreach (var group in rims.GroupBy(entry => (entry.BoltId, entry.Rim.Passage.PatternPointIndex)))
         {
             var groupRims = group.Select(entry => entry.Rim).ToArray();
@@ -29,13 +30,22 @@ internal static partial class ConvexPrismCuts
             double alignment = Vector3d.Dot(Vector3d.Cross(x, y), axis);
             if (!double.IsFinite(alignment) || alignment == 0) continue;
             if (alignment < 0) y = -y;
-            if (SubtractRoundSweep(mesh, [Ring(start, x, y), Ring(end, x, y)], -axis, axis, requireThrough: true)
-                is { } cut)
+            var entryRing = Ring(start, x, y);
+            var exitRing = Ring(end, x, y);
+            if (SubtractRoundSweep(mesh, [entryRing, exitRing], -axis, axis, requireThrough: true) is { } cut)
                 mesh = cut;
+            else
+                unresolved.Add((entryRing, exitRing, axis));
         }
 
         if (filletCutters.Count > 0)
             mesh = Apply(mesh, filletCutters, bounded: true, repairRoundBoundary: true) ?? mesh;
+
+        // Preserve the original successful cuts before retrying with a smaller face patch.
+        foreach (var (entry, exit, axis) in unresolved)
+            if (SubtractRoundSweep(mesh, [entry, exit], -axis, axis, requireThrough: true, limitToFootprint: true)
+                is { } cut)
+                mesh = cut;
 
         if (ReferenceEquals(mesh, original)) return mesh;
         // Face patches emit separate triangle vertices. Share vertices when their normals also match.
