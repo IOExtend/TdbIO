@@ -73,6 +73,9 @@ output is target-format output: its sources are in `src/TdbIO/Ifc` and are
 kept apart from the native engine. The regular package keeps their
 signatures and namespaces. Keep new format operations with the reader or
 the model; the unit declared in an IFC file belongs to the IFC output.
+The model builder links native records and delegates plate and reinforcement geometry to
+their readers. Table 119 is decoded through `PositioningRow` before placement rules
+interpret the stored fields.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the
 public API of `TdbIO`. No engine project references an IOScene type or

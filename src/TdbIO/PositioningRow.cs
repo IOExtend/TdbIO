@@ -25,6 +25,16 @@ public readonly record struct PositioningRow(int Id, float Field4, float Field8,
     /// <summary>The expected row body size in bytes.</summary>
     public const int ExpectedRowSize = 52;
 
+    internal bool IsDefault => HasZeroNonDepthFields(planeCode: 0) && DepthCode == 0 && IsEncodedZero(DepthOffset);
+
+    internal bool HasZeroNonDepthFields(int planeCode) =>
+        PlaneCode == planeCode && Field36 == 0 &&
+        IsEncodedZero(Field4) && IsEncodedZero(Field8) && IsEncodedZero(Field12) && IsEncodedZero(Field16) &&
+        IsEncodedZero(Field20) && IsEncodedZero(Field24) && IsEncodedZero(PlaneOffset) && IsEncodedZero(Field40);
+
+    // These placement signatures require zero bytes, so a stored negative zero does not match.
+    private static bool IsEncodedZero(float value) => BitConverter.SingleToInt32Bits(value) == 0;
+
     internal bool SupportsBoltPlanarOffsets => this is
         { Field8: 0, Field12: 0, Field16: 0, Field20: 0, Field24: 0, PlaneCode: 0, Field36: 0, Field40: 0, DepthCode: 0 } &&
         float.IsFinite(Field4) && float.IsFinite(PlaneOffset);
