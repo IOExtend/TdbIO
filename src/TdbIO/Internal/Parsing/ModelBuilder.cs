@@ -23,8 +23,6 @@ internal static class ModelBuilder
             r => (Row: r.AsPoint(), Offset: r.Offset + 1));
         var phaseRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize,
             r => r.AsObjectPhase());
-        var assNumRows = TableRowIndex.ReadFirstNonDeletedRows(sections, AssemblyNumberingRow.TableKey, AssemblyNumberingRow.ExpectedRowSize,
-            r => r.AsAssemblyNumbering());
         var objNumRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectNumberingRow.TableKey, ObjectNumberingRow.ExpectedRowSize,
             r => r.AsObjectNumbering());
 
@@ -43,47 +41,13 @@ internal static class ModelBuilder
         var phases = new Dictionary<int, int>(phaseRows.Count);
         foreach (var ph in phaseRows) phases[ph.ObjectId] = ph.PhaseNumber;
 
-        var assNumbering = new Dictionary<int, AssemblyNumberingRow>(assNumRows.Count);
-        foreach (var an in assNumRows) assNumbering[an.Id] = an;
-
         var objNumberIds = new Dictionary<int, int>(objNumRows.Count);
         foreach (var on in objNumRows) objNumberIds[on.Id] = on.NumberingEntryId;
 
         var attributes = new ObjectAttributeReader(sections, stringPool);
 
-        var assemblies = new List<ModelAssembly>(assRows.Count);
-        var assembliesById = new Dictionary<int, ModelAssembly>(assRows.Count);
-        foreach (var a in assRows)
-        {
-            var obj = objects.GetValueOrDefault(a.Id);
-            int phase = phases.GetValueOrDefault(a.Id);
-            int anId = objNumberIds.TryGetValue(a.Id, out int mappedAnId) ? mappedAnId : a.Id;
-            assNumbering.TryGetValue(anId, out var an);
-            var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(a.Id);
-
-            var assembly = new ModelAssembly(
-                a.Id,
-                obj.Guid,
-                obj.Type,
-                obj.Subtype,
-                phase,
-                obj.ParentId > 0 ? obj.ParentId : null,
-                a.Name,
-                an.Prefix ?? string.Empty,
-                an.StartNumber,
-                an.FPos,
-                a.Type,
-                a.Class,
-                strAttrs,
-                numAttrs)
-            {
-                NumericAttributeOffsets = numericOffsets,
-                ParentAssemblyId = obj.AssemblyId > 0 && obj.AssemblyId != a.Id ? obj.AssemblyId : null,
-            };
-
-            assemblies.Add(assembly);
-            assembliesById[a.Id] = assembly;
-        }
+        var (assemblies, assembliesById) = AssemblyModelReader.Read(sections, assRows, objects, phases,
+            objNumberIds, attributes);
 
         var (parts, partsById) = PartModelReader.Read(sections, objects, phases, points, stringPool, objNumberIds,
             attributes, partAxes, geometryPoints, positioning);
