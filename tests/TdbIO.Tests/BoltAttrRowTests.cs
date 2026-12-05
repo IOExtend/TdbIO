@@ -29,6 +29,38 @@ public class BoltAttrRowTests
     }
 
     [Fact]
+    public void LinksSpecialHoleSettingsInSavedOrderAndKeepsUnresolvedSlots()
+    {
+        byte[] attributes = Record();
+        Le32(unchecked((int)0x80000015)).CopyTo(attributes, 12);
+        Le32(10).CopyTo(attributes, 296);
+        Le32(20).CopyTo(attributes, 300);
+        Le32(30).CopyTo(attributes, 304);
+        Le32(10).CopyTo(attributes, 312);
+        var data = Db1TablesPayload(Db1Section(null, 4, [1]),
+            Db1Section(107, 24, [1], (4, Concat(Le32(20), Le32(45), new byte[16]), 1, 1)),
+            Db1Section(108, 316, [1], (4, attributes, 1, 1)),
+            Db1Section(152, 28, [1], (12, Hole(10, 99, 99), 1, 1), (4, Hole(10, 0, 4.7625f), 1, 1),
+                (12, Hole(20, 9, 8), 1, 1), (4, Hole(30, 6, 0), 1, 1), (4, Hole(30, 7, 0), 1, 1)));
+        var bolt = Assert.Single(Db1Document.Create(data).ReadModel().Bolts);
+        var linked = new BoltHoleSettingsRow(10, 0, 0, 4.7625f, -1, 2, 3);
+
+        Assert.Equal(21u, bolt.StoredAttributes?.SpecialHoleSelection);
+        Assert.Equal(new ModelBoltHoleSetting[]
+        {
+            new(true, 10, linked),
+            new(false, 20, null),
+            new(true, 30, null),
+            new(false, 0, null),
+            new(true, 10, linked),
+        }, bolt.HoleSettings);
+
+        static byte[] Hole(int id, float x, float y) => Concat(Le32(id), Le32(0),
+            Le32(BitConverter.SingleToInt32Bits(x)), Le32(BitConverter.SingleToInt32Bits(y)),
+            Le32(-1), Le32(2), Le32(3));
+    }
+
+    [Fact]
     public void LeavesDuplicateAndDeletedOnlyRecordsUnresolved()
     {
         Assert.Null(Assert.Single(Open(Encoding.Latin1, (4, Record()), (4, Record())).ReadModel().Bolts).StoredAttributes);

@@ -18,6 +18,11 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
     /// <summary>The expected row body size in bytes.</summary>
     public const int ExpectedRowSize = 316;
 
+    /// <summary>The five stored selection bits for the group's special hole settings, beginning at the low bit.</summary>
+    public uint SpecialHoleSelection { get; internal init; }
+
+    internal (int First, int Second, int Third, int Fourth, int Fifth) HoleSettingsIds { get; init; }
+
     /// <summary>The stored difference between the round hole diameter and the nominal bolt diameter, in millimetres.</summary>
     public float HoleTolerance { get; internal init; }
 
@@ -78,13 +83,16 @@ public readonly record struct BoltAttrRow(int Id, int PointCount, string Text50,
             Bytes.Text(body, 50, 42, encoding, codePage), Bytes.Text(body, 94, 62, encoding, codePage),
             Bytes.Text(body, 156, 96, encoding, codePage), Bytes.F32(body, 252))
         {
+            SpecialHoleSelection = Bytes.U32(body, 12) & 31,
             HoleTolerance = Bytes.F32(body, 256),
             Field264 = Bytes.F32(body, 264),
             PenetrationCenter = Bytes.F32(body, 268),
             Field276 = Bytes.I32(body, 276),
             Field280 = Bytes.F32(body, 280),
             Field284 = Bytes.F32(body, 284),
-            PenetrationSpan = Bytes.F32(body, 288)
+            PenetrationSpan = Bytes.F32(body, 288),
+            HoleSettingsIds = (Bytes.I32(body, 296), Bytes.I32(body, 300), Bytes.I32(body, 304),
+                Bytes.I32(body, 308), Bytes.I32(body, 312))
         };
     }
 }
