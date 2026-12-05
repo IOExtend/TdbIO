@@ -867,7 +867,9 @@ model coordinates.
 
 `ModelBolt.ResolveLocalFrame(profileCatalog)` can also resolve a frame from the
 flat faces of exact parallel-flange I-sections and equal-thickness angles in
-the supplied catalog. A catalog angle must agree with the stored leg dimensions.
+the supplied catalog. A catalog entry used for a parametric angle must agree
+with the stored leg dimensions. Supported fixed angles are placed from their
+saved envelope centre and checked against their positioning record.
 Other available linked-part references must agree with a new catalog-based frame.
 If the face-normal candidates fail, the reader can derive the axis from the distance between
 parallel material faces and the saved axial span. A single orientation must reproduce the saved
@@ -929,8 +931,9 @@ every slotted hole from a round one.
 line and the section axes of a supported straight angle in model millimetres.
 `ModelPart.ResolveAngleProfileGeometry(profileCatalog)` also gives the root and
 toe arcs in millimetres measured from the outside corner along both legs.
-A catalog definition must match the exact profile name and dimensions. For a
-confirmed square-toed parametric profile, the toe arc radii are zero.
+A catalog definition must match the exact profile name. Parametric parts also
+require matching dimensions. Fixed angles use the dimensions from the catalog.
+Supported square-toed profiles have zero toe arc radii.
 
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
 objects to bolt groups by view and GUID. For a face-on snapshot view, it

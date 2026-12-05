@@ -255,6 +255,57 @@ public sealed class ProfileCatalogTests
             Assert.Equal(new ProfileCatalogChannelSection(140, 65, 6, 8, 10), section);
     }
 
+    [Theory]
+    [InlineData(20, 30, true)]
+    [InlineData(19, 30, false)]
+    [InlineData(20, 31, false)]
+    public void ResolvesImperialWideFlangeWithConsistentFilletDistance(int entryKind, double filletDistance, bool resolved)
+    {
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
+            [CatalogName(5, Ascii("W14X82"), field12: entryKind)],
+            [CatalogProperty(5, 2, 20), CatalogProperty(5, 3, 10), CatalogProperty(5, 4, 6),
+                CatalogProperty(5, 5, 100), CatalogProperty(5, 6, 200), CatalogProperty(5, 14, 3400),
+                CatalogProperty(5, 939941, filletDistance)],
+            [CatalogDefinition("W14X82", 1, 1001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.Equal(resolved, catalog.TryGetParallelISection("W14X82", out var section));
+        if (resolved) Assert.Equal(new ProfileCatalogISection(200, 100, 6, 10, 20), section);
+    }
+
+    [Theory]
+    [InlineData(8, 0, true)]
+    [InlineData(7, 0, false)]
+    [InlineData(8, 1, false)]
+    public void PlacesImperialFixedAngleFromItsSavedEnvelopeCentre(int secondThickness, double originError, bool resolved)
+    {
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
+            [CatalogName(5, Ascii("L4X3-1/2X3/8"), field12: 24)],
+            [CatalogProperty(5, 2, 12), CatalogProperty(5, 5, 80), CatalogProperty(5, 6, 100),
+                CatalogProperty(5, 14, 1400), CatalogProperty(5, 1519, 8), CatalogProperty(5, 1520, secondThickness)],
+            [CatalogDefinition("L4X3-1/2X3/8", 2, 2001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var part = new ModelPart(20, Guid.Empty, 2, 0, 1, null, null, "", "L4X3-1/2X3/8", "", "", 0, 0, 0,
+            "", new(1, 0, 0, 0), new(2, 120, 0, 0), 100, null)
+        {
+            StoredPositioning = new(1, 10, 0, 0, -10, 0, 0, 1, 3, 0, 0, 1, 5),
+            LocalFrame = new(new(10, -53, -45 + originError), new(1, new(1, 0, 0), new(0, -1, 0))),
+        };
+
+        var geometry = part.ResolveAngleProfileGeometry(catalog);
+
+        if (resolved)
+        {
+            var angle = Assert.IsType<ModelAngleProfileGeometry>(geometry);
+            Assert.Equal(new ModelAngleSection(100, 80, 8), angle.Member.Section);
+            Assert.Equal(new ModelVector3D(10, -3, -5), angle.Member.StartCorner);
+            Assert.Equal(new ModelVector3D(110, -3, -5), angle.Member.EndCorner);
+            Assert.Equal(12, angle.RootRadius);
+            Assert.Equal(0, angle.ToeRadius);
+        }
+        else Assert.Null(geometry);
+    }
+
     [Fact]
     public void RejectsNonfinitePropertyValuesAtTheirOffset()
     {
