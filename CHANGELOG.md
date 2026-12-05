@@ -17,6 +17,7 @@ API between minor releases.
 
 - Preserve planar round bolt openings when nearby holes have already changed the face triangulation.
 - Recover confirmed planar bolt openings when a prior solid cut has rounded the surrounding face vertices.
+- Preserve round bolt openings centered on face seams and retain cap edge subdivisions after triangulation.
 
 ## [0.3.0] - 2026-12-05
 

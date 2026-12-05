@@ -26,15 +26,18 @@ internal static class PolygonCapTriangulation
             foreach (var ring in rings)
                 tess.AddContour(ring.Select(point => new ContourVertex(new Vec3(point.X, point.Y, 0), point)).ToArray());
             tess.Tessellate(WindingRule.NonZero, ElementType.Polygons, 3, normal: new Vec3(0, 0, 1));
+            var triangles = new List<(Point64 A, Point64 B, Point64 C)>();
             for (int i = 0; i < tess.Elements.Length; i += 3)
             {
                 int a = tess.Elements[i], b = tess.Elements[i + 1], c = tess.Elements[i + 2];
                 if ((uint)a >= (uint)tess.VertexCount || (uint)b >= (uint)tess.VertexCount ||
                     (uint)c >= (uint)tess.VertexCount ||
                     tess.Vertices[a].Data is not Point64 p || tess.Vertices[b].Data is not Point64 q ||
-                    tess.Vertices[c].Data is not Point64 r || !AddTriangle(p, q, r))
+                    tess.Vertices[c].Data is not Point64 r)
                     return null;
+                triangles.Add((p, q, r));
             }
+            if (!AppendTessellatedTriangles(triangles, AddTriangle)) return null;
         }
         else if (rings.Count == 1 && !useDelaunay)
         {
@@ -71,8 +74,7 @@ internal static class PolygonCapTriangulation
             if (!nodes.TryGetValue(first, out int a) || !nodes.TryGetValue(second, out int b) ||
                 !nodes.TryGetValue(third, out int c))
                 return false;
-            Int128 area = ((Int128)second.X - first.X) * ((Int128)third.Y - first.Y)
-                - ((Int128)second.Y - first.Y) * ((Int128)third.X - first.X);
+            Int128 area = TriangleArea(first, second, third);
             if (area == 0) return false;
             if (area < 0) (b, c) = (c, b);
             capArea += Int128.Abs(area);
@@ -80,6 +82,69 @@ internal static class PolygonCapTriangulation
             indices.AddRange([a, b, c]);
             return true;
         }
+    }
+
+    internal static bool AppendTessellatedTriangles(IReadOnlyList<(Point64 A, Point64 B, Point64 C)> triangles,
+        Func<Point64, Point64, Point64, bool> append)
+    {
+        var subdivisions = new Dictionary<(Point64, Point64), HashSet<Point64>>();
+        var facets = new List<(Point64 A, Point64 B, Point64 C)>(triangles.Count);
+        foreach (var triangle in triangles)
+        {
+            if (TriangleArea(triangle.A, triangle.B, triangle.C) != 0)
+            {
+                facets.Add(triangle);
+                continue;
+            }
+
+            // A zero-area triangle links a long edge to its subdivisions on the integer grid.
+            Point64[] line = [triangle.A, triangle.B, triangle.C];
+            Array.Sort(line, ComparePoints);
+            if (line[0] == line[1] || line[1] == line[2]) return false;
+            if (!subdivisions.TryGetValue((line[0], line[2]), out var middle))
+                subdivisions.Add((line[0], line[2]), middle = []);
+            middle.Add(line[1]);
+        }
+
+        var pending = new Stack<(Point64 A, Point64 B, Point64 C)>();
+        foreach (var triangle in facets)
+        {
+            pending.Push(triangle);
+            while (pending.TryPop(out var facet))
+            {
+                if (SplitEdge(facet.A, facet.B, facet.C) || SplitEdge(facet.B, facet.C, facet.A) ||
+                    SplitEdge(facet.C, facet.A, facet.B))
+                    continue;
+                if (!append(facet.A, facet.B, facet.C)) return false;
+            }
+        }
+        return true;
+
+        bool SplitEdge(Point64 start, Point64 end, Point64 opposite)
+        {
+            bool forward = ComparePoints(start, end) < 0;
+            if (!subdivisions.TryGetValue(forward ? (start, end) : (end, start), out var middle))
+                return false;
+            var points = middle.ToArray();
+            Array.Sort(points, ComparePoints);
+            if (!forward) Array.Reverse(points);
+            foreach (var point in points)
+            {
+                pending.Push((start, point, opposite));
+                start = point;
+            }
+            pending.Push((start, end, opposite));
+            return true;
+        }
+    }
+
+    private static Int128 TriangleArea(Point64 a, Point64 b, Point64 c) =>
+        ((Int128)b.X - a.X) * ((Int128)c.Y - a.Y) - ((Int128)b.Y - a.Y) * ((Int128)c.X - a.X);
+
+    private static int ComparePoints(Point64 a, Point64 b)
+    {
+        int byX = a.X.CompareTo(b.X);
+        return byX != 0 ? byX : a.Y.CompareTo(b.Y);
     }
 
     internal static Int128 TwiceArea(Paths64 paths)
