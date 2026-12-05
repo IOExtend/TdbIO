@@ -34,6 +34,20 @@ public sealed record ModelPartGeometryOperation(RelationRow Relation, ModelPart 
     public ModelRoundMemberGeometry? ResolveRoundCutGeometry() =>
         Relation.Type == 11 ? Internal.StraightMemberFrameReader.ReadRoundCut(Operand) : null;
 
+    /// <summary>Resolves the filled outer sweep of a supported hollow round polybeam used as a cut operand.</summary>
+    /// <returns>The sweep and its saved trimming planes in model millimetres, or null for an unsupported tool.</returns>
+    public ModelRoundPolybeamCutGeometry? ResolveRoundPolybeamCutGeometry()
+    {
+        if (Relation.Type != 11 || Operand is not { Type: 11, Subtype: 2, GeometryOperations.Count: 0 } ||
+            Operand.StoredPlaneOperationCount != Operand.PlaneOperations.Count ||
+            Operand.PlaneOperations.Any(operation => operation.IsFitting) ||
+            Operand.ResolveRoundPolybeamGeometry() is not { } sweep)
+            return null;
+        var planes = Operand.PlaneOperations.Select(operation =>
+            new ModelCutBoundaryPlane(operation.Origin, operation.Normal)).ToList().AsReadOnly();
+        return new(sweep with { Section = sweep.Section with { InnerDiameter = 0 } }, planes);
+    }
+
     /// <summary>Intersects a straight-edged contour tool with both face planes of the target plate.</summary>
     /// <param name="plate">The target plate whose face planes are intersected.</param>
     /// <returns>The tool contour and its shift before clipping to the plate perimeter, or null when the

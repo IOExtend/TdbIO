@@ -1263,6 +1263,13 @@ with default positioning when the saved coordinates confirm the frame. It return
 diameter and both placed end centers in model millimetres. The scene subtracts a finite
 24-sided prism so material outside the saved tool depth is preserved.
 
+`ModelPartGeometryOperation.ResolveRoundPolybeamCutGeometry()` resolves the
+filled outer sweep of a supported hollow round polybeam used as a cutting
+operand. The native result provides its straight legs, circular centerline,
+outer diameter and the operand's plane cuts in stored order. The tool retains
+the negative half-space of each plane. Scene subtraction of these curved tools
+is pending.
+
 `TeklaModel.ResolveRoundExtensions()` identifies supported narrower, solid round operands on the same
 axis at the end of a round host. Results are keyed by host part identifier and provide the operand
 identifier, section axes, face centers and radii in model units. Both records remain available in

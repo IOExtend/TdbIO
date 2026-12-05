@@ -100,6 +100,35 @@ public sealed class ModelCutPrismGeometryTests
     }
 
     [Fact]
+    public void ResolvesTheFilledOuterSweepOfAHollowRoundCuttingTool()
+    {
+        var operand = new ModelPart(15, Guid.Empty, 11, 2, 1, null, null, "", "O60-3", "", "", 1, 0, 0, "",
+            null, null, 0, null)
+        {
+            RoundSection = new(60, 54),
+            PolybeamPath = new([new(100, -100, 0), new(100, 0, 0), new(0, 100, 0), new(-100, 100, 0)],
+                new(1, default, new(0, 0, 1), 100, Math.PI / 2)),
+        };
+        var operation = new ModelPartGeometryOperation(new(1, 11, 14, operand.Id, "", 0), operand);
+
+        var stock = Assert.IsType<ModelRoundPolybeamGeometry>(operand.ResolveRoundPolybeamGeometry());
+        var cut = Assert.IsType<ModelRoundPolybeamCutGeometry>(operation.ResolveRoundPolybeamCutGeometry());
+        Assert.Equal(new ModelRoundSection(60, 54), stock.Section);
+        Assert.Equal(stock with { Section = new(60, 0) }, cut.Sweep);
+        Assert.Empty(cut.TrimmingPlanes);
+        Assert.Null((operation with { Relation = operation.Relation with { Type = 38 } }).ResolveRoundPolybeamCutGeometry());
+
+        operand.StoredPlaneOperationCount = 1;
+        Assert.Null(operation.ResolveRoundPolybeamCutGeometry());
+        var plane = new ModelObject(16, Guid.Empty, 12, 0, 1, null, null);
+        operand.PlaneOperations = [new(new(2, 12, operand.Id, plane.Id, "", 0), operand, plane,
+            new(16, 1, -50, 0, 0, 0), default, new(-1, 0, 0))];
+        var trimmed = Assert.IsType<ModelRoundPolybeamCutGeometry>(operation.ResolveRoundPolybeamCutGeometry());
+        Assert.Equal(cut.Sweep, trimmed.Sweep);
+        Assert.Equal(new ModelCutBoundaryPlane(new(-50, 0, 0), new(-1, 0, 0)), Assert.Single(trimmed.TrimmingPlanes));
+    }
+
+    [Fact]
     public void ResolvesTaperedPlanesAndAlignsOnlyTheEndContourToTheContact()
     {
         var tool = new ModelTaperedSectionGeometry(new(1, 0, 0), new(16, 0, 0), new(1, 0, 0),
