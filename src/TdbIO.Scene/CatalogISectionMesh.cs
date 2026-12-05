@@ -18,7 +18,7 @@ internal static class CatalogISectionMesh
 
     private static Vector3d Vector(ModelVector3D point) => new(point.X, point.Y, point.Z);
 
-    private static Vector2d[] Outline(ProfileCatalogISection section)
+    internal static Vector2d[] Outline(ProfileCatalogISection section)
     {
         double w = section.Width / 2;
         double h = section.Height / 2;

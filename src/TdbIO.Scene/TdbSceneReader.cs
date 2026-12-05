@@ -501,7 +501,9 @@ public static partial class TdbSceneReader
                 if (ConvexPrismCuts.ApplyFiniteTools(cut, part.GeometryOperations, options.ProfileCatalog, applyContourCuts)
                     is not { } clipped)
                     return false;
-                cut = clipped;
+                if (ConvexPrismCuts.ApplyISectionTools(clipped, part.GeometryOperations, options.ProfileCatalog) is not { } profileCut)
+                    return false;
+                cut = profileCut;
                 if (applyTaperedCuts)
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
                 cut = ConvexPrismCuts.ApplyRoundPolybeamCuts(cut, part.GeometryOperations);

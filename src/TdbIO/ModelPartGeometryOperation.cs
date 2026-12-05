@@ -34,6 +34,11 @@ public sealed record ModelPartGeometryOperation(RelationRow Relation, ModelPart 
     public ModelRoundMemberGeometry? ResolveRoundCutGeometry() =>
         Relation.Type == 11 ? Internal.StraightMemberFrameReader.ReadRoundCut(Operand) : null;
 
+    /// <summary>Resolves a centered catalog I-section tool with supported perpendicular end fittings.</summary>
+    /// <returns>The placed cutting section, in model millimetres, or null for an unsupported operation.</returns>
+    public ModelISectionMemberGeometry? ResolveISectionCutGeometry(ProfileCatalogDocument? profileCatalog) =>
+        Relation.Type == 11 ? Internal.StraightMemberFrameReader.ReadISectionCut(Operand, profileCatalog) : null;
+
     /// <summary>Resolves the filled outer sweep of a supported hollow round polybeam used as a cut operand.</summary>
     /// <returns>The sweep and its saved trimming planes in model millimetres, or null for an unsupported tool.</returns>
     public ModelRoundPolybeamCutGeometry? ResolveRoundPolybeamCutGeometry()

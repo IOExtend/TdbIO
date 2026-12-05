@@ -518,6 +518,48 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0, null)]
+    [InlineData(10, null)]
+    [InlineData(10, 25d)]
+    [InlineData(10, -2d)]
+    public void RespectsTheCatalogISectionShapeAndItsFittedEnds(double rootRadius, double? endFitting)
+    {
+        const string name = "SECTION";
+        double flangeArea = 2 * 100 * 10;
+        double webArea = (200 - 2 * 10) * 6;
+        double nominalArea = flangeArea + webArea + 4 * rootRadius * rootRadius * (1 - Math.PI / 4);
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(name))],
+            [Synthetic.CatalogProperty(7, 2, 200), Synthetic.CatalogProperty(7, 3, 100), Synthetic.CatalogProperty(7, 4, 6),
+             Synthetic.CatalogProperty(7, 5, 10), Synthetic.CatalogProperty(7, 6, rootRadius),
+             Synthetic.CatalogProperty(7, 7, nominalArea)],
+            [Synthetic.CatalogDefinition(name)])));
+        var options = new TdbSceneOptions { ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) };
+        ModelVector3D[] lower = [new(0, 0, 0), new(400, 0, 0), new(400, 400, 0), new(0, 400, 0)];
+        var plate = new ModelPlateGeometry(20, new(0, 0, 1), lower,
+            lower.Select(point => point with { Z = 20 }).ToArray());
+        var model = SinglePartModel("PL20", null, null, type: 2, plate: plate);
+        var axis = new ModelVector3D(0, 0, 1);
+        var toolModel = SinglePartModel(name, new(1, 200, 200, -40), new(2, 200, 200, 30), type: 11,
+            frame: new(new(200, 200, -40), new(7, axis, new(1, 0, 0))), defaultPosition: true);
+        if (endFitting is double height) SetPlaneOperations(toolModel, (9, new(200, 200, height), axis));
+        var tool = Assert.Single(toolModel.Parts);
+        tool.StoredPlaneOperationCount = tool.PlaneOperations.Count;
+        var host = Assert.Single(model.Parts);
+        var operation = new ModelPartGeometryOperation(new(100, 11, host.Id, tool.Id, "", 0), tool);
+        host.GeometryOperations = [operation];
+
+        var placed = Assert.IsType<ModelISectionMemberGeometry>(operation.ResolveISectionCutGeometry(options.ProfileCatalog));
+        Assert.Equal(endFitting ?? 30, placed.EndCenter.Z, 10);
+        var mesh = Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries);
+        double renderedRootArea = 4 * rootRadius * rootRadius * (1 - 9 * Math.Sin(Math.PI / 36));
+        double cutVolume = endFitting is < 0 ? 0 : (flangeArea + webArea + renderedRootArea) * 20 / 1e9;
+        Assert.Equal(0.0032 - cutVolume, ClosedVolume(mesh), 10);
+        tool.StoredPlaneOperationCount++;
+        Assert.Null(operation.ResolveISectionCutGeometry(options.ProfileCatalog));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AppliesAdjacentFinitePlCutsToACatalogISection(bool contour)

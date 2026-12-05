@@ -206,6 +206,10 @@ They follow end fittings and plate cutouts. New faces close the clipped body and
 Straight PL tools then subtract their finite rectangular solids from reconstructed meshes.
 Reconstructed straight catalog profiles also support bounded convex plate-shaped cut operands with straight edges.
 Supported solid round tools use a 24-sided section and the stored depth.
+Centered catalog I-section tools use the same flange, web and sampled root radii as the reconstructed
+member. Supported perpendicular fittings set the ends of the tool before subtraction. The adapter
+accepts the cut when it can assemble a closed result. A cut with an end inside the target can
+leave the target intact when the adapter cannot close the pocket.
 On straight rectangular parts, the exporter then applies centered PRMD tools whose end sections open entirely
 within one planar face. The pocket must avoid other faces and other supported pockets.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.

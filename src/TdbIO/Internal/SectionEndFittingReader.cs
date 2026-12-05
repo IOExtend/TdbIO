@@ -13,7 +13,7 @@ internal static class SectionEndFittingReader
         return Assign(part, frame);
     }
 
-    private static ModelEndFittings? Assign(ModelPart part, StraightMemberFrameReader.PlacedFrame frame)
+    internal static ModelEndFittings? Assign(ModelPart part, StraightMemberFrameReader.PlacedFrame frame)
     {
         double middle = Difference(frame.End, frame.Start).Dot(frame.Axis) / 2;
         EndFitting first = default, last = default;

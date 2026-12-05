@@ -1517,6 +1517,9 @@ Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connect
 wall edges when the inclined tools have disjoint swept bounds and the cut boundaries keep the same edge
 intersections through the thickness. If it cannot verify the correspondence, it applies the supported parallel cuts.
 The adapter uses the five planes of a supported triangular bevel tool to subtract its finite prism.
+Use `ModelPartGeometryOperation.ResolveISectionCutGeometry(catalog)` to read a centered, straight
+I-section tool with supported perpendicular fittings. It returns the catalog section and its finite
+positioned ends. The scene subtracts the sampled section outline as one operation, including the root radii.
 For reconstructed straight catalog profiles it also subtracts supported convex plate-shaped tools with
 straight edges, using both saved face planes and all lateral planes. A tool can be thinner than the part.
 The mesh can contain holes and separate pieces. A fully consumed plate remains as an element with no mesh.

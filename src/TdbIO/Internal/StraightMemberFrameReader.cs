@@ -74,6 +74,33 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static ModelISectionMemberGeometry? ReadISectionCut(ModelPart part, ProfileCatalogDocument? catalog)
+    {
+        if (part is not { HasDefaultPositioning: true, GeometryOperations.Count: 0 } ||
+            catalog is null || !catalog.TryGetParallelISection(part.Profile, out var section) ||
+            ReadStraightCutFrame(part, 0, 0, 0, 0) is not { } frame ||
+            part.StoredPlaneOperationCount != part.PlaneOperations.Count ||
+            part.PlaneOperations.Any(plane => !plane.IsFitting || Math.Abs(plane.Normal.Dot(frame.Axis)) < 1 - 1e-10) ||
+            SectionEndFittingReader.Assign(part, frame) is not { } fits ||
+            part.PlaneOperations.Count != (fits.Start is null ? 0 : 1) + (fits.End is null ? 0 : 1))
+            return null;
+
+        var start = Fit(frame.Start, fits.Start);
+        var end = Fit(frame.End, fits.End);
+        double length = new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z).Dot(frame.Axis);
+        return double.IsFinite(length) && length >= 0.001
+            ? new(section, start, end, frame.Axis, frame.HeightAxis, frame.WidthAxis)
+            : null;
+
+        ModelVector3D Fit(ModelVector3D point, ModelPlaneOperation? plane)
+        {
+            if (plane is null) return point;
+            var delta = new ModelVector3D(plane.Origin.X - point.X, plane.Origin.Y - point.Y, plane.Origin.Z - point.Z);
+            double shift = delta.Dot(plane.Normal) / frame.Axis.Dot(plane.Normal);
+            return new(point.X + shift * frame.Axis.X, point.Y + shift * frame.Axis.Y, point.Z + shift * frame.Axis.Z);
+        }
+    }
+
     internal static ModelRoundMemberGeometry? ReadRound(ModelPart part, ProfileCatalogDocument? catalog)
     {
         var section = part.RoundSection;
