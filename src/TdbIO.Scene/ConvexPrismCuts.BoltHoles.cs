@@ -4,10 +4,22 @@ namespace TdbIO.Scene;
 
 internal static partial class ConvexPrismCuts
 {
-    internal static SceneGeometry ApplyBoltHoles(SceneGeometry mesh, IEnumerable<ModelBoltRoundHoleRim> rims)
+    internal static SceneGeometry ApplyBoltHoles(SceneGeometry mesh,
+        IEnumerable<(int BoltId, ModelBoltRoundHoleRim Rim)> rims, ModelISectionMemberGeometry? section)
     {
         var original = mesh;
-        foreach (var rim in rims)
+        var filletCutters = new List<CutPlane[]>();
+        var planarRims = new List<ModelBoltRoundHoleRim>();
+        foreach (var group in rims.GroupBy(entry => (entry.BoltId, entry.Rim.Passage.PatternPointIndex)))
+        {
+            var groupRims = group.Select(entry => entry.Rim).ToArray();
+            if (section is { } member && ReadFlangeFilletCutter(member, groupRims) is { } cutter)
+                filletCutters.Add(cutter);
+            else
+                planarRims.AddRange(groupRims);
+        }
+
+        foreach (var rim in planarRims)
         {
             var start = ToMetres(rim.Passage.First);
             var end = ToMetres(rim.Passage.Second);
@@ -17,16 +29,13 @@ internal static partial class ConvexPrismCuts
             double alignment = Vector3d.Dot(Vector3d.Cross(x, y), axis);
             if (!double.IsFinite(alignment) || alignment == 0) continue;
             if (alignment < 0) y = -y;
-            var first = new Vector3d[BoltHoleOutline.Segments];
-            var last = new Vector3d[first.Length];
-            for (int i = 0; i < first.Length; i++)
-            {
-                first[i] = BoltHoleOutline.At(start, x, y, i);
-                last[i] = BoltHoleOutline.At(end, x, y, i);
-            }
-            if (SubtractRoundSweep(mesh, [first, last], -axis, axis, requireThrough: true) is { } cut)
+            if (SubtractRoundSweep(mesh, [Ring(start, x, y), Ring(end, x, y)], -axis, axis, requireThrough: true)
+                is { } cut)
                 mesh = cut;
         }
+
+        if (filletCutters.Count > 0)
+            mesh = Apply(mesh, filletCutters, bounded: true, repairRoundBoundary: true) ?? mesh;
 
         if (ReferenceEquals(mesh, original)) return mesh;
         // Face patches emit separate triangle vertices. Share vertices when their normals also match.
@@ -51,5 +60,64 @@ internal static partial class ConvexPrismCuts
         mesh.Normals = normals;
         mesh.Indices = indices;
         return mesh;
+    }
+
+    private static CutPlane[]? ReadFlangeFilletCutter(ModelISectionMemberGeometry member,
+        ModelBoltRoundHoleRim[] rims)
+    {
+        if (rims is not [var first, var second] || !(member.Section.RootRadius > 0)) return null;
+
+        const double tolerance = BoltHoleOutline.FaceToleranceMetres;
+        var heightAxis = new Vector3d(member.HeightAxis.X, member.HeightAxis.Y, member.HeightAxis.Z);
+        var width = new Vector3d(member.WidthAxis.X, member.WidthAxis.Y, member.WidthAxis.Z);
+        var origin = ToMetres(member.StartCenter);
+        Vector3d[] endpoints = [ToMetres(first.Passage.First), ToMetres(first.Passage.Second),
+            ToMetres(second.Passage.First), ToMetres(second.Passage.Second)];
+        var center = endpoints[0];
+        var x = ToMetres(first.RadiusX);
+        var y = ToMetres(first.RadiusY);
+        if ((x - ToMetres(second.RadiusX)).LengthSquared > tolerance * tolerance ||
+            (y - ToMetres(second.RadiusY)).LengthSquared > tolerance * tolerance)
+            return null;
+        double height = member.Section.Height * Metres / 2;
+        double innerHeight = height - member.Section.FlangeThickness * Metres;
+        double halfWeb = member.Section.WebThickness * Metres / 2;
+        double station = Math.Abs(Vector3d.Dot(center - origin, width));
+        double radius = double.Hypot(Vector3d.Dot(x, width), Vector3d.Dot(y, width));
+        double innerEdge = station - radius;
+        if (!(innerEdge > halfWeb + tolerance &&
+              innerEdge < halfWeb + member.Section.RootRadius * Metres - tolerance &&
+              station + radius < member.Section.Width * Metres / 2 - tolerance))
+            return null;
+
+        // A single drill spans the two confirmed flange passages. Its footprint
+        // reaches the root fillets while clearing the web and the flange edges.
+        if (endpoints.Any(point => ((point - center) - heightAxis * Vector3d.Dot(point - center, heightAxis)).LengthSquared
+                > tolerance * tolerance))
+            return null;
+        double[] depths = endpoints.Select(point => Vector3d.Dot(point - origin, heightAxis)).ToArray();
+        if (!OnFlange(depths[0], depths[1]) || !OnFlange(depths[2], depths[3]) || depths[0] * depths[2] >= 0)
+            return null;
+        if (Vector3d.Dot(Vector3d.Cross(x, y), heightAxis) < 0) y = -y;
+
+        var ring = Ring(center, x, y);
+        var planes = new CutPlane[ring.Length + 2];
+        for (int i = 0; i < ring.Length; i++)
+            planes[i] = new(ring[i], Vector3d.Cross(ring[(i + 1) % ring.Length] - ring[i], heightAxis).Normalized());
+        planes[^2] = new(origin - heightAxis * (height + tolerance), -heightAxis);
+        planes[^1] = new(origin + heightAxis * (height + tolerance), heightAxis);
+        return planes;
+
+        bool OnFlange(double a, double b) => a * b > 0 &&
+            Math.Abs(Math.Min(Math.Abs(a), Math.Abs(b)) - innerHeight) <= tolerance &&
+            Math.Abs(Math.Max(Math.Abs(a), Math.Abs(b)) - height) <= tolerance;
+    }
+
+    private static Vector3d[] Ring(Vector3d center, Vector3d x, Vector3d y)
+    {
+        var points = new Vector3d[BoltHoleOutline.Segments];
+        for (int i = 0; i < points.Length; i++)
+            points[i] = BoltHoleOutline.At(center, x, y, i);
+        return points;
     }
 }

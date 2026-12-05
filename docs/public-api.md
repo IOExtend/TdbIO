@@ -1516,8 +1516,9 @@ document to enable the latter geometry.
 The adapter builds closed meshes from simple centered base plate contours, including concave boundaries.
 Circular edges are sampled in steps of up to five degrees. With a supplied catalog, the adapter
 also extrudes supported I-sections for straight parts with `ModelPart.ISectionPlacement`
-and usable local axes. The placement gives the shift of the section center along local Y as a
-fraction of its height and along local Z as a fraction of its width. Native JSON includes these
+and usable local axes. A confirmed round bolt axis through both flanges can produce openings
+across their root fillets when the bore clears the web. The placement gives the shift of the
+section center along local Y as a fraction of its height and along local Z as a fraction of its width. Native JSON includes these
 values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow

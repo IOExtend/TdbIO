@@ -200,8 +200,10 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
-    [Fact]
-    public void CutsBothFlangesAlongTheSameBoltAxis()
+    [Theory]
+    [InlineData(-75, false)]
+    [InlineData(-71, true)]
+    public void CutsBothFlangesAlongTheSameBoltAxis(double lateralPosition, bool intersectsFillet)
     {
         const string name = "SECTION";
         using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
@@ -213,24 +215,41 @@ public sealed partial class TdbSceneReaderTests
         var frame = new ModelPartFrame(new(1, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
         var stock = SinglePartModel(name, new(1, 1, 0, 0), new(2, 401, 0, 0), type: 2, frame: frame, placement: new(0, 0.5));
         var part = Assert.Single(stock.Parts);
-        var upper = new ModelBoltHole(1, part.Id, part, 100, 0, 0, 0, 0);
-        var lower = new ModelBoltHole(2, part.Id, part, 90, -10, 0, 0, 0);
-        var bolt = new ModelBolt(201, Guid.Empty, 9, 0, 1, null, null, new(1, 0, 0, 0), new(2, 100, 0, 0), [upper, lower], [])
-        {
-            StoredAttributes = new BoltAttrRow(201, 1, "", "", "", 16) { HoleTolerance = 2 },
-            StoredPositioning = default(PositioningRow),
-            StoredPointList = new ModelBoltPointList(31, [new(new(50, -75, 0), 0)]),
-            Penetrations = [new(upper, lower) { FirstLocalPoint = new(50, -75, 100), SecondLocalPoint = new(50, -75, 90) }],
-        };
+        var first = Bolt(201, 50, lateralPosition);
+        var second = Bolt(202, 150, lateralPosition);
+        var third = Bolt(203, 250, -25);
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));
-        var model = new TeklaModel(doc, Guid.Empty, [], [part], [bolt], [], [part, bolt]);
-        Assert.Equal(2, bolt.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);
+        var model = new TeklaModel(doc, Guid.Empty, [], [part], [first, second, third], [], [part, first, second, third]);
+        Assert.Equal(2, first.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);
+        Assert.Equal(2, second.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);
+        Assert.Equal(2, third.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);
 
         double original = ClosedVolume(Assert.Single(TdbSceneReader.Read(stock, options).Document.Geometries));
         var meshes = TdbSceneReader.Read(model, options).Document.Geometries;
-        double openings = 2 * 12 * 9 * 9 * Math.Sin(Math.Tau / 24) * 10 / 1e9;
+        double openings = 6 * 12 * 9 * 9 * Math.Sin(Math.Tau / 24) * 10 / 1e9;
         var actual = Assert.Single(meshes, mesh => mesh.Topology == SceneTopology.Triangles);
-        Assert.Equal(original - openings, ClosedVolume(actual), 11);
+        double removed = original - ClosedVolume(actual);
+        if (intersectsFillet)
+            Assert.InRange(removed, openings + 1e-11, openings * 1.01);
+        else
+            Assert.Equal(openings, removed, 11);
+
+        ModelBolt Bolt(int id, double station, double offset)
+        {
+            var upper = new ModelBoltHole(1, part.Id, part, 100, 0, 0, 0, 0);
+            var lower = new ModelBoltHole(2, part.Id, part, 90, -10, 0, 0, 0);
+            return new(id, Guid.Empty, 9, 0, 1, null, null, new(1, 0, 0, 0), new(2, 100, 0, 0), [upper, lower], [])
+            {
+                StoredAttributes = new BoltAttrRow(id, 1, "", "", "", 16) { HoleTolerance = 2 },
+                StoredPositioning = default(PositioningRow),
+                StoredPointList = new ModelBoltPointList(id, [new(new(station, offset, 0), 0)]),
+                Penetrations = [new(upper, lower)
+                {
+                    FirstLocalPoint = new(station, offset, 100),
+                    SecondLocalPoint = new(station, offset, 90),
+                }],
+            };
+        }
     }
 
     private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false,

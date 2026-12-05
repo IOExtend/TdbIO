@@ -139,8 +139,9 @@ public static partial class TdbSceneReader
         var boltGeometries = options.GenerateGeometry
             ? model.Bolts.ToDictionary(bolt => bolt.Id, bolt => bolt.ResolveHoleGeometry(options.ProfileCatalog))
             : null;
-        var boltRimsByPart = boltGeometries?.Values.SelectMany(BoltHoleOutline.ReadPairedRims)
-            .ToLookup(rim => rim.Passage.Part.Id);
+        var boltRimsByPart = boltGeometries?.SelectMany(group =>
+                BoltHoleOutline.ReadPairedRims(group.Value).Select(rim => (BoltId: group.Key, Rim: rim)))
+            .ToLookup(entry => entry.Rim.Passage.Part.Id);
         var weldElements = new List<(long ElementId, ModelWeld Weld)>();
         var coordinateWeldElements = new List<(long ElementId, ModelWeld Weld, ModelWeldSegment Segment)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
@@ -350,7 +351,7 @@ public static partial class TdbSceneReader
             }
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, part.PlaneOperations,
-                    options.ProfileCatalog, boltRimsByPart?[part.Id] ?? [], out var plateMesh))
+                    options.ProfileCatalog, boltRimsByPart?[part.Id].Select(entry => entry.Rim) ?? [], out var plateMesh))
             {
                 if (plateMesh is not null && AddSolidGeometry(plateMesh))
                     centeredPlateCount++;
@@ -380,7 +381,7 @@ public static partial class TdbSceneReader
             if (part.ResolveISectionMemberGeometry(options.ProfileCatalog) is { } iSection &&
                 CatalogISectionMesh.Create(nextGeomId, iSection) is { } sectionMesh)
             {
-                if (AddSectionGeometry(sectionMesh)) catalogISectionCount++;
+                if (AddSectionGeometry(sectionMesh, iSection)) catalogISectionCount++;
                 continue;
             }
 
@@ -470,10 +471,10 @@ public static partial class TdbSceneReader
                     string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
             }
 
-            bool AddSectionGeometry(SceneGeometry geometry)
+            bool AddSectionGeometry(SceneGeometry geometry, ModelISectionMemberGeometry? iSection = null)
             {
                 SectionEndFittings.Apply(geometry, part);
-                return AddSolidGeometry(geometry, applyContourCuts: true, applyBoltHoles: true);
+                return AddSolidGeometry(geometry, applyContourCuts: true, applyBoltHoles: true, boltSection: iSection);
             }
 
             bool AddRectangularGeometry(SceneGeometry geometry)
@@ -501,7 +502,7 @@ public static partial class TdbSceneReader
             }
 
             bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false, bool applyContourCuts = false,
-                bool applyBoltHoles = false)
+                bool applyBoltHoles = false, ModelISectionMemberGeometry? boltSection = null)
             {
                 if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
                     return false;
@@ -515,7 +516,7 @@ public static partial class TdbSceneReader
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
                 cut = ConvexPrismCuts.ApplyRoundPolybeamCuts(cut, part.GeometryOperations);
                 if (applyBoltHoles && boltRimsByPart?[part.Id] is { } rims)
-                    cut = ConvexPrismCuts.ApplyBoltHoles(cut, rims);
+                    cut = ConvexPrismCuts.ApplyBoltHoles(cut, rims, boltSection);
                 AddGeometry(cut);
                 return true;
             }
