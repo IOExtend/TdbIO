@@ -277,6 +277,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The face contours of a supported base plate or plate-shaped cut operand.</summary>
     public ModelPlateGeometry? CenteredPlateGeometry { get; internal init; }
 
+    /// <summary>The reconstructed stock of a supported sharp bent plate.</summary>
+    public ModelBentPlateGeometry? BentPlateGeometry { get; internal init; }
+
     internal ModelPlateGeometry? NumericPlateGeometry { get; init; }
 
     /// <summary>

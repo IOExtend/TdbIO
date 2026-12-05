@@ -1417,6 +1417,9 @@ of any tangent legs, all in model millimetres.
 `ModelPart.ResolveRectangularPolybeamGeometry()` returns the inner and outer circular boundaries
 in model millimetres. A supported vertical fitting sets each arc endpoint where its circle crosses the
 plane. Passing `applyFittings: false` returns the untrimmed boundaries.
+`ModelPart.BentPlateGeometry` and native JSON `bentPlateGeometry` expose the width, thickness,
+width axis and both ordered side contours of a supported three-point BPL polybeam with one sharp fold.
+All coordinates and dimensions are in model millimetres.
 
 For supported straight UPE parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
 local Y as a fraction of the section height. The outside of the web lies at the reference line along

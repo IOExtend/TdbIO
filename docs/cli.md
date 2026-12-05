@@ -181,6 +181,8 @@ When a narrower type-38 round operand meets the end of its host on the same axis
 Supported native tapered PHI sections with equal flanges are extruded from their two end heights.
 Centered hollow round polybeams use their reconstructed straight and circular path edges. Supported rectangular polybeams
 follow a horizontal circular arc at their saved height and radial offsets.
+Scene and HTML reconstruct supported sharp single-fold BPL plates from both legs and the inner miter.
+The bolt cutter uses a fold leg when the saved penetration agrees with both of its faces.
 The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.

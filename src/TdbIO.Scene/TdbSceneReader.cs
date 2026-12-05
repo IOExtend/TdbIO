@@ -362,6 +362,15 @@ public static partial class TdbSceneReader
                 continue;
             }
 
+            if (part.BentPlateGeometry is { } bentPlate &&
+                ExtrusionMesh.Create(nextGeomId, bentPlate.PositiveSide.Select(ToMetres).ToArray(),
+                    bentPlate.NegativeSide.Select(ToMetres).ToArray(),
+                    new(bentPlate.WidthAxis.X, bentPlate.WidthAxis.Y, bentPlate.WidthAxis.Z)) is { } bentPlateMesh)
+            {
+                AddSolidGeometry(bentPlateMesh, applyContourCuts: true, applyBoltHoles: true);
+                continue;
+            }
+
             if (part.StartPoint is not { } start || part.EndPoint is not { } end)
             {
                 geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,

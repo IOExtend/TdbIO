@@ -278,6 +278,8 @@ internal static partial class ModelJsonWriter
 
             if (p.CenteredPlateGeometry is { } plate)
                 WritePlateGeometry(writer, plate);
+            if (p.BentPlateGeometry is { } bentPlate)
+                WriteBentPlateGeometry(writer, bentPlate);
 
             writer.WriteStartArray("boltIds");
             foreach (var b in p.Bolts) writer.WriteNumberValue(b.Id);
@@ -832,6 +834,21 @@ internal static partial class ModelJsonWriter
         writer.WriteNumber("x", vector.X);
         writer.WriteNumber("y", vector.Y);
         writer.WriteNumber("z", vector.Z);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteBentPlateGeometry(Utf8JsonWriter writer, ModelBentPlateGeometry plate)
+    {
+        writer.WriteStartObject("bentPlateGeometry");
+        writer.WriteNumber("width", plate.Width);
+        writer.WriteNumber("thickness", plate.Thickness);
+        WriteVector(writer, "widthAxis", plate.WidthAxis);
+        writer.WriteStartArray("negativeSide");
+        foreach (var point in plate.NegativeSide) WriteVector(writer, null, point);
+        writer.WriteEndArray();
+        writer.WriteStartArray("positiveSide");
+        foreach (var point in plate.PositiveSide) WriteVector(writer, null, point);
+        writer.WriteEndArray();
         writer.WriteEndObject();
     }
 
