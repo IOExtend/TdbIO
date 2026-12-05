@@ -22,6 +22,7 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(4, result.ElementsWithGeometry);
         Assert.DoesNotContain(result.Document.Instances, i => i.ElementId == unresolved.Id);
         Assert.Equal(SceneTopology.Lines, lines.Topology);
+        Assert.Equal(new RgbaColor(0, 0, 255), instance.Color);
         Assert.Empty(lines.Indices);
         Assert.Equal(
             [new(0.2, 0.04, -0.01), new(0.2, 0.04, -0.02), new(0.2, 0.04, -0.04), new(0.2, 0.04, -0.05),

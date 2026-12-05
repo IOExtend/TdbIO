@@ -1365,6 +1365,7 @@ settings. A category remains visible when either of its switches is on.
 Pass the result of `Db1Document.ReadGridPlaneGeometry()` as `TdbSceneOptions.GridPlanes` to include
 labeled straight grid axes in the scene. IOViewer displays them in its grid overlay.
 
+Bolt passages are displayed as blue axis segments.
 Set `TdbSceneOptions.TransparentParts` to display model parts at 50% opacity while keeping reinforcement opaque.
 Set `TdbSceneOptions.IncludeReferenceModels` to include saved external references in a DB1 scene.
 The adapter uses the current revision's local TrimBIM cache and applies the saved

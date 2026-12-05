@@ -668,7 +668,12 @@ public static partial class TdbSceneReader
                 Topology = SceneTopology.Lines,
                 Vertices = vertices,
             });
-            scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = geometryId });
+            scene.Instances.Add(new SceneInstance
+            {
+                ElementId = elementId,
+                GeometryId = geometryId,
+                Color = new RgbaColor(0, 0, 255),
+            });
             boltPassageGroupCount++;
             elementsWithGeometry++;
         }
