@@ -62,6 +62,7 @@ public sealed partial class TdbSceneReaderTests
     [InlineData("PL12.5x200", 100, 6.25, "100.,6.25", false)]
     [InlineData("ipe200", 50, 100, "50.,100.", false)]
     [InlineData("PL12*invalid", 75, 75, "75.,75.", true)]
+    [InlineData("12345678-1234-1234-1234-123456789abc", 75, 75, "75.,75.", true)]
     public void ProxyProfileDimensionsAgreeInSceneAndIfc(string profile, double halfWidth, double halfHeight,
         string ifcDimensions, bool fallback)
     {

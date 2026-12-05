@@ -8,7 +8,8 @@ internal static class ProxyProfileDimensions
     internal static (double HalfWidthMm, double HalfHeightMm, bool FromName) Estimate(string profile)
     {
         const double defaultHalfSize = 75.0;
-        if (string.IsNullOrEmpty(profile))
+        // A catalog shape ID does not encode section dimensions.
+        if (string.IsNullOrEmpty(profile) || Guid.TryParseExact(profile, "D", out _))
             return (defaultHalfSize, defaultHalfSize, false);
 
         string name = profile.ToUpperInvariant();
