@@ -86,6 +86,11 @@ offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved pene
 `ComponentModelReader` recognizes table 6 connections and supported table 37 macro records, and links their stored inputs.
 `ConnectionInputReader` resolves the connection objects, positioning point and secondary object list.
 `ModelCoordinateRows` shares the active origin and axis indexes across coordinate readers.
+`GridPlaneGeometryReader` resolves saved grid labels, coordinate systems and extents.
+The grid and attribute-choice readers use `TableRowIndex.ReadActiveRows` when the public
+read requires unexpected row sizes to produce a format error.
+`Db1OwnerRecordReader`, `Db1DrawingTableReader` and `Db1AttributeChoiceReader` handle the
+table layouts for the corresponding `Db1Document` methods.
 `ComponentOwnership` resolves the native parent chains used for component visibility.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows.

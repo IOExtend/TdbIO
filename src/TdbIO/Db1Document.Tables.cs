@@ -1,4 +1,3 @@
-using System.Globalization;
 using TdbIO.Internal;
 
 namespace TdbIO;
@@ -90,27 +89,9 @@ public sealed partial class Db1Document
     /// <returns>The supported owner records in file order, or an empty list when there are none.</returns>
     /// <remarks>The text fields may contain personal information.</remarks>
     /// <exception cref="InvalidDataException">The model tables or an owner text field cannot be read.</exception>
-    public IReadOnlyList<Db1OwnerRecord> ReadOwnerRecords()
-    {
-        var payload = Payload.Span;
-        if (HoldsOnlyTextSections()) return [];
-
-        var owners = new List<Db1OwnerRecord>();
-        foreach (var section in ReadTables())
-        {
-            if (section.Key != 62 || section.RowSize is not (164 or 180)) continue;
-            foreach (var row in section.Rows)
-            {
-                if (!row.IsActive) continue;
-                long body = row.Offset + 1;
-                owners.Add(new(row, Bytes.I32(payload, body),
-                    Bytes.Text(payload, body + 4, 80, row.TextEncoding, row.Text?.CodePage),
-                    Bytes.Text(payload, body + 84, 80, row.TextEncoding, row.Text?.CodePage),
-                    section.RowSize == 180 ? Bytes.Guid(payload, body + 164) : null));
-            }
-        }
-        return owners.AsReadOnly();
-    }
+    public IReadOnlyList<Db1OwnerRecord> ReadOwnerRecords() => HoldsOnlyTextSections()
+        ? []
+        : Db1OwnerRecordReader.Read(Payload.Span, ReadTables());
 
     /// <summary>Matches stored numeric attributes to option list entries in the model's environment schema.</summary>
     /// <param name="schema">The user-defined attribute schema from the corresponding environment database.</param>
@@ -119,30 +100,9 @@ public sealed partial class Db1Document
     public IReadOnlyList<Db1AttributeChoice> ReadAttributeChoices(DbvAttributeSchema schema)
     {
         ArgumentNullException.ThrowIfNull(schema);
-        if (schema.Choices.Count == 0 || HoldsOnlyTextSections()) return [];
-
-        var sections = ReadTables();
-        var definitions = schema.Definitions.GroupBy(definition => definition.Name, StringComparer.Ordinal)
-            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var choices = schema.Choices.GroupBy(choice => (choice.AttributeId, choice.ValueCode))
-            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First());
-        var values = ReadActiveTableRows(sections, NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize, "numeric attribute value")
-            .GroupBy(row => Bytes.I32(row.Body.Span, 0))
-            .Where(group => group.Count() == 1).ToDictionary(group => group.Key, group => group.First().AsNumAttrAttr());
-
-        var matches = new List<Db1AttributeChoice>();
-        foreach (var row in ReadActiveTableRows(sections, NumAttrRow.TableKey, NumAttrRow.ExpectedRowSize, "numeric attribute"))
-        {
-            var assignment = row.AsNumAttr();
-            if (!values.TryGetValue(assignment.AttrId, out var value) || value.Type != 0 ||
-                value.Value is not (>= int.MinValue and <= int.MaxValue) || value.Value != Math.Truncate(value.Value))
-                continue;
-
-            if (definitions.TryGetValue(value.Name, out var definition) &&
-                choices.TryGetValue((definition.Id, (int)value.Value), out var choice))
-                matches.Add(new Db1AttributeChoice(row, assignment, value, definition, choice));
-        }
-        return matches.AsReadOnly();
+        return schema.Choices.Count == 0 || HoldsOnlyTextSections()
+            ? []
+            : Db1AttributeChoiceReader.Read(ReadTables(), schema);
     }
 
     /// <summary>Reads save-stamp dates and times from active chains in table 50, in head-row order.</summary>
@@ -160,19 +120,9 @@ public sealed partial class Db1Document
     /// separators all open text sections has no table-section area; that is an empty list too.</returns>
     /// <exception cref="InvalidDataException">The tables cannot be read, as <see cref="ReadTables"/>, the drawing table
     /// has rows of another size, or a text value of a drawing does not decode.</exception>
-    public IReadOnlyList<DrawingRow> ReadDrawings()
-    {
-        if (HoldsOnlyTextSections()) return [];
-        var tables = ReadTables().Where(s => s.Key == DrawingRow.TableKey).ToList();
-        var section = tables.Find(s => s.RowSize == DrawingRow.ExpectedRowSize);
-        if (section is null && tables.Find(s => s.Rows.Count > 0) is { } other)
-        {
-            string problem = string.Create(CultureInfo.InvariantCulture,
-                $"the drawing table has rows of {other.RowSize} bytes, not {DrawingRow.ExpectedRowSize}");
-            throw FormatError.At(problem, other.Offset);
-        }
-        return section?.Rows.Where(r => !r.IsDeleted).Select(r => r.AsDrawing()).ToArray() ?? [];
-    }
+    public IReadOnlyList<DrawingRow> ReadDrawings() => HoldsOnlyTextSections()
+        ? []
+        : Db1DrawingTableReader.Read(ReadTables());
 
     /// <summary>Reads active saved model view rows from table 251 in file order.</summary>
     /// <returns>The model view records, including rows with no saved name.</returns>
@@ -207,79 +157,14 @@ public sealed partial class Db1Document
     /// <returns>The grid planes in label table order, with their coordinate systems from tables 3 and 47.</returns>
     /// <exception cref="InvalidDataException">A table is malformed, a label or coordinate cannot be decoded,
     /// or the coordinate system of a grid plane is missing or ambiguous.</exception>
-    public IReadOnlyList<GridPlaneGeometry> ReadGridPlaneGeometry()
-    {
-        if (HoldsOnlyTextSections()) return [];
-        var sections = ReadTables();
-        TableRow[] labels = ReadActiveTableRows(sections, GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize,
-            "grid plane label").ToArray();
-        if (labels.Length == 0) return [];
-
-        var origins = ReadActiveTableRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize, "coordinate system")
-            .ToLookup(row => Bytes.I32(row.Body.Span, 0));
-        var directions = ReadActiveTableRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize,
-            "coordinate system directions").ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
-        var extents = ReadActiveTableRows(sections, ModelPlaneRow.TableKey, ModelPlaneRow.ExpectedRowSize,
-            "grid plane extent").ToLookup(row => Bytes.I32(row.Body.Span, 0));
-
-        var planes = new List<GridPlaneGeometry>(labels.Length);
-        foreach (var labelRow in labels)
-        {
-            GridPlaneLabelRow label = labelRow.AsGridPlaneLabel();
-            TableRow origin = ReadSingleGridCoordinateRow(origins[label.Id], labelRow.Offset + 1, "origin");
-            CoordsysRow coordinateSystem = origin.AsCoordsys();
-            if (!double.IsFinite(coordinateSystem.X) || !double.IsFinite(coordinateSystem.Y) || !double.IsFinite(coordinateSystem.Z))
-                throw FormatError.At("grid plane origin must be finite", origin.Offset + 1 + 8);
-
-            CoordsysAxesRow axes = ReadSingleGridCoordinateRow(directions[coordinateSystem.AttrId],
-                origin.Offset + 1 + 4, "direction").AsCoordsysAxes();
-            double? secondLength = null;
-            if (extents.Contains(label.Id))
-            {
-                var extent = ReadSingleGridCoordinateRow(extents[label.Id], labelRow.Offset + 1, "extent");
-                secondLength = ModelPlaneRow.ReadSecondLength(extent);
-            }
-            planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes)
-            {
-                SecondLength = secondLength,
-                Extensions = GridPlaneLabelRow.ReadExtensions(labelRow),
-            });
-        }
-        return planes;
-    }
-
-    private static TableRow ReadSingleGridCoordinateRow(IEnumerable<TableRow> rows, long offset, string name)
-    {
-        using var enumerator = rows.GetEnumerator();
-        if (!enumerator.MoveNext()) throw FormatError.At($"grid plane has no coordinate system {name} row", offset);
-        TableRow row = enumerator.Current;
-        if (enumerator.MoveNext()) throw FormatError.At($"grid plane has ambiguous coordinate system {name} rows", offset);
-        return row;
-    }
+    public IReadOnlyList<GridPlaneGeometry> ReadGridPlaneGeometry() => HoldsOnlyTextSections()
+        ? []
+        : GridPlaneGeometryReader.Read(ReadTables());
 
     private IReadOnlyList<T> ReadActiveRows<T>(int key, int expectedSize, string name, Func<TableRow, T> decode)
     {
         if (HoldsOnlyTextSections()) return [];
 
-        return ReadActiveTableRows(ReadTables(), key, expectedSize, name).Select(decode).ToList();
-    }
-
-    private static IEnumerable<TableRow> ReadActiveTableRows(IReadOnlyList<TableSection> sections, int key, int expectedSize,
-        string name)
-    {
-        foreach (var section in sections)
-        {
-            if (section.Key != key || section.Rows.Count == 0) continue;
-            if (section.RowSize != expectedSize)
-            {
-                string problem = string.Create(CultureInfo.InvariantCulture,
-                    $"the {name} table has rows of {section.RowSize} bytes, not {expectedSize}");
-                throw FormatError.At(problem, section.Offset);
-            }
-
-            foreach (var row in section.Rows)
-                if (row.IsActive)
-                    yield return row;
-        }
+        return TableRowIndex.ReadActiveRows(ReadTables(), key, expectedSize, name).Select(decode).ToList();
     }
 }

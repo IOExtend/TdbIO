@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TdbIO.Internal;
 
 internal static class TableRowIndex
@@ -17,6 +19,25 @@ internal static class TableRowIndex
             .SelectMany(section => section.Rows)
             .Where(row => row.IsActive)
             .ToLookup(row => Bytes.I32(row.Body.Span, idOffset));
+
+    internal static IEnumerable<TableRow> ReadActiveRows(IReadOnlyList<TableSection> sections, int key, int expectedSize,
+        string name)
+    {
+        foreach (var section in sections)
+        {
+            if (section.Key != key || section.Rows.Count == 0) continue;
+            if (section.RowSize != expectedSize)
+            {
+                string problem = string.Create(CultureInfo.InvariantCulture,
+                    $"the {name} table has rows of {section.RowSize} bytes, not {expectedSize}");
+                throw FormatError.At(problem, section.Offset);
+            }
+
+            foreach (var row in section.Rows)
+                if (row.IsActive)
+                    yield return row;
+        }
+    }
 
     internal static List<T> ReadFirstNonDeletedRows<T>(IReadOnlyList<TableSection> sections, int key, int rowSize,
         Func<TableRow, T> decode)

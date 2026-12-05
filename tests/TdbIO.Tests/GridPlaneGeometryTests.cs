@@ -92,6 +92,24 @@ public sealed class GridPlaneGeometryTests
         Assert.Equal(document.ReadTables()[2].Rows[0].Offset + 1, error.Data["Offset"]);
     }
 
+    [Theory]
+    [InlineData(3, "coordinate system")]
+    [InlineData(47, "coordinate system directions")]
+    [InlineData(138, "grid plane extent")]
+    public void RejectsUnexpectedGridCoordinateRowSizesAtTheTableOffset(int key, string name)
+    {
+        var wrong = Db1Section(key, 4, [1], Row(Le32(81)));
+        var document = Open(
+            key == 3 ? wrong : Origins(Row(CoordinateSystem(81, 250))),
+            key == 47 ? wrong : Axes(Row(Direction(250))),
+            key == 138 ? wrong : Extents());
+
+        var table = Assert.Single(document.ReadTables(), section => section.Key == key);
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadGridPlaneGeometry());
+        Assert.Equal(table.Offset, error.Offset);
+        Assert.Contains($"the {name} table has rows of 4 bytes", error.Message);
+    }
+
     [Fact]
     public void NoGridLabelsReturnsNoPlaneGeometry()
     {
