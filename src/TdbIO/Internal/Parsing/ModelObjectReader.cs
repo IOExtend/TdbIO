@@ -14,6 +14,7 @@ internal static class ModelObjectReader
             reinforcementNumbering[row.Id] = row;
         }
 
+        var connectionRows = TableRowIndex.Create(sections, ModelConnection.TableKey, ModelConnection.RowSize);
         var remainingObjectsById = new Dictionary<int, ModelObject>();
         foreach (var o in objectRows)
         {
@@ -25,6 +26,16 @@ internal static class ModelObjectReader
                 ReinforcementNumberingRow? numbering = objNumberIds.TryGetValue(o.Id, out int entry)
                     && reinforcementNumbering.TryGetValue(entry, out var stored) ? stored : null;
                 remainingObjectsById[o.Id] = new ModelReinforcement(o, phase, numbering, strAttrs, numAttrs)
+                {
+                    NumericAttributeOffsets = numericOffsets,
+                };
+            }
+            else if (o is { Type: ModelConnection.TypeCode, Subtype: 0 } &&
+                TableRowIndex.FindUnique(connectionRows, o.Id) is { } connection &&
+                Bytes.I32(connection.Body.Span, 4) == ModelConnection.TypeCode)
+            {
+                int number = Bytes.I32(connection.Body.Span, 8);
+                remainingObjectsById[o.Id] = new ModelConnection(o, phase, number, strAttrs, numAttrs)
                 {
                     NumericAttributeOffsets = numericOffsets,
                 };

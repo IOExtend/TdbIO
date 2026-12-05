@@ -104,6 +104,7 @@ internal static class ModelBuilder
         return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects, sections)
         {
             PlaneOperations = planeOperations,
+            Connections = remainingObjectsById.Values.OfType<ModelConnection>().ToList().AsReadOnly(),
             Reinforcements = reinforcements.AsReadOnly(),
             ReinforcementSplices = reinforcementSplices.AsReadOnly(),
             GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),

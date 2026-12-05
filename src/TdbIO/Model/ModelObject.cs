@@ -39,7 +39,7 @@ public class ModelObject
         ? Internal.IfcGuid.ToIfcGuid(Guid)
         // Keep derived IDs stable for types previously represented by ModelObject.
         : Internal.IfcGuid.FromElementId(Id,
-            this is ModelReinforcement or ModelPourObject or ModelPourUnit ? nameof(ModelObject) : GetType().Name);
+            this is ModelConnection or ModelReinforcement or ModelPourObject or ModelPourUnit ? nameof(ModelObject) : GetType().Name);
 
     /// <summary>The stored database object type code (e.g. 2 for part, 9 for fitting or 12 for plane cut).</summary>
     public int Type { get; }

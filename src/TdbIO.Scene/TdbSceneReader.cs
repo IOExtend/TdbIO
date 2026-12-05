@@ -1020,7 +1020,7 @@ public static partial class TdbSceneReader
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
-        var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, options, viewObjects, diagnostics);
+        var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, viewObjects, diagnostics);
         diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, proxyBoxCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,

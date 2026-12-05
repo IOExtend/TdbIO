@@ -726,6 +726,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | Type | Use |
 | --- | --- |
 | `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Reinforcements`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`, `FindReinforcement(id)`. `GetAttributeReferences(objectId)` returns the active associations by stored object ID. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
+| `ModelConnection` | A type-3, subtype-0 object with a unique active 104-byte table 6 record. `Number` is the stored component number. Access connections through `TeklaModel.Connections` or `FindConnection(id)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
 | `ModelAssembly` | Assembly / cast unit: `ParentAssemblyId`, `ParentAssembly`, `Subassemblies`, `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
@@ -1409,7 +1410,8 @@ orthographic framing. The scene options accept object group filters and an objec
 `TdbSceneResult.ViewpointBounds` gives their clipping bounds in metres. For axis-aligned view planes
 the bounds also apply the saved view depth. The viewer framing is calculated from the bounds.
 `TdbSceneResult.ViewpointHiddenElements` supplies native part, bolt passage, weld and reinforcement element IDs
-when both saved switches for that object type are off. Bolt passages use the bolt hole switches.
+when the saved visibility settings exclude them. Objects directly owned by a decoded connection use the component settings.
+Other objects are hidden when both switches for that type are off. Bolt passages use the bolt hole switches.
 An empty list clears that restriction when the user selects another saved view with available visibility
 settings. A category remains visible when either of its switches is on.
 

@@ -124,6 +124,9 @@ public sealed partial class TeklaModel
     /// <summary>All welds in the model.</summary>
     public IReadOnlyList<ModelWeld> Welds { get; }
 
+    /// <summary>The connections whose active table 6 records resolve uniquely, in object order.</summary>
+    public IReadOnlyList<ModelConnection> Connections { get; internal init; } = [];
+
     /// <summary>All active reinforcement objects in the model.</summary>
     public IReadOnlyList<ModelReinforcement> Reinforcements { get; internal init; } = [];
 
@@ -162,6 +165,9 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds any model object by its GUID, or returns <c>null</c> if not found.</summary>
     public ModelObject? FindObject(Guid guid) => _objectsByGuid.GetValueOrDefault(guid);
+
+    /// <summary>Finds a decoded connection by its integer identifier, or returns <c>null</c> if not found.</summary>
+    public ModelConnection? FindConnection(int id) => FindObject(id) as ModelConnection;
 
     /// <summary>Finds an assembly by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelAssembly? FindAssembly(int id) => _assembliesById.GetValueOrDefault(id);
