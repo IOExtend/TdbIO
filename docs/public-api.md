@@ -1264,7 +1264,10 @@ and their outward normals after a supported fitting changes the prism. It checks
 end faces remain at least 0.001 mm apart along the axis at each corner. When the method returns
 null, the base prism is available through the original method if the placement is supported.
 Straight PL cutting operands of form 0 or 10 use the same objects. Placement is available
-for supported centered and side-aligned cutters without rotation or offsets.
+for supported centered and side-aligned cutters without rotation or offsets. A form-0 numeric
+cutting operand without a profile prefix can use plane code 0 and depth code 2 with zero section shifts
+and inward end offsets. It keeps the saved dimension order and shifts the center by minus half the
+second dimension along local Z.
 `ModelPart.ResolveRectangularCutGeometry()` returns the placed finite prism in model millimetres.
 The start center must agree with the saved origin. A reference end slightly off the saved axis
 can be projected onto it within the stored coordinate tolerance.

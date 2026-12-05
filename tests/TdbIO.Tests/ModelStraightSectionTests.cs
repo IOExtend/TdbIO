@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
@@ -181,6 +182,41 @@ public sealed class ModelStraightSectionTests
         Assert.Equal(24, section.GetProperty("start").GetProperty("width").GetDouble());
         Assert.Equal(16, section.GetProperty("end").GetProperty("height").GetDouble());
         Assert.Equal(27, section.GetProperty("end").GetProperty("width").GetDouble());
+    }
+
+    [Theory]
+    [InlineData("20*75", 0, 0, 2, 0, true, true)]
+    [InlineData("75*20", 0, 0, 2, 1, true, false)]
+    [InlineData("75*20", 0, 0, 0, 0, true, false)]
+    [InlineData("75*20", 0, 1, 2, 0, true, false)]
+    [InlineData("75*20", 10, 0, 2, 0, false, false)]
+    [InlineData("75X20", 0, 0, 2, 0, false, false)]
+    public void ReadsNumericRectangularToolsInSavedAxisOrder(string parameters, int form, int plane,
+        int depth, float shift, bool hasSection, bool placed)
+    {
+        var part = Assert.Single(Open("", parameters, form, plane, depth, 0, 0, shift, 0, 0, type: 11)
+            .ReadModel().Parts);
+
+        string[] dimensions = parameters.Split('*');
+        ModelRectangularSection? section = hasSection
+            ? new(double.Parse(dimensions[0], CultureInfo.InvariantCulture),
+                double.Parse(dimensions[1], CultureInfo.InvariantCulture))
+            : null;
+        Assert.Equal(section, part.RectangularSection);
+        Assert.Equal(placed ? new ModelRectangularSectionPlacement(0, 0, 0, -section!.Value.Width / 2) : null,
+            part.RectangularSectionPlacement);
+    }
+
+    [Theory]
+    [InlineData(100, -100, true)]
+    [InlineData(100, 0, true)]
+    [InlineData(-100, -100, false)]
+    [InlineData(100, 100, false)]
+    public void ReadsInwardEndOffsetsForNumericRectangularTools(float start, float end, bool supported)
+    {
+        var part = Assert.Single(Open("", "100*20", 0, 0, 2, 0, 0, 0, start, end, type: 11).ReadModel().Parts);
+        Assert.Equal(supported ? new ModelRectangularSectionPlacement(start, end, 0, -10) : null,
+            part.RectangularSectionPlacement);
     }
 
     [Theory]

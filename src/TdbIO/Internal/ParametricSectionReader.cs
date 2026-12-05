@@ -133,12 +133,14 @@ internal static class ParametricSectionReader
             return null;
 
         bool flatBar = attributes is { Profile: "PL", FormType: 0 or 10 };
-        bool numeric = part.Type == 2 && attributes is { Profile: "", FormType: 0 or 10 or 30 or 40 or 50 or 70 };
+        bool numeric = attributes.Profile == "" && (part.Type == 11
+            ? attributes.FormType == 0
+            : attributes.FormType is 0 or 10 or 30 or 40 or 50 or 70);
         if (!flatBar && !numeric)
             return null;
 
         // PL uses the larger dimension as height. Numeric sections store dimensions in axis order.
-        var section = ReadRectangleDimensions(parameters.AsSpan(), allowX: numeric && attributes.FormType == 0);
+        var section = ReadRectangleDimensions(parameters.AsSpan(), allowX: numeric && part.Type == 2 && attributes.FormType == 0);
         return flatBar && section is { } dimensions
             ? new(Math.Max(dimensions.Height, dimensions.Width), Math.Min(dimensions.Height, dimensions.Width))
             : section;
@@ -206,8 +208,10 @@ internal static class ParametricSectionReader
 
         if (cutter)
         {
-            if (offsets is not ({ Plane: 0, Depth: 0 } or { Plane: 1 or 2, Depth: 1 }) ||
-                offsets is not { Start: 0, End: 0, Height: 0, Width: 0 })
+            bool supported = flatBar
+                ? offsets is { Start: 0, End: 0 } and ({ Plane: 0, Depth: 0 } or { Plane: 1 or 2, Depth: 1 })
+                : offsets is { Plane: 0, Depth: 2, Start: >= 0, End: <= 0 };
+            if (!supported || offsets is not { Height: 0, Width: 0 })
                 return null;
         }
         else if (flatBar ? offsets.Depth == 0 : offsets.Start != 0 || offsets.End != 0)
