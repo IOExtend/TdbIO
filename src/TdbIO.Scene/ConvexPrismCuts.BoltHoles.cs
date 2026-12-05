@@ -56,6 +56,7 @@ internal static partial class ConvexPrismCuts
             mesh = Apply(mesh, filletCutters, bounded: true, repairRoundBoundary: true) ?? mesh;
 
         // Preserve the original successful cuts before retrying with a smaller face patch.
+        var shortenedRetries = new List<(Vector3d[] Entry, Vector3d[] Exit, Vector3d Axis)>();
         foreach (var (entry, exit, axis) in unresolved)
         {
             var cut = SubtractRoundSweep(mesh, [entry, exit], -axis, axis, requireThrough: true, limitToFootprint: true) ??
@@ -63,7 +64,14 @@ internal static partial class ConvexPrismCuts
                     useReferencePlane: true);
             if (cut is not null)
                 mesh = cut;
+            else
+                shortenedRetries.Add((entry, exit, axis));
         }
+
+        foreach (var (entry, exit, axis) in shortenedRetries)
+            if (SubtractRoundSweep(mesh, [entry, exit], -axis, axis, requireThrough: true,
+                    limitToFootprint: true, useReferencePlane: true, allowShortenedPassage: true) is { } cut)
+                mesh = cut;
 
         if (ReferenceEquals(mesh, original)) return mesh;
         // Face patches emit separate triangle vertices. Share vertices when their normals also match.
