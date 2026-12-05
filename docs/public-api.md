@@ -1468,6 +1468,8 @@ straight edges, using both saved face planes and all lateral planes. A tool can 
 The mesh can contain holes and separate pieces. A fully consumed plate remains as an element with no mesh.
 After fitting a reconstructed straight section or building a reconstructed plate, the adapter applies the linked
 plane cuts (type 12). It clips the triangle mesh to the negative half-space of each plane in relationship order.
+For centered plates with circular edges, the adapter samples the plane's intersections with the stored
+arcs on both plate faces before clipping the mesh.
 The adapter closes the section with a face normal pointing toward the removed material and respects any holes
 in the section. If a cut cannot form a closed section, the adapter retains the mesh from the preceding operation.
 A fully consumed element has no mesh.

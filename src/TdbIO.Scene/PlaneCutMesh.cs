@@ -4,7 +4,7 @@ namespace TdbIO.Scene;
 
 internal static class PlaneCutMesh
 {
-    private const double PlaneToleranceMetres = 1e-9;
+    internal const double PlaneToleranceMetres = 1e-9;
 
     internal static SceneGeometry? Apply(SceneGeometry mesh, IReadOnlyList<ModelPlaneOperation> operations)
     {

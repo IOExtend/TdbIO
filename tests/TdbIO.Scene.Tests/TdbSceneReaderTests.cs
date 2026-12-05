@@ -1344,6 +1344,59 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(1, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(1, 0.2)]
+    public void CutsTheCircularBoundaryAtTheStoredPlaneOnBothFaces(int sweepSign, double slope)
+    {
+        const double thickness = 100;
+        var model = SinglePartModel("PL100", null, null, plate: SectorPlate(thickness, sweepSign));
+        double length = double.Hypot(1, slope);
+        SetPlaneOperations(model, (12, new(600, 0, 0), new(1 / length, 0, slope / length)));
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        AssertClosedAndMeasureCap(mesh, new(0, 0, 1));
+        foreach (double z in new[] { 0d, thickness * 0.001 })
+        {
+            double x = 0.6 - slope * z, y = Math.Sqrt(1 - x * x);
+            Assert.Contains(mesh.Vertices, vertex => Math.Abs(vertex.Z - z) <= 1e-9 &&
+                Math.Abs(vertex.X - x) <= 1e-9 && Math.Abs(vertex.Y - y) <= 1e-9);
+        }
+        Assert.All(mesh.Vertices, vertex => Assert.True(vertex.X + slope * vertex.Z <= 0.6 + 1e-9));
+    }
+
+    [Fact]
+    public void ClipsAShortSecantBetweenTwoRegularArcSamples()
+    {
+        const double angle = Math.PI / 100, halfSpan = 0.004;
+        var (sin, cos) = Math.SinCos(angle);
+        double distance = 1000 * Math.Cos(halfSpan);
+        var model = SinglePartModel("PL100", null, null, plate: SectorPlate(100, 1));
+        SetPlaneOperations(model, (12, new(distance * cos, distance * sin, 0), new(cos, sin, 0)));
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        AssertClosedAndMeasureCap(mesh, new(0, 0, 1));
+        foreach (double crossing in new[] { angle - halfSpan, angle + halfSpan })
+        {
+            var (entryY, entryX) = Math.SinCos(crossing);
+            Assert.Contains(mesh.Vertices, vertex => Math.Abs(vertex.Z - 0.1) <= 1e-9 &&
+                Math.Abs(vertex.X - entryX) <= 1e-9 && Math.Abs(vertex.Y - entryY) <= 1e-9);
+        }
+        Assert.All(mesh.Vertices, vertex => Assert.True(vertex.X * cos + vertex.Y * sin <= distance * 0.001 + 1e-9));
+    }
+
+    private static ModelPlateGeometry SectorPlate(double thickness, int sweepSign)
+    {
+        ModelVector3D[] boundary = [default, new(1000, 0, 0), new(0, 1000, 0)];
+        if (sweepSign < 0)
+            Array.Reverse(boundary, 1, 2);
+        return new(thickness, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = thickness }).ToArray(),
+            [new(1, new(0, 0, thickness / 2), 1000, sweepSign * Math.PI / 2)]);
+    }
+
+    [Theory]
     [InlineData(-1, 0)]
     [InlineData(1000, 1)]
     [InlineData(1010, 1)]
