@@ -19,8 +19,6 @@ internal static class ModelBuilder
             r => r.AsObject());
         var assRows = TableRowIndex.ReadFirstNonDeletedRows(sections, AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize,
             r => r.AsAssembly());
-        var weldRows = TableRowIndex.ReadFirstNonDeletedRows(sections, WeldingRow.TableKey, WeldingRow.ExpectedRowSize,
-            r => r.AsWelding());
         var ptRows = TableRowIndex.ReadFirstNonDeletedRows(sections, PointRow.TableKey, PointRow.ExpectedRowSize,
             r => (Row: r.AsPoint(), Offset: r.Offset + 1));
         var phaseRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize,
@@ -94,42 +92,7 @@ internal static class ModelBuilder
         var (bolts, boltsById) = BoltModelReader.Read(sections, objects, phases, points, partsById, attributes,
             geometryPoints, positioning);
 
-        // Build welds
-        var welds = new List<ModelWeld>(weldRows.Count);
-        var weldsById = new Dictionary<int, ModelWeld>(weldRows.Count);
-        var weldSeamAttributes = TableRowIndex.Create(sections, WeldSeamAttrRow.TableKey, WeldSeamAttrRow.ExpectedRowSize);
-        var weldCommonAttributes = TableRowIndex.Create(sections, WeldCommonAttrRow.TableKey, WeldCommonAttrRow.ExpectedRowSize);
-        foreach (var w in weldRows)
-        {
-            var obj = objects.GetValueOrDefault(w.Id);
-            int phase = phases.GetValueOrDefault(w.Id);
-            var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(w.Id);
-
-            WeldCommonAttrRow? common = TableRowIndex.FindUnique(weldCommonAttributes, w.CommonAttrId)?.AsWeldCommonAttr();
-
-            var weld = new ModelWeld(
-                w.Id,
-                obj.Guid,
-                obj.Type,
-                obj.Subtype,
-                phase,
-                obj.ParentId > 0 ? obj.ParentId : null,
-                obj.AssemblyId > 0 ? obj.AssemblyId : null,
-                w.CommonAttrId,
-                strAttrs,
-                numAttrs)
-            {
-                NumericAttributeOffsets = numericOffsets,
-                StoredWelding = w,
-                StoredSeam1Attributes = TableRowIndex.FindUnique(weldSeamAttributes, w.Seam1Id)?.AsWeldSeamAttr(),
-                StoredSeam2Attributes = TableRowIndex.FindUnique(weldSeamAttributes, w.Seam2Id)?.AsWeldSeamAttr(),
-                StoredCommonAttributes = common,
-                ReferenceText = common is { ReferenceTextId: > 0 } attr ? stringPool.GetValueOrDefault(attr.ReferenceTextId) : null,
-            };
-
-            welds.Add(weld);
-            weldsById[w.Id] = weld;
-        }
+        var (welds, weldsById) = WeldModelReader.Read(sections, objects, phases, attributes, stringPool);
 
         AssemblyMembershipLinker.LinkHierarchy(assemblies, assembliesById);
         AssemblyMembershipLinker.LinkParts(assRows, assembliesById, parts, partsById);

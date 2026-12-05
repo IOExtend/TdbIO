@@ -77,6 +77,7 @@ In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
 offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved penetration spans.
+`WeldModelReader` reads weld objects, seam attributes and their shared reference text.
 `AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows.
