@@ -3,7 +3,7 @@ namespace TdbIO.Internal;
 internal static class BentPlateReader
 {
     // The K13 anchor and the world-space K36 offsets are rounded independently.
-    private const double AnchorTolerance = 0.001;
+    internal const double AnchorTolerance = 0.001;
     private const double AxisTolerance = 1e-8;
 
     internal static ModelBentPlateGeometry? Read(ObjectRow part, PartAttrRow attributes, string parameters,

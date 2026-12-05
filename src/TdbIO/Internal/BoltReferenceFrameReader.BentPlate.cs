@@ -8,9 +8,20 @@ internal static partial class BoltReferenceFrameReader
     private static ModelPlateGeometry? MatchBentPlateLeg(ModelBoltFrame frame, ModelBoltPenetration reference)
     {
         var bent = reference.First.Part!.BentPlateGeometry!;
-        bool first = Matches(frame, reference, bent.FirstLeg);
-        bool second = Matches(frame, reference, bent.SecondLeg);
+        bool first = MatchesLeg(bent.FirstLeg);
+        bool second = MatchesLeg(bent.SecondLeg);
         return first == second ? null : first ? bent.FirstLeg : bent.SecondLeg;
+
+        bool MatchesLeg(ModelPlateGeometry leg)
+        {
+            if (Matches(frame, reference, leg)) return true;
+
+            // Both stored endpoints can have the same submicron axial shift as the rounded BPL anchor.
+            // The span must still agree with the plate thickness before accepting that shift.
+            double normalSpan = reference.Length * Math.Abs(frame.AxisZ.Dot(leg.Normal));
+            return Math.Abs(normalSpan - leg.Thickness) <= FaceTolerance &&
+                Matches(frame, reference, leg, planeTolerance: BentPlateReader.AnchorTolerance);
+        }
     }
 
     private static IEnumerable<PassagePart> ReadBentPlatePassageParts(ModelBolt bolt, ModelBoltFrame frame) =>

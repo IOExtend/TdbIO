@@ -220,15 +220,18 @@ internal static partial class BoltReferenceFrameReader
     private static bool Matches(ModelBoltFrame frame, ModelBoltPenetration pass) =>
         Matches(frame, pass, pass.First.Part!.CenteredPlateGeometry!);
 
-    private static bool Matches(ModelBoltFrame frame, ModelBoltPenetration pass, ModelPlateGeometry plate)
+    private static bool Matches(ModelBoltFrame frame, ModelBoltPenetration pass, ModelPlateGeometry plate,
+        double planeTolerance = FaceTolerance)
     {
         if (!(Math.Abs(Math.Abs(frame.AxisZ.Dot(plate.Normal)) - 1) <= AxisTolerance))
             return false;
 
         var a = frame.ToModelPoint(pass.FirstLocalPoint!.Value);
         var b = frame.ToModelPoint(pass.SecondLocalPoint!.Value);
-        return OnFace(a, plate.NegativeFace, plate.Normal, frame) && OnFace(b, plate.PositiveFace, plate.Normal, frame) ||
-            OnFace(a, plate.PositiveFace, plate.Normal, frame) && OnFace(b, plate.NegativeFace, plate.Normal, frame);
+        return OnFace(a, plate.NegativeFace, plate.Normal, frame, planeTolerance: planeTolerance) &&
+            OnFace(b, plate.PositiveFace, plate.Normal, frame, planeTolerance: planeTolerance) ||
+            OnFace(a, plate.PositiveFace, plate.Normal, frame, planeTolerance: planeTolerance) &&
+            OnFace(b, plate.NegativeFace, plate.Normal, frame, planeTolerance: planeTolerance);
     }
 
     private static BoltFacePassage? IntersectPlate(
@@ -259,10 +262,11 @@ internal static partial class BoltReferenceFrameReader
     }
 
     private static bool OnFace(ModelVector3D point, IReadOnlyList<ModelVector3D> face, ModelVector3D normal,
-        ModelBoltFrame frame, bool requireInterior = false, double edgeTolerance = FaceTolerance)
+        ModelBoltFrame frame, bool requireInterior = false, double edgeTolerance = FaceTolerance,
+        double planeTolerance = FaceTolerance)
     {
         var displacement = RelativeTo(face[0], point);
-        if (!(Math.Abs(displacement.Dot(normal)) <= FaceTolerance))
+        if (!(Math.Abs(displacement.Dot(normal)) <= planeTolerance))
             return false;
 
         bool inside = false;
