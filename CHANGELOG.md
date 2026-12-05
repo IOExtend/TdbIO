@@ -6,6 +6,10 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- Scene exports subtract supported round bolt holes from straight-edged centered plate meshes using the paired rims on both faces.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

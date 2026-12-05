@@ -13,7 +13,8 @@ internal static partial class PlanarPlateCuts
 
     // A successful result with no mesh means the cuts removed the entire plate.
     internal static bool TryCreate(int id, ModelPlateGeometry plate, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
-        IReadOnlyList<ModelPartGeometryOperation> operations, ProfileCatalogDocument? catalog, out SceneGeometry? mesh)
+        IReadOnlyList<ModelPartGeometryOperation> operations, ProfileCatalogDocument? catalog,
+        IEnumerable<ModelBoltRoundHoleRim> boltRims, out SceneGeometry? mesh)
     {
         mesh = null;
         Vector3d along = Vector3d.Cross(Vector3d.Cross(normal, top[1] - top[0]), normal);
@@ -23,6 +24,7 @@ internal static partial class PlanarPlateCuts
         Vector3d origin = top[0];
         Vector3d x = along * (1 / length), y = Vector3d.Cross(normal, x);
         double bottomDepth = Vector3d.Dot(bottom[0] - origin, normal);
+        var plane = new PlatePlane(origin, x, y, normal, bottomDepth);
         var footprints = new List<Footprint>();
         foreach (var operation in operations)
         {
@@ -30,9 +32,11 @@ internal static partial class PlanarPlateCuts
                 footprints.Add(new(cut.PositiveFaceContour.Select(Metres).ToArray(),
                     cut.InPlaneShiftToNegativeFace is { } shift ? Metres(shift) : null));
         }
+        foreach (var rim in boltRims)
+            if (ReadBoltFootprint(plane, rim) is { } footprint)
+                footprints.Add(footprint);
 
         if (footprints.Count == 0) return false;
-        var plane = new PlatePlane(origin, x, y, normal, bottomDepth);
         if (footprints.Any(f => f.Shift.HasValue) && TryCreateInclined(id, plane, top, footprints, out mesh))
             return true;
 
@@ -58,6 +62,30 @@ internal static partial class PlanarPlateCuts
         Vector3d[] lower = cap.Select(point => point + normal * bottomDepth).ToArray();
         mesh = ExtrusionMesh.Assemble(id, cap, lower, normal, remaining.Select(path => path.Count).ToArray(), capIndices);
         return mesh is not null;
+    }
+
+    private static Footprint? ReadBoltFootprint(PlatePlane plane, ModelBoltRoundHoleRim rim)
+    {
+        const double tolerance = BoltHoleOutline.FaceToleranceMetres;
+        var top = Metres(rim.Passage.First);
+        var bottom = Metres(rim.Passage.Second);
+        double depthTop = Vector3d.Dot(top - plane.Origin, plane.Normal);
+        double depthBottom = Vector3d.Dot(bottom - plane.Origin, plane.Normal);
+        if (depthTop < depthBottom)
+        {
+            (top, bottom) = (bottom, top);
+            (depthTop, depthBottom) = (depthBottom, depthTop);
+        }
+        if (!(Math.Abs(depthTop) <= tolerance && Math.Abs(depthBottom - plane.BottomDepth) <= tolerance))
+            return null;
+
+        var x = Metres(rim.RadiusX);
+        var y = Metres(rim.RadiusY);
+        var boundary = new Vector3d[BoltHoleOutline.Segments];
+        for (int i = 0; i < boundary.Length; i++)
+            boundary[i] = BoltHoleOutline.At(top, x, y, i);
+        var shift = bottom - top - plane.Normal * (depthBottom - depthTop);
+        return new(boundary, shift.LengthSquared <= tolerance * tolerance ? null : shift);
     }
 
     private static void RemoveCutEdgeFragments(Paths64 remaining, Paths64 tools)

@@ -10,8 +10,8 @@ namespace TdbIO.Scene;
 
 /// <summary>
 /// Converts Tekla Structures models (<see cref="TeklaModel"/>) or model files into an <see cref="SceneDocument"/>.
-/// The scene uses reconstructed meshes for supported convex centered base plates and rectangular proxy boxes for
-/// other parts with usable axes. Confirmed bolt passages are represented by line segments.
+/// The scene reconstructs supported part geometry and uses rectangular proxies when only part axes are usable.
+/// Confirmed bolt passages also have line geometry.
 /// <see cref="TdbSceneResult.GeometryDiagnostics"/> reports default proxy dimensions
 /// and parts without a mesh.
 /// </summary>
@@ -136,6 +136,11 @@ public static partial class TdbSceneReader
         int bentReinforcementGroupCount = 0;
         int boltPassageGroupCount = 0;
         var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
+        var boltGeometries = options.GenerateGeometry
+            ? model.Bolts.ToDictionary(bolt => bolt.Id, bolt => bolt.ResolveHoleGeometry(options.ProfileCatalog))
+            : null;
+        var plateBoltRims = boltGeometries?.Values.SelectMany(BoltHoleOutline.ReadPairedPlateRims)
+            .ToLookup(rim => rim.Passage.Part.Id);
         var weldElements = new List<(long ElementId, ModelWeld Weld)>();
         var coordinateWeldElements = new List<(long ElementId, ModelWeld Weld, ModelWeldSegment Segment)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
@@ -345,7 +350,7 @@ public static partial class TdbSceneReader
             }
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, part.PlaneOperations,
-                    options.ProfileCatalog, out var plateMesh))
+                    options.ProfileCatalog, plateBoltRims?[part.Id] ?? [], out var plateMesh))
             {
                 if (plateMesh is not null && AddSolidGeometry(plateMesh))
                     centeredPlateCount++;
@@ -713,7 +718,7 @@ public static partial class TdbSceneReader
             var boltBlue = new RgbaColor(0, 0, 255);
             RgbaColor color = ResolveColor(bolt, boltBlue) ?? boltBlue;
             if (color.A == 0) continue;
-            var geometry = bolt.ResolveHoleGeometry(options.ProfileCatalog);
+            var geometry = boltGeometries![bolt.Id];
             if (geometry.Passages.Count == 0) continue;
             if (geometry.Passages[0].Source == ModelBoltPassageSource.SplitPlate)
                 splitBoltPassages.Add((elementId, geometry, color));
@@ -1124,16 +1129,14 @@ public static partial class TdbSceneReader
 
     private static void AppendRoundHoleRim(List<Vector3d> vertices, ModelBoltRoundHoleRim rim)
     {
-        const int segments = 24;
         var centre = ToMetres(rim.Center);
         var x = ToMetres(rim.RadiusX);
         var y = ToMetres(rim.RadiusY);
         var start = centre + x;
         var previous = start;
-        for (int i = 1; i < segments; i++)
+        for (int i = 1; i < BoltHoleOutline.Segments; i++)
         {
-            var (sin, cos) = Math.SinCos(i * Math.Tau / segments);
-            var next = centre + cos * x + sin * y;
+            var next = BoltHoleOutline.At(centre, x, y, i);
             vertices.Add(previous);
             vertices.Add(next);
             previous = next;

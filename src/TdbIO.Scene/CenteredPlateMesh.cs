@@ -5,15 +5,18 @@ namespace TdbIO.Scene;
 internal static class CenteredPlateMesh
 {
     public static bool TryCreate(int id, ModelPlateGeometry plate, IReadOnlyList<ModelPartGeometryOperation> operations,
-        IReadOnlyList<ModelPlaneOperation> planeOperations, ProfileCatalogDocument? catalog, out SceneGeometry? mesh)
+        IReadOnlyList<ModelPlaneOperation> planeOperations, ProfileCatalogDocument? catalog,
+        IEnumerable<ModelBoltRoundHoleRim> boltRims, out SceneGeometry? mesh)
     {
         mesh = null;
         var normal = Scale(plate.Normal, 1);
         var cutSamples = FindCutSamples(plate, normal, planeOperations);
         Vector3d[] top = SampleBoundary(plate.PositiveFace, plate.Arcs, normal, plate.Thickness / 2, cutSamples);
         Vector3d[] bottom = SampleBoundary(plate.NegativeFace, plate.Arcs, normal, -plate.Thickness / 2, cutSamples);
-        bool throughCutsApplied = plate.Arcs.Count == 0 && operations.Count != 0 &&
-            PlanarPlateCuts.TryCreate(id, plate, top, bottom, normal, operations, catalog, out mesh);
+        bool throughCutsApplied = plate.Arcs.Count == 0 && boltRims.Any() &&
+            PlanarPlateCuts.TryCreate(id, plate, top, bottom, normal, operations, catalog, boltRims, out mesh);
+        if (!throughCutsApplied && plate.Arcs.Count == 0 && operations.Count != 0)
+            throughCutsApplied = PlanarPlateCuts.TryCreate(id, plate, top, bottom, normal, operations, catalog, [], out mesh);
         if (!throughCutsApplied)
         {
             mesh = ExtrusionMesh.Create(id, top, bottom, normal);
