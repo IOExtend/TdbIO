@@ -2,14 +2,18 @@ namespace TdbIO.Internal;
 
 internal static partial class BoltReferenceFrameReader
 {
-    internal static IReadOnlyList<ModelBoltSplitPlatePassage> ResolveSplitPlatePassages(ModelBolt bolt)
+    internal static IReadOnlyList<ModelBoltSplitPlatePassage> ResolveSplitPlatePassages(ModelBolt bolt) =>
+        EnumerateSplitPlatePassages(bolt).Select(entry => entry.Passage).ToList().AsReadOnly();
+
+    private static IEnumerable<(ModelBoltSplitPlatePassage Passage, ModelBoltFrame Frame, ModelVector3D? FirstFaceNormal)>
+        EnumerateSplitPlatePassages(ModelBolt bolt)
     {
         if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true } position ||
             !float.IsFinite(position.DepthOffset) || bolt.StoredPointList?.Points is not { Count: > 0 } points ||
             bolt.FirstPoint is not { } start || bolt.SecondPoint is not { } end ||
             new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z).Unit() is not { } x ||
             bolt.Penetrations.Count != 3)
-            return [];
+            yield break;
 
         var curved = bolt.Penetrations.Where(reference => reference.First.Part?.CenteredPlateGeometry is { Arcs.Count: > 0 })
             .OrderByDescending(reference => reference.First.PointZ).ToArray();
@@ -24,7 +28,7 @@ internal static partial class BoltReferenceFrameReader
             !(Math.Abs(x.Dot(plate.Normal)) <= AxisTolerance) ||
             plate.Normal.Cross(x).Unit() is not { } y ||
             head.FirstLocalPoint is not { } reference)
-            return [];
+            yield break;
 
         var origin = new ModelVector3D(start.X, start.Y, start.Z);
         var z = x.Cross(y);
@@ -37,9 +41,8 @@ internal static partial class BoltReferenceFrameReader
         bool forwardMatches = MatchesReferences(forward);
         bool reverseMatches = MatchesReferences(reverse);
         if (!(forwardMatches && reverseMatches) && !(updatedPlates && (forwardMatches || reverseMatches)))
-            return [];
+            yield break;
 
-        var result = new List<ModelBoltSplitPlatePassage>();
         for (int i = 0; i < points.Count; i++)
         {
             var point = points[i];
@@ -51,11 +54,10 @@ internal static partial class BoltReferenceFrameReader
                 continue;
 
             // Forward local Z is positive along the stored plate normal. Use that normal only for endpoint order.
-            result.Add(new(i, stock, a.Low.Second, a.Low.First));
-            result.Add(new(i, stock, a.High.Second, a.High.First));
-            result.Add(new(i, neighbour, a.Adjacent.Second, a.Adjacent.First));
+            yield return (new(i, stock, a.Low.Second, a.Low.First), forward, plate.Normal);
+            yield return (new(i, stock, a.High.Second, a.High.First), forward, a.CutFaceNormal);
+            yield return (new(i, neighbour, a.Adjacent.Second, a.Adjacent.First), forward, otherPlate.Normal);
         }
-        return result.AsReadOnly();
 
         bool MatchesReferences(ModelBoltFrame frame)
         {
@@ -97,7 +99,7 @@ internal static partial class BoltReferenceFrameReader
               RelativeTo(gap.Second, stock.Second).Dot(frame.AxisZ) > FaceTolerance))
             return null;
 
-        return new((stock.First, gap.First), (gap.Second, stock.Second), (adjacent.First, adjacent.Second));
+        return new((stock.First, gap.First), (gap.Second, stock.Second), (adjacent.First, adjacent.Second), gap.FirstFaceNormal);
     }
 
     private static bool ClearOfCircularEdges(ModelPlateGeometry plate, ModelBoltFrame frame, ModelVector3D point)
@@ -130,5 +132,6 @@ internal static partial class BoltReferenceFrameReader
         Close(a.First, b.Second) && Close(a.Second, b.First);
 
     private readonly record struct SplitSections((ModelVector3D First, ModelVector3D Second) High,
-        (ModelVector3D First, ModelVector3D Second) Low, (ModelVector3D First, ModelVector3D Second) Adjacent);
+        (ModelVector3D First, ModelVector3D Second) Low, (ModelVector3D First, ModelVector3D Second) Adjacent,
+        ModelVector3D? CutFaceNormal);
 }

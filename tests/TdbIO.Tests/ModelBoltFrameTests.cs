@@ -530,6 +530,27 @@ public class ModelBoltFrameTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DrawsSplitPlateRoundHoleRimsOnTheStockCutAndNeighbourFaces(bool slottedStock)
+    {
+        var bolt = SplitPlateBolt(2, 0, 25,
+            attributes: new BoltAttrRow(20, 1, "", "", "", 3) { HoleTolerance = 1 }, slottedStock: slottedStock);
+
+        var geometry = bolt.ResolveHoleGeometry();
+
+        Assert.Equal(bolt.ResolvePassages(), geometry.Passages);
+        Assert.Equal(slottedStock ? [-25d] : [-15d, 7d, -25d],
+            geometry.RoundHoleRims.Select(rim => rim.Passage.First.Z).ToArray());
+        Assert.All(geometry.RoundHoleRims, rim =>
+        {
+            Assert.Equal(ModelBoltPassageSource.SplitPlate, rim.Passage.Source);
+            Assert.Equal(new ModelVector3D(2, 0, 0), rim.RadiusX);
+            Assert.Equal(new ModelVector3D(0, 2, 0), rim.RadiusY);
+        });
+    }
+
+    [Theory]
     [InlineData(41, 42, 10, 7, 25, true)]
     [InlineData(40, 42, 10, 7, 25, false)]
     [InlineData(41, 40, 10, 7, 25, false)]
@@ -560,7 +581,8 @@ public class ModelBoltFrameTests
 
     private static ModelBolt SplitPlateBolt(double patternX, double patternY, double neighbourHalfThickness,
         (long Stock, long Neighbour, long Cutter) times = default,
-        (double Stock, double Neighbour, double Cutter) shifts = default, double storedHalfGap = 7)
+        (double Stock, double Neighbour, double Cutter) shifts = default, double storedHalfGap = 7,
+        BoltAttrRow? attributes = null, bool slottedStock = false)
     {
         var stock = new ModelPart(14, Guid.Empty, 2, 1, 1, null, null, "", "", "", "", 1, 0, 0, "",
             null, null, 0, null)
@@ -586,14 +608,18 @@ public class ModelBoltFrameTests
             CenteredPlateGeometry = new(2 * neighbourHalfThickness, new(0, 0, 1),
                 Face(-neighbourHalfThickness + shifts.Neighbour), Face(neighbourHalfThickness + shifts.Neighbour))
         };
+        var lowerStock = Bolt(stock, default, -15, shifts.Cutter - storedHalfGap, 2, 0).Penetrations[0];
+        if (slottedStock)
+            lowerStock = lowerStock with { First = lowerStock.First with { LongHoleType = 1 } };
         return new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
         {
+            StoredAttributes = attributes,
             StoredPositioning = default(PositioningRow),
             HoleCreationTimeIds = (11, 40),
             StoredPointList = new ModelBoltPointList(30, [new(new(patternX, patternY, 0), 0)]),
             Penetrations =
             [
-                Bolt(stock, default, -15, shifts.Cutter - storedHalfGap, 2, 0).Penetrations[0],
+                lowerStock,
                 Bolt(neighbour, default, -25, 25, 2, 0).Penetrations[0],
                 Bolt(stock, default, shifts.Cutter + storedHalfGap, 15, 2, 0).Penetrations[0],
             ]

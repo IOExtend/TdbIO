@@ -18,21 +18,30 @@ internal static partial class BoltReferenceFrameReader
         {
             var passage = new ModelBoltPassage(index, part, segment.First, segment.Second, ModelBoltPassageSource.BaseGeometry);
             passages.Add(passage);
-            if (roundParts?.Contains(part.Id) != true || segment.FirstFaceNormal is not { } normal) continue;
+            AddRim(passage, frame, segment.FirstFaceNormal);
+        }
+        if (passages.Count == 0)
+        {
+            foreach (var (split, frame, firstFaceNormal) in EnumerateSplitPlatePassages(bolt))
+            {
+                var passage = new ModelBoltPassage(split.PatternPointIndex, split.Part, split.Start, split.End,
+                    ModelBoltPassageSource.SplitPlate);
+                passages.Add(passage);
+                AddRim(passage, frame, firstFaceNormal);
+            }
+        }
+        return new(passages.AsReadOnly(), rims.AsReadOnly());
 
+        void AddRim(ModelBoltPassage passage, ModelBoltFrame frame, ModelVector3D? firstFaceNormal)
+        {
+            if (roundParts?.Contains(passage.Part.Id) != true || firstFaceNormal is not { } normal) return;
             double alignment = frame.AxisZ.Dot(normal);
-            if (!(Math.Abs(alignment) > AxisTolerance)) continue;
+            if (!(Math.Abs(alignment) > AxisTolerance)) return;
 
             var x = RelativeTo(frame.AxisX, Scale(frame.AxisZ, frame.AxisX.Dot(normal) / alignment));
             var y = RelativeTo(frame.AxisY, Scale(frame.AxisZ, frame.AxisY.Dot(normal) / alignment));
             rims.Add(new ModelBoltRoundHoleRim(passage, Scale(x, radius), Scale(y, radius)));
         }
-        if (passages.Count > 0)
-            return new(passages.AsReadOnly(), rims.AsReadOnly());
-
-        foreach (var split in ResolveSplitPlatePassages(bolt))
-            passages.Add(new(split.PatternPointIndex, split.Part, split.Start, split.End, ModelBoltPassageSource.SplitPlate));
-        return new(passages.AsReadOnly(), []);
     }
 
     private static ModelBoltFrame? ResolveFromRoundHoleExtent(ModelBolt bolt, ModelVector3D origin, ModelVector3D x,

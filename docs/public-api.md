@@ -849,11 +849,12 @@ source. The endpoints and segment order follow the selected geometry method.
 
 `ModelBolt.ResolveHoleGeometry(profileCatalog)` returns the same passages and
 the available `ModelBoltRoundHoleRim` values. Each rim is centered on its
-passage's first endpoint. The two radial vectors lie in the planar entry face
+passage's first endpoint. The two radial vectors lie in its planar face
 and use the stored round hole diameter, including tolerance. An oblique bore
-produces an ellipse. The rim uses the base face before cuts and is not clipped
-against its boundary. Slot, ambiguous entry and split-plate cases retain their
-confirmed passages without rims.
+produces an ellipse. For base passages the rim uses the face before cuts. For
+split-plate passages it uses the confirmed stock, cutter or adjacent plate face
+at the ordered endpoint. Rims are not clipped against face boundaries. Slot and
+ambiguous face cases retain their confirmed passages without rims.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
