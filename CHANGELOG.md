@@ -18,7 +18,7 @@ API between minor releases.
 - The native API reads saved DB1 model views with their names, view and display axes, depths and work areas.
 - Scene JSON and HTML can include named DB1 views with their stored projection. HTML restores their clipping bounds when selected.
 - The native model view reader exposes the saved object group filter and representation names.
-- DB1 reads supported straight weld references in model coordinates. Native JSON publishes their endpoints and scene exports draw them as lines.
+- DB1 reads supported straight weld references and separate seam spans in model coordinates. Native JSON publishes their endpoints and scene exports draw the saved spans as lines.
 
 ### Fixed
 

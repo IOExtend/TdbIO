@@ -359,6 +359,20 @@ internal static partial class ModelJsonWriter
                 WriteVector(writer, "end", segment.End);
                 writer.WriteEndObject();
             }
+            if (w.SeamSegments.Count > 0)
+            {
+                writer.WriteStartArray("seamSegments");
+                foreach (var seam in w.SeamSegments)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("recordId", seam.RecordId);
+                    writer.WriteNumber("seamCode", seam.SeamCode);
+                    WriteVector(writer, "start", seam.Segment.Start);
+                    WriteVector(writer, "end", seam.Segment.End);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
 
             WriteAttributes(writer, w);
 

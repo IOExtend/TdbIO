@@ -128,7 +128,7 @@ public static partial class TdbSceneReader
         int bentReinforcementGroupCount = 0;
         int boltPassageGroupCount = 0;
         var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
-        var weldSegments = new List<(long ElementId, ModelWeldSegment Segment)>();
+        var weldElements = new List<(long ElementId, ModelWeld Weld)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? model.ResolveRoundExtensions() : null;
         var joinedOperands = roundExtensions?.Values.Select(extension => extension.OperandId).ToHashSet();
@@ -598,8 +598,8 @@ public static partial class TdbSceneReader
                 weldElement.PropertySetIds.Add(weldPset.Id);
 
                 scene.Elements.Add(weldElement);
-                if (options.GenerateGeometry && weld.ReferenceSegment is { } segment)
-                    weldSegments.Add((weldId, segment));
+                if (options.GenerateGeometry && (weld.SeamSegments.Count > 0 || weld.ReferenceSegment.HasValue))
+                    weldElements.Add((weldId, weld));
             }
         }
 
@@ -925,8 +925,22 @@ public static partial class TdbSceneReader
             }
         }
 
-        foreach (var (elementId, segment) in weldSegments)
-            AddLineGeometry(elementId, [ToMetres(segment.Start), ToMetres(segment.End)]);
+        foreach (var (elementId, weld) in weldElements)
+        {
+            if (weld.SeamSegments.Count == 0 && weld.ReferenceSegment is { } reference)
+            {
+                AddLineGeometry(elementId, [ToMetres(reference.Start), ToMetres(reference.End)]);
+                continue;
+            }
+
+            var vertices = new List<Vector3d>(weld.SeamSegments.Count * 2);
+            foreach (var seam in weld.SeamSegments)
+            {
+                vertices.Add(ToMetres(seam.Segment.Start));
+                vertices.Add(ToMetres(seam.Segment.End));
+            }
+            AddLineGeometry(elementId, vertices);
+        }
 
         void AddLineGeometry(long elementId, List<Vector3d> vertices, RgbaColor? color = null)
         {

@@ -142,6 +142,28 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void DrawsSeparateWeldSpansWithoutFillingTheGap()
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var weld = new ModelWeld(1, Guid.Empty, 13, 0, 1, null, null, 0)
+        {
+            ReferenceSegment = new(new(0, 0, 0), new(4000, 0, 0)),
+            SeamSegments =
+            [
+                new(2, 2, new(new(0, 0, 0), new(1000, 0, 0))),
+                new(3, 2, new(new(3000, 0, 0), new(4000, 0, 0))),
+            ],
+        };
+        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [weld], [weld]);
+        var result = TdbSceneReader.Read(model);
+        var geometry = Assert.Single(result.Document.Geometries);
+        Assert.Equal(SceneTopology.Lines, geometry.Topology);
+        Assert.Empty(geometry.Indices);
+        Assert.Equal([new(0, 0, 0), new(1, 0, 0), new(3, 0, 0), new(4, 0, 0)], geometry.Vertices);
+        Assert.Equal(0, result.ProxyBoxCount);
+    }
+
+    [Fact]
     public void OnlyHidesReinforcementWhenBothSavedSwitchesAreOff()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(withHook: false));

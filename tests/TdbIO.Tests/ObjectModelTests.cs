@@ -463,6 +463,53 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void ReadsSeparateStraightSeamSpansInRelationOrder()
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var baseline = WeldSegmentSections(2, 40003, false, 2);
+        var polygonSection = MakeSection(256, 43,
+            Seam(201, 1, 0, 20), Seam(202, 2, 20, 12), Seam(203, 2, 8, 0),
+            Seam(204, 3, 0, 20), Seam(205, 1, 0, 20));
+        var links = MakeSection(60, 16, Link(201), Link(203), Link(202), Link(203), Link(204),
+            Link(205) with { Marker = 0x0C });
+
+        var model = ModelBuilder.BuildFromSections(doc, [.. baseline, polygonSection, links]);
+        var weld = Assert.Single(model.Welds);
+        Assert.NotNull(weld.ReferenceSegment);
+        Assert.Equal(
+            [new(201, 1, new(new(107, 200, 305), new(109, 220, 311))),
+                new(203, 2, new(new(107, 208, 305), new(109, 200, 311))),
+                new(202, 2, new(new(107, 220, 305), new(109, 212, 311)))],
+            weld.SeamSegments);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var saved = Assert.Single(json.RootElement.GetProperty("welds").EnumerateArray());
+        Assert.Equal([1, 2, 2], saved.GetProperty("seamSegments").EnumerateArray()
+            .Select(v => v.GetProperty("seamCode").GetInt32()));
+
+        static TableRow Seam(int id, int code, double from, double to) => MakeRow(256, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 4);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], code);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[16..], from);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[24..], 5);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[32..], 7);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[40..], to);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[48..], 11);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[56..], 9);
+        });
+
+        static TableRow Link(int id) => MakeRow(60, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id + 10);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], 40001);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 100);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], id);
+        });
+    }
+
+    [Fact]
     public void RejectsNonFiniteWeldCoordinatesAtTheirOffset()
     {
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));

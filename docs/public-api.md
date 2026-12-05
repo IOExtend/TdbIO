@@ -725,7 +725,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
-| `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`, `ReferenceSegment`. |
+| `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`, `ReferenceSegment`, `SeamSegments`. |
 | `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
 | `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class`, `PourType` and `PourUnitId` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
 | `ModelPourUnit` | An active type-101, subtype-0 object from `TeklaModel.PourUnits` or `FindPourUnit(id)`. Exposes `PourObjectId` from table 135, when present. |
@@ -740,7 +740,12 @@ The part lists the weld in its own weld collection. JSON carries both sets of id
 
 `ModelWeld.ReferenceSegment` resolves supported type-40003 weld relationships through the two-point format in
 table 43. It uses the weld origin in table 3 and the referenced axes in table 47 to return both endpoints in model
-millimetres. Native JSON exposes the endpoints in `referenceSegment`. The scene adapter draws the reference as a line.
+millimetres. Native JSON exposes the endpoints in `referenceSegment`.
+
+`ModelWeld.SeamSegments` resolves the straight format of type-40001 relations in the
+same tables. It retains each span separately with the table-43 identifier and saved seam code. Native JSON includes
+them in `seamSegments`. The scene draws the stored spans where available and uses the straight reference
+when no spans are available.
 
 `ModelPourObject.RelatedObjectIds` lists the distinct saved identifiers in relationship row order.
 The list can include generated reinforcement members without a corresponding `FindObject(id)` result.
