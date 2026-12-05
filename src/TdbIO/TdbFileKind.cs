@@ -57,4 +57,7 @@ public enum TdbFileKind
 
     /// <summary>An uncompressed TrimBIM cache file with the <c>TRB8</c> identifier.</summary>
     TrimBim,
+
+    /// <summary>An uncompressed Tekla object group definition with a <c>TITLE_OBJECT_GROUP</c> header.</summary>
+    ObjectGroup,
 }

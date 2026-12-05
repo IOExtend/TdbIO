@@ -237,6 +237,7 @@ JSON.
 | `Nc1` | `blocks` (the block codes in order), `mark`, `material`, `quantity`, `profile`, `length` |
 | `Template` | `encoding`, `rootKeyword`, `instance`, `type`, `version` (the values of the root properties of these names), `blocks` (the number of blocks below the root), `maxDepth` (the deepest block level; the root is level 0) |
 | `Report` | `encoding`, `lines`, `pages` (the number of form feeds), `endsWithLineBreak` |
+| `ObjectGroup` | `encoding`, `version`, `rules` and `enabledRules` (saved rule counts) |
 
 For a model database `info` also reads the text sections, so a malformed text section makes it fail with exit code 2.
 It reads the table sections to count the drawings. When it cannot (the tables cannot be read, the drawing table has rows

@@ -24,6 +24,7 @@ API between minor releases.
 - Native bolt geometry exposes round hole rims on supported planar base and split-plate faces. Scene JSON and HTML draw those rims with the confirmed bolt axes.
 - The native model resolves the filled outer sweep and trimming planes of supported round polybeam cutting operands.
 - The scene subtracts supported bent round channels with planar openings and blind ends.
+- The native reader opens Tekla object group files and preserves their ordered filter rules. CLI info reports both rule counts.
 
 ### Changed
 

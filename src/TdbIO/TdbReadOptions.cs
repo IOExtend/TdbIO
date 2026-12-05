@@ -36,6 +36,7 @@ public sealed class TdbReadOptions
     /// in the file names that page. The choice between the two pages counts bytes from 0xC0, which hold Cyrillic letters
     /// in 1251 and Latin letters with diacritics in 1252: give the encoding for a model saved with a Western European
     /// page. Drawing property values and drawing layout names use this encoding when given and strict ASCII by default.
-    /// Snapshot titles use this encoding when given, or choose it from the title bytes.</summary>
+    /// Snapshot titles use this encoding when given, or choose it from the title bytes. Object group files
+    /// use the same encoding rules as templates and reports.</summary>
     public Encoding? TextEncoding { get; init; }
 }

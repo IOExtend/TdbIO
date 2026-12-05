@@ -510,6 +510,12 @@ internal static class Cli
                 Add("blocks", blocks);
                 Add("maxDepth", depth);
                 break;
+            case ObjectGroupDocument objectGroup:
+                Add("encoding", objectGroup.EncodingName);
+                Add("version", objectGroup.Version);
+                Add("rules", objectGroup.Rules.Count);
+                Add("enabledRules", objectGroup.Rules.Count(rule => rule.Enabled));
+                break;
             case ReportDocument report:
                 Add("encoding", report.EncodingName);
                 Add("lines", report.Lines.Count);
