@@ -13,6 +13,7 @@ API between minor releases.
 - Scene JSON and HTML exports can display model parts at 50% opacity to show reinforcement through them.
 
 - The DB1 transaction index resolves its id-map references, including the ordered tail and the final step entry when it records the initial TimeId.
+- The DB1 transaction index exposes the size of the final TimeId allocation before rounding for the supported tail layout.
 
 ### Fixed
 

@@ -10,15 +10,16 @@ namespace TdbIO;
 /// <param name="Body">The <see cref="TableSection.RowSize"/> body bytes, raw.</param>
 /// <param name="A">The first number after the body: the creation transaction TimeId (signed 32-bit in <c>.db1</c> files,
 /// unsigned in DBV@ files). Also accessible via <see cref="CreationTimeId"/>.</param>
-/// <param name="B">The second number after the body: the deletion or superseding transaction TimeId, read like <see cref="A"/>.
-/// Equal to <see cref="A"/> for active unmodified rows. Also accessible via <see cref="DeletionTimeId"/>.</param>
+/// <param name="B">The second transaction TimeId, read like <see cref="A"/>. It can record a later write on an active
+/// row or removal or replacement on a deleted row. Also accessible via <see cref="DeletionTimeId"/>.</param>
 public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<byte> Body, long A, long B)
 {
     /// <summary>The creation transaction TimeId when this row was inserted (<see cref="A"/>).</summary>
     public long CreationTimeId => A;
 
-    /// <summary>The deletion or superseding transaction TimeId when this row was removed or replaced (<see cref="B"/>).
-    /// For active unmodified rows, this equals <see cref="CreationTimeId"/>.</summary>
+    /// <summary>The second transaction TimeId (<see cref="B"/>). For a deleted row it records removal or replacement.
+    /// An active row can store its creation TimeId or a later write TimeId. Use <see cref="IsDeleted"/> to determine
+    /// the saved row status.</summary>
     public long DeletionTimeId => B;
 
     /// <summary>True if this row has the active marker (<c>0x04</c>) in <c>.db1</c> files.</summary>

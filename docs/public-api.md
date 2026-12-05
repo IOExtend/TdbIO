@@ -90,7 +90,11 @@ reconstructing the counter. The method returns null for a file without a readabl
 `FindIdMapEntry(sequence)` resolves the sequence on a step or range to the stored GUID and raw value.
 `TrailingEntries` resolves `TrailingSequences` in file order, including repeats. If the final step
 references an entry whose raw value equals `FirstTimeId`, `FirstTimeIdEntry` exposes that entry.
-The raw values on the other entries have no established general TimeId interpretation.
+`FinalAllocationTimeIdCount` returns the stored size of the final allocation before the file rounds it
+up to a multiple of 32. It requires the recognized final three ranges and their matching id-map
+entries, and returns null for other layouts. The value describes the allocation and does not measure
+how many TimeIds actually appear in table rows. Other id-map values have no established general
+TimeId interpretation.
 
 `Ranges` contains the surviving half-open intervals after replaying the steps. Advances allocate
 intervals and backward steps trim them. The lowest surviving TimeId can precede `FirstTimeId`, the
@@ -451,7 +455,7 @@ Invalid rows give an `InvalidDataException` during enumeration.
 | Type | Use |
 | --- | --- |
 | `TableSection` | A section of fixed-size rows, from `Db1Document.ReadTables()` or `DbvDocument.Sections`. `Ordinal`, `Offset`, `End`, `Key` (schema table number in `.db1`, else null), `RowSize`, `Descriptors` (primary and secondary index specifications), `RowsOffset` and `Rows`. `Rows` is a view over the data: a row is built when it is read. Typed bulk decoders (`AsObjects()`, `AsParts()`, `AsPoints()`, etc.) decode all rows into typed record structs. |
-| `TableRow` | `Offset` (of the marker byte), `Marker` (0x04 active, 0x0C deleted/superseded in `.db1`), `Body` (`RowSize` raw bytes), `A` / `CreationTimeId` (creation transaction TimeId) and `B` / `DeletionTimeId` (deletion or superseding transaction TimeId). `IsActive` and `IsDeleted` inspect the marker. `TextEncoding`: the encoding the typed decoders read the text values with, the `TdbReadOptions.TextEncoding` the file was opened with or null. Typed decoders (`AsObject()`, `AsPart()`, `AsPoint()`, etc.) decode the row body into typed record structs. |
+| `TableRow` | `Offset` (of the marker byte), `Marker` (0x04 active, 0x0C deleted/superseded in `.db1`), `Body` (`RowSize` raw bytes), `A` / `CreationTimeId` (creation transaction TimeId) and `B` / `DeletionTimeId` (second transaction TimeId, which can record a later write on an active row or removal or replacement on a deleted row). `IsActive` and `IsDeleted` inspect the marker. `TextEncoding`: the encoding the typed decoders read the text values with, the `TdbReadOptions.TextEncoding` the file was opened with or null. Typed decoders (`AsObject()`, `AsPart()`, `AsPoint()`, etc.) decode the row body into typed record structs. |
 | `DbvDocument` | A DBV@ file: `Name`, `DomainId` (`Prologue[1]`), `Generation` (`ListHeader[3]`), `BaseOffset`, `CurrentOffset` and `LastEventOffset` (the stored TimeId counters), `Prologue`, `ListHeader`, `GuidRecords`, `C9Records`, `Sections` and `Payload`. `ReadTransactionSteps()` decodes the steps of the TimeId counter on request. |
 | `DbvGuidRecord` | `Value` (raw), `Index` (1-based, checked against the position) and `Id`. |
 | `DbvC9Record` | A record that starts with `C9 C0 CE DB`: four raw numbers `R0` to `R3`. |

@@ -41,6 +41,26 @@ public class Db1TransactionIndexTests
         Assert.Single(document.ReadTables());
     }
 
+    [Theory]
+    [InlineData(43, 1, 896, 43)]
+    [InlineData(64, 1, 896, 64)]
+    [InlineData(65, 1, 896, null)]
+    [InlineData(0, 1, 896, null)]
+    [InlineData(43, 2, 896, null)]
+    [InlineData(43, 1, 897, null)]
+    public void FinalAllocationCountRequiresMatchingRangesAndEntries(int count, int unit, int first, int? expected)
+    {
+        // The middle range has a stationary step before the final 64-slot allocation.
+        int[] words = [4, 1, 2, 2, 3, 0, 0, 32, -32, 4, 1024, 0, 0, 992, 2];
+        var document = Db1Document.Create(Db1Payload(
+            [(2, Guid.NewGuid(), unit), (3, Guid.NewGuid(), first), (1, Guid.NewGuid(), count)],
+            Concat(words.Select(Le32).ToArray()), FirstSectionLead(), Db1Section(null, 4, [1])));
+        var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
+
+        Assert.Equal(expected, index.FinalAllocationTimeIdCount);
+        Assert.Equal(1024, index.EndTimeIdExclusive);
+    }
+
     [Fact]
     public void RollbackCanRemoveSeveralRangesAndAllocateBelowTheInitialCounter()
     {

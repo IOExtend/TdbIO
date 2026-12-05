@@ -1,3 +1,5 @@
+using TdbIO.Internal;
+
 namespace TdbIO;
 
 /// <summary>The transaction counter and id-map references stored before the tables in a model database.</summary>
@@ -27,7 +29,10 @@ public sealed class Db1TransactionIndex
         TrailingEntries = Array.AsReadOnly(entries);
 
         if (steps.Count > 0 && FindIdMapEntry(steps[^1].IdMapSequence) is { } entry && entry.Value == firstTimeId)
+        {
             FirstTimeIdEntry = entry;
+            FinalAllocationTimeIdCount = ReadFinalAllocationTimeIdCount(entry);
+        }
     }
 
     /// <summary>The initial value of the counter.</summary>
@@ -39,6 +44,10 @@ public sealed class Db1TransactionIndex
 
     /// <summary>The final value of the counter and the exclusive upper bound of the TimeId space.</summary>
     public long EndTimeIdExclusive { get; }
+
+    /// <summary>The stored size of the last allocation before rounding up to a multiple of 32.
+    /// Null when the final three ranges do not use the recognized id-map layout.</summary>
+    public int? FinalAllocationTimeIdCount { get; }
 
     /// <summary>The signed counter steps in file order, including stationary and backward steps.</summary>
     public IReadOnlyList<Db1TransactionStep> Steps { get; }
@@ -75,6 +84,23 @@ public sealed class Db1TransactionIndex
                 return candidate;
         }
         return null;
+    }
+
+    private int? ReadFinalAllocationTimeIdCount(IdMapEntry finalEntry)
+    {
+        const int unit = TransactionStepReader.CounterUnit;
+        if (finalEntry.Sequence != _idMap.Count ||
+            Ranges is not [.., var countRange, var unitRange, var finalRange] ||
+            countRange.IdMapSequence + 2 != finalEntry.Sequence ||
+            unitRange.IdMapSequence + 1 != finalEntry.Sequence ||
+            finalRange.IdMapSequence != finalEntry.Sequence ||
+            unitRange.EndTimeIdExclusive - unitRange.StartTimeId != unit ||
+            FindIdMapEntry(unitRange.IdMapSequence) is not { Value: 1 } ||
+            FindIdMapEntry(countRange.IdMapSequence) is not { Value: > 0 } countEntry)
+            return null;
+
+        long roundedCount = (countEntry.Value + (unit - 1L)) / unit * unit;
+        return roundedCount == finalRange.EndTimeIdExclusive - finalRange.StartTimeId ? countEntry.Value : null;
     }
 
     private static IReadOnlyList<Db1TransactionRange> BuildRanges(IReadOnlyList<Db1TransactionStep> steps)
