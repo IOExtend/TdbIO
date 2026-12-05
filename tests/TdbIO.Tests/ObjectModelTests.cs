@@ -643,6 +643,93 @@ public class ObjectModelTests
         Assert.Equal(117L, error.Data[FormatError.OffsetKey]);
     }
 
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(6, true)]
+    [InlineData(3, false)]
+    [InlineData(6, false)]
+    public void DecodesPairedWeldPolygonsWithTheirStoredFinalPoint(int continuationCount, bool matching)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var baseline = WeldSegmentSections(2, 40003, false, 2);
+        double[] first = new double[30];
+        double[] next = new double[30];
+        first[0] = -18;
+        first[3] = -10;
+        first[6] = 10;
+        first[9] = 20;
+        first[10] = 7;
+        ModelVector3D[] expected;
+        if (continuationCount == 3)
+        {
+            first[19] = 7;
+            first[20] = 20;
+            first[29] = 20;
+            Array.Copy(first, 3, next, 3, 7);
+            next[2] = -16;
+            next[12] = 7;
+            next[22] = 20;
+            expected = [new(120, 182, 307), new(100, 190, 300), new(100, 210, 300),
+                new(120, 220, 307), new(120, 184, 307)];
+        }
+        else
+        {
+            first[13] = -3;
+            first[15] = 2;
+            first[18] = 4;
+            next[2] = 21;
+            next[5] = -18;
+            next[6] = 10;
+            next[9] = 20;
+            next[12] = 8;
+            next[15] = 7;
+            expected = [new(100, 182, 307), new(100, 190, 297), new(100, 210, 302),
+                new(100, 220, 304), new(100, 221, 308), new(100, 182, 307)];
+        }
+        if (!matching) next[6] = 11;
+
+        var model = ModelBuilder.BuildFromSections(doc, [.. baseline,
+            MakeSection(256, 43, Row(201, 1, continuationCount, next), Row(201, 0, 10, first)),
+            MakeSection(60, 16, Link(201)),
+        ]);
+        var weld = Assert.Single(model.Welds);
+        Assert.NotNull(weld.ReferenceSegment);
+        using var json = JsonDocument.Parse(model.ToJson());
+        var savedWeld = Assert.Single(json.RootElement.GetProperty("welds").EnumerateArray());
+        if (matching)
+        {
+            var path = Assert.IsType<ModelWeldSeamPath>(weld.SeamPath);
+            Assert.Equal((201, 1), (path.RecordId, path.SeamCode));
+            Assert.Equal(expected, path.Points);
+            var savedPath = savedWeld.GetProperty("seamPath");
+            Assert.Equal(201, savedPath.GetProperty("recordId").GetInt32());
+            Assert.Equal(expected.Select(p => p.Y),
+                savedPath.GetProperty("points").EnumerateArray().Select(point => point.GetProperty("y").GetDouble()));
+        }
+        else
+        {
+            Assert.Null(weld.SeamPath);
+            Assert.False(savedWeld.TryGetProperty("seamPath", out _));
+        }
+
+        static TableRow Row(int id, int layout, int count, double[] values) => MakeRow(256, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], layout);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], count);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 1);
+            for (int i = 0; i < values.Length; i++)
+                BinaryPrimitives.WriteDoubleLittleEndian(body[(16 + i * sizeof(double))..], values[i]);
+        });
+        static TableRow Link(int id) => MakeRow(60, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id + 10);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], 40001);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 100);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], id);
+        });
+    }
+
     private static IReadOnlyList<TableSection> WeldSegmentSections(int count, int relationType, bool duplicate, double firstX,
         double coordinateLength = 0, double axisY = 1)
     {

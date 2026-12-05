@@ -641,7 +641,7 @@ public static partial class TdbSceneReader
                 viewObjects?.Add(weldId, weld);
                 if (options.GenerateGeometry)
                 {
-                    if (weld.SeamSegments.Count > 0 || weld.ReferenceSegment.HasValue)
+                    if (weld.SeamSegments.Count > 0 || weld.SeamPath is not null || weld.ReferenceSegment.HasValue)
                         weldElements.Add((weldId, weld));
                     else if (weld.CoordinateSegment is { } segment)
                         coordinateWeldElements.Add((weldId, weld, segment));
@@ -1056,6 +1056,21 @@ public static partial class TdbSceneReader
         {
             var color = ResolveColor(weld, null);
             if (color is { A: 0 }) continue;
+            if (weld.SeamPath is { } seamPath)
+            {
+                var lines = new List<Vector3d>((seamPath.Points.Count - 1) * 2);
+                for (int i = 1; i < seamPath.Points.Count; i++)
+                {
+                    if (seamPath.Points[i - 1] == seamPath.Points[i]) continue;
+                    lines.Add(ToMetres(seamPath.Points[i - 1]));
+                    lines.Add(ToMetres(seamPath.Points[i]));
+                }
+                if (lines.Count > 0)
+                {
+                    AddLineGeometry(elementId, lines, color);
+                    continue;
+                }
+            }
             if (weld.SeamSegments.Count == 0 && weld.ReferenceSegment is { } reference)
             {
                 AddLineGeometry(elementId, [ToMetres(reference.Start), ToMetres(reference.End)], color);

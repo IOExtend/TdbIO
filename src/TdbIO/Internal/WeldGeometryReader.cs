@@ -82,15 +82,13 @@ internal static class WeldGeometryReader
                 continue;
             }
 
-            if (TableRowIndex.FindUnique(polygons, recordId) is not { } polygon || !seen.Add(recordId))
+            if (!seen.Add(recordId) || TableRowIndex.FindUnique(polygons, recordId) is not { } polygon)
                 continue;
 
             ReadOnlySpan<byte> body = polygon.Body.Span;
             int seamCode = Bytes.I32(body, 12);
-            if (Bytes.I32(body, 4) != 0 || Bytes.I32(body, 8) != 4 || seamCode is not (1 or 2))
-                continue;
-
-            if (ReadSegment(polygon, sizeof(double), 3 * sizeof(double)) is { } segment)
+            if (Bytes.I32(body, 4) == 0 && Bytes.I32(body, 8) == 4 && seamCode is 1 or 2 &&
+                ReadSegment(polygon, sizeof(double), 3 * sizeof(double)) is { } segment)
                 seams.Add(new ModelWeldSeamSegment(recordId, seamCode, segment));
         }
 
@@ -98,6 +96,14 @@ internal static class WeldGeometryReader
             weld.ReferenceSegment = ReadSegment(row, CoordinateCapacity * sizeof(double), sizeof(double));
         if (seams.Count > 0)
             weld.SeamSegments = seams.AsReadOnly();
+        if (seams.Count == 0 && seen.Count == 1 && seen.Single() is > 0 and var pathId &&
+            WeldSeamPathReader.Read(polygons[pathId]) is { } path)
+        {
+            WeldFrame placement = frame ?? WeldFrame.Read(origin, coords, basis);
+            for (int i = 0; i < path.Points.Length; i++)
+                path.Points[i] = placement.ToModelPoint(path.Points[i], path.Offset);
+            weld.SeamPath = new(pathId, 1, Array.AsReadOnly(path.Points));
+        }
 
         ModelWeldSegment? ReadSegment(TableRow row, int axisStride, int pointStride)
         {

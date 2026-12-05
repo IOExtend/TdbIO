@@ -804,6 +804,11 @@ same tables. It retains each span separately with the table-43 identifier and sa
 them in `seamSegments`. The scene draws the stored spans where available and uses the straight reference
 when no spans are available.
 
+When a seam uses a supported pair of table 43 records, `ModelWeld.SeamPath` preserves the ordered
+points in model millimetres and the identifier shared by those records. For the fields at body offsets
+4, 8 and 12, the supported combinations pair `(0, 10, 1)` with `(1, 3, 1)` or `(1, 6, 1)`.
+Native JSON exposes the path in `seamPath`. The scene draws successive points, including the saved final point.
+
 For supported two-part welds with no active seam or reference polygon relation, `ModelWeld.CoordinateSegment`
 uses the saved coordinate-system origin as the midpoint and places the endpoints half the stored length in either
 direction along the first axis. Native JSON writes these endpoints in `coordinateSegment`, and the scene draws

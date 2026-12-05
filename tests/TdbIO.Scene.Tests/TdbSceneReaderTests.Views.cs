@@ -275,6 +275,21 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void DrawsTheStoredMultiPointWeldPathWithoutClosingIt()
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var weld = new ModelWeld(1, Guid.Empty, 13, 0, 1, null, null, 0)
+        {
+            ReferenceSegment = new(new(0, 0, 0), new(4000, 0, 0)),
+            SeamPath = new(2, 1, [new(1000, 0, 0), new(1000, 1000, 0), new(2000, 1000, 0)]),
+        };
+        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [weld], [weld]);
+        var geometry = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(SceneTopology.Lines, geometry.Topology);
+        Assert.Equal([new(1, 0, 0), new(1, 1, 0), new(1, 1, 0), new(2, 1, 0)], geometry.Vertices);
+    }
+
+    [Fact]
     public void AppliesTheReinforcementObjectTypeFilterToSavedViewVisibility()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1());

@@ -390,6 +390,17 @@ internal static partial class ModelJsonWriter
                 WriteWeldSegment(writer, "referenceSegment", segment);
             if (w.CoordinateSegment is { } coordinateSegment)
                 WriteWeldSegment(writer, "coordinateSegment", coordinateSegment);
+            if (w.SeamPath is { } path)
+            {
+                writer.WriteStartObject("seamPath");
+                writer.WriteNumber("recordId", path.RecordId);
+                writer.WriteNumber("seamCode", path.SeamCode);
+                writer.WriteStartArray("points");
+                foreach (var point in path.Points)
+                    WriteVector(writer, null, point);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
             if (w.SeamSegments.Count > 0)
             {
                 writer.WriteStartArray("seamSegments");
