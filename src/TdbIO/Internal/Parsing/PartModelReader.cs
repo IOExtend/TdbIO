@@ -134,6 +134,7 @@ internal static class PartModelReader
                 PolybeamRectangularPlacement = sweptPlacement,
                 ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),
                 CenteredPlateGeometry = explicitPlate,
+                BentPlateGeometry = BentPlateReader.Read(obj, pa, paramStr, localFrame, geometry, position, startPt, endPt),
                 NumericPlateGeometry = numericPlate,
             };
 

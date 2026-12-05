@@ -47,6 +47,8 @@ internal static partial class BoltReferenceFrameReader
             yield break;
 
         var parts = verifiedParts ?? ReadPassageParts(bolt, frame, includeSectionMembers, catalog);
+        if (includeSectionMembers)
+            parts.AddRange(ReadBentPlatePassageParts(bolt, frame));
         for (int index = 0; index < points.Count; index++)
         {
             var point = points[index];
@@ -137,7 +139,8 @@ internal static partial class BoltReferenceFrameReader
             ResolveFromRoundHoleExtent(bolt, origin, x, position, out verifiedParts) ??
             ResolveFromUpdatedPlate(bolt, origin, x, position, out verifiedParts) ??
             ResolveFromUpdatedRectangle(bolt, origin, x, position, catalog, out verifiedParts) ??
-            ResolveFromUpdatedISection(bolt, origin, x, position, catalog, out verifiedParts);
+            ResolveFromUpdatedISection(bolt, origin, x, position, catalog, out verifiedParts) ??
+            ResolveFromBentPlate(bolt, origin, x, position, plates);
     }
 
     private static ModelBoltFrame? ResolveWithoutCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,
@@ -214,9 +217,11 @@ internal static partial class BoltReferenceFrameReader
 
     private static ModelVector3D Negate(ModelVector3D v) => new(-v.X, -v.Y, -v.Z);
 
-    private static bool Matches(ModelBoltFrame frame, ModelBoltPenetration pass)
+    private static bool Matches(ModelBoltFrame frame, ModelBoltPenetration pass) =>
+        Matches(frame, pass, pass.First.Part!.CenteredPlateGeometry!);
+
+    private static bool Matches(ModelBoltFrame frame, ModelBoltPenetration pass, ModelPlateGeometry plate)
     {
-        var plate = pass.First.Part!.CenteredPlateGeometry!;
         if (!(Math.Abs(Math.Abs(frame.AxisZ.Dot(plate.Normal)) - 1) <= AxisTolerance))
             return false;
 

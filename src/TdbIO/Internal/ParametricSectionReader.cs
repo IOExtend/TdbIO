@@ -229,7 +229,7 @@ internal static class ParametricSectionReader
         _ => offset,
     };
 
-    private static ModelRectangularSection? ReadRectangleDimensions(ReadOnlySpan<char> values, bool allowX)
+    internal static ModelRectangularSection? ReadRectangleDimensions(ReadOnlySpan<char> values, bool allowX)
     {
         int separator = values.IndexOf('*');
         if (separator < 0 && allowX)
