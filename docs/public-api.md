@@ -751,8 +751,16 @@ IOScene uses the resolved hierarchy. The HTML viewer shows the enclosing assembl
 Table 6 stores a connection's primary object ID at byte 16 and its first secondary object or point ID
 at byte 20. `PrimaryObjectId` and `FirstSecondaryObjectId` keep positive references for missing objects.
 `PrimaryObject`, `FirstSecondaryObject` and `FirstSecondaryPoint` expose the resolved entries.
-The reader exposes the first secondary reference from this row. For recognized macros, the active
-type-4 rows in table 32 store the macro ID as the first endpoint and the input ID as the second.
+Byte 24 stores the secondary object count, excluding a positioning point.
+When the count exceeds one, an unkeyed section with 12-byte rows and descriptors `[1, 1, 1, 1]`
+stores relation ID, connection ID and secondary object ID. The reader orders active rows by relation
+ID. It accepts a list whose length and first object agree with table 6 and whose identifiers are
+valid and distinct. If the list is missing or inconsistent, `SecondaryObjectIds` keeps the inline
+object ID. `SecondaryObjects` resolves the available objects in that order. JSON carries
+`storedSecondaryObjectCount` and the available `secondaryObjectIds`.
+
+For recognized macros, the active type-4 rows in table 32 store the macro ID as the first endpoint
+and the input ID as the second.
 `InputObjectIds` contains distinct positive input IDs in file order, excluding self-references.
 `InputObjects` resolves the IDs present in the model. Native JSON includes these references in the
 optional `connections` and `macroComponents` arrays. Ownership still follows the saved object parent chain.

@@ -32,4 +32,14 @@ public sealed class ModelConnection : ModelObject
 
     /// <summary>The point in model millimetres when the first secondary reference resolves to a saved point.</summary>
     public ModelPoint? FirstSecondaryPoint { get; internal set; }
+
+    /// <summary>The secondary object count stored at byte 24 of the table 6 record. A positioning point is separate.</summary>
+    public int StoredSecondaryObjectCount { get; internal init; }
+
+    /// <summary>The saved secondary object IDs in relation identifier order, excluding a positioning point.
+    /// If the full list is unavailable, contains only the first listed object ID when present.</summary>
+    public IReadOnlyList<int> SecondaryObjectIds { get; internal set; } = [];
+
+    /// <summary>The secondary objects found in the model, in the order of <see cref="SecondaryObjectIds"/>.</summary>
+    public IReadOnlyList<ModelObject> SecondaryObjects { get; internal set; } = [];
 }

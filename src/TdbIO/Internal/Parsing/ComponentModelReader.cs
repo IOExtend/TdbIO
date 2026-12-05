@@ -22,6 +22,7 @@ internal sealed class ComponentModelReader(IReadOnlyList<TableSection> sections)
                 NumericAttributeOffsets = numberOffsets,
                 PrimaryObjectId = primaryId > 0 ? primaryId : null,
                 FirstSecondaryObjectId = secondaryId > 0 ? secondaryId : null,
+                StoredSecondaryObjectCount = Bytes.I32(joint, 24),
             };
         }
 
@@ -44,15 +45,7 @@ internal sealed class ComponentModelReader(IReadOnlyList<TableSection> sections)
         IReadOnlyList<ModelMacroComponent> macros, IReadOnlyDictionary<int, ModelPoint> points,
         Func<int, ModelObject?> findObject)
     {
-        foreach (var connection in connections)
-        {
-            if (connection.PrimaryObjectId is int primaryId && primaryId != connection.Id)
-                connection.PrimaryObject = findObject(primaryId);
-            if (connection.FirstSecondaryObjectId is not int secondaryId || secondaryId == connection.Id) continue;
-            connection.FirstSecondaryObject = findObject(secondaryId);
-            if (points.TryGetValue(secondaryId, out var point))
-                connection.FirstSecondaryPoint = point;
-        }
+        ConnectionInputReader.Link(sections, connections, points, findObject);
 
         if (macros.Count == 0) return;
         var macrosById = macros.ToDictionary(macro => macro.Id);

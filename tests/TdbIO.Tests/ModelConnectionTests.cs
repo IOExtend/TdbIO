@@ -55,7 +55,7 @@ public sealed class ModelConnectionTests
                 (4, Object(41, 1), 1, 2), (4, Object(42, 2), 1, 2)),
             Db1Section(6, 104, [1],
                 (4, Connection(10, 1004, primary: 42, secondary: 41), 1, 2),
-                (4, Connection(11, 101, primary: 999, secondary: 42), 1, 2),
+                (4, Connection(11, 101, primary: 999, secondary: 42, secondaryCount: 1), 1, 2),
                 (4, Connection(12, 101, primary: 12, secondary: -1), 1, 2)),
             Db1Section(13, 32, [1], (4, point, 1, 2)),
             Db1Section(16, 60, [1], (4, Relation(20, 11), 1, 2)),
@@ -80,9 +80,12 @@ public sealed class ModelConnectionTests
         Assert.Equal(41, first.FirstSecondaryObjectId);
         Assert.Same(model.FindObject(41), first.FirstSecondaryObject);
         Assert.Equal(123, first.FirstSecondaryPoint?.X);
+        Assert.Equal(0, first.StoredSecondaryObjectCount);
+        Assert.Empty(first.SecondaryObjectIds);
         Assert.Equal(999, model.Connections[1].PrimaryObjectId);
         Assert.Null(model.Connections[1].PrimaryObject);
         Assert.Null(model.Connections[1].FirstSecondaryPoint);
+        Assert.Equal([42], model.Connections[1].SecondaryObjectIds);
         Assert.Equal(12, model.Connections[2].PrimaryObjectId);
         Assert.Null(model.Connections[2].PrimaryObject);
         Assert.Null(model.Connections[2].FirstSecondaryObjectId);
@@ -97,6 +100,56 @@ public sealed class ModelConnectionTests
         Assert.Equal(123, connectionRecord.GetProperty("firstSecondaryPoint").GetProperty("x").GetDouble());
         var macroRecord = json.RootElement.GetProperty("macroComponents")[0];
         Assert.Equal(macro.InputObjectIds, macroRecord.GetProperty("inputObjectIds").EnumerateArray().Select(id => id.GetInt32()));
+    }
+
+    [Fact]
+    public void RecoversTheFullSecondaryListInRelationIdOrder()
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(null, 12, [1, 0, 0, 0], (4, SecondaryLink(99, 10, 77), 1, 2)),
+            Db1Section(null, 12, [1, 1, 1, 1],
+                (4, SecondaryLink(82, 10, 50), 1, 2),
+                (12, SecondaryLink(11, 10, 77), 1, 2),
+                (4, SecondaryLink(20, 10, 30), 1, 2),
+                (4, SecondaryLink(38, 10, 999), 1, 2)),
+            Db1Section(1, 72, [1],
+                (4, Object(10, 3), 1, 2), (4, Object(30, 2), 1, 2), (4, Object(50, 2), 1, 2)),
+            Db1Section(6, 104, [1], (4, Connection(10, 169, secondary: 30, secondaryCount: 3), 1, 2))));
+
+        var connection = Assert.Single(document.ReadModel().Connections);
+        Assert.Equal(3, connection.StoredSecondaryObjectCount);
+        Assert.Equal([30, 999, 50], connection.SecondaryObjectIds);
+        Assert.Equal([30, 50], connection.SecondaryObjects.Select(secondary => secondary.Id));
+        Assert.Same(connection.FirstSecondaryObject, connection.SecondaryObjects[0]);
+        using var json = JsonDocument.Parse(document.ReadModel().ToJson());
+        var record = json.RootElement.GetProperty("connections")[0];
+        Assert.Equal(3, record.GetProperty("storedSecondaryObjectCount").GetInt32());
+        Assert.Equal(connection.SecondaryObjectIds,
+            record.GetProperty("secondaryObjectIds").EnumerateArray().Select(value => value.GetInt32()));
+    }
+
+    [Theory]
+    [InlineData(3, 30, 40, 20)] // A row is missing.
+    [InlineData(2, 40, 30, 20)] // The first row disagrees with the header.
+    [InlineData(2, 30, 40, 10)] // A relation ID is duplicated.
+    [InlineData(2, 30, 30, 20)] // A secondary ID is duplicated.
+    [InlineData(2, 30, 10, 20)] // The target is the connection itself.
+    [InlineData(2, 30, 0, 20)]  // The target ID is absent.
+    public void KeepsTheInlineSecondaryWhenTheStoredListIsInconsistent(int count, int first, int second,
+        int secondRelationId)
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(null, 12, [1, 1, 1, 1],
+                (4, SecondaryLink(10, 10, first), 1, 2), (4, SecondaryLink(secondRelationId, 10, second), 1, 2)),
+            Db1Section(1, 72, [1], (4, Object(10, 3), 1, 2)),
+            Db1Section(6, 104, [1], (4, Connection(10, 143, secondary: 30, secondaryCount: count), 1, 2))));
+
+        var connection = Assert.Single(document.ReadModel().Connections);
+        Assert.Equal(count, connection.StoredSecondaryObjectCount);
+        Assert.Equal([30], connection.SecondaryObjectIds);
+        Assert.Empty(connection.SecondaryObjects);
     }
 
     [Fact]
@@ -156,7 +209,8 @@ public sealed class ModelConnectionTests
         return body;
     }
 
-    private static byte[] Connection(int id, int number, int type = 3, int primary = 0, int secondary = 0)
+    private static byte[] Connection(int id, int number, int type = 3, int primary = 0, int secondary = 0,
+        int secondaryCount = 0)
     {
         var body = new byte[104];
         BinaryPrimitives.WriteInt32LittleEndian(body, id);
@@ -164,6 +218,16 @@ public sealed class ModelConnectionTests
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(8), number);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(16), primary);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(20), secondary);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(24), secondaryCount);
+        return body;
+    }
+
+    private static byte[] SecondaryLink(int relationId, int connectionId, int objectId)
+    {
+        var body = new byte[12];
+        BinaryPrimitives.WriteInt32LittleEndian(body, relationId);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), connectionId);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(8), objectId);
         return body;
     }
 

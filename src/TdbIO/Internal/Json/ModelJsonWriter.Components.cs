@@ -20,6 +20,13 @@ internal static partial class ModelJsonWriter
                 if (connection.FirstSecondaryObjectId is int secondaryId)
                     writer.WriteNumber("firstSecondaryObjectId", secondaryId);
                 if (connection.FirstSecondaryPoint is { } point) WritePoint(writer, "firstSecondaryPoint", point);
+                writer.WriteNumber("storedSecondaryObjectCount", connection.StoredSecondaryObjectCount);
+                if (connection.SecondaryObjectIds.Count > 0)
+                {
+                    writer.WriteStartArray("secondaryObjectIds");
+                    foreach (int id in connection.SecondaryObjectIds) writer.WriteNumberValue(id);
+                    writer.WriteEndArray();
+                }
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
