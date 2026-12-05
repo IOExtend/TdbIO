@@ -529,7 +529,8 @@ public static partial class TdbSceneReader
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
                 cut = ConvexPrismCuts.ApplyRoundPolybeamCuts(cut, part.GeometryOperations);
                 if (applyBoltHoles && boltRimsByPart?[part.Id] is { } rims)
-                    cut = ConvexPrismCuts.ApplyBoltHoles(cut, rims, boltSection, boltSlotsByPart?[part.Id]);
+                    cut = ConvexPrismCuts.ApplyBoltHoles(cut, rims, boltSection, boltSlotsByPart?[part.Id],
+                        part.BentPlateGeometry);
                 AddGeometry(cut);
                 return true;
             }
