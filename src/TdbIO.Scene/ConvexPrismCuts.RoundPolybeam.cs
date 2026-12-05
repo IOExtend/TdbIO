@@ -190,7 +190,8 @@ internal static partial class ConvexPrismCuts
             var normal = Vector3d.Cross(b - a, c - a).Normalized();
             if (Vector3d.Dot(normal, capNormal) < 1 - 1e-8) continue;
             double distance = Vector3d.Dot(center - a, normal);
-            if (Math.Abs(distance) > nearest || !ContainsTriangle(center - normal * distance, a, b, c, normal))
+            if (Math.Abs(distance) > nearest || !ContainsTriangle(center - normal * distance, a, b, c, normal,
+                    useReferencePlane ? referenceTolerance : 0))
                 continue;
             // Solid cuts can round neighbouring triangles on the same face in different directions.
             bool useReference = useReferencePlane && Math.Abs(reference.Distance(a)) <= referenceTolerance &&
@@ -222,7 +223,7 @@ internal static partial class ConvexPrismCuts
         var pointIds = new Dictionary<Vector3d, int>();
         var boundary = new HashSet<(int Start, int End)>();
         var triangles = new List<int>();
-        var bounds = SweepBounds.Read(ring);
+        var bounds = SweepBounds.Read(ring, Math.Max(PlaneTolerance, faceTolerance));
         for (int i = 0; i < mesh.Indices.Count; i += 3)
         {
             var (a, b, c) = VerticesOf(mesh, i);
@@ -339,10 +340,19 @@ internal static partial class ConvexPrismCuts
         return false;
     }
 
-    private static bool ContainsTriangle(Vector3d p, Vector3d a, Vector3d b, Vector3d c, Vector3d normal) =>
-        Vector3d.Dot(Vector3d.Cross(b - a, p - a), normal) >= 0 &&
-        Vector3d.Dot(Vector3d.Cross(c - b, p - b), normal) >= 0 &&
-        Vector3d.Dot(Vector3d.Cross(a - c, p - c), normal) >= 0;
+    private static bool ContainsTriangle(Vector3d p, Vector3d a, Vector3d b, Vector3d c, Vector3d normal,
+        double edgeTolerance = 0)
+    {
+        return Inside(a, b) && Inside(b, c) && Inside(c, a);
+
+        bool Inside(Vector3d start, Vector3d end)
+        {
+            var edge = end - start;
+            double area = Vector3d.Dot(Vector3d.Cross(edge, p - start), normal);
+            return area >= 0 ||
+                (edgeTolerance > 0 && area * area <= edgeTolerance * edgeTolerance * edge.LengthSquared);
+        }
+    }
 
     private static (Vector3d A, Vector3d B, Vector3d C) VerticesOf(SceneGeometry mesh, int index) =>
         (mesh.Vertices[mesh.Indices[index]], mesh.Vertices[mesh.Indices[index + 1]], mesh.Vertices[mesh.Indices[index + 2]]);
@@ -355,13 +365,13 @@ internal static partial class ConvexPrismCuts
 
     private readonly record struct SweepBounds(Vector3d Min, Vector3d Max)
     {
-        internal static SweepBounds Read(IEnumerable<Vector3d> points)
+        internal static SweepBounds Read(IEnumerable<Vector3d> points, double tolerance = PlaneTolerance)
         {
             var vertices = points.ToArray();
-            return new(new(vertices.Min(p => p.X) - PlaneTolerance, vertices.Min(p => p.Y) - PlaneTolerance,
-                    vertices.Min(p => p.Z) - PlaneTolerance),
-                new(vertices.Max(p => p.X) + PlaneTolerance, vertices.Max(p => p.Y) + PlaneTolerance,
-                    vertices.Max(p => p.Z) + PlaneTolerance));
+            return new(new(vertices.Min(p => p.X) - tolerance, vertices.Min(p => p.Y) - tolerance,
+                    vertices.Min(p => p.Z) - tolerance),
+                new(vertices.Max(p => p.X) + tolerance, vertices.Max(p => p.Y) + tolerance,
+                    vertices.Max(p => p.Z) + tolerance));
         }
 
         internal bool Overlaps(Vector3d a, Vector3d b, Vector3d c) =>
