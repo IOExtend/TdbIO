@@ -13,7 +13,10 @@ internal static partial class ConvexPrismCuts
             if (operation.ResolveISectionCutGeometry(catalog) is not { } tool) continue;
             var prisms = ISectionPrisms(tool).Where(planes =>
                 !planes.Any(plane => mesh.Vertices.All(point => plane.Distance(point) >= 0))).ToArray();
-            if (prisms.Length == 0 || !TrySubtract(mesh, prisms, bounded: true, out var result)) continue;
+            if (prisms.Length == 0) continue;
+            if (!TrySubtract(mesh, prisms, bounded: true, out var result) &&
+                !ParallelPrismCuts.TryApplyISection(mesh, tool, out result))
+                continue;
             if (result is null) return null;
             mesh = result;
         }

@@ -42,6 +42,59 @@ internal static class ParallelPrismCuts
             tools.Add(new(path, low, high));
         }
 
+        return TryBuildLayers(source, grid, tools, bottom, top, out result);
+    }
+
+    internal static bool TryApplyISection(SceneGeometry source, ModelISectionMemberGeometry section,
+        out SceneGeometry? result)
+    {
+        result = null;
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        var origin = Vector(section.StartCenter) * metres;
+        var width = Vector(section.WidthAxis);
+        var height = Vector(section.HeightAxis);
+        var axis = Vector(section.Axis);
+        var local = new SceneGeometry
+        {
+            Id = source.Id,
+            Topology = source.Topology,
+            Vertices = source.Vertices.Select(ToLocal).ToArray(),
+            Indices = source.Indices,
+        };
+        double bottom = local.Vertices.Min(p => p.Z), top = local.Vertices.Max(p => p.Z);
+        double end = ToLocal(Vector(section.EndCenter) * metres).Z;
+        double lower = Math.Max(0, bottom), upper = Math.Min(end, top);
+        if (!(upper - lower > HeightTolerance)) return false;
+        if (lower - bottom <= HeightTolerance) lower = bottom;
+        if (top - upper <= HeightTolerance) upper = top;
+        var grid = new HorizontalGrid(local.Vertices[0]);
+        var outline = CatalogISectionMesh.Outline(section.Section)
+            .Select(point => new Vector3d(point.X * metres, point.Y * metres, 0)).ToArray();
+        if (grid.Project(outline) is not { } footprint ||
+            !TryBuildLayers(local, grid, [new(footprint, lower, upper)], bottom, top, out var cut))
+            return false;
+        if (cut is not null)
+        {
+            cut.Vertices = cut.Vertices.Select(point => origin + ToWorldVector(point)).ToArray();
+            cut.Normals = cut.Normals?.Select(ToWorldVector).ToArray();
+        }
+        result = cut;
+        return true;
+
+        Vector3d ToLocal(Vector3d point)
+        {
+            var relative = point - origin;
+            return new(Vector3d.Dot(relative, width), Vector3d.Dot(relative, height), Vector3d.Dot(relative, axis));
+        }
+
+        Vector3d ToWorldVector(Vector3d point) => width * point.X + height * point.Y + axis * point.Z;
+        static Vector3d Vector(ModelVector3D point) => new(point.X, point.Y, point.Z);
+    }
+
+    private static bool TryBuildLayers(SceneGeometry source, HorizontalGrid grid, IReadOnlyList<Tool> tools,
+        double bottom, double top, out SceneGeometry? result)
+    {
+        result = null;
         if (tools.Count == 0 || grid.ReadPrismOutline(source, bottom, top) is not { } outline)
             return false;
 

@@ -1520,6 +1520,8 @@ The adapter uses the five planes of a supported triangular bevel tool to subtrac
 Use `ModelPartGeometryOperation.ResolveISectionCutGeometry(catalog)` to read a centered, straight
 I-section tool with supported perpendicular fittings. It returns the catalog section and its finite
 positioned ends. The scene subtracts the sampled section outline as one operation, including the root radii.
+For supported targets with matching end contours perpendicular to the tool, the scene can also
+close a blind cut by subtracting the section only between the saved tool ends.
 For reconstructed straight catalog profiles it also subtracts supported convex plate-shaped tools with
 straight edges, using both saved face planes and all lateral planes. A tool can be thinner than the part.
 The mesh can contain holes and separate pieces. A fully consumed plate remains as an element with no mesh.

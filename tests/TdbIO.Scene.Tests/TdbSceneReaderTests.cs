@@ -518,11 +518,13 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(0, null)]
-    [InlineData(10, null)]
-    [InlineData(10, 25d)]
-    [InlineData(10, -2d)]
-    public void RespectsTheCatalogISectionShapeAndItsFittedEnds(double rootRadius, double? endFitting)
+    [InlineData(0, null, false)]
+    [InlineData(10, null, false)]
+    [InlineData(10, 25d, false)]
+    [InlineData(10, -2d, false)]
+    [InlineData(10, 12d, false)]
+    [InlineData(10, 12d, true)]
+    public void RespectsTheCatalogISectionShapeAndItsFittedEnds(double rootRadius, double? endFitting, bool tilted)
     {
         const string name = "SECTION";
         double flangeArea = 2 * 100 * 10;
@@ -536,13 +538,15 @@ public sealed partial class TdbSceneReaderTests
             [Synthetic.CatalogDefinition(name)])));
         var options = new TdbSceneOptions { ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) };
         ModelVector3D[] lower = [new(0, 0, 0), new(400, 0, 0), new(400, 400, 0), new(0, 400, 0)];
-        var plate = new ModelPlateGeometry(20, new(0, 0, 1), lower,
-            lower.Select(point => point with { Z = 20 }).ToArray());
+        var axis = Rotate(new(0, 0, 1));
+        var plate = new ModelPlateGeometry(20, axis, lower.Select(Rotate).ToArray(),
+            lower.Select(point => Rotate(point with { Z = 20 })).ToArray());
         var model = SinglePartModel("PL20", null, null, type: 2, plate: plate);
-        var axis = new ModelVector3D(0, 0, 1);
-        var toolModel = SinglePartModel(name, new(1, 200, 200, -40), new(2, 200, 200, 30), type: 11,
-            frame: new(new(200, 200, -40), new(7, axis, new(1, 0, 0))), defaultPosition: true);
-        if (endFitting is double height) SetPlaneOperations(toolModel, (9, new(200, 200, height), axis));
+        var start = Rotate(new(200, 200, -40));
+        var end = Rotate(new(200, 200, 30));
+        var toolModel = SinglePartModel(name, new(1, start.X, start.Y, start.Z), new(2, end.X, end.Y, end.Z),
+            type: 11, frame: new(start, new(7, axis, new(1, 0, 0))), defaultPosition: true);
+        if (endFitting is double height) SetPlaneOperations(toolModel, (9, Rotate(new(200, 200, height)), axis));
         var tool = Assert.Single(toolModel.Parts);
         tool.StoredPlaneOperationCount = tool.PlaneOperations.Count;
         var host = Assert.Single(model.Parts);
@@ -550,13 +554,17 @@ public sealed partial class TdbSceneReaderTests
         host.GeometryOperations = [operation];
 
         var placed = Assert.IsType<ModelISectionMemberGeometry>(operation.ResolveISectionCutGeometry(options.ProfileCatalog));
-        Assert.Equal(endFitting ?? 30, placed.EndCenter.Z, 10);
+        Assert.Equal(Rotate(new(200, 200, endFitting ?? 30)).Z, placed.EndCenter.Z, 10);
         var mesh = Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries);
         double renderedRootArea = 4 * rootRadius * rootRadius * (1 - 9 * Math.Sin(Math.PI / 36));
-        double cutVolume = endFitting is < 0 ? 0 : (flangeArea + webArea + renderedRootArea) * 20 / 1e9;
-        Assert.Equal(0.0032 - cutVolume, ClosedVolume(mesh), 10);
+        double cutVolume = (flangeArea + webArea + renderedRootArea) * Math.Clamp(endFitting ?? 30, 0, 20) / 1e9;
+        Assert.Equal(0.0032 - cutVolume, ClosedVolume(mesh, new(axis.X, axis.Y, axis.Z)), 10);
         tool.StoredPlaneOperationCount++;
         Assert.Null(operation.ResolveISectionCutGeometry(options.ProfileCatalog));
+
+        ModelVector3D Rotate(ModelVector3D point) => tilted
+            ? new(point.X, 0.8 * point.Y - 0.6 * point.Z, 0.6 * point.Y + 0.8 * point.Z)
+            : point;
     }
 
     [Theory]
