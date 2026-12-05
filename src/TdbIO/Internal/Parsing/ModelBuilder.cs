@@ -60,85 +60,9 @@ internal static class ModelBuilder
         AssemblyMembershipLinker.LinkParts(assRows, assembliesById, parts, partsById);
         AssemblyMembershipLinker.LinkBolts(assemblies, assembliesById, parts, bolts);
 
-        var reinforcementNumbering = new Dictionary<int, ReinforcementNumberingRow>();
-        foreach (var row in TableRowIndex.ReadFirstNonDeletedRows(sections, ReinforcementNumberingRow.TableKey, ReinforcementNumberingRow.ExpectedRowSize,
-                     r => r.AsReinforcementNumbering()))
-        {
-            reinforcementNumbering[row.Id] = row;
-        }
-
-        var remainingObjectsById = new Dictionary<int, ModelObject>();
-        foreach (var o in objRows)
-        {
-            if (!assembliesById.ContainsKey(o.Id) &&
-                !partsById.ContainsKey(o.Id) &&
-                !boltsById.ContainsKey(o.Id) &&
-                !weldsById.ContainsKey(o.Id))
-            {
-                int phase = phases.GetValueOrDefault(o.Id);
-                var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(o.Id);
-                if (o.Type == ModelReinforcement.TypeCode)
-                {
-                    ReinforcementNumberingRow? numbering = objNumberIds.TryGetValue(o.Id, out int entry)
-                        && reinforcementNumbering.TryGetValue(entry, out var stored) ? stored : null;
-                    remainingObjectsById[o.Id] = new ModelReinforcement(o, phase, numbering, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-                else if (o is { Type: ModelGeneratedReinforcementGroup.TypeCode, Subtype: 0 })
-                {
-                    remainingObjectsById[o.Id] = new ModelGeneratedReinforcementGroup(o, phase, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-                else if (o is { Type: ModelReinforcementSplice.TypeCode, Subtype: 0 })
-                {
-                    remainingObjectsById[o.Id] = new ModelReinforcementSplice(o, phase, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-                else if (o is { Type: ModelPourObject.TypeCode, Subtype: 0 })
-                {
-                    remainingObjectsById[o.Id] = new ModelPourObject(o, phase, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-                else if (o is { Type: ModelPourUnit.TypeCode, Subtype: 0 })
-                {
-                    remainingObjectsById[o.Id] = new ModelPourUnit(o, phase, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-                else if (o is { Type: ModelRebarLegSurface.TypeCode, Subtype: 1 })
-                {
-                    remainingObjectsById[o.Id] = new ModelRebarLegSurface(o, phase, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-                else if (o is { Type: ModelRebarModifier.TypeCode, Subtype: ModelRebarModifier.EndDetailSubtype or ModelRebarModifier.SplitterSubtype })
-                {
-                    remainingObjectsById[o.Id] = new ModelRebarModifier(o, phase, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-                else
-                {
-                    remainingObjectsById[o.Id] = new ModelObject(
-                        o.Id, o.Guid, o.Type, o.Subtype, phase,
-                        o.ParentId > 0 ? o.ParentId : null, o.AssemblyId > 0 ? o.AssemblyId : null, strAttrs, numAttrs)
-                    {
-                        NumericAttributeOffsets = numericOffsets,
-                    };
-                }
-            }
-        }
+        var (remainingObjectsById, reinforcementNumbering) = ModelObjectReader.ReadRemaining(sections, objRows,
+            id => assembliesById.ContainsKey(id) || partsById.ContainsKey(id) ||
+                boltsById.ContainsKey(id) || weldsById.ContainsKey(id), phases, objNumberIds, attributes);
 
         ModelObject? FindObject(int id)
         {
