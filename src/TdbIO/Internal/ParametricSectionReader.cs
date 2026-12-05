@@ -42,6 +42,11 @@ internal static class ParametricSectionReader
                 ReadPositiveNumber(parameters.AsSpan(), out double extensionDiameter)
                 ? new(extensionDiameter, 0) : null;
 
+        if (part is { Type: 11, Subtype: 0 })
+            return attributes is { ObjType: 11, FormType: 0, Profile: "D" } &&
+                ReadPositiveNumber(parameters.AsSpan(), out double cutterDiameter)
+                ? new(cutterDiameter, 0) : null;
+
         if (part is not { Type: 2, Subtype: 0 } || attributes.ObjType != 2)
             return null;
 

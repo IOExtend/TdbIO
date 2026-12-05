@@ -2072,6 +2072,23 @@ public sealed partial class TdbSceneReaderTests
         return model;
     }
 
+    [Fact]
+    public void SubtractsOnlyTheSavedDepthOfAFiniteRoundTool()
+    {
+        var frame = new ModelPartFrame(default, new(1, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("100*400", new(1, 0, 0, 0), new(2, 1000, 0, 0),
+            type: 2, frame: frame, rectangularSection: new(100, 400), rectangularPlacement: new(0, 0, 50, 0));
+        double stockVolume = ClosedVolume(Assert.Single(TdbSceneReader.Read(model).Document.Geometries));
+        var toolFrame = new ModelPartFrame(new(500, 0, 30), new(2, new(0, 0, 1), new(0, 1, 0)));
+        var operand = SinglePartModel("D30", new(3, 500, 0, 30), new(4, 500, 0, 120),
+            type: 11, frame: toolFrame, roundSection: new(30, 0), defaultPosition: true).Parts[0];
+        model.Parts[0].GeometryOperations = [new(new(20, 11, 0, 0, "", 0), operand)];
+
+        var cut = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double removedVolume = 24 * 15 * 15 * Math.Sin(Math.Tau / 24) / 2 * 70 / 1e9;
+        Assert.Equal(stockVolume - removedVolume, ClosedVolume(cut), 10);
+    }
+
     private static double ClosedVolume(SceneGeometry mesh, Vector3d? capNormal = null)
     {
         Assert.True(AssertClosedAndMeasureCap(mesh, capNormal ?? Vector3d.UnitZ) > 0);

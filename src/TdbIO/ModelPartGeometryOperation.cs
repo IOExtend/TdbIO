@@ -29,6 +29,11 @@ public sealed record ModelPartGeometryOperation(RelationRow Relation, ModelPart 
         Relation.Type == 11 && Operand.ResolveRectangularCutGeometry() is { } rectangle
             ? Internal.CutPrismReader.Read(rectangle) : null;
 
+    /// <summary>Resolves a supported finite solid round tool in model millimetres.</summary>
+    /// <returns>The saved circular section and placed end centers, or null for an unsupported operation or placement.</returns>
+    public ModelRoundMemberGeometry? ResolveRoundCutGeometry() =>
+        Relation.Type == 11 ? Internal.StraightMemberFrameReader.ReadRoundCut(Operand) : null;
+
     /// <summary>Intersects a straight-edged contour tool with both face planes of the target plate.</summary>
     /// <param name="plate">The target plate whose face planes are intersected.</param>
     /// <returns>The tool contour and its shift before clipping to the plate perimeter, or null when the

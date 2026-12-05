@@ -38,13 +38,40 @@ internal static class ConvexPrismCuts
             var tool = operation.ResolveFiniteCutPrismGeometry();
             if (tool is null && includeContourTools)
                 tool = operation.ResolveContourCutGeometry(catalog)?.ResolveConvexPrismGeometry();
-            if (tool is not { } prism)
-                continue;
-            CutPlane[] planes = [.. prism.SidePlanes.Select(ToCutPlane), ToCutPlane(prism.StartPlane), ToCutPlane(prism.EndPlane)];
+            if (tool is { } prism)
+                AddCandidate([.. prism.SidePlanes.Select(ToCutPlane), ToCutPlane(prism.StartPlane), ToCutPlane(prism.EndPlane)]);
+            else if (operation.ResolveRoundCutGeometry() is { } round)
+                AddCandidate(RoundPlanes(round));
+        }
+        return Apply(mesh, cutters, bounded: true);
+
+        void AddCandidate(CutPlane[] planes)
+        {
             if (!planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
                 cutters.Add(planes);
         }
-        return Apply(mesh, cutters, bounded: true);
+    }
+
+    private static CutPlane[] RoundPlanes(ModelRoundMemberGeometry tool)
+    {
+        const int segments = 24; // The reference round cut uses a 15-degree ring.
+        double halfStep = Math.PI / segments;
+        double apothem = tool.Section.OuterDiameter * (Metres / 2) * Math.Cos(halfStep);
+        var start = ToMetres(tool.StartCenter);
+        var end = ToMetres(tool.EndCenter);
+        var axis = new Vector3d(tool.Axis.X, tool.Axis.Y, tool.Axis.Z);
+        var width = new Vector3d(tool.WidthAxis.X, tool.WidthAxis.Y, tool.WidthAxis.Z);
+        var height = new Vector3d(tool.HeightAxis.X, tool.HeightAxis.Y, tool.HeightAxis.Z);
+        var planes = new CutPlane[segments + 2];
+        for (int i = 0; i < segments; i++)
+        {
+            var (sin, cos) = Math.SinCos((2 * i + 1) * halfStep);
+            var normal = width * cos + height * sin;
+            planes[i] = new(start + normal * apothem, normal);
+        }
+        planes[segments] = new(start, -axis);
+        planes[segments + 1] = new(end, axis);
+        return planes;
     }
 
     private static SceneGeometry? Apply(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded)

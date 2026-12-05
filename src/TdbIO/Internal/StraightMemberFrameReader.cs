@@ -13,16 +13,35 @@ internal static class StraightMemberFrameReader
 
     internal static ModelRectangularMemberGeometry? ReadRectangularCut(ModelPart part)
     {
+        if (part is not { RectangularSection: { } section, RectangularSectionPlacement: { } placement } ||
+            ReadStraightCutFrame(part, placement.StartOffset, placement.EndOffset, placement.HeightOffset,
+                placement.WidthOffset) is not { } frame)
+            return null;
+
+        return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+    }
+
+    internal static ModelRoundMemberGeometry? ReadRoundCut(ModelPart part)
+    {
+        if (part is not { RoundSection: { InnerDiameter: 0 } section, HasDefaultPositioning: true } ||
+            !double.IsFinite(section.OuterDiameter) || section.OuterDiameter <= 0 ||
+            ReadStraightCutFrame(part, 0, 0, 0, 0) is not { } frame)
+            return null;
+
+        return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+    }
+
+    private static PlacedFrame? ReadStraightCutFrame(ModelPart part, double startOffset, double endOffset,
+        double heightOffset, double widthOffset)
+    {
         const double toolFrameTolerance = 0.001;
-        if (part is not { Type: 11, Subtype: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame: { } local,
-                RectangularSection: { } section, RectangularSectionPlacement: { } placement } ||
-            Read(start, end, local.Axes, placement.StartOffset, placement.EndOffset, placement.HeightOffset,
-                placement.WidthOffset, toolFrameTolerance) is not { } frame ||
+        if (part is not { Type: 11, Subtype: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame: { } local } ||
+            Read(start, end, local.Axes, startOffset, endOffset, heightOffset, widthOffset, toolFrameTolerance) is not { } frame ||
             !(double.Hypot(double.Hypot(frame.Start.X - local.Origin.X, frame.Start.Y - local.Origin.Y),
                 frame.Start.Z - local.Origin.Z) <= toolFrameTolerance))
             return null;
 
-        return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+        return frame;
     }
 
     internal static ModelAngleMemberGeometry? ReadAngle(ModelPart part)

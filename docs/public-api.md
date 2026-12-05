@@ -1214,6 +1214,11 @@ The same directions map the inner and outer boundaries of a hollow section. The 
 remaining axial length is checked over the entire outside circumference before tessellation.
 If no fitting is applicable, the original method still returns the placed stock.
 
+`ModelPartGeometryOperation.ResolveRoundCutGeometry()` resolves solid form-0 `D` cutters
+with default positioning when the saved coordinates confirm the frame. It returns the
+diameter and both placed end centers in model millimetres. The scene subtracts a finite
+24-sided prism so material outside the saved tool depth is preserved.
+
 `TeklaModel.ResolveRoundExtensions()` identifies supported narrower, solid round operands on the same
 axis at the end of a round host. Results are keyed by host part identifier and provide the operand
 identifier, section axes, face centers and radii in model units. Both records remain available in
