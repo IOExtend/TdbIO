@@ -39,13 +39,19 @@ public sealed class ModelBentPlateTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SelectsTheLegWhoseFacesMatchBothStoredBoltBoundaries(bool secondLeg)
+    [InlineData(false, 0, 0, true)]
+    [InlineData(true, 0, 0, true)]
+    [InlineData(false, 0.0002, 0.0002, true)]
+    [InlineData(true, -0.0002, -0.0002, true)]
+    [InlineData(false, 0.0002, -0.0002, false)]
+    [InlineData(true, -0.002, -0.002, false)]
+    public void SelectsTheLegWhoseFacesMatchBothStoredBoltBoundaries(bool secondLeg, double lowShift,
+        double highShift, bool matches)
     {
         var part = Assert.Single(Open().ReadModel().Parts);
-        double low = secondLeg ? 90 : 10;
-        double high = low + 10;
+        double nominalLow = secondLeg ? 90 : 10;
+        double low = nominalLow + lowShift;
+        double high = nominalLow + 10 + highShift;
         var first = new ModelBoltHole(1, part.Id, part, high, 0, 0, 0, 0);
         var second = new ModelBoltHole(2, part.Id, part, low, low - high, 0, 0, 0);
         ModelPoint start = secondLeg ? new(0, 10, 20, 0) : new(0, 0, 20, 10);
@@ -60,7 +66,14 @@ public sealed class ModelBentPlateTests
                 new(first, second) { FirstLocalPoint = new(0, patternY, high), SecondLocalPoint = new(0, patternY, low) }
             ]
         };
-        var passage = Assert.Single(bolt.ResolveBasePassages());
+        var passages = bolt.ResolveBasePassages();
+        if (!matches)
+        {
+            Assert.Empty(passages);
+            return;
+        }
+
+        var passage = Assert.Single(passages);
         Assert.Same(part, passage.Part);
         Assert.Equal(0, passage.PatternPointIndex);
         Assert.Equal(secondLeg ? new(110, 20, -10) : new(40, 20, 30), passage.First);
