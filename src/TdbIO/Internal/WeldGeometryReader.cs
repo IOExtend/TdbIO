@@ -88,38 +88,56 @@ internal static class WeldGeometryReader
             ReadOnlySpan<byte> body = polygon.Body.Span;
             int seamCode = Bytes.I32(body, 12);
             if (Bytes.I32(body, 4) == 0 && Bytes.I32(body, 8) == 4 && seamCode is 1 or 2 &&
-                ReadSegment(polygon, pointStride: 3 * sizeof(double)) is { } segment)
+                ReadSegment(polygon, endSlot: 3) is { } segment)
                 seams.Add(new ModelWeldSeamSegment(recordId, seamCode, segment));
         }
 
         if (referenceCount == 1 && reference is { } row && IsStraightReference(row.Body.Span))
-            weld.ReferenceSegment = ReadSegment(row, pointStride: sizeof(double));
+            weld.ReferenceSegment = ReadSegment(row, endSlot: 1);
         if (seams.Count > 0)
             weld.SeamSegments = seams.AsReadOnly();
-        if (seams.Count == 0 && seen.Count == 1 && seen.Single() is > 0 and var pathId &&
-            WeldSeamPathReader.Read(polygons[pathId]) is { } path)
+        if (seams.Count == 0 && seen.Count == 1 && seen.Single() is > 0 and var pathId)
         {
-            WeldFrame placement = frame ?? WeldFrame.Read(origin, coords, basis);
-            for (int i = 0; i < path.Points.Length; i++)
-                path.Points[i] = placement.ToModelPoint(path.Points[i], path.Offset);
-            weld.SeamPath = new(pathId, 1, Array.AsReadOnly(path.Points));
+            var decoded = TableRowIndex.FindUnique(polygons, pathId) is { } polygon
+                ? ReadThreePointSeamPath(polygon)
+                : WeldSeamPathReader.Read(polygons[pathId]);
+            if (decoded is { } path)
+            {
+                WeldFrame placement = frame ?? WeldFrame.Read(origin, coords, basis);
+                for (int i = 0; i < path.Points.Length; i++)
+                    path.Points[i] = placement.ToModelPoint(path.Points[i], path.Offset);
+                weld.SeamPath = new(pathId, 1, Array.AsReadOnly(path.Points));
+            }
         }
 
-        ModelWeldSegment? ReadSegment(TableRow row, int pointStride)
+        ModelWeldSegment? ReadSegment(TableRow row, int endSlot)
         {
             WeldFrame placement = frame ??= WeldFrame.Read(origin, coords, basis);
-            ModelVector3D start = placement.ToModelPoint(ReadLocalPoint(row, CoordinateOffset), row.Offset + 1);
-            ModelVector3D end = placement.ToModelPoint(ReadLocalPoint(row, CoordinateOffset + pointStride), row.Offset + 1);
+            ModelVector3D start = placement.ToModelPoint(ReadLocalPoint(row, 0), row.Offset + 1);
+            ModelVector3D end = placement.ToModelPoint(ReadLocalPoint(row, endSlot), row.Offset + 1);
             return start != end ? new ModelWeldSegment(start, end) : null;
         }
+    }
+
+    private static (ModelVector3D[] Points, long Offset)? ReadThreePointSeamPath(TableRow polygon)
+    {
+        ReadOnlySpan<byte> body = polygon.Body.Span;
+        if (Bytes.I32(body, 4) != 0 || Bytes.I32(body, 8) != 7 || Bytes.I32(body, 12) != 1)
+            return null;
+
+        var first = ReadLocalPoint(polygon, 0);
+        var second = ReadLocalPoint(polygon, 3);
+        var last = ReadLocalPoint(polygon, 6);
+        return first == second && first == last ? null : ([first, second, last], polygon.Offset + 1);
     }
 
     private static bool IsStraightReference(ReadOnlySpan<byte> body) =>
         Bytes.I32(body, 4) == 0 && Bytes.I32(body, 8) == 2 && Bytes.I32(body, 12) == StraightReferenceFormat;
 
-    private static ModelVector3D ReadLocalPoint(TableRow row, int offset)
+    private static ModelVector3D ReadLocalPoint(TableRow row, int slot)
     {
         const int axisStride = CoordinateCapacity * sizeof(double);
+        int offset = CoordinateOffset + slot * sizeof(double);
         return new(ReadCoordinate(row, offset), ReadCoordinate(row, offset + axisStride),
             ReadCoordinate(row, offset + 2 * axisStride));
     }

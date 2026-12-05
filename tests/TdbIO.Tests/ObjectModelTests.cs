@@ -646,6 +646,51 @@ public class ObjectModelTests
     }
 
     [Theory]
+    [InlineData(4)]
+    [InlineData(9)]
+    [InlineData(double.NaN)]
+    public void ReadsThreeWeldPointsFromTheirAxisColumns(double finalZ)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var baseline = WeldSegmentSections(2, 40003, false, 2);
+        ModelVector3D[] local = [new(2, 3, 4), new(7, -8, 6), new(2, 3, finalZ)];
+        var polygon = MakeRow(256, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 201);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 7);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[24..], 500);
+            for (int i = 0; i < local.Length; i++)
+            {
+                int slot = 16 + i * 3 * sizeof(double);
+                BinaryPrimitives.WriteDoubleLittleEndian(body[slot..], local[i].X);
+                BinaryPrimitives.WriteDoubleLittleEndian(body[(slot + 80)..], local[i].Y);
+                BinaryPrimitives.WriteDoubleLittleEndian(body[(slot + 160)..], local[i].Z);
+            }
+        });
+        var link = MakeRow(60, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 202);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], 40001);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 100);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 201);
+        });
+        TableSection[] sections = [.. baseline, MakeSection(256, 43, polygon), MakeSection(60, 16, link)];
+        if (!double.IsFinite(finalZ))
+        {
+            var error = Assert.Throws<InvalidDataException>(() => ModelBuilder.BuildFromSections(doc, sections));
+            Assert.Equal(polygon.Offset + 225, error.Data[FormatError.OffsetKey]);
+            return;
+        }
+
+        var weld = Assert.Single(ModelBuilder.BuildFromSections(doc, sections).Welds);
+        Assert.NotNull(weld.ReferenceSegment);
+        var path = Assert.IsType<ModelWeldSeamPath>(weld.SeamPath);
+        Assert.Equal((201, 1), (path.RecordId, path.SeamCode));
+        Assert.Equal([new(104, 202, 303), new(106, 207, 292), new(100 + finalZ, 202, 303)], path.Points);
+    }
+
+    [Theory]
     [InlineData(3, true)]
     [InlineData(6, true)]
     [InlineData(3, false)]

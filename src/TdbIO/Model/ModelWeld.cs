@@ -57,7 +57,7 @@ public sealed class ModelWeld : ModelObject
     /// <summary>The stored straight seam spans in relationship order.</summary>
     public IReadOnlyList<ModelWeldSeamSegment> SeamSegments { get; internal set; } = [];
 
-    /// <summary>The decoded multi-point seam path, when stored in a supported pair of polygon records.</summary>
+    /// <summary>The decoded multi-point seam path, when stored in a supported polygon format.</summary>
     public ModelWeldSeamPath? SeamPath { get; internal set; }
 
     /// <inheritdoc/>
@@ -75,8 +75,8 @@ public readonly record struct ModelWeldSegment(ModelVector3D Start, ModelVector3
 /// <param name="Segment">The endpoints in model millimetres.</param>
 public readonly record struct ModelWeldSeamSegment(int RecordId, int SeamCode, ModelWeldSegment Segment);
 
-/// <summary>The ordered points of a seam path stored in two weld polygon records.</summary>
-/// <param name="RecordId">The table 43 identifier shared by the two records.</param>
+/// <summary>The ordered points of a seam path stored in the weld polygon table.</summary>
+/// <param name="RecordId">The table 43 polygon identifier.</param>
 /// <param name="SeamCode">The saved seam selector code.</param>
 /// <param name="Points">The path in model millimetres, including the saved final point.</param>
 public sealed record ModelWeldSeamPath(int RecordId, int SeamCode, IReadOnlyList<ModelVector3D> Points);
