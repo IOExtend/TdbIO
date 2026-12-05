@@ -70,7 +70,8 @@ color-by-class rows apply throughout that export. Visibility codes from 0 to 10
 set the opacity from 0% to 100% in 10-point increments. Objects hidden by the
 representation retain their properties and have no drawable geometry. A row
 with visibility В«As isВ» is ignored. A row with color В«As isВ» can set opacity
-and let a lower matching row determine the color.
+and let a lower matching row determine the color. An unsupported color uses the
+object's default color and still applies the saved opacity.
 
 ## Model history
 

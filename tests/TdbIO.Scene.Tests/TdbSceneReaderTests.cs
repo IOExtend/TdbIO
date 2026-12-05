@@ -49,10 +49,12 @@ public sealed partial class TdbSceneReaderTests
         Assert.Empty(result.Diagnostics);
     }
 
-    [Fact]
-    public void HiddenRepresentationKeepsElementsWithoutDrawableGeometryEvenWithTransparentParts()
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(60, true)]
+    public void HiddenRepresentationKeepsElementsWithoutDrawableGeometryEvenWithTransparentParts(int color, bool warning)
     {
-        var representation = ReadRepresentation(-1, 0, -1, 10);
+        var representation = ReadRepresentation(color, 0, -1, 10);
         var result = TdbSceneReader.Read(CreateModelWithBoltPassages(), new()
         {
             ObjectRepresentation = representation,
@@ -64,23 +66,42 @@ public sealed partial class TdbSceneReaderTests
         Assert.Empty(result.Document.Instances);
         Assert.Empty(result.Document.Geometries);
         Assert.Equal(0, result.ElementsWithGeometry);
-        Assert.Empty(result.Diagnostics);
+        Assert.Equal(warning, result.Diagnostics.Any(d => d.Code == "representation-unsupported"));
     }
 
-    private static ObjectRepresentationDocument ReadRepresentation(int color, int visibility, int red, int lowerVisibility)
+    [Theory]
+    [InlineData(60, -1, null)]
+    [InlineData(-1, 224, "PROPERTY")]
+    public void UnsupportedColorKeepsTheDefaultColorAndAppliesTheSavedOpacity(int colorCode, int red, string? attribute)
+    {
+        var model = CreateModelWithBoltPassages();
+        var baseline = TdbSceneReader.Read(model);
+        var representation = ReadRepresentation(colorCode, 3, red, 10, attribute);
+        var result = TdbSceneReader.Read(model, new() { ObjectRepresentation = representation });
+
+        Assert.Equal(baseline.Document.Materials.Select(material => material.Color with { A = 77 }),
+            result.Document.Materials.Select(material => material.Color));
+        var bolt = Assert.Single(result.Document.Elements, element => element.SourceId == "bolt:201");
+        var instance = Assert.Single(result.Document.Instances, item => item.ElementId == bolt.Id);
+        Assert.Equal(new RgbaColor(0, 0, 255, 77), instance.Color);
+        Assert.Equal("representation-unsupported", Assert.Single(result.Diagnostics).Code);
+    }
+
+    private static ObjectRepresentationDocument ReadRepresentation(int color, int visibility, int red, int lowerVisibility,
+        string? attribute = null)
     {
         string text = FormattableString.Invariant($$"""
             REPRESENTATIONS
             {
             Version= 1.04
             Count= 2
-            {{Row(color, visibility, red)}}
+            {{Row(color, visibility, red, attribute)}}
             {{Row(12345, lowerVisibility, 42)}}
             }
             """);
         return ObjectRepresentationDocument.Create(Encoding.ASCII.GetBytes(text), null);
 
-        static string Row(int color, int visibility, int red) => FormattableString.Invariant($$"""
+        static string Row(int color, int visibility, int red, string? attribute = null) => FormattableString.Invariant($$"""
             SECTION_UTILITY_LIMITS
             {
             0
@@ -96,7 +117,7 @@ public sealed partial class TdbSceneReaderTests
             }
             SECTION_OBJECT_REP_BY_ATTRIBUTE
             {
-            (SETTING NOT DEFINED)
+            {{attribute ?? "(SETTING NOT DEFINED)"}}
             }
             SECTION_OBJECT_REP_RGB_VALUE
             {

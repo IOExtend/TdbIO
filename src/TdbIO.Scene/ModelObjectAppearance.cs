@@ -15,13 +15,13 @@ internal readonly record struct ModelObjectAppearance(RgbaColor? Color, byte Opa
         if (options.ObjectRepresentation is not { } document) return null;
 
         var rules = new List<(Predicate<ModelObject>? Group, RgbaColor? Color, byte Opacity, bool KeepColor)>();
+        bool hasUnsupportedColor = false;
         foreach (var rule in document.Rules)
         {
             // Tekla ignores the whole row when its visibility is As is.
             if (rule.VisibilityCode == -1) continue;
-            if (rule.Opacity is not byte opacity || rule.AttributeName is not null ||
-                (rule.Rgb is null && rule.ColorCode is not (-2 or -1)))
-                return Unsupported("The saved object representation contains unsupported color or visibility settings.");
+            if (rule.Opacity is not byte opacity)
+                return Unsupported("The saved object representation contains unsupported visibility settings.");
 
             Predicate<ModelObject>? group = null;
             if (rule.GroupName != "All")
@@ -31,9 +31,14 @@ internal readonly record struct ModelObjectAppearance(RgbaColor? Color, byte Opa
                     return Unsupported("The saved object representation refers to an unavailable or unsupported object group.");
             }
 
-            RgbaColor? color = rule.Rgb is { } rgb ? new RgbaColor(rgb.Red, rgb.Green, rgb.Blue) : null;
-            rules.Add((group, color, opacity, color is null && rule.ColorCode == -1));
+            bool usesAttribute = rule.AttributeName is not null;
+            RgbaColor? color = !usesAttribute && rule.Rgb is { } rgb ? new RgbaColor(rgb.Red, rgb.Green, rgb.Blue) : null;
+            hasUnsupportedColor |= usesAttribute || (color is null && rule.ColorCode is not (-2 or -1));
+            rules.Add((group, color, opacity, !usesAttribute && color is null && rule.ColorCode == -1));
         }
+        if (hasUnsupportedColor)
+            diagnostics.Add(new(SceneSeverity.Warning, "representation-unsupported",
+                "The saved object representation contains unsupported color settings. Affected objects use their default color."));
 
         return item =>
         {

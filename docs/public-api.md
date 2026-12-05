@@ -1708,9 +1708,11 @@ their exact name. `ObjectRepresentationRule.Opacity` converts visibility codes
 0 through 10 to 8-bit alpha. It returns null for В«As isВ» and unsupported codes.
 The earliest matching rule with an explicit visibility sets opacity. Color comes
 from the first matching row that specifies it among rows with explicit visibility.
-Supported colors are explicit RGB and color by class. When a required setting or
-group cannot be applied, the scene keeps its default appearance and reports a
-warning. `TransparentParts` sets the opacity of parts with drawable geometry.
+Supported colors are explicit RGB and color by class. For an unsupported color,
+the scene uses the object's default color, applies the saved opacity and reports a
+warning. An unsupported visibility code or required group leaves the scene's
+default appearance in effect. `TransparentParts` sets the opacity of parts with
+drawable geometry.
 
 See the [Tekla representation settings](https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings).
 
