@@ -17,7 +17,7 @@ internal static partial class ConvexPrismCuts
             var bore = sweeps[group[member]];
             for (int i = index + 1; i < sweeps.Count; i++)
             {
-                if (consumed.Contains(i) || group.Contains(i)) continue;
+                if (consumed.Contains(i) || group.Contains(i) || sweeps[i].RequiresBentPlateCutter) continue;
                 if (first.SharesFaces(sweeps[i]) && bore.Overlaps(sweeps[i])) group.Add(i);
             }
         }
@@ -64,9 +64,11 @@ internal static partial class ConvexPrismCuts
     }
 
     private readonly record struct BoltSweep(Vector3d Start, Vector3d End, Vector3d Axis, Vector3d X, Vector3d Y,
-        Vector3d Extension = default)
+        Vector3d Extension = default, Vector3d? ExtendedEnd = null, bool AtBentPlateCrease = false)
     {
         private const double Tolerance = BoltHoleOutline.FaceToleranceMetres;
+
+        internal bool RequiresBentPlateCutter => AtBentPlateCrease || ExtendedEnd.HasValue;
 
         internal bool IsNormal => Math.Abs(Vector3d.Dot(X, Axis)) <= Tolerance &&
             Math.Abs(Vector3d.Dot(Y, Axis)) <= Tolerance;

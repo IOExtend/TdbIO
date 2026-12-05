@@ -8,9 +8,12 @@ public enum ModelBoltPassageSource
 
     /// <summary>The segment was resolved as part of a split-plate layout.</summary>
     SplitPlate,
+
+    /// <summary>The nominal leg boundaries of a slot whose axis reaches the interior of a bent plate crease.</summary>
+    BentPlateCrease,
 }
 
-/// <summary>A resolved material interval along one point of a stored bolt pattern.</summary>
+/// <summary>A resolved interval along one point of a stored bolt pattern.</summary>
 /// <param name="PatternPointIndex">The zero-based index of the stored bolt pattern point.</param>
 /// <param name="Part">The linked part crossed by the bolt.</param>
 /// <param name="First">The first endpoint in model millimetres.</param>

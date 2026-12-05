@@ -13,6 +13,8 @@ public readonly record struct ModelBoltPenetration(ModelBoltHole First, ModelBol
 
     /// <summary>The second boundary in the bolt group's local coordinates, when the reference axis is resolved.</summary>
     public ModelVector3D? SecondLocalPoint { get; internal init; }
+
+    internal double? ExtendedExitZ { get; init; }
 }
 
 /// <summary>The segment of an individual bolt axis through a base plate, in model millimetres.</summary>

@@ -11,6 +11,14 @@ namespace TdbIO;
 public readonly record struct BoltHoleSettingsRow(int Id, int TypeCode, float LongHoleX, float LongHoleY,
     int Raw16, int Raw20, int Raw24)
 {
+    internal bool TryGetCenteredSlot(out bool alongX, out double extension)
+    {
+        alongX = LongHoleX > 0 && LongHoleY == 0;
+        extension = alongX ? LongHoleX : LongHoleY;
+        return this is { Id: > 0, TypeCode: 0, Raw16: 0, Raw20: 0, Raw24: 0 } &&
+            (alongX || LongHoleY > 0 && LongHoleX == 0) && double.IsFinite(extension);
+    }
+
     /// <summary>The table key.</summary>
     public const int TableKey = 152;
 

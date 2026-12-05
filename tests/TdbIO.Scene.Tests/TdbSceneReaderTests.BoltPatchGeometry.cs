@@ -50,10 +50,13 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(85, false, true)]
-    [InlineData(85, true, true)]
-    [InlineData(3, false, false)]
-    public void CutsOnlyTheSavedDepthWhenTwoSlotsCrossTheInsideCrease(double station, bool reverse, bool crossesCrease)
+    [InlineData(85, false, true, 0)]
+    [InlineData(85, true, true, 0)]
+    [InlineData(3, false, false, 0)]
+    [InlineData(90, false, true, 2)]
+    [InlineData(90, true, false, 2)]
+    public void CutsOnlyTheSavedDepthWhenTwoSlotsCrossTheInsideCrease(double station, bool reverse, bool cuts,
+        double extraDepth)
     {
         var part = Assert.Single(SinglePartModel("BPL10X100", null, null).Parts);
         var plate = Assert.IsType<ModelBentPlateGeometry>(Internal.BentPlateReader.Read(
@@ -71,15 +74,20 @@ public sealed partial class TdbSceneReaderTests
             ModelVector3D outside = new(station, y, 0);
             ModelVector3D inside = new(station, y, 10);
             var passage = new ModelBoltPassage(i, part, reverse ? inside : outside, reverse ? outside : inside,
-                ModelBoltPassageSource.BaseGeometry);
-            return new ModelBoltSlotRim(passage, new(3, 0, 0), new(0, 3, 0), new(4, 0, 0));
+                extraDepth > 0 ? ModelBoltPassageSource.BentPlateCrease : ModelBoltPassageSource.BaseGeometry);
+            return extraDepth == 0 ? new ModelBoltSlotRim(passage, new(3, 0, 0), new(0, 3, 0), new(4, 0, 0)) :
+                new(passage, new(0, 3, 0), new(3, 0, 0), new(0, 4, 0))
+                {
+                    ExtendedCutEnd = (reverse ? outside : inside) with { Z = reverse ? -extraDepth : 10 + extraDepth },
+                };
         }).ToArray();
         var cut = ConvexPrismCuts.ApplyBoltHoles(mesh, [], section: null, slots, plate);
 
         const double radius = 0.003;
         double slotArea = 12 * radius * radius * Math.Sin(Math.Tau / 24) + 2 * radius * 0.008;
         double removed = original - ClosedVolume(cut, -Vector3d.UnitZ);
-        double expected = crossesCrease ? 2 * slotArea * 0.01 : 0;
+        // Beyond the nominal depth, the second leg occupies exactly half the slot at x = 90 mm.
+        double expected = cuts ? 2 * slotArea * (0.01 + extraDepth * 0.001 / 2) : 0;
         Assert.InRange(removed, expected - 1e-10, expected + 1e-10);
 
         static Vector3d Metres(ModelVector3D point) => new(point.X * 0.001, point.Y * 0.001, point.Z * 0.001);
