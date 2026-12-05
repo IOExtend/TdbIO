@@ -24,13 +24,17 @@ internal static class CenteredPlateMesh
                 mesh = ExtrusionMesh.Create(id, top, bottom, normal);
             }
         }
-        if (mesh is not null && Math.Abs(normal.Z) >= 1 - 1e-10 &&
-            operations.Any(op => op.IsPolygonalContourCut ||
-                (op.Operand.CenteredPlateGeometry is null && op.ResolveContourCutGeometry(catalog) is not null)) &&
-            ParallelPrismCuts.TryApply(mesh, operations, catalog, out var layered, throughCutsApplied))
+        if (mesh is not null && operations.Count != 0 && Math.Abs(normal.Z) >= 1 - 1e-10)
         {
-            mesh = layered;
-            return true;
+            // Keep the through-cut boundary rules for explicit plate operands when adding pockets.
+            bool allowFullDepthFallback = operations.Any(op => op.IsPolygonalContourCut ||
+                (op.Operand.CenteredPlateGeometry is null && op.ResolveContourCutGeometry(catalog) is not null));
+            if (ParallelPrismCuts.TryApply(mesh, operations, catalog, out var layered, throughCutsApplied,
+                partialDepthOnly: !allowFullDepthFallback))
+            {
+                mesh = layered;
+                return true;
+            }
         }
         return throughCutsApplied || mesh is not null;
     }

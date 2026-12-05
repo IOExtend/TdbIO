@@ -11,7 +11,8 @@ internal static class ParallelPrismCuts
     private const double HeightTolerance = 1e-8;
 
     internal static bool TryApply(SceneGeometry source, IReadOnlyList<ModelPartGeometryOperation> operations,
-        ProfileCatalogDocument? catalog, out SceneGeometry? result, bool throughCutsApplied = false)
+        ProfileCatalogDocument? catalog, out SceneGeometry? result, bool throughCutsApplied = false,
+        bool partialDepthOnly = false)
     {
         result = null;
         if (operations.Count == 0)
@@ -35,6 +36,7 @@ internal static class ParallelPrismCuts
                 continue;
             if (low - bottom <= HeightTolerance) low = bottom;
             if (top - high <= HeightTolerance) high = top;
+            if (partialDepthOnly && low == bottom && high == top) continue;
             var normal = new Vector3d(cutter.Normal.X, cutter.Normal.Y, cutter.Normal.Z);
             var boundary = CenteredPlateMesh.SampleBoundary(cutter.PositiveFace, cutter.Arcs, normal, cutter.Thickness / 2);
             if (grid.Project(boundary) is not { } path)

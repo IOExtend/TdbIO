@@ -1932,7 +1932,7 @@ public sealed partial class TdbSceneReaderTests
     [InlineData(0, 20, -4, 9, false, 2900)]
     [InlineData(-5, 10, -4, 9, false, 3050)]
     [InlineData(-15, 0, -4, 9, false, 3200)]
-    [InlineData(10, 20, -4, 4, false, 3200)]
+    [InlineData(10, 20, -4, 5, false, 3200)]
     [InlineData(10, 20, -4, 9, true, 2900)]
     public void ClipsEdgeNotchesAndUnionsOverlappingThroughCuts(int left, int right, int bottom, int top,
         bool overlap, int remainingArea)
@@ -2377,24 +2377,32 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(solidVolume - pockets * pocketVolume, ClosedVolume(mesh), 12);
     }
 
-    [Fact]
-    public void AppliesAShallowLayerAfterAThroughCutOnAPlate()
+    [Theory]
+    [InlineData(70, 120, false, false, 0.0364)]
+    [InlineData(-20, 30, false, false, 0.0364)]
+    [InlineData(70, 120, true, false, 0.0296)]
+    [InlineData(70, 120, true, true, 0.0296)]
+    public void AppliesAShallowContourCutOnAPlate(int bottom, int top, bool throughCut, bool polygonal, double volume)
     {
         ModelVector3D[] lower = [new(0, -200, 0), new(1000, -200, 0), new(1000, 200, 0), new(0, 200, 0)];
         var plate = new ModelPlateGeometry(100, new(0, 0, 1), lower,
             lower.Select(p => p with { Z = 100 }).ToArray());
         var first = RectangularPrismWithCut(200, 600, 0, -10, 110, numeric: false);
-        var second = RectangularPrismWithCut(400, 800, 100, 70, 120, numeric: false);
-        var model = PlateWithCuts(plate, first.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!,
-            second.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!);
+        var second = RectangularPrismWithCut(400, 800, 100, bottom, top, numeric: false);
+        var shallowGeometry = second.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!;
+        var model = throughCut
+            ? PlateWithCuts(plate, first.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!, shallowGeometry)
+            : PlateWithCuts(plate, shallowGeometry);
         var part = model.Parts[0];
-        var shallow = part.GeometryOperations[1];
-        var polygonalOperand = SinglePartModel("BL50", null, null, type: 11,
-            plate: shallow.Operand.CenteredPlateGeometry).Parts[0];
-        part.GeometryOperations = [part.GeometryOperations[0], shallow with { Operand = polygonalOperand }];
+        if (polygonal)
+        {
+            var shallow = part.GeometryOperations[1];
+            var operand = SinglePartModel("BL50", null, null, type: 11, plate: shallowGeometry).Parts[0];
+            part.GeometryOperations = [part.GeometryOperations[0], shallow with { Operand = operand }];
+        }
         var result = TdbSceneReader.Read(model);
         Assert.Equal(1, result.CenteredPlateCount);
-        Assert.Equal(0.0296, ClosedVolume(Assert.Single(result.Document.Geometries)), 12);
+        Assert.Equal(volume, ClosedVolume(Assert.Single(result.Document.Geometries)), 12);
     }
 
     [Fact]

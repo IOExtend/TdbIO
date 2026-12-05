@@ -37,6 +37,7 @@ API between minor releases.
 - Straight two-bar reinforcement groups with a centered reference path use both stored lateral stations.
 - Radial hooked reinforcement groups include the final station next to the straight continuation.
 - Plane cuts of centered plates use the stored circular edges to locate crossings on both faces.
+- Shallow contour cuts in horizontal centered plates use the resolved operand geometry regardless of its profile name.
 - Tapered pockets remain visible when the first triangulation of their shared clipped face fails.
 
 - DB1 resolves the parts joined by each weld from the saved relationship rows. Parts and native JSON include the corresponding weld links.
