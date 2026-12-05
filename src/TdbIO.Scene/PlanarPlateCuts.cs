@@ -13,7 +13,7 @@ internal static partial class PlanarPlateCuts
 
     // A successful result with no mesh means the cuts removed the entire plate.
     internal static bool TryCreate(int id, ModelPlateGeometry plate, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
-        IReadOnlyList<ModelPartGeometryOperation> operations, out SceneGeometry? mesh)
+        IReadOnlyList<ModelPartGeometryOperation> operations, ProfileCatalogDocument? catalog, out SceneGeometry? mesh)
     {
         mesh = null;
         Vector3d along = Vector3d.Cross(Vector3d.Cross(normal, top[1] - top[0]), normal);
@@ -26,7 +26,7 @@ internal static partial class PlanarPlateCuts
         var footprints = new List<Footprint>();
         foreach (var operation in operations)
         {
-            if (operation.ResolvePlateThroughCutGeometry(plate) is { } cut)
+            if (operation.ResolvePlateThroughCutGeometry(plate, catalog) is { } cut)
                 footprints.Add(new(cut.PositiveFaceContour.Select(Metres).ToArray(),
                     cut.InPlaneShiftToNegativeFace is { } shift ? Metres(shift) : null));
         }

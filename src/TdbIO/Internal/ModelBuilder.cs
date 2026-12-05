@@ -1117,6 +1117,10 @@ internal static class ModelBuilder
 
         if (!CenteredPlateReader.HasSupportedPositioning(row.Body.Span))
         {
+            if (obj.Type == 11 && attributes is { ObjType: 11, FormType: 2, Profile: "" } &&
+                CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double toolThickness))
+                return (null, CenteredPlateReader.ReadEdgeReferencedPlate(toolThickness, basis, points, row.Body.Span, start, end));
+
             if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 2, Profile: "PL" } &&
                 CenteredPlateReader.TryReadThickness(parameters.AsSpan(), out double positionedThickness))
                 return (CenteredPlateReader.ReadShiftedDepthPlate(positionedThickness, basis, points, row.Body.Span, start) ??

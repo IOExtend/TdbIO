@@ -27,7 +27,7 @@ internal static class ParallelPrismCuts
                 continue;
             double a = cutter.NegativeFace[0].Z * SectionExtrusionFrame.MetresPerMillimetre;
             double b = cutter.PositiveFace[0].Z * SectionExtrusionFrame.MetresPerMillimetre;
-            if (throughCutsApplied && operation.Operand.CenteredPlateGeometry is { Arcs.Count: 0 } &&
+            if (throughCutsApplied && cutter.Arcs.Count == 0 &&
                 Math.Min(a, b) < bottom - HeightTolerance && Math.Max(a, b) > top + HeightTolerance)
                 continue;
             double low = Math.Max(Math.Min(a, b), bottom), high = Math.Min(Math.Max(a, b), top);

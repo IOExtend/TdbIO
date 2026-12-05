@@ -1861,6 +1861,32 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(false, false, 40, 70, 0.04)]
+    [InlineData(true, true, 40, 70, 0.04)]
+    [InlineData(true, false, 40, 70, 0.03808)]
+    [InlineData(true, false, -10, 120, 0.0336)]
+    public void AppliesANumericOpeningToAContourSlab(bool useCatalog, bool collision, double bottom, double top,
+        double volume)
+    {
+        ModelVector3D[] lower = [new(0, -200, 0), new(1000, -200, 0), new(1000, 200, 0), new(0, 200, 0)];
+        var host = new ModelPlateGeometry(100, new(0, 0, 1), lower,
+            lower.Select(p => p with { Z = 100 }).ToArray());
+        var slab = SinglePartModel("PL100", null, null, plate: host);
+        var tool = RectangularPrismWithCut(200, 600, 80, bottom, top, numeric: true, back: -80);
+        string profile = tool.Parts[0].GeometryOperations[0].Operand.Profile;
+        slab.Parts[0].GeometryOperations = tool.Parts[0].GeometryOperations;
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            collision ? [Synthetic.CatalogName(7, Synthetic.Ascii(profile))] : [])));
+        var options = new TdbSceneOptions
+        {
+            ProfileCatalog = useCatalog ? Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) : null,
+        };
+
+        var mesh = Assert.Single(TdbSceneReader.Read(slab, options).Document.Geometries);
+        Assert.Equal(volume, ClosedVolume(mesh), 11);
+    }
+
+    [Theory]
     [InlineData(40, 70, 0.0352)]
     [InlineData(60, 90, 0.0344)]
     public void SubtractsTheUnionOfHorizontalToolsAtTheirOwnDepths(double secondBottom, double secondTop, double volume)

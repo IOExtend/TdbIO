@@ -1189,6 +1189,9 @@ the number gives the thickness in millimetres. Scene and HTML export use the sam
 For a straight-edged form-82 slab with depth code 2 and zero offset, the reader projects local Z
 residuals up to 0.0000001 mm when the K13 reference point confirms the positive face at half a
 thickness from K10. The slab's stored point coordinates remain available in `StoredGeometry`.
+A numeric form-2 contour tool with plane code 1 and depth code 2 uses the saved midplane when
+both K13 reference points match the first edge of its positive face. Horizontal contour slabs
+can subtract these tools at their stored depth.
 
 `ProfileCatalogDocument.TryGetOutline` resolves a supported fixed profile by exact name from
 the supplied version-10 catalogue. `ProfileCatalogOutline` stores the straight outer boundary

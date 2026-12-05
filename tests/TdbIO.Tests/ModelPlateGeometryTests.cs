@@ -313,6 +313,32 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(-6.25, -6.25, 100, false, true)]
+    [InlineData(-6.25, -6.25, 100, true, false)]
+    [InlineData(-6.25, null, 100, false, false)]
+    [InlineData(-6.25, -6.25, 99, false, false)]
+    [InlineData(6.25, 6.25, 100, false, false)]
+    public void ResolvesNumericPlateToolsWithBothPositiveEdgeReferences(
+        double? startOffset, double? endOffset, double endY, bool catalogCollision, bool resolved)
+    {
+        var part = Assert.Single(Open(prefix: "", objType: 11, form: 2, identityType: 11, moved: true, depthMode: 2,
+            referenceOffset: startOffset, endReferenceOffset: endOffset, referenceEndY: endY).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
+            catalogCollision ? [CatalogName(7, Ascii("12.5"))] : [])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.Null(part.GetCenteredPlateGeometry(null));
+        var plate = part.GetCenteredPlateGeometry(catalog);
+        Assert.Equal(resolved, plate is not null);
+        if (plate is not null)
+        {
+            Assert.Equal(new ModelVector3D(16.25, 20, 30), plate.PositiveFace[0]);
+            Assert.Equal(new ModelVector3D(16.25, 100, 30), plate.PositiveFace[1]);
+            Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+        }
+    }
+
+    [Theory]
     [InlineData(11, 2, 0, true)]
     [InlineData(11, 82, 0, false)]
     [InlineData(11, 2, 1, false)]

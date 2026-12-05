@@ -38,10 +38,18 @@ public sealed record ModelPartGeometryOperation(RelationRow Relation, ModelPart 
     /// <param name="plate">The target plate whose face planes are intersected.</param>
     /// <returns>The tool contour and its shift before clipping to the plate perimeter, or null when the
     /// explicitly decoded tool does not cross both face planes.</returns>
-    public ModelPlateThroughCutGeometry? ResolvePlateThroughCutGeometry(ModelPlateGeometry plate)
+    public ModelPlateThroughCutGeometry? ResolvePlateThroughCutGeometry(ModelPlateGeometry plate) =>
+        ResolvePlateThroughCutGeometry(plate, null);
+
+    /// <summary>Intersects a straight-edged contour tool with both face planes of the target plate.</summary>
+    /// <param name="plate">The target plate whose face planes are intersected.</param>
+    /// <param name="profileCatalog">An optional catalog used to resolve an otherwise ambiguous numeric profile.</param>
+    /// <returns>The cut contour and its shift, or null when the tool does not cross both face planes.</returns>
+    public ModelPlateThroughCutGeometry? ResolvePlateThroughCutGeometry(ModelPlateGeometry plate,
+        ProfileCatalogDocument? profileCatalog)
     {
         ArgumentNullException.ThrowIfNull(plate);
-        return ResolveContourCutGeometry() is { Arcs.Count: 0 } cutter
+        return ResolveContourCutGeometry(profileCatalog) is { Arcs.Count: 0 } cutter
             ? Internal.PlateThroughCutReader.Read(plate, cutter)
             : null;
     }
