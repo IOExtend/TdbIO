@@ -2248,6 +2248,52 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0.139, 0.000005)]
+    [InlineData(0.139, -0.000005)]
+    [InlineData(0.140, 0.000006)]
+    [InlineData(0.14, -0.000004)]
+    [InlineData(0.18, 0.00001)]
+    [InlineData(0.18, -0.00001)]
+    [InlineData(0.358, 0.00001)]
+    [InlineData(0.358, -0.00001)]
+    [InlineData(0.0, 0.000006)]
+    [InlineData(0.0, -0.000006)]
+    public void KeepsANearParallelRectangularCutClosed(double angle, double tilt)
+    {
+        var (sin, cos) = Math.SinCos(angle);
+        var origin = new ModelVector3D(1000, 20000, 12000);
+        var direction = new ModelVector3D(cos, sin, 0);
+        var up = new ModelVector3D(0, 0, 1);
+        var frame = new ModelPartFrame(origin, new(3, direction, up));
+        var model = SinglePartModel("5700*200", Point(1, origin), Point(2, At(4300, 0, 0)), type: 2, frame: frame,
+            rectangularSection: new(5700, 200), rectangularPlacement: new(0, 0, 2850, 0));
+        const double length = 3900;
+        var toolOrigin = At(180, 90, 5600);
+        var (toolSin, toolCos) = Math.SinCos(angle + tilt);
+        var toolAxis = new ModelVector3D(toolCos, toolSin, 0);
+        var toolEnd = new ModelVector3D(toolOrigin.X + length * toolAxis.X, toolOrigin.Y + length * toolAxis.Y, toolOrigin.Z);
+        var toolFrame = new ModelPartFrame(toolOrigin, new(6, toolAxis, up));
+        var tool = SinglePartModel("75*20", Point(4, toolOrigin), Point(5, toolEnd), type: 11, frame: toolFrame,
+            rectangularSection: new(75, 20), rectangularPlacement: default(ModelRectangularSectionPlacement));
+        model.Parts[0].GeometryOperations = [new(new(1, 11, 0, 0, "", 0), tool.Parts[0])];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        // A positive tilt sends a triangular portion of the tool outside the panel's side.
+        double outsideArea = 0;
+        if (tilt > 0)
+        {
+            double outsideLength = length - 10 * (1 - Math.Cos(tilt)) / Math.Sin(tilt);
+            outsideArea = outsideLength * outsideLength * Math.Tan(tilt) / 2;
+        }
+        double expected = (4300d * 5700 * 200 - (length * 20 - outsideArea) * 75) / 1e9;
+        Assert.InRange(ClosedVolume(mesh), expected - 2e-8, expected + 2e-8);
+
+        ModelVector3D At(double x, double y, double z) =>
+            new(origin.X + x * cos - y * sin, origin.Y + x * sin + y * cos, origin.Z + z);
+        static ModelPoint Point(int id, ModelVector3D v) => new(id, v.X, v.Y, v.Z);
+    }
+
+    [Theory]
     [InlineData(30, 20)]
     [InlineData(10, 10)]
     public void SubtractsATriangularBevelAcrossTheStoredDepth(double endY, double removedLength)

@@ -94,7 +94,10 @@ placement and nominal dimensions agree with the profile. For parts using rectang
 the catalog supplies height and width when both resolve by exact profile name. The usual
 profile-name estimate applies when no unambiguous pair is available. For straight rectangular members
 with both horizontal and vertical convex contour cuts, the viewer can retry the cuts together when
-applying the vertical cuts to the layered mesh leaves it unchanged.
+applying the vertical cuts to the layered mesh leaves it unchanged. If the first assembly of the
+cut mesh fails, the adapter can join intersection vertices within two nanometres per coordinate and
+triangulate narrow concave facets. It accepts the result only if every directed edge has a matching
+reverse edge.
 
 The parametric `L135×85×10` section with a supported placement uses a 15 mm root radius and straight toes.
 A matching catalog definition supplies its own radii.

@@ -6,6 +6,7 @@ internal static class ConvexPrismCuts
 {
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
     private const double PlaneTolerance = 1e-9;
+    private const int StitchingTolerance = 2;
 
     internal static SceneGeometry? ApplyThroughContours(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
         ProfileCatalogDocument? catalog)
@@ -153,7 +154,8 @@ internal static class ConvexPrismCuts
             hasWalls |= walls.Count > 0;
         }
         if (!removed && !hasWalls) return true;
-        return TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result);
+        return TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result) ||
+            TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result, weldAdjacentPoints: true);
     }
 
     private static bool SubtractFacet(Facet facet, CutPlane[] planes, List<Facet> outside, bool removeSharedWall,
@@ -228,7 +230,8 @@ internal static class ConvexPrismCuts
         return polygon.Count >= 3 ? polygon.ToArray() : null;
     }
 
-    private static bool TryAssemble(int id, Vector3d origin, IReadOnlyList<Facet> facets, out SceneGeometry? mesh)
+    private static bool TryAssemble(int id, Vector3d origin, IReadOnlyList<Facet> facets, out SceneGeometry? mesh,
+        bool weldAdjacentPoints = false)
     {
         const double grid = 1_000_000_000;
         const double maximum = 1e14;
@@ -250,12 +253,32 @@ internal static class ConvexPrismCuts
         }
 
         GridPoint[] nodes = rings.SelectMany(ring => ring.Points).Distinct().ToArray();
+        if (weldAdjacentPoints)
+        {
+            var replacements = FindAdjacentPoints(nodes);
+            if (replacements.Count == 0) return false;
+            nodes = nodes.Where(point => !replacements.ContainsKey(point)).ToArray();
+            for (int i = 0; i < rings.Count; i++)
+            {
+                var (points, normal) = rings[i];
+                var reduced = new List<GridPoint>(points.Length);
+                foreach (GridPoint original in points)
+                {
+                    GridPoint point = replacements.GetValueOrDefault(original, original);
+                    if (reduced.Count == 0 || reduced[^1] != point) reduced.Add(point);
+                }
+                if (reduced.Count > 1 && reduced[0] == reduced[^1]) reduced.RemoveAt(reduced.Count - 1);
+                rings[i] = (reduced.ToArray(), normal);
+            }
+        }
+
         var vertices = new List<Vector3d>();
         var normals = new List<Vector3d>();
         var indices = new List<int>();
         var edges = new HashSet<(Vector3d Start, Vector3d End)>();
         foreach (var (ring, normal) in rings)
         {
+            if (ring.Length < 3) continue;
             var boundary = new List<Vector3d>();
             for (int i = 0; i < ring.Length; i++)
             {
@@ -274,10 +297,21 @@ internal static class ConvexPrismCuts
             }
             Vector3d center = boundary.Aggregate(Vector3d.Zero, (sum, p) => sum + (p - boundary[0])) *
                 (1.0 / boundary.Count) + boundary[0];
+            if (weldAdjacentPoints && Enumerable.Range(0, boundary.Count)
+                .Any(i => !HasPositiveArea(center, boundary[i], boundary[(i + 1) % boundary.Count], normal)))
+            {
+                if (PlateBoundaryTriangulation.Triangulate(boundary.ToArray(), normal, out int winding) is not { } triangles ||
+                    winding != 1)
+                    return false;
+                for (int i = 0; i < triangles.Length; i += 3)
+                    if (!AddTriangle(boundary[triangles[i]], boundary[triangles[i + 1]], boundary[triangles[i + 2]], normal))
+                        return false;
+                continue;
+            }
             for (int i = 0; i < boundary.Count; i++)
                 if (!AddTriangle(center, boundary[i], boundary[(i + 1) % boundary.Count], normal)) return false;
         }
-        if (!edges.All(edge => edges.Contains((edge.End, edge.Start))))
+        if ((weldAdjacentPoints && indices.Count == 0) || !edges.All(edge => edges.Contains((edge.End, edge.Start))))
             return false;
         mesh = indices.Count == 0 ? null : new SceneGeometry
         {
@@ -291,9 +325,12 @@ internal static class ConvexPrismCuts
 
         Vector3d Lift(GridPoint p) => origin + new Vector3d(p.X / grid, p.Y / grid, p.Z / grid);
 
+        static bool HasPositiveArea(Vector3d a, Vector3d b, Vector3d c, Vector3d normal) =>
+            Vector3d.Dot(Vector3d.Cross(b - a, c - a), normal) > 0;
+
         bool AddTriangle(Vector3d a, Vector3d b, Vector3d c, Vector3d normal)
         {
-            if (!(Vector3d.Dot(Vector3d.Cross(b - a, c - a), normal) > 0) ||
+            if (!HasPositiveArea(a, b, c, normal) ||
                 !edges.Add((a, b)) || !edges.Add((b, c)) || !edges.Add((c, a)))
                 return false;
             int first = vertices.Count;
@@ -301,6 +338,34 @@ internal static class ConvexPrismCuts
             normals.AddRange([normal, normal, normal]);
             indices.AddRange([first, first + 1, first + 2]);
             return true;
+        }
+    }
+
+    private static Dictionary<GridPoint, GridPoint> FindAdjacentPoints(IEnumerable<GridPoint> nodes)
+    {
+        // Independently clipped edges can place the same intersection a few grid cells apart.
+        // Map directly to a retained point so a chain of close points cannot move distant vertices together.
+        var retained = new HashSet<GridPoint>();
+        var replacements = new Dictionary<GridPoint, GridPoint>();
+        foreach (GridPoint point in nodes.OrderBy(p => p.X).ThenBy(p => p.Y).ThenBy(p => p.Z))
+        {
+            if (FindRetained(point) is { } neighbor)
+                replacements.Add(point, neighbor);
+            else
+                retained.Add(point);
+        }
+        return replacements;
+
+        GridPoint? FindRetained(GridPoint point)
+        {
+            for (int x = -StitchingTolerance; x <= 0; x++)
+            for (int y = -StitchingTolerance; y <= StitchingTolerance; y++)
+            for (int z = -StitchingTolerance; z <= StitchingTolerance; z++)
+            {
+                var candidate = new GridPoint(point.X + x, point.Y + y, point.Z + z);
+                if (retained.Contains(candidate)) return candidate;
+            }
+            return null;
         }
     }
 
@@ -321,8 +386,8 @@ internal static class ConvexPrismCuts
     {
         GridPoint d = b - a;
         Int128 length = d.Dot(d);
-        // Edges clipped independently can differ from their supporting line by a grid unit after snapping.
-        long tolerance = 2 * (Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z));
+        // Edges clipped independently can differ from their supporting line after snapping.
+        long tolerance = StitchingTolerance * (Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z));
         var between = new List<(GridPoint Point, Int128 Station)>();
         foreach (GridPoint p in nodes)
         {
