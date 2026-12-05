@@ -80,6 +80,7 @@ offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved pene
 `WeldModelReader` reads weld objects, seam attributes and their shared reference text.
 `AssemblyModelReader` resolves assembly objects and their saved numbering.
 `AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
+`ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows.
 The model types for these entities live under `src/TdbIO/Model`. `TeklaModel`
