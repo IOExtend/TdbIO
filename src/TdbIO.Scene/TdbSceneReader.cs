@@ -139,7 +139,7 @@ public static partial class TdbSceneReader
         var boltGeometries = options.GenerateGeometry
             ? model.Bolts.ToDictionary(bolt => bolt.Id, bolt => bolt.ResolveHoleGeometry(options.ProfileCatalog))
             : null;
-        var plateBoltRims = boltGeometries?.Values.SelectMany(BoltHoleOutline.ReadPairedPlateRims)
+        var boltRimsByPart = boltGeometries?.Values.SelectMany(BoltHoleOutline.ReadPairedRims)
             .ToLookup(rim => rim.Passage.Part.Id);
         var weldElements = new List<(long ElementId, ModelWeld Weld)>();
         var coordinateWeldElements = new List<(long ElementId, ModelWeld Weld, ModelWeldSegment Segment)>();
@@ -350,7 +350,7 @@ public static partial class TdbSceneReader
             }
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, part.PlaneOperations,
-                    options.ProfileCatalog, plateBoltRims?[part.Id] ?? [], out var plateMesh))
+                    options.ProfileCatalog, boltRimsByPart?[part.Id] ?? [], out var plateMesh))
             {
                 if (plateMesh is not null && AddSolidGeometry(plateMesh))
                     centeredPlateCount++;
@@ -473,7 +473,7 @@ public static partial class TdbSceneReader
             bool AddSectionGeometry(SceneGeometry geometry)
             {
                 SectionEndFittings.Apply(geometry, part);
-                return AddSolidGeometry(geometry, applyContourCuts: true);
+                return AddSolidGeometry(geometry, applyContourCuts: true, applyBoltHoles: true);
             }
 
             bool AddRectangularGeometry(SceneGeometry geometry)
@@ -497,10 +497,11 @@ public static partial class TdbSceneReader
                     }
                     geometry = trimmed;
                 }
-                return AddSolidGeometry(geometry, applyTaperedCuts: part.Subtype == 0);
+                return AddSolidGeometry(geometry, applyTaperedCuts: part.Subtype == 0, applyBoltHoles: true);
             }
 
-            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false, bool applyContourCuts = false)
+            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false, bool applyContourCuts = false,
+                bool applyBoltHoles = false)
             {
                 if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
                     return false;
@@ -513,6 +514,8 @@ public static partial class TdbSceneReader
                 if (applyTaperedCuts)
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
                 cut = ConvexPrismCuts.ApplyRoundPolybeamCuts(cut, part.GeometryOperations);
+                if (applyBoltHoles && boltRimsByPart?[part.Id] is { } rims)
+                    cut = ConvexPrismCuts.ApplyBoltHoles(cut, rims);
                 AddGeometry(cut);
                 return true;
             }

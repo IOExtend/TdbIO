@@ -13,7 +13,8 @@ Build settings shared by every project live in `Directory.Build.props`; the SDK 
 None for the core engine (`TdbIO`). The engine library references no external packages and contains no third-party code.
 `TdbIO.Scene` references `IOScene` `[0.1.2, 0.2.0-0.0)` as the neutral scene contract and depends on exactly the
 version of `TdbIO` it ships with. It uses [Clipper2](https://www.nuget.org/packages/Clipper2/2.0.0) `2.0.0` internally
-for polygon difference and triangulation of cut plates.
+for polygon difference and triangulation of cut plates. It uses [LibTessDotNet](https://www.nuget.org/packages/LibTessDotNet/1.1.15)
+`1.1.15` to triangulate the planar face patches around round bolt openings.
 `TdbIO.Cli` references `TdbIO.Scene` and `IOViewer` `0.4.4`. The standalone HTML
 viewer displays the exported bolt passages as line geometry.
 The tool is the only production project that combines the adapter with the viewer.

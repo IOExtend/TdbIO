@@ -1,12 +1,13 @@
 using Clipper2Lib;
 using IOScene;
+using LibTessDotNet;
 
 namespace TdbIO.Scene;
 
 internal static class PolygonCapTriangulation
 {
     internal static int[]? TriangulateCap(Paths64 rings, Int128 remainingArea, bool useDelaunay = false,
-        bool allowSharedVertices = false)
+        bool allowSharedVertices = false, bool tessellate = false)
     {
         var nodes = new Dictionary<Point64, int>();
         int index = 0;
@@ -18,7 +19,24 @@ internal static class PolygonCapTriangulation
         var edges = new HashSet<(int Start, int End)>();
         var indices = new List<int>();
         Int128 capArea = 0;
-        if (rings.Count == 1 && !useDelaunay)
+        if (tessellate)
+        {
+            // Retain the integer boundary IDs and validate the result on the original grid.
+            var tess = new Tess();
+            foreach (var ring in rings)
+                tess.AddContour(ring.Select(point => new ContourVertex(new Vec3(point.X, point.Y, 0), point)).ToArray());
+            tess.Tessellate(WindingRule.NonZero, ElementType.Polygons, 3, normal: new Vec3(0, 0, 1));
+            for (int i = 0; i < tess.Elements.Length; i += 3)
+            {
+                int a = tess.Elements[i], b = tess.Elements[i + 1], c = tess.Elements[i + 2];
+                if ((uint)a >= (uint)tess.VertexCount || (uint)b >= (uint)tess.VertexCount ||
+                    (uint)c >= (uint)tess.VertexCount ||
+                    tess.Vertices[a].Data is not Point64 p || tess.Vertices[b].Data is not Point64 q ||
+                    tess.Vertices[c].Data is not Point64 r || !AddTriangle(p, q, r))
+                    return null;
+            }
+        }
+        else if (rings.Count == 1 && !useDelaunay)
         {
             // Use bounded ear clipping for a simple ring, including nearly collinear grid edges.
             Path64 ring = rings[0];

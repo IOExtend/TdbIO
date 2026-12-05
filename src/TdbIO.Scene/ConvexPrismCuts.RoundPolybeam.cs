@@ -20,13 +20,18 @@ internal static partial class ConvexPrismCuts
 
     private static SceneGeometry? SubtractOpenRoundSweep(SceneGeometry mesh, ModelRoundPolybeamCutGeometry tool)
     {
-        if (mesh.Normals is not { } normals || ReadSweepRings(tool) is not { } sweep)
-            return null;
+        return ReadSweepRings(tool) is { } sweep
+            ? SubtractRoundSweep(mesh, sweep.Rings, sweep.StartDirection, sweep.EndDirection, requireThrough: false)
+            : null;
+    }
 
-        var (rings, startDirection, endDirection) = sweep;
+    private static SceneGeometry? SubtractRoundSweep(SceneGeometry mesh, Vector3d[][] rings,
+        Vector3d startDirection, Vector3d endDirection, bool requireThrough)
+    {
+        if (mesh.Normals is not { } normals) return null;
         var start = FindOpeningPatch(mesh, rings[0], startDirection);
         var end = FindOpeningPatch(mesh, rings[^1], endDirection);
-        if (start is null && end is null) return null;
+        if ((start is null && end is null) || (requireThrough && (start is null || end is null))) return null;
         if (start is not null) rings[0] = start.Ring;
         if (end is not null) rings[^1] = end.Ring;
 
@@ -53,11 +58,22 @@ internal static partial class ConvexPrismCuts
         {
             var a = rings[i - 1];
             var b = rings[i];
-            for (int j = 0; j < SweepRingSize; j++)
+            for (int j = 0; j < a.Length; j++)
             {
-                int next = (j + 1) % SweepRingSize;
-                AppendTriangle(a[j], b[next], a[next]);
-                AppendTriangle(a[j], b[j], b[next]);
+                int next = (j + 1) % a.Length;
+                if (rings.Length == 2)
+                {
+                    var normal = Vector3d.Cross(b[next] - a[j], a[next] - a[j]).Normalized();
+                    int first = vertices.Count;
+                    vertices.AddRange([a[j], b[j], b[next], a[next]]);
+                    vertexNormals.AddRange([normal, normal, normal, normal]);
+                    indices.AddRange([first, first + 2, first + 3, first, first + 1, first + 2]);
+                }
+                else
+                {
+                    AppendTriangle(a[j], b[next], a[next]);
+                    AppendTriangle(a[j], b[j], b[next]);
+                }
             }
         }
         if (start is null) AppendBlindEnd(rings[0], reverse: false);
@@ -71,7 +87,7 @@ internal static partial class ConvexPrismCuts
         };
 
         bool AppendPatch(OpeningPatch? patch) => patch is null || PlaneCutCap.AppendOpeningPatch(patch.Points,
-            patch.Normal, patch.Boundary, vertices, vertexNormals, indices);
+            patch.Normal, patch.Boundary, vertices, vertexNormals, indices, tessellate: requireThrough);
 
         void AppendBlindEnd(Vector3d[] ring, bool reverse)
         {
@@ -150,6 +166,9 @@ internal static partial class ConvexPrismCuts
         for (int i = 0; i < mesh.Indices.Count; i += 3)
         {
             var (a, b, c) = VerticesOf(mesh, i);
+            if (!ContainsNear(center.X, a.X, b.X, c.X) || !ContainsNear(center.Y, a.Y, b.Y, c.Y) ||
+                !ContainsNear(center.Z, a.Z, b.Z, c.Z))
+                continue;
             var normal = Vector3d.Cross(b - a, c - a).Normalized();
             if (Vector3d.Dot(normal, capNormal) < 1 - 1e-8) continue;
             double distance = Vector3d.Dot(center - a, normal);
@@ -203,6 +222,10 @@ internal static partial class ConvexPrismCuts
             points.Add(point);
             return id;
         }
+
+        static bool ContainsNear(double value, double a, double b, double c) =>
+            value >= Math.Min(a, Math.Min(b, c)) - EndPlaneTolerance &&
+            value <= Math.Max(a, Math.Max(b, c)) + EndPlaneTolerance;
     }
 
     private static bool MeetsConvexFootprint(Vector3d a, Vector3d b, Vector3d[] ring, Vector3d normal)
@@ -226,11 +249,11 @@ internal static partial class ConvexPrismCuts
             var a = rings[band - 1];
             var b = rings[band];
             Vector3d center = (CenterOf(a) + CenterOf(b)) * 0.5;
-            var planes = new CutPlane[SweepRingSize + 2];
+            var planes = new CutPlane[a.Length + 2];
             planes[^2] = BandPlane(a[0], a[1], a[2]);
             planes[^1] = BandPlane(b[0], b[1], b[2]);
-            for (int i = 0; i < SweepRingSize; i++)
-                planes[i] = BandPlane(a[i], a[(i + 1) % SweepRingSize], b[i]);
+            for (int i = 0; i < a.Length; i++)
+                planes[i] = BandPlane(a[i], a[(i + 1) % a.Length], b[i]);
             if (planes.Any(plane => plane.Normal == Vector3d.Zero ||
                 a.Any(point => plane.Distance(point) > 0) || b.Any(point => plane.Distance(point) > 0)))
                 return true;
