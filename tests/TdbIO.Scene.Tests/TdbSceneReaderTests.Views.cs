@@ -172,13 +172,17 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
-    public void UsesComponentVisibilityForDirectChildrenOfDecodedConnections()
+    public void UsesComponentVisibilityForObjectsInDecodedComponentHierarchies()
     {
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));
         var connection = new ModelConnection(new ObjectRow(Id: 9, ParentId: 9, AssemblyId: 0,
             Guid: Guid.Empty, Type: 3, Subtype: 0, ExternalType: Guid.Empty, Mask1: 0, Mask2: 0, ObjFlag: 0,
             OwnerId: 0, PrivilegeId: 0), 1, 101, null, null);
-        var componentWeld = new ModelWeld(1, Guid.Empty, 13, 0, 1, 9, null, 0)
+        var group = new ModelObject(8, Guid.Empty, 4, 0, 1, 9, null);
+        var macro = new ModelMacroComponent(new ObjectRow(Id: 10, ParentId: 0, AssemblyId: 0,
+            Guid: Guid.Empty, Type: 4, Subtype: 0, ExternalType: Guid.Empty, Mask1: 0, Mask2: 0, ObjFlag: 0,
+            OwnerId: 0, PrivilegeId: 0), 1, 30_000_076, 897, null, null);
+        var componentWeld = new ModelWeld(1, Guid.Empty, 13, 0, 1, 8, null, 0)
         {
             ReferenceSegment = new(new(0, 0, 0), new(1000, 0, 0)),
         };
@@ -186,8 +190,12 @@ public sealed partial class TdbSceneReaderTests
         {
             ReferenceSegment = new(new(0, 100, 0), new(1000, 100, 0)),
         };
-        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [componentWeld, otherWeld],
-            [componentWeld, otherWeld, connection]);
+        var macroWeld = new ModelWeld(3, Guid.Empty, 13, 0, 1, 10, null, 0)
+        {
+            ReferenceSegment = new(new(0, 200, 0), new(1000, 200, 0)),
+        };
+        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [componentWeld, otherWeld, macroWeld],
+            [componentWeld, otherWeld, macroWeld, group, connection, macro]);
         var modelOnly = new ModelViewRow(27, "Model welds", 2000, 500, new(1, 0, 0), new(0, 0, 1),
             new(1, 0, 0), new(0, 1, 1), new(0, 0, 0), new(10000, 6000, 8000))
         {
@@ -197,7 +205,8 @@ public sealed partial class TdbSceneReaderTests
         var result = TdbSceneReader.Read(model, new TdbSceneOptions { ModelViews = [modelOnly, componentsOn] });
 
         var child = Assert.Single(result.Document.Elements, element => element.SourceId == "weld:1");
-        Assert.Equal([child.Id], result.ViewpointHiddenElements["27"]);
+        var macroChild = Assert.Single(result.Document.Elements, element => element.SourceId == "weld:3");
+        Assert.Equal([child.Id, macroChild.Id], result.ViewpointHiddenElements["27"]);
         Assert.Empty(result.ViewpointHiddenElements["28"]);
     }
 

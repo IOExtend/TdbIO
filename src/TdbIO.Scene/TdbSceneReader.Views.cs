@@ -97,10 +97,9 @@ public static partial class TdbSceneReader
 
     private static ModelViewObjectTypes VisibleTypes(ModelObject item, TeklaModel model, ModelViewVisibility visibility)
     {
-        if (item.ParentId is int parent && parent != item.Id && model.FindConnection(parent) is not null)
-            return visibility.InsideComponents;
-
-        return visibility.ModelObjects | visibility.InsideComponents;
+        return model.FindOwningComponent(item.Id) is not null
+            ? visibility.InsideComponents
+            : visibility.ModelObjects | visibility.InsideComponents;
     }
 
     private static ModelViewObjectTypes GetVisibilityType(ModelObject item) => item switch

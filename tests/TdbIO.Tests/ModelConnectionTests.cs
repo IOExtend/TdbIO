@@ -40,10 +40,59 @@ public sealed class ModelConnectionTests
         });
     }
 
-    private static byte[] Object(int id, int type)
+    [Fact]
+    public void ResolvesMacroComponentsAndNearestOwnersThroughUnclassifiedGroups()
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1],
+                (4, Object(10, 3), 1, 2),
+                (4, Object(20, 4, 10), 1, 2),
+                (4, Object(21, 4), 1, 2),
+                (4, Object(22, 4, 20), 1, 2),
+                (4, Object(23, 11, 22), 1, 2),
+                (4, Object(24, 4), 1, 2),
+                (4, Object(25, 4), 1, 2),
+                (4, Object(26, 4, 27), 1, 2),
+                (4, Object(27, 4, 26), 1, 2),
+                (4, Object(28, 4, 28), 1, 2),
+                (4, Object(29, 4, 99), 1, 2)),
+            Db1Section(6, 104, [1], (4, Connection(10, 101), 1, 2)),
+            Db1Section(37, 36, [1],
+                (4, Macro(20, 30_000_076, 896), 1, 2),
+                (4, Macro(21, 30_000_075, 897), 1, 2),
+                (4, Macro(22, -1, 897), 1, 2),
+                (4, Macro(24, 30_000_076, 1920), 1, 2),
+                (4, Macro(25, 30_000_075, 897), 1, 2),
+                (4, Macro(25, 30_000_076, 897), 1, 2))));
+
+        var model = document.ReadModel();
+        Assert.Equal([30_000_076, 30_000_075], model.MacroComponents.Select(component => component.StoredComponentCode));
+        var macro = Assert.IsType<ModelMacroComponent>(model.FindMacroComponent(20));
+        Assert.Equal(896, macro.Field20);
+        Assert.Equal(new ModelObject(20, Guid.Empty, 4, 0, 0, 10, null).IfcGuid, macro.IfcGuid);
+        Assert.Same(macro, model.FindOwningComponent(22));
+        Assert.Same(macro, model.FindOwningComponent(23));
+        Assert.Same(model.FindConnection(10), model.FindOwningComponent(20));
+        Assert.All(new[] { 22, 24, 25 }, id => Assert.Null(model.FindMacroComponent(id)));
+        Assert.All(new[] { 21, 24, 25, 26, 27, 28, 29, 99 }, id => Assert.Null(model.FindOwningComponent(id)));
+    }
+
+    private static byte[] Macro(int id, int code, int field20)
+    {
+        var body = new byte[36];
+        BinaryPrimitives.WriteInt32LittleEndian(body, id);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 4);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(16), code);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(20), field20);
+        return body;
+    }
+
+    private static byte[] Object(int id, int type, int parentId = 0)
     {
         var body = new byte[72];
         BinaryPrimitives.WriteInt32LittleEndian(body, id);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), parentId);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(28), type);
         return body;
     }

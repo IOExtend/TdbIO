@@ -82,7 +82,9 @@ offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved pene
 `Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
 `AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
 `ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
-`ModelObjectReader` resolves remaining native objects, including table 6 connections and stored reinforcement numbering.
+`ModelObjectReader` resolves remaining native objects and stored reinforcement numbering.
+`ComponentModelReader` recognizes table 6 connections and supported table 37 macro records.
+`ComponentOwnership` resolves the native parent chains used for component visibility.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows.
 The model types for these entities live under `src/TdbIO/Model`. `TeklaModel`

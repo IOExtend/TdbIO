@@ -14,7 +14,7 @@ internal static class ModelObjectReader
             reinforcementNumbering[row.Id] = row;
         }
 
-        var connectionRows = TableRowIndex.Create(sections, ModelConnection.TableKey, ModelConnection.RowSize);
+        var components = new ComponentModelReader(sections);
         var remainingObjectsById = new Dictionary<int, ModelObject>();
         foreach (var o in objectRows)
         {
@@ -30,15 +30,9 @@ internal static class ModelObjectReader
                     NumericAttributeOffsets = numericOffsets,
                 };
             }
-            else if (o is { Type: ModelConnection.TypeCode, Subtype: 0 } &&
-                TableRowIndex.FindUnique(connectionRows, o.Id) is { } connection &&
-                Bytes.I32(connection.Body.Span, 4) == ModelConnection.TypeCode)
+            else if (components.Read(o, phase, strAttrs, numAttrs, numericOffsets) is { } component)
             {
-                int number = Bytes.I32(connection.Body.Span, 8);
-                remainingObjectsById[o.Id] = new ModelConnection(o, phase, number, strAttrs, numAttrs)
-                {
-                    NumericAttributeOffsets = numericOffsets,
-                };
+                remainingObjectsById[o.Id] = component;
             }
             else if (o is { Type: ModelGeneratedReinforcementGroup.TypeCode, Subtype: 0 })
             {

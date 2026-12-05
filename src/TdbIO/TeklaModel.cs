@@ -13,6 +13,7 @@ public sealed partial class TeklaModel
     private readonly Dictionary<int, ModelPart> _partsById;
     private readonly Dictionary<int, ModelBolt> _boltsById;
     private readonly Dictionary<int, ModelWeld> _weldsById;
+    private readonly Lazy<IReadOnlyDictionary<int, ModelObject?>> _componentOwners;
     private readonly Lazy<ILookup<int, Db1AttributeReference>> _attributeReferences;
     private readonly Lazy<ILookup<int, Db1NumberingReference>> _numberingReferences;
     private readonly Lazy<ILookup<int, Db1ModificationEvent>> _modificationEvents;
@@ -71,6 +72,8 @@ public sealed partial class TeklaModel
                 _objectsByGuid[obj.Guid] = obj;
         }
 
+        _componentOwners = new(() => Internal.ComponentOwnership.Resolve(_objectsById));
+
         _assembliesById = new(Assemblies.Count);
         foreach (var a in Assemblies) _assembliesById[a.Id] = a;
 
@@ -127,6 +130,9 @@ public sealed partial class TeklaModel
     /// <summary>The connections whose active table 6 records resolve uniquely, in object order.</summary>
     public IReadOnlyList<ModelConnection> Connections { get; internal init; } = [];
 
+    /// <summary>The macro components with a recognized active table 37 record, in object order.</summary>
+    public IReadOnlyList<ModelMacroComponent> MacroComponents { get; internal init; } = [];
+
     /// <summary>All active reinforcement objects in the model.</summary>
     public IReadOnlyList<ModelReinforcement> Reinforcements { get; internal init; } = [];
 
@@ -168,6 +174,17 @@ public sealed partial class TeklaModel
 
     /// <summary>Finds a decoded connection by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelConnection? FindConnection(int id) => FindObject(id) as ModelConnection;
+
+    /// <summary>Finds a decoded macro component by its integer identifier, or returns <c>null</c> if not found.</summary>
+    public ModelMacroComponent? FindMacroComponent(int id) => FindObject(id) as ModelMacroComponent;
+
+    /// <summary>Finds the nearest decoded connection or macro component in the object's saved parent chain.</summary>
+    /// <returns>The distinct ancestor, or null when none can be resolved.</returns>
+    public ModelObject? FindOwningComponent(int id)
+    {
+        var owner = _componentOwners.Value.GetValueOrDefault(id);
+        return owner?.Id == id ? null : owner;
+    }
 
     /// <summary>Finds an assembly by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelAssembly? FindAssembly(int id) => _assembliesById.GetValueOrDefault(id);

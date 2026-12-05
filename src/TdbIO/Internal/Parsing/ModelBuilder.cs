@@ -105,6 +105,7 @@ internal static class ModelBuilder
         {
             PlaneOperations = planeOperations,
             Connections = remainingObjectsById.Values.OfType<ModelConnection>().ToList().AsReadOnly(),
+            MacroComponents = remainingObjectsById.Values.OfType<ModelMacroComponent>().ToList().AsReadOnly(),
             Reinforcements = reinforcements.AsReadOnly(),
             ReinforcementSplices = reinforcementSplices.AsReadOnly(),
             GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),
