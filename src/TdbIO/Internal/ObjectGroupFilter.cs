@@ -41,14 +41,7 @@ internal static class ObjectGroupFilter
     {
         if (ReadValues(rule.Value) is not { } values) return null;
         if (rule is { Category: "co_object", Property: "proOBJECT_TYPE" })
-        {
-            if (rule.Comparison is not ("==" or "!=") ||
-                values.Any(value => value is not ("albl_Part" or "albl_Assembly")))
-                return null;
-            bool part = values.Contains("albl_Part"), assembly = values.Contains("albl_Assembly");
-            return obj => ((part && obj is ModelPart { IsCuttingOperand: false }) ||
-                           (assembly && obj is ModelAssembly)) == (rule.Comparison == "==");
-        }
+            return ObjectTypeRule(rule.Comparison, values);
 
         Func<ModelObject, double?>? number = (rule.Category, rule.Property) switch
         {
@@ -85,6 +78,31 @@ internal static class ObjectGroupFilter
         return obj => property(obj) is { } value
             ? patterns.Any(pattern => pattern.IsMatch(value)) != exclude
             : rule.Category == "TemplateCategory" ? null : false;
+    }
+
+    private static Func<ModelObject, bool?>? ObjectTypeRule(string comparison, string[] values)
+    {
+        if (comparison is not ("==" or "!=")) return null;
+
+        var matches = new List<Predicate<ModelObject>>(values.Length);
+        foreach (string value in values)
+        {
+            Predicate<ModelObject>? match = value switch
+            {
+                "albl_Part" => obj => obj is ModelPart { IsCuttingOperand: false },
+                "albl_Assembly" => obj => obj is ModelAssembly,
+                "albl_BoltGroup" => obj => obj is ModelBolt,
+                "albl_Weld" => obj => obj is ModelWeld,
+                "albl_Reinforcement_bar" => obj => obj is ModelReinforcement or ModelGeneratedReinforcementGroup,
+                "albl_Pour_object" => obj => obj is ModelPourObject,
+                _ => null,
+            };
+            if (match is null) return null;
+            matches.Add(match);
+        }
+
+        bool include = comparison == "==";
+        return obj => matches.Exists(match => match(obj)) == include;
     }
 
     private static Func<ModelObject, bool?>? NumericRule(Func<ModelObject, double?> property, string operation, string[] values)

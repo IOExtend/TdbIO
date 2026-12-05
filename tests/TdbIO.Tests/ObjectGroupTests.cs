@@ -117,6 +117,31 @@ public class ObjectGroupTests
         Assert.False(predicate(Part("plate", "P100*10", 3)));
     }
 
+    [Theory]
+    [InlineData("==", false)]
+    [InlineData("!=", true)]
+    public void MatchesSavedObjectTypesForNativePartsBoltsWeldsAndReinforcement(string comparison, bool exclude)
+    {
+        var bar = new ModelReinforcement(default, 1, null, null, null);
+        var generatedGroup = new ModelGeneratedReinforcementGroup(default, 1, null, null);
+        var bolt = new ModelBolt(1, Guid.Empty, 9, 0, 1, null, null, null, null, [], []);
+        var weld = new ModelWeld(2, Guid.Empty, 13, 0, 1, null, null, 0);
+        var pour = new ModelPourObject(default, 1, null, null);
+        var part = Part("BEAM", "box", 1);
+        var cuttingOperand = Part("CUT", "box", 1);
+        cuttingOperand.IsCuttingOperand = true;
+
+        var rule = Rule("co_object", "proOBJECT_TYPE", comparison,
+            "albl_Reinforcement_bar albl_BoltGroup albl_Weld albl_Pour_object albl_Part");
+        var predicate = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([rule]));
+
+        Assert.All(new ModelObject[] { bar, generatedGroup, bolt, weld, pour, part },
+            item => Assert.Equal(!exclude, predicate(item)));
+        Assert.Equal(exclude, predicate(cuttingOperand));
+        Assert.Equal(exclude, predicate(new ModelObject(3, Guid.Empty, 1, 0, 1, null, null)));
+        Assert.Null(Internal.ObjectGroupFilter.Compile([rule with { Value = "albl_Reinforcement_bar unknown" }]));
+    }
+
     [Fact]
     public void PreservesUnresolvedTemplateValuesButHonorsDefiniteExclusions()
     {
