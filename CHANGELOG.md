@@ -17,6 +17,7 @@ API between minor releases.
 
 ### Fixed
 
+- DB1 table and text section readers skip the validated id map before looking for section markers.
 - DB1 reads each part's class from its stored text. Scene JSON and HTML use the Tekla class palette, including its cycle for classes above 14.
 
 ## [0.2.0] - 2026-12-05

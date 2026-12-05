@@ -27,11 +27,11 @@ internal static class TextSectionReader
     /// <summary>True when <paramref name="data"/> begins with the signature of a text section.</summary>
     public static bool StartsSection(ReadOnlySpan<byte> data) => data.StartsWith(Signature);
 
-    /// <summary>Every text section in file order.</summary>
-    public static IReadOnlyList<TextSection> ReadAll(ReadOnlyMemory<byte> payload)
+    /// <summary>Every text section at or after <paramref name="start"/>, in file order.</summary>
+    public static IReadOnlyList<TextSection> ReadAll(ReadOnlyMemory<byte> payload, int start = 0)
     {
         var sections = new List<TextSection>();
-        int from = 0;
+        int from = start;
         while (from < payload.Length)
         {
             int found = payload.Span[from..].IndexOf(Signature);

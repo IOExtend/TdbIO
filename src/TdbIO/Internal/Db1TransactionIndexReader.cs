@@ -2,10 +2,9 @@ namespace TdbIO.Internal;
 
 internal static class Db1TransactionIndexReader
 {
-    internal static Db1TransactionIndex Read(ReadOnlySpan<byte> payload, long offset, IReadOnlyList<IdMapEntry> idMap)
+    internal static Db1TransactionIndex Read(ReadOnlySpan<byte> payload, long offset, long end, IReadOnlyList<IdMapEntry> idMap)
     {
         int idMapCount = idMap.Count;
-        long end = SectionWalker.FindTransactionIndexEnd(payload);
         // The id-map reader already checked the first word (5).
         Bytes.Need(offset, 8, end, "transaction index header");
         uint count = Bytes.U32(payload, offset + 4);

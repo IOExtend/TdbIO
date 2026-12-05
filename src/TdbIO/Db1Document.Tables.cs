@@ -12,7 +12,7 @@ public sealed partial class Db1Document
     /// <exception cref="InvalidDataException">A section is malformed or cut, a section without a key follows one with a key,
     /// or bytes are left after the last section. The message names the section and the offset.</exception>
     public IReadOnlyList<TableSection> ReadTables() =>
-        SectionWalker.Walk(Payload, SectionWalker.FindFirstSection(Payload.Span), 0, SectionMode.Db1, null, _textEncoding);
+        SectionWalker.Walk(Payload, SectionWalker.FindFirstSection(Payload.Span, SectionSearchStart), 0, SectionMode.Db1, null, _textEncoding);
 
     /// <summary>Decodes the table sections into a connected, read-only object model of parts, assemblies, bolts, welds and attributes.</summary>
     /// <returns>A new <see cref="TeklaModel"/> representing the decoded model object graph.</returns>
@@ -21,21 +21,21 @@ public sealed partial class Db1Document
     /// <summary>Reads saved project information from the supported table 34 layouts.</summary>
     /// <returns>The project information, or null when the active row is missing or ambiguous.</returns>
     /// <exception cref="InvalidDataException">The model tables or project text cannot be read.</exception>
-    public Db1ProjectInfo? ReadProjectInfo() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+    public Db1ProjectInfo? ReadProjectInfo() => HoldsOnlyTextSections()
         ? null
         : Db1ProjectInfoReader.Read(Payload.Span, ReadTables());
 
     /// <summary>Reads active base points from the supported table 130 layout.</summary>
     /// <returns>The saved base points in file order.</returns>
     /// <exception cref="InvalidDataException">The tables or base point data cannot be read.</exception>
-    public IReadOnlyList<Db1BasePoint> ReadBasePoints() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+    public IReadOnlyList<Db1BasePoint> ReadBasePoints() => HoldsOnlyTextSections()
         ? []
         : Db1BasePointReader.Read(Payload, ReadTables());
 
     /// <summary>Reads active external model references from the supported table 55 layout.</summary>
     /// <returns>The references in file order, including entries with unresolved object or placement links.</returns>
     /// <exception cref="InvalidDataException">The tables or reference model data cannot be read.</exception>
-    public IReadOnlyList<Db1ReferenceModel> ReadReferenceModels() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+    public IReadOnlyList<Db1ReferenceModel> ReadReferenceModels() => HoldsOnlyTextSections()
         ? []
         : Db1ReferenceModelReader.Read(Payload.Span, ReadTables());
 
@@ -43,44 +43,44 @@ public sealed partial class Db1Document
     /// <returns>The identities in table 75 order.</returns>
     /// <exception cref="InvalidDataException">The tables or a stored IFC GlobalId cannot be read.</exception>
     public IReadOnlyList<Db1ReferenceModelObjectIdentity> ReadReferenceModelObjectIdentities() =>
-        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ReferenceModelReader.ReadObjectIdentities(ReadTables());
+        HoldsOnlyTextSections() ? [] : Db1ReferenceModelReader.ReadObjectIdentities(ReadTables());
 
     /// <summary>Reads saved revisions from the lists of the active external model references.</summary>
     /// <returns>The revisions in reference model and stored list order.</returns>
     /// <exception cref="InvalidDataException">A revision or its list cannot be read or resolved uniquely.</exception>
     public IEnumerable<Db1ReferenceModelRevision> ReadReferenceModelRevisions() =>
-        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ReferenceModelReader.ReadRevisions(Payload, ReadTables());
+        HoldsOnlyTextSections() ? [] : Db1ReferenceModelReader.ReadRevisions(Payload, ReadTables());
 
     /// <summary>Reads active attribute references from tables 38 and 39 and resolves their names.</summary>
     /// <param name="schema">An optional schema from the model's environment database, used as an additional source of names.</param>
     /// <returns>The references in file order, including those without a resolved name or value row.</returns>
     /// <exception cref="InvalidDataException">The model tables or an attribute name cannot be read.</exception>
     public IEnumerable<Db1AttributeReference> ReadAttributeReferences(DbvAttributeSchema? schema = null) =>
-        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1AttributeReferenceReader.Read(Payload, ReadTables(), schema);
+        HoldsOnlyTextSections() ? [] : Db1AttributeReferenceReader.Read(Payload, ReadTables(), schema);
 
     /// <summary>Reads stored object numbering associations from table 105, including superseded rows.</summary>
     /// <returns>The associations in file order with the source identity and active numbering entry when each resolves uniquely.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
     public IEnumerable<Db1NumberingReference> ReadNumberingReferences() =>
-        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1NumberingReferenceReader.Read(ReadTables());
+        HoldsOnlyTextSections() ? [] : Db1NumberingReferenceReader.Read(ReadTables());
 
     /// <summary>Reads saved table 132 modification events, including superseded rows.</summary>
     /// <returns>The events in file order with their supported object and dependency references.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
     public IEnumerable<Db1ModificationEvent> ReadModificationEvents() =>
-        SectionWalker.HoldsOnlyTextSections(Payload.Span) ? [] : Db1ModificationEventReader.Read(ReadTables());
+        HoldsOnlyTextSections() ? [] : Db1ModificationEventReader.Read(ReadTables());
 
     /// <summary>Reads saved phase definitions from the supported unkeyed section layout.</summary>
     /// <returns>The definitions in file order, including superseded rows.</returns>
     /// <exception cref="InvalidDataException">The model tables or phase text cannot be read.</exception>
-    public IEnumerable<Db1PhaseDefinition> ReadPhaseDefinitions() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+    public IEnumerable<Db1PhaseDefinition> ReadPhaseDefinitions() => HoldsOnlyTextSections()
         ? []
         : Db1PhaseDefinitionReader.Read(Payload, ReadTables());
 
     /// <summary>Reads the saved bolt hole snapshots from the 32-byte layout of table 10000212.</summary>
     /// <returns>The snapshots in file order, including superseded rows and identifiers without active model objects.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
-    public IEnumerable<Db1BoltHoleSnapshot> ReadBoltHoleSnapshots() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+    public IEnumerable<Db1BoltHoleSnapshot> ReadBoltHoleSnapshots() => HoldsOnlyTextSections()
         ? []
         : ReadTables().Where(section => section.Key == BoltHoleSnapshotRow.TableKey &&
                 section.RowSize == BoltHoleSnapshotRow.ExpectedRowSize)
@@ -93,7 +93,7 @@ public sealed partial class Db1Document
     public IReadOnlyList<Db1OwnerRecord> ReadOwnerRecords()
     {
         var payload = Payload.Span;
-        if (SectionWalker.HoldsOnlyTextSections(payload)) return [];
+        if (HoldsOnlyTextSections()) return [];
 
         var owners = new List<Db1OwnerRecord>();
         foreach (var section in ReadTables())
@@ -119,7 +119,7 @@ public sealed partial class Db1Document
     public IReadOnlyList<Db1AttributeChoice> ReadAttributeChoices(DbvAttributeSchema schema)
     {
         ArgumentNullException.ThrowIfNull(schema);
-        if (schema.Choices.Count == 0 || SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+        if (schema.Choices.Count == 0 || HoldsOnlyTextSections()) return [];
 
         var sections = ReadTables();
         var definitions = schema.Definitions.GroupBy(definition => definition.Name, StringComparer.Ordinal)
@@ -149,7 +149,7 @@ public sealed partial class Db1Document
     /// <returns>The metadata of each save stamp, or an empty list when the model has no string pool.</returns>
     /// <exception cref="InvalidDataException">The tables are malformed, active pool IDs are ambiguous, or a save-stamp
     /// chain has a missing or cyclic link.</exception>
-    public IReadOnlyList<PoolSaveStamp> ReadPoolSaveStamps() => SectionWalker.HoldsOnlyTextSections(Payload.Span)
+    public IReadOnlyList<PoolSaveStamp> ReadPoolSaveStamps() => HoldsOnlyTextSections()
         ? []
         : new StringPoolReader(ReadTables()).ReadSaveStamps();
 
@@ -162,7 +162,7 @@ public sealed partial class Db1Document
     /// has rows of another size, or a text value of a drawing does not decode.</exception>
     public IReadOnlyList<DrawingRow> ReadDrawings()
     {
-        if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+        if (HoldsOnlyTextSections()) return [];
         var tables = ReadTables().Where(s => s.Key == DrawingRow.TableKey).ToList();
         var section = tables.Find(s => s.RowSize == DrawingRow.ExpectedRowSize);
         if (section is null && tables.Find(s => s.Rows.Count > 0) is { } other)
@@ -201,7 +201,7 @@ public sealed partial class Db1Document
     /// or the coordinate system of a grid plane is missing or ambiguous.</exception>
     public IReadOnlyList<GridPlaneGeometry> ReadGridPlaneGeometry()
     {
-        if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+        if (HoldsOnlyTextSections()) return [];
         var sections = ReadTables();
         TableRow[] labels = ReadActiveTableRows(sections, GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize,
             "grid plane label").ToArray();
@@ -247,7 +247,7 @@ public sealed partial class Db1Document
 
     private IReadOnlyList<T> ReadActiveRows<T>(int key, int expectedSize, string name, Func<TableRow, T> decode)
     {
-        if (SectionWalker.HoldsOnlyTextSections(Payload.Span)) return [];
+        if (HoldsOnlyTextSections()) return [];
 
         return ReadActiveTableRows(ReadTables(), key, expectedSize, name).Select(decode).ToList();
     }
