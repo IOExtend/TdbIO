@@ -27,6 +27,7 @@ internal static partial class ModelJsonWriter
                     foreach (int id in connection.SecondaryObjectIds) writer.WriteNumberValue(id);
                     writer.WriteEndArray();
                 }
+                WriteComponentCoordinateSystem(writer, connection.StoredCoordinateSystem, connection.StoredCoordinateAxes);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -46,9 +47,27 @@ internal static partial class ModelJsonWriter
                 writer.WriteStartArray("inputObjectIds");
                 foreach (int id in macro.InputObjectIds) writer.WriteNumberValue(id);
                 writer.WriteEndArray();
+                WriteComponentCoordinateSystem(writer, macro.StoredCoordinateSystem, macro.StoredCoordinateAxes);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
         }
+    }
+
+    private static void WriteComponentCoordinateSystem(Utf8JsonWriter writer, CoordsysRow? coordinateSystem,
+        CoordsysAxesRow? axes)
+    {
+        if (coordinateSystem is not { } system) return;
+        writer.WriteStartObject("coordinateSystem");
+        writer.WriteNumber("id", system.Id);
+        writer.WriteNumber("axesId", system.AttrId);
+        WriteVector(writer, "origin", new(system.X, system.Y, system.Z));
+        writer.WriteNumber("length", system.Length);
+        if (axes is { } directions)
+        {
+            WriteVector(writer, "firstDirection", directions.FirstDirection);
+            WriteVector(writer, "secondDirection", directions.SecondDirection);
+        }
+        writer.WriteEndObject();
     }
 }

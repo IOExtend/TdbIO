@@ -42,4 +42,10 @@ public sealed class ModelConnection : ModelObject
 
     /// <summary>The secondary objects found in the model, in the order of <see cref="SecondaryObjectIds"/>.</summary>
     public IReadOnlyList<ModelObject> SecondaryObjects { get; internal set; } = [];
+
+    /// <summary>The unique active table 3 record for the connection, when present.</summary>
+    public CoordsysRow? StoredCoordinateSystem { get; internal set; }
+
+    /// <summary>The stored directions from the active table 47 row referenced by the coordinate system, when unique.</summary>
+    public CoordsysAxesRow? StoredCoordinateAxes { get; internal set; }
 }

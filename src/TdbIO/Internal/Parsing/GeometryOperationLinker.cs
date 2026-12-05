@@ -3,14 +3,13 @@ namespace TdbIO.Internal;
 internal static class GeometryOperationLinker
 {
     internal static IReadOnlyList<ModelPlaneOperation> LinkPlanes(IReadOnlyList<TableSection> sections,
-        ILookup<int, TableRow> directions, Func<int, ModelObject?> findObject)
+        ModelCoordinateRows coordinateRows, Func<int, ModelObject?> findObject)
     {
         var rows = ActiveRelations(sections)
             .Where(row => Bytes.I32(row.Body.Span, 4) is 9 or 12)
             .ToArray();
         if (rows.Length == 0) return [];
 
-        var origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
         var operations = new List<ModelPlaneOperation>();
         var byTarget = new Dictionary<ModelObject, List<ModelPlaneOperation>>();
         foreach (var row in rows)
@@ -19,11 +18,11 @@ internal static class GeometryOperationLinker
             if (findObject(relation.Id1) is not { } target) continue;
             target.StoredPlaneOperationCount++;
             if (findObject(relation.Id2) is not { } operand ||
-                operand.Type != relation.Type || TableRowIndex.FindUnique(origins, operand.Id) is not { } origin)
+                operand.Type != relation.Type || TableRowIndex.FindUnique(coordinateRows.Origins, operand.Id) is not { } origin)
                 continue;
 
             CoordsysRow coordinates = origin.AsCoordsys();
-            if (TableRowIndex.FindUnique(directions, coordinates.AttrId) is not { } basis)
+            if (TableRowIndex.FindUnique(coordinateRows.Directions, coordinates.AttrId) is not { } basis)
                 continue;
 
             long bodyOffset = origin.Offset + 1;

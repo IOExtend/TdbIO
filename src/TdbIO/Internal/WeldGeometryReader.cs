@@ -11,7 +11,7 @@ internal static class WeldGeometryReader
     private const int CoordinateOffset = 16;
 
     internal static void Link(IReadOnlyList<TableSection> sections,
-        IReadOnlyList<ModelWeld> welds, ILookup<int, TableRow> directions)
+        IReadOnlyList<ModelWeld> welds, ModelCoordinateRows coordinateRows)
     {
         if (welds.Count == 0) return;
 
@@ -23,14 +23,13 @@ internal static class WeldGeometryReader
         if (relations.Count == 0) return;
 
         var polygons = TableRowIndex.Create(sections, PolygonTableKey, PolygonRowSize);
-        var origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
         foreach (var weld in welds)
         {
-            if (!relations.Contains(weld.Id) || TableRowIndex.FindUnique(origins, weld.Id) is not { } origin)
+            if (!relations.Contains(weld.Id) || TableRowIndex.FindUnique(coordinateRows.Origins, weld.Id) is not { } origin)
                 continue;
 
             CoordsysRow coords = origin.AsCoordsys();
-            if (TableRowIndex.FindUnique(directions, coords.AttrId) is not { } basis)
+            if (TableRowIndex.FindUnique(coordinateRows.Directions, coords.AttrId) is not { } basis)
                 continue;
 
             ReadGeometry(weld, relations[weld.Id], polygons, origin, coords, basis);

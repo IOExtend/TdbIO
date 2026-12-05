@@ -27,4 +27,10 @@ public sealed class ModelMacroComponent : ModelObject
 
     /// <summary>The input objects found in the model, in the same order as their saved references.</summary>
     public IReadOnlyList<ModelObject> InputObjects { get; internal set; } = [];
+
+    /// <summary>The unique active table 3 record for the macro component, when present.</summary>
+    public CoordsysRow? StoredCoordinateSystem { get; internal set; }
+
+    /// <summary>The stored directions from the active table 47 row referenced by the coordinate system, when unique.</summary>
+    public CoordsysAxesRow? StoredCoordinateAxes { get; internal set; }
 }

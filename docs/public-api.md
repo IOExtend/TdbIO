@@ -765,6 +765,12 @@ and the input ID as the second.
 `InputObjects` resolves the IDs present in the model. Native JSON includes these references in the
 optional `connections` and `macroComponents` arrays. Ownership still follows the saved object parent chain.
 
+For a connection or macro component, `StoredCoordinateSystem` exposes the unique active table 3
+record keyed by the object ID. It retains the origin in model millimetres, the stored length and
+the referenced axis ID. `StoredCoordinateAxes` exposes the two stored directions when that ID
+resolves to a unique active table 47 row. Native JSON includes a `coordinateSystem` object with
+the same data. A positioning point referenced from table 6 remains available as `FirstSecondaryPoint`.
+
 Reinforcement uses the same table-1 assembly word for membership. A reinforcement object can be
 the assembly's main object when its ID matches the reference in table 2 and its saved membership
 points to that assembly. `MainObjectId` preserves the reference when it cannot be resolved.

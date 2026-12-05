@@ -42,6 +42,65 @@ public sealed class ModelConnectionTests
     }
 
     [Fact]
+    public void ReadsComponentCoordinateRecordsWithoutReconstructingMissingAxes()
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1],
+                (4, Object(10, 3), 1, 2), (4, Object(11, 3), 1, 2), (4, Object(12, 3), 1, 2),
+                (4, Object(13, 3), 1, 2), (4, Object(20, 4), 1, 2), (4, Object(21, 4), 1, 2)),
+            Db1Section(3, 40, [1],
+                (4, Origin(10, 60, 125), 1, 2), (12, Origin(10, 60, 99), 1, 2),
+                (4, Origin(11, 90, -20), 1, 2), (4, Origin(12, 60, 10), 1, 2), (4, Origin(12, 60, 11), 1, 2),
+                (12, Origin(13, 60, 12), 1, 2), (4, Origin(20, 60, 500), 1, 2), (4, Origin(21, 61, 600), 1, 2)),
+            Db1Section(6, 104, [1],
+                (4, Connection(10, 101), 1, 2), (4, Connection(11, 101), 1, 2), (4, Connection(12, 101), 1, 2),
+                (4, Connection(13, 101), 1, 2)),
+            Db1Section(37, 36, [1], (4, Macro(20, 30_000_076, 897), 1, 2), (4, Macro(21, 30_000_075, 897), 1, 2)),
+            Db1Section(47, 52, [1],
+                (4, Axes(60), 1, 2), (12, Axes(60), 1, 2), (4, Axes(61), 1, 2), (4, Axes(61), 1, 2))));
+
+        var model = document.ReadModel();
+        var connection = Assert.IsType<ModelConnection>(model.FindConnection(10));
+        Assert.Equal(new CoordsysRow(10, 60, 125, -2, 30, 25.4), connection.StoredCoordinateSystem);
+        Assert.Equal(new CoordsysAxesRow(60, new(0, -1, 0), new(0, 0, 1)), connection.StoredCoordinateAxes);
+        Assert.Equal(-20, model.FindConnection(11)?.StoredCoordinateSystem?.X);
+        Assert.Null(model.FindConnection(11)?.StoredCoordinateAxes);
+        Assert.Null(model.FindConnection(12)?.StoredCoordinateSystem);
+        Assert.Null(model.FindConnection(13)?.StoredCoordinateSystem);
+        Assert.Equal(500, model.FindMacroComponent(20)?.StoredCoordinateSystem?.X);
+        Assert.Equal(connection.StoredCoordinateAxes, model.FindMacroComponent(20)?.StoredCoordinateAxes);
+        Assert.Equal(61, model.FindMacroComponent(21)?.StoredCoordinateSystem?.AttrId);
+        Assert.Null(model.FindMacroComponent(21)?.StoredCoordinateAxes);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var system = json.RootElement.GetProperty("connections")[0].GetProperty("coordinateSystem");
+        Assert.Equal(25.4, system.GetProperty("length").GetDouble());
+        Assert.Equal(-1, system.GetProperty("firstDirection").GetProperty("y").GetDouble());
+        var macroSystem = json.RootElement.GetProperty("macroComponents")[1].GetProperty("coordinateSystem");
+        Assert.Equal(61, macroSystem.GetProperty("axesId").GetInt32());
+        Assert.False(macroSystem.TryGetProperty("firstDirection", out _));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReportsTheOffsetOfNonFiniteComponentCoordinates(bool invalidOrigin)
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1], (4, Object(10, 3), 1, 2)),
+            Db1Section(3, 40, [1], (4, Origin(10, 60, invalidOrigin ? double.NaN : 1), 1, 2)),
+            Db1Section(6, 104, [1], (4, Connection(10, 101), 1, 2)),
+            Db1Section(47, 52, [1], (4, Axes(60, invalidOrigin ? -1 : double.PositiveInfinity), 1, 2))));
+
+        var table = document.ReadTables().Single(section => section.Key == (invalidOrigin ? 3 : 47));
+        long expectedOffset = table.Rows[0].Offset + 1 + 8;
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(expectedOffset, error.Data["Offset"]);
+    }
+
+    [Fact]
     public void PreservesAndResolvesSavedConnectionAndMacroInputs()
     {
         var point = new byte[32];
@@ -188,6 +247,27 @@ public sealed class ModelConnectionTests
         Assert.Same(model.FindConnection(10), model.FindOwningComponent(20));
         Assert.All(new[] { 22, 24, 25 }, id => Assert.Null(model.FindMacroComponent(id)));
         Assert.All(new[] { 21, 24, 25, 26, 27, 28, 29, 99 }, id => Assert.Null(model.FindOwningComponent(id)));
+    }
+
+    private static byte[] Origin(int id, int axisId, double x)
+    {
+        var body = new byte[40];
+        BinaryPrimitives.WriteInt32LittleEndian(body, id);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), axisId);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(8), x);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(16), -2);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(24), 30);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(32), 25.4);
+        return body;
+    }
+
+    private static byte[] Axes(int id, double y = -1)
+    {
+        var body = new byte[52];
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(8), y);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(48), id);
+        return body;
     }
 
     private static byte[] Macro(int id, int code, int field20)

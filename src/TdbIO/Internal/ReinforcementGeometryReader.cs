@@ -3,7 +3,7 @@ namespace TdbIO.Internal;
 internal static class ReinforcementGeometryReader
 {
     internal static void Link(IReadOnlyList<TableSection> sections,
-        IReadOnlyList<ModelReinforcement> reinforcements, ILookup<int, TableRow> directions,
+        IReadOnlyList<ModelReinforcement> reinforcements, ModelCoordinateRows coordinateRows,
         IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> points)
     {
         if (reinforcements.Count == 0) return;
@@ -11,7 +11,6 @@ internal static class ReinforcementGeometryReader
             ReinforcementPathReader.DefinitionRowSize);
         if (definitions.Count == 0) return;
 
-        var origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
         var attributes = TableRowIndex.Create(sections, ReinforcementPathReader.AttributeTableKey, ReinforcementPathReader.AttributeRowSize);
         var settings = TableRowIndex.Create(sections, ReinforcementPathReader.SettingsTableKey, ReinforcementPathReader.SettingsRowSize);
         var meshes = TableRowIndex.Create(sections, ReinforcementBentMesh.TableKey, ReinforcementBentMesh.RowSize);
@@ -42,11 +41,11 @@ internal static class ReinforcementGeometryReader
             }
             if (reinforcement.Subtype == 1)
                 reinforcement.Distribution = ReadReinforcementDistribution(definition, attribute, setting, points);
-            if (TableRowIndex.FindUnique(origins, reinforcement.Id) is not { } origin) continue;
+            if (TableRowIndex.FindUnique(coordinateRows.Origins, reinforcement.Id) is not { } origin) continue;
             const int idOffset = ReinforcementPathReader.ReferencePathIdOffset;
             int first = Bytes.I32(definition.Body.Span, idOffset);
             CoordsysRow frame = origin.AsCoordsys();
-            if (first == 0 || TableRowIndex.FindUnique(directions, frame.AttrId) is not { } basis)
+            if (first == 0 || TableRowIndex.FindUnique(coordinateRows.Directions, frame.AttrId) is not { } basis)
                 continue;
 
             var localFrame = ReinforcementPathReader.ReadFrame(frame, origin.Offset + 1, basis);

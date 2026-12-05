@@ -28,7 +28,7 @@ internal static class ModelBuilder
         var points = new Dictionary<int, ModelPoint>(ptRows.Count);
         foreach (var (pt, offset) in ptRows) points[pt.Id] = new ModelPoint(pt.Id, pt.X, pt.Y, pt.Z) { Offset = offset };
 
-        var partAxes = TableRowIndex.Create(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
+        var coordinateRows = new ModelCoordinateRows(sections);
         var geometryPoints = TableRowIndex.Create(sections, GeometryPointListRow.TableKey, GeometryPointListRow.ExpectedRowSize);
         var positioning = TableRowIndex.Create(sections, PositioningRow.TableKey, PositioningRow.ExpectedRowSize);
 
@@ -42,7 +42,7 @@ internal static class ModelBuilder
             objNumberIds, attributes);
 
         var (parts, partsById) = PartModelReader.Read(sections, objects, phases, points, stringPool, objNumberIds,
-            attributes, partAxes, geometryPoints, positioning);
+            attributes, coordinateRows.Directions, geometryPoints, positioning);
         GeometryOperationLinker.LinkSolids(sections, partsById);
 
         var (bolts, boltsById) = BoltModelReader.Read(sections, objects, phases, points, partsById, attributes,
@@ -69,28 +69,29 @@ internal static class ModelBuilder
         }
 
         WeldConnectionReader.Link(sections, weldsById, partsById);
-        WeldGeometryReader.Link(sections, welds, partAxes);
+        WeldGeometryReader.Link(sections, welds, coordinateRows);
         AssemblyMembershipLinker.LinkWelds(assemblies, assembliesById, welds, FindObject);
 
         var connections = remainingObjectsById.Values.OfType<ModelConnection>().ToList();
         var macros = remainingObjectsById.Values.OfType<ModelMacroComponent>().ToList();
         ComponentModelReader.LinkInputs(sections, connections, macros, points, FindObject);
+        ComponentModelReader.LinkCoordinateSystems(coordinateRows, connections, macros);
 
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         AssemblyMembershipLinker.LinkReinforcement(assembliesById, reinforcements);
         ReinforcementRelationshipReader.LinkHosts(sections, reinforcements, FindObject);
         var reinforcementSplices = remainingObjectsById.Values.OfType<ModelReinforcementSplice>().ToList();
         ReinforcementRelationshipReader.LinkSplices(sections, reinforcementSplices, FindObject);
-        var planeOperations = GeometryOperationLinker.LinkPlanes(sections, partAxes, FindObject);
+        var planeOperations = GeometryOperationLinker.LinkPlanes(sections, coordinateRows, FindObject);
         var reinforcementValues = TableRowIndex.Create(sections, ReinforcementPathReader.PointTableKey,
             ReinforcementPathReader.PointRowSize);
-        ReinforcementGeometryReader.Link(sections, reinforcements, partAxes, stringPool, reinforcementValues);
-        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, partAxes,
+        ReinforcementGeometryReader.Link(sections, reinforcements, coordinateRows, stringPool, reinforcementValues);
+        ReinforcementSubtype9Reader.Link(sections, reinforcements, stringPool, geometryPoints, coordinateRows,
             reinforcementValues, FindObject);
         var rebarLegSurfaces = remainingObjectsById.Values.OfType<ModelRebarLegSurface>().ToList();
         ReinforcementLegSurfaceReader.Link(sections, reinforcements, rebarLegSurfaces, FindObject);
         var rebarModifiers = remainingObjectsById.Values.OfType<ModelRebarModifier>().ToList();
-        ReinforcementModifierReader.Link(sections, rebarModifiers, geometryPoints, partAxes, reinforcementValues);
+        ReinforcementModifierReader.Link(sections, rebarModifiers, geometryPoints, coordinateRows, reinforcementValues);
         var generatedGroups = remainingObjectsById.Values.OfType<ModelGeneratedReinforcementGroup>().ToList();
         GeneratedReinforcementGroupReader.Link(sections, generatedGroups, FindObject, objNumberIds, reinforcementNumbering,
             reinforcementValues);

@@ -41,6 +41,28 @@ internal sealed class ComponentModelReader(IReadOnlyList<TableSection> sections)
         };
     }
 
+    internal static void LinkCoordinateSystems(ModelCoordinateRows coordinateRows,
+        IReadOnlyList<ModelConnection> connections, IReadOnlyList<ModelMacroComponent> macros)
+    {
+        foreach (var connection in connections)
+            (connection.StoredCoordinateSystem, connection.StoredCoordinateAxes) = Read(connection.Id);
+        foreach (var macro in macros)
+            (macro.StoredCoordinateSystem, macro.StoredCoordinateAxes) = Read(macro.Id);
+
+        (CoordsysRow?, CoordsysAxesRow?) Read(int id)
+        {
+            if (TableRowIndex.FindUnique(coordinateRows.Origins, id) is not { } origin)
+                return (null, null);
+            CoordsysRow system = origin.AsCoordsys();
+            ReadOnlySpan<double> values = [system.X, system.Y, system.Z, system.Length];
+            for (int i = 0; i < values.Length; i++)
+                if (!double.IsFinite(values[i]))
+                    throw FormatError.At("component coordinate system values must be finite", origin.Offset + 9 + i * sizeof(double));
+
+            return (system, TableRowIndex.FindUnique(coordinateRows.Directions, system.AttrId)?.AsCoordsysAxes());
+        }
+    }
+
     internal static void LinkInputs(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelConnection> connections,
         IReadOnlyList<ModelMacroComponent> macros, IReadOnlyDictionary<int, ModelPoint> points,
         Func<int, ModelObject?> findObject)
