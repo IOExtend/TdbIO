@@ -46,7 +46,9 @@ internal static partial class ConvexPrismCuts
                 double orientation = Vector3d.Dot(Vector3d.Cross(along, across), axis);
                 if (!double.IsFinite(orientation) || orientation == 0) continue;
                 if (orientation < 0) across = -across;
-                sweeps.Add(new(start, end, axis, along, across, ToMetres(slot.HalfExtension)));
+                Vector3d? extendedEnd = slot.ExtendedCutEnd is { } point ? ToMetres(point) : null;
+                sweeps.Add(new(start, end, axis, along, across, ToMetres(slot.HalfExtension), extendedEnd,
+                    slot.Passage.Source == ModelBoltPassageSource.BentPlateCrease));
             }
         }
 
@@ -55,8 +57,8 @@ internal static partial class ConvexPrismCuts
             mesh = ApplySlotsAtBentPlateCrease(mesh, sweeps, bentPlate, joined);
         for (int i = 0; i < sweeps.Count; i++)
         {
-            if (joined.Contains(i)) continue;
             var sweep = sweeps[i];
+            if (joined.Contains(i) || sweep.RequiresBentPlateCutter) continue;
             if (TryJoinBores(mesh, sweeps, i, joined) is { } union)
             {
                 mesh = union;

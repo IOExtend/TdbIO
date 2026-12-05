@@ -16,7 +16,7 @@ public readonly record struct ModelBoltHoleGeometry(IReadOnlyList<ModelBoltPassa
     public IReadOnlyList<ModelBoltSlotRim> SlotExitRims { get; internal init; } = [];
 }
 
-/// <summary>A centered slot outline projected along the bolt axis onto a planar face.</summary>
+/// <summary>A centered slot outline projected along the bolt axis onto a resolved boundary plane.</summary>
 /// <param name="Passage">The associated passage.</param>
 /// <param name="RadiusAlong">The projected radial vector along the slot.</param>
 /// <param name="RadiusAcross">The projected radial vector transverse to the slot.</param>
@@ -26,7 +26,10 @@ public readonly record struct ModelBoltSlotRim(ModelBoltPassage Passage, ModelVe
 {
     internal bool AtSecondEndpoint { get; init; }
 
-    /// <summary>The associated face endpoint in model millimetres.</summary>
+    /// <summary>The saved end of the cutter beyond the second boundary of the matched leg, in model millimetres.</summary>
+    public ModelVector3D? ExtendedCutEnd { get; internal init; }
+
+    /// <summary>The associated endpoint on the slot boundary plane, in model millimetres.</summary>
     public ModelVector3D Center => AtSecondEndpoint ? Passage.Second : Passage.First;
 }
 

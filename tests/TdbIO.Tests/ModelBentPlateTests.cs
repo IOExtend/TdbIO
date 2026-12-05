@@ -80,6 +80,55 @@ public sealed class ModelBentPlateTests
         Assert.Equal(secondLeg ? new(100, 20, -10) : new(40, 20, 20), passage.Second);
     }
 
+    [Theory]
+    [InlineData(false, true, 0, true)]
+    [InlineData(true, true, 0, true)]
+    [InlineData(true, true, 1, false)]
+    [InlineData(true, false, 0, false)]
+    [InlineData(false, false, 0, false)]
+    public void ResolvesASlotAtTheCreaseAndPreservesAValidatedExtraExit(bool hasExtra, bool selected,
+        double trailingLength, bool resolves)
+    {
+        const double y = -105;
+        var part = Assert.Single(Open().ReadModel().Parts);
+        ModelBoltHole[] holes =
+        [
+            new(1, part.Id, part, 20, 0, 0, 0, 0),
+            new(2, part.Id, part, 10, -10, 0, 0, 0),
+        ];
+        if (hasExtra)
+            holes = [.. holes, new(3, part.Id, part, 8, trailingLength, 0, 0, 0)];
+
+        var points = new ModelBoltPointList(30, [new(new(0, y, 0), 0)]);
+        ModelBoltHoleSetting[] settings = [new(selected, 21, new(21, 0, 0, 6, 0, 0, 0))];
+        ModelBoltHoleSpan span = new(new(0, 0, y, hasExtra ? 8 : 10), new(0, 0, y, 20), holes.Length);
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null,
+            new(0, 0, 20, 10), new(0, 0, 30, 10), holes, [])
+        {
+            StoredAttributes = new BoltAttrRow(2, 1, "", "", "", 4),
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = points,
+            HoleSettings = settings,
+            Penetrations = Internal.BoltPenetrationReader.Read(holes, [span], points, settings),
+        };
+        var geometry = bolt.ResolveHoleGeometry();
+        Assert.Empty(bolt.ResolveBasePassages());
+        if (!resolves)
+        {
+            Assert.Empty(geometry.SlotRims);
+            if (hasExtra) Assert.Empty(bolt.Penetrations);
+            return;
+        }
+
+        var rim = Assert.Single(geometry.SlotRims);
+        var exit = Assert.Single(geometry.SlotExitRims);
+        Assert.Equal(ModelBoltPassageSource.BentPlateCrease, rim.Passage.Source);
+        Assert.Equal(new(105, 20, 30), rim.Center);
+        Assert.Equal(new(105, 20, 20), exit.Center);
+        Assert.Equal(hasExtra ? new ModelVector3D(105, 20, 18) : null, rim.ExtendedCutEnd);
+        Assert.Equal(rim.ExtendedCutEnd, exit.ExtendedCutEnd);
+    }
+
     private static Db1Document Open(int depth = 2, int code = 0, double anchorShift = 0,
         double secondLegLength = 50, double lateralShift = 0)
     {

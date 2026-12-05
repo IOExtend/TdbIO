@@ -10,6 +10,7 @@ internal static partial class BoltReferenceFrameReader
         var slots = new List<ModelBoltSlotRim>();
         var exitSlots = new List<ModelBoltSlotRim>();
         var slotSettings = ReadSlotSettings(bolt);
+        var extended = bolt.Penetrations.FirstOrDefault(reference => reference.ExtendedExitZ.HasValue);
         double radius = bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
         // In the validated legacy layout, a group with this tag on every stored boundary is oversized and circular.
         bool oversizedGroup = bolt.Holes.Count != 0 && bolt.Holes.All(IsOversized);
@@ -47,17 +48,21 @@ internal static partial class BoltReferenceFrameReader
             var y = RelativeTo(frame.AxisY, Scale(frame.AxisZ, frame.AxisY.Dot(normal) / alignment));
             if (slot is { Id: > 0 } setting)
             {
-                if (setting is not { Raw16: 0, Raw20: 0, Raw24: 0 }) return;
-                bool alongX = setting.LongHoleX > 0 && setting.LongHoleY == 0;
-                if (!alongX && !(setting.LongHoleY > 0 && setting.LongHoleX == 0)) return;
-                double extension = alongX ? setting.LongHoleX : setting.LongHoleY;
-                if (!double.IsFinite(extension)) return;
+                if (!setting.TryGetCenteredSlot(out bool alongX, out double extension)) return;
+                ModelVector3D? extendedCutEnd = null;
+                if (extended.First.PartId == passage.Part.Id && extended.ExtendedExitZ is { } endZ)
+                {
+                    double currentEnd = frame.AxisZ.Dot(RelativeTo(passage.Second, frame.Origin));
+                    if (endZ < currentEnd)
+                        extendedCutEnd = Translate(passage.Second, frame.AxisZ, endZ - currentEnd);
+                }
                 var along = alongX ? x : y;
                 var across = alongX ? y : Negate(x);
                 var slotDestination = atSecondEndpoint ? exitSlots : slots;
                 slotDestination.Add(new(passage, Scale(along, radius), Scale(across, radius), Scale(along, extension / 2))
                 {
                     AtSecondEndpoint = atSecondEndpoint,
+                    ExtendedCutEnd = extendedCutEnd,
                 });
                 return;
             }

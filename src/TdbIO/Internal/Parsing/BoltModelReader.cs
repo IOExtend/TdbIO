@@ -75,6 +75,7 @@ internal static class BoltModelReader
                 ? new ModelBoltPointList(b.PolygonId, GeometryPointListReader.Read(geometryPoints[b.PolygonId], bodyOffset + 20))
                 : null;
             var storedAttributes = TableRowIndex.FindUnique(boltAttributes, b.BoltAttrId)?.AsBoltAttr();
+            var settings = ReadHoleSettings(storedAttributes, holeSettings);
 
             var bolt = new ModelBolt(
                 b.Id,
@@ -94,9 +95,9 @@ internal static class BoltModelReader
                 NumericAttributeOffsets = numericOffsets,
                 HoleSpans = spans,
                 HoleCreationTimeIds = (holeGroup.EarliestTimeId, holeGroup.LatestTimeId),
-                Penetrations = BoltPenetrationReader.Read(holes, spans, pointList),
+                Penetrations = BoltPenetrationReader.Read(holes, spans, pointList, settings),
                 StoredAttributes = storedAttributes,
-                HoleSettings = ReadHoleSettings(storedAttributes, holeSettings),
+                HoleSettings = settings,
                 StoredPositioning = TableRowIndex.FindUnique(positioning, b.PositioningAttrId)?.AsPositioning(),
                 StoredPointList = pointList
             };

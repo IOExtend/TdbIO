@@ -26,10 +26,12 @@ internal static partial class BoltReferenceFrameReader
         ModelBolt bolt, ProfileCatalogDocument? catalog)
     {
         bool hasBasePassages = false;
-        foreach (var (index, part, segment, frame) in EnumeratePassages(bolt, includeSectionMembers: true, catalog))
+        foreach (var (index, part, segment, frame) in EnumeratePassages(bolt, includeSectionMembers: true, catalog,
+            includeCreaseSlots: true))
         {
             hasBasePassages = true;
-            yield return (new(index, part, segment.First, segment.Second, ModelBoltPassageSource.BaseGeometry), frame,
+            var source = segment.AtBentPlateCrease ? ModelBoltPassageSource.BentPlateCrease : ModelBoltPassageSource.BaseGeometry;
+            yield return (new(index, part, segment.First, segment.Second, source), frame,
                 segment.FirstFaceNormal, segment.SecondFaceNormal);
         }
         if (hasBasePassages) yield break;
@@ -40,7 +42,7 @@ internal static partial class BoltReferenceFrameReader
     }
 
     private static IEnumerable<(int Index, ModelPart Part, BoltFacePassage Segment, ModelBoltFrame Frame)> EnumeratePassages(
-        ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog)
+        ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog, bool includeCreaseSlots = false)
     {
         if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
             Resolve(bolt, includeSectionMembers, catalog, out var verifiedParts) is not { } frame)
@@ -55,7 +57,7 @@ internal static partial class BoltReferenceFrameReader
             if (point is not { Code: 0, Position.Z: 0 } || point.Parameters != default)
                 continue;
 
-            foreach (var (part, plate, member, angle, iSection, allowTiltedPlate) in parts)
+            foreach (var (part, plate, member, angle, iSection, allowTiltedPlate, allowBentPlateCrease) in parts)
             {
                 if (angle is not null)
                 {
@@ -72,7 +74,8 @@ internal static partial class BoltReferenceFrameReader
                 }
 
                 var segment = plate is null ? member?.Intersect(frame, point.Position, FaceTolerance) :
-                    IntersectPlate(frame, point.Position, plate, allowTiltedPlate);
+                    IntersectPlate(frame, point.Position, plate, allowTiltedPlate,
+                        creasePlate: includeCreaseSlots && allowBentPlateCrease ? part.BentPlateGeometry : null);
                 if (segment is { } ends)
                     yield return (index, part, ends, frame);
             }
@@ -111,7 +114,7 @@ internal static partial class BoltReferenceFrameReader
 
     private readonly record struct PassagePart(ModelPart Part, ModelPlateGeometry? Plate = null,
         RectangularBoltReference? Member = null, AngleBoltReference? Angle = null, ISectionBoltReference? ISection = null,
-        bool AllowTiltedPlate = false);
+        bool AllowTiltedPlate = false, bool AllowBentPlateCrease = false);
 
     private static bool IsPlateReference(ModelBoltPenetration passage) =>
         passage.FirstLocalPoint.HasValue && passage.SecondLocalPoint.HasValue &&
@@ -236,7 +239,7 @@ internal static partial class BoltReferenceFrameReader
 
     private static BoltFacePassage? IntersectPlate(
         ModelBoltFrame frame, ModelVector3D point, ModelPlateGeometry plate, bool allowTilted = false,
-        double edgeTolerance = FaceTolerance)
+        double edgeTolerance = FaceTolerance, ModelBentPlateGeometry? creasePlate = null)
     {
         var normal = plate.Normal;
         // The projected boundary moves by at most this amount between the two faces.
@@ -254,11 +257,15 @@ internal static partial class BoltReferenceFrameReader
         var negative = frame.ToModelPoint(point with { Z = negativeZ });
         var positive = frame.ToModelPoint(point with { Z = positiveZ });
         if (negativeZ == positiveZ ||
-            !OnFace(negative, plate.NegativeFace, normal, frame, requireInterior: true, edgeTolerance) ||
             !OnFace(positive, plate.PositiveFace, normal, frame, requireInterior: true, edgeTolerance))
             return null;
 
-        return positiveZ > negativeZ ? new(positive, negative, normal, normal) : new(negative, positive, normal, normal);
+        bool atCrease = !OnFace(negative, plate.NegativeFace, normal, frame, requireInterior: true, edgeTolerance);
+        if (atCrease && (creasePlate is null || !IsInsideBentPlateCrease(negative, creasePlate, plate)))
+            return null;
+
+        return positiveZ > negativeZ ? new(positive, negative, normal, normal, atCrease) :
+            new(negative, positive, normal, normal, atCrease);
     }
 
     private static bool OnFace(ModelVector3D point, IReadOnlyList<ModelVector3D> face, ModelVector3D normal,

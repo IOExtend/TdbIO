@@ -185,7 +185,8 @@ Scene and HTML reconstruct supported sharp single-fold BPL plates from both legs
 The bolt cutter uses a fold leg when the saved penetration agrees with both of its faces.
 A shared axial shift within the native anchor tolerance is accepted when the two saved boundaries still agree
 with the fold leg thickness. The cut uses the reconstructed face positions.
-Slots that reach the inside crease are cut to the saved passage depth, including over the crease.
+Slots that reach the crease use the nominal leg planes to place the cutter.
+When a validated additional hole boundary extends past the inner leg plane, it sets the end of the cutter.
 The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.

@@ -54,9 +54,9 @@ internal static partial class ConvexPrismCuts
             planes[i] = new(startRing[i], Vector3d.Cross(edge, sweep.Axis).Normalized());
         }
 
-        // The cut ends at the saved passage. Material past this plane on the adjoining leg stays in place.
+        // Keep the nominal leg planes for matching and use the stored cutter depth when it extends past the leg.
         planes[^2] = new(sweep.Start, -sweep.Axis);
-        planes[^1] = new(sweep.End, sweep.Axis);
+        planes[^1] = new(sweep.ExtendedEnd ?? sweep.End, sweep.Axis);
         return planes;
 
         bool CrossesInnerCrease(int outerEndIndex, int innerEndIndex)
@@ -71,7 +71,8 @@ internal static partial class ConvexPrismCuts
             bool startIsOuter = OnPlane(sweep.Start, outerEnd);
             var outer = startIsOuter ? sweep.Start : sweep.End;
             var inner = startIsOuter ? sweep.End : sweep.Start;
-            if (!OnPlane(outer, outerEnd) || !OnPlane(inner, innerEnd))
+            if (!OnPlane(outer, outerEnd) || !OnPlane(inner, innerEnd) ||
+                (sweep.ExtendedEnd.HasValue && !startIsOuter))
                 return false;
 
             double innerLength = Vector3d.Dot(innerCrease - innerEnd, along);
@@ -86,7 +87,7 @@ internal static partial class ConvexPrismCuts
             }
 
             return minimum > tolerance && minimum < innerLength - tolerance &&
-                maximum > innerLength + tolerance && maximum < outerLength - tolerance;
+                maximum > innerLength + tolerance && (maximum < outerLength - tolerance || sweep.RequiresBentPlateCutter);
 
             bool OnPlane(Vector3d point, Vector3d origin) =>
                 Math.Abs(Vector3d.Dot(point - origin, normal)) <= tolerance;

@@ -847,6 +847,9 @@ more than one pair. `FirstLocalPoint` and `SecondLocalPoint` give the boundaries
 along the reference axis in the bolt group's stored local frame. They use X
 and Y from the first table 36 point when both table 142 endpoints agree within
 1e-8 mm, and Z from the table 140 offsets when their range matches table 142.
+For a centered BPL slot, a validated final table 140 boundary on the same part can
+extend beyond the last pair. `Holes` retains that record and `Penetrations` retains the
+nominal face pair.
 `BoltAttrRow.PenetrationSpan` and `PenetrationCenter` expose the stored span and
 its center along local Z in table 108. `Field264`, `Field280` and `Field284`
 expose the stored single-precision values, and `Field276` exposes the stored
@@ -932,6 +935,11 @@ identify a centered slot with a positive X or Y allowance. `SlotRims` and
 along the slot. The scene adapter uses paired rims to cut the slot into supported
 parts. Settings with simultaneous X and Y allowances or unrecognized offset
 words retain their passages without a slot rim.
+`ModelBoltPassageSource.BentPlateCrease` identifies a slot axis that intersects the
+outer leg face and meets the nominal inner leg plane within the fold. These slot
+boundaries are available through `ResolveHoleGeometry()`. When a saved additional
+boundary extends the cut beyond the second endpoint, `ModelBoltSlotRim.ExtendedCutEnd`
+gives that cutter endpoint in model millimetres.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.

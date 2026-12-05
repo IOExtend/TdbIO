@@ -3,9 +3,9 @@ namespace TdbIO.Internal;
 internal static class BoltPenetrationReader
 {
     public static IReadOnlyList<ModelBoltPenetration> Read(IReadOnlyList<ModelBoltHole> holes,
-        IReadOnlyList<ModelBoltHoleSpan> spans, ModelBoltPointList? pointList)
+        IReadOnlyList<ModelBoltHoleSpan> spans, ModelBoltPointList? pointList, IReadOnlyList<ModelBoltHoleSetting> settings)
     {
-        if (spans.Count != 1 || spans[0].HoleRecordCount != holes.Count || holes.Count == 0 || holes.Count % 2 != 0)
+        if (spans.Count != 1 || spans[0].HoleRecordCount != holes.Count || holes.Count < 2)
             return [];
 
         var ordered = holes.OrderBy(hole => hole.No).ToArray();
@@ -16,8 +16,26 @@ internal static class BoltPenetrationReader
             MatchesReferencePoint(firstPoint, span.Second) && span.First.Z == minZ && span.Second.Z == maxZ
             ? firstPoint : null;
 
-        var penetrations = new ModelBoltPenetration[ordered.Length / 2];
-        for (int i = 0; i < ordered.Length; i += 2)
+        int pairCount = ordered.Length / 2;
+        int pairedBoundaries = pairCount * 2;
+        double? extendedExitZ = null;
+        if (ordered.Length != pairedBoundaries)
+        {
+            var end = ordered[^1];
+            var previous = ordered[^2];
+            // The additional boundary has no length and follows the last BPL pair in hole-number order.
+            if (referencePoint is null || pairCount > settings.Count ||
+                settings[pairCount - 1] is not { IsSelected: true, Definition: { } definition } ||
+                !definition.TryGetCenteredSlot(out _, out _) ||
+                end is not { Part.BentPlateGeometry: not null, Length: 0, LongHoleType: 0, LongHoleDir: 0, ShorteningLength: 0 } ||
+                end.No != ordered.Length || end.PartId != previous.PartId || end.PointZ != minZ ||
+                !double.IsFinite(end.PointZ) || !(end.PointZ < previous.PointZ))
+                return [];
+            extendedExitZ = end.PointZ;
+        }
+
+        var penetrations = new ModelBoltPenetration[pairCount];
+        for (int i = 0; i < pairedBoundaries; i += 2)
         {
             var first = ordered[i];
             var second = ordered[i + 1];
@@ -31,7 +49,8 @@ internal static class BoltPenetrationReader
                 penetration = penetration with
                 {
                     FirstLocalPoint = point with { Z = first.PointZ },
-                    SecondLocalPoint = point with { Z = second.PointZ }
+                    SecondLocalPoint = point with { Z = second.PointZ },
+                    ExtendedExitZ = i + 2 == pairedBoundaries ? extendedExitZ : null,
                 };
             penetrations[i / 2] = penetration;
         }

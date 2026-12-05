@@ -36,7 +36,9 @@ internal static class BoltHoleOutline
         var exits = geometry.SlotExitRims.ToLookup(rim => rim.Passage);
         foreach (var rim in geometry.SlotRims)
             if (exits[rim.Passage].Any(exit => Agree(rim.RadiusAlong, exit.RadiusAlong) &&
-                    Agree(rim.RadiusAcross, exit.RadiusAcross) && Agree(rim.HalfExtension, exit.HalfExtension)))
+                    Agree(rim.RadiusAcross, exit.RadiusAcross) && Agree(rim.HalfExtension, exit.HalfExtension) &&
+                    rim.ExtendedCutEnd == exit.ExtendedCutEnd))
+
                 yield return rim;
     }
 
