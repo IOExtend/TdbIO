@@ -108,6 +108,12 @@ with no name. The supported 1376- and 1416-byte layouts expose the local view ID
 view and display X/Y axes, work area corners, projection, and the names of the object group filter
 and representation. Depths and work area coordinates are in millimetres.
 
+`ModelViewRow.Visibility` exposes the saved object-type switches as two flag sets. `ModelObjects`
+contains the general view settings. `InsideComponents` contains the decoded switches for
+points, parts, components, bolts, cuts, welds, fittings, bolt holes, construction planes and
+reinforcement within components. These settings are independent of the named object filter
+and representation. The pour visibility switch has not been decoded.
+
 `Db1Document.ReadNumberingReferences()` returns the saved table 105 rows in file order,
 including superseded associations. Each result exposes the original `TableRow` (marker,
 offset and both TimeIds), the decoded association, and the referenced active entry if its

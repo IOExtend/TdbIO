@@ -44,6 +44,33 @@ public class ModelViewTests
         Assert.Equal(new ModelVector3D(9036.75, 1721.5, 256.875), views[0].WorkAreaMax);
     }
 
+    [Theory]
+    [InlineData(1376)]
+    [InlineData(1416)]
+    public void ReadsModelAndComponentVisibilitySeparately(int size)
+    {
+        byte[] body = ViewRow(size, 85, "Plan");
+        // Model points, parts, grids, reference objects, reinforcement, surface treatments and building.
+        // Byte 601 bit 7 and byte 604 bit 7 have no decoded visibility meaning.
+        new byte[] { 0x03, 0xc0, 0x88, 0x40, 0x83 }.CopyTo(body, 600);
+        // Component bolts, fittings, bolt holes and construction planes.
+        new byte[] { 0x00, 0x24, 0x04, 0x02 }.CopyTo(body, 608);
+        byte[] hidden = ViewRow(size, 86, "Hidden");
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(ModelViewRow.TableKey, size, [1], (0x04, body, 1, 1),
+                (0x04, hidden, 2, 2))));
+
+        var views = document.ReadModelViews();
+        var expected = new ModelViewVisibility(
+            ModelViewObjectTypes.Points | ModelViewObjectTypes.Parts | ModelViewObjectTypes.Grids |
+            ModelViewObjectTypes.ReferenceObjects | ModelViewObjectTypes.Reinforcement |
+            ModelViewObjectTypes.SurfaceTreatments | ModelViewObjectTypes.Building,
+            ModelViewObjectTypes.Bolts | ModelViewObjectTypes.Fittings | ModelViewObjectTypes.BoltHoles |
+            ModelViewObjectTypes.ConstructionPlanes);
+        Assert.Equal(expected, views[0].Visibility);
+        Assert.Equal(default(ModelViewVisibility), views[1].Visibility);
+    }
+
     [Fact]
     public void InvalidWorkAreaCoordinateReportsItsFileOffset()
     {

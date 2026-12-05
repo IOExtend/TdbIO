@@ -43,6 +43,9 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
     /// <summary>The name of the saved object representation, or an empty string.</summary>
     public string RepresentationName { get; init; } = string.Empty;
 
+    /// <summary>The saved object visibility settings, when available.</summary>
+    public ModelViewVisibility? Visibility { get; init; }
+
     internal const int LegacyRowSize = 1376;
     internal const int CurrentRowSize = 1416;
     internal const int NameOffset = 640;
@@ -77,6 +80,7 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
                 },
                 FilterName = Bytes.Text(body, FilterOffset, SettingsNameWidth, row.TextEncoding, row.Text?.CodePage),
                 RepresentationName = Bytes.Text(body, RepresentationOffset, SettingsNameWidth, row.TextEncoding, row.Text?.CodePage),
+                Visibility = ModelViewVisibility.Decode(body),
             };
         }
         catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)
