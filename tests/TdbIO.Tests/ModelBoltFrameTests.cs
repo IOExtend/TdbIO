@@ -681,10 +681,12 @@ public class ModelBoltFrameTests
 
         var frame = bolt.ResolveLocalFrame();
         var passages = bolt.ResolveBasePassages();
+        var holeGeometry = bolt.ResolveHoleGeometry();
         if (!resolves)
         {
             Assert.Null(frame);
             Assert.Empty(passages);
+            Assert.Empty(holeGeometry.RoundHoleRims);
             return;
         }
 
@@ -697,6 +699,13 @@ public class ModelBoltFrameTests
         Assert.Equal(8, result.First.Z, 12);
         Assert.Equal(3, result.Second.Y, 12);
         Assert.Equal(4, result.Second.Z, 12);
+        Assert.Equal(bolt.ResolvePassages(), holeGeometry.Passages);
+        var rim = Assert.Single(holeGeometry.RoundHoleRims, rim => ReferenceEquals(plate, rim.Passage.Part));
+        Assert.Equal(result.First, rim.Passage.First);
+        Assert.Equal(2, rim.RadiusX.X, 12);
+        Assert.Equal(2.5, Math.Abs(rim.RadiusY.Y), 12);
+        Assert.Equal(0, rim.RadiusX.Z, 12);
+        Assert.Equal(0, rim.RadiusY.Z, 12);
     }
 
     [Theory]

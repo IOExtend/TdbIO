@@ -97,7 +97,7 @@ internal static partial class BoltReferenceFrameReader
               RelativeTo(gap.Second, stock.Second).Dot(frame.AxisZ) > FaceTolerance))
             return null;
 
-        return new((stock.First, gap.First), (gap.Second, stock.Second), adjacent);
+        return new((stock.First, gap.First), (gap.Second, stock.Second), (adjacent.First, adjacent.Second));
     }
 
     private static bool ClearOfCircularEdges(ModelPlateGeometry plate, ModelBoltFrame frame, ModelVector3D point)

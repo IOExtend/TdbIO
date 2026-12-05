@@ -925,17 +925,15 @@ public sealed class ModelBolt : ModelObject
     /// <summary>Resolves the confirmed bolt passages using the supported base geometry or a split-plate layout.</summary>
     /// <param name="profileCatalog">An optional catalog for exact section geometry.</param>
     /// <returns>The base passages when available, otherwise the split-plate passages. Each set retains its native order.</returns>
-    public IReadOnlyList<ModelBoltPassage> ResolvePassages(ProfileCatalogDocument? profileCatalog = null)
-    {
-        var basePassages = ResolveBasePassages(profileCatalog);
-        if (basePassages.Count > 0)
-            return Array.AsReadOnly(basePassages.Select(passage => new ModelBoltPassage(passage.PatternPointIndex,
-                passage.Part, passage.First, passage.Second, ModelBoltPassageSource.BaseGeometry)).ToArray());
+    public IReadOnlyList<ModelBoltPassage> ResolvePassages(ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.BoltReferenceFrameReader.ResolveHoleGeometry(this, profileCatalog, includeRims: false).Passages;
 
-        var splitPassages = ResolveSplitPlatePassages();
-        return splitPassages.Count == 0 ? [] : Array.AsReadOnly(splitPassages.Select(passage => new ModelBoltPassage(
-            passage.PatternPointIndex, passage.Part, passage.Start, passage.End, ModelBoltPassageSource.SplitPlate)).ToArray());
-    }
+    /// <summary>Resolves the bolt passages and the analytic opening rims on supported planar base faces.</summary>
+    /// <remarks>Rims use the saved diameter and tolerance for round holes. The rim centre is the first endpoint
+    /// of the confirmed passage. The opening is defined on the base face, before clipping by the part boundary or cuts.</remarks>
+    /// <param name="profileCatalog">An optional catalog for exact section geometry.</param>
+    public ModelBoltHoleGeometry ResolveHoleGeometry(ProfileCatalogDocument? profileCatalog = null) =>
+        Internal.BoltReferenceFrameReader.ResolveHoleGeometry(this, profileCatalog, includeRims: true);
 
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }

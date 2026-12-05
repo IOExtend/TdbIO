@@ -847,6 +847,14 @@ when available and otherwise uses the split-plate layout. Each segment carries
 its bolt pattern point index, linked part, endpoints in model millimetres and
 source. The endpoints and segment order follow the selected geometry method.
 
+`ModelBolt.ResolveHoleGeometry(profileCatalog)` returns the same passages and
+the available `ModelBoltRoundHoleRim` values. Each rim is centered on its
+passage's first endpoint. The two radial vectors lie in the planar entry face
+and use the stored round hole diameter, including tolerance. An oblique bore
+produces an ellipse. The rim uses the base face before cuts and is not clipped
+against its boundary. Slot, ambiguous entry and split-plate cases retain their
+confirmed passages without rims.
+
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
 `ModelPart.ResolveAngleProfileGeometry(profileCatalog)` also gives the root and
@@ -1405,7 +1413,8 @@ GUIDs from a caller-selected `xs_user.*` file. The CLI exposes these options as
 `--reference-models` and `--reference-visibility <file>` for scene JSON and HTML.
 
 When `IncludeBolts` and `GenerateGeometry` are enabled, the adapter draws confirmed axis passages
-from `ModelBolt.ResolvePassages(profileCatalog)` as individual line segments in metres.
+and available round hole rims from `ModelBolt.ResolveHoleGeometry(profileCatalog)` as blue line
+segments in metres. The rims are display geometry rather than holes cut into the part mesh.
 It adds the split-plate segments after the base geometry segments so existing scene
 identifiers stay stable. A bolt group without a confirmed segment still appears in the hierarchy.
 

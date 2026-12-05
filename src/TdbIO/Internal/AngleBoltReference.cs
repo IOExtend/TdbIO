@@ -80,7 +80,7 @@ internal sealed record AngleBoltReference(ModelAngleProfileGeometry Geometry,
         }
     }
 
-    internal IReadOnlyList<(ModelVector3D First, ModelVector3D Second)> Intersect(
+    internal IReadOnlyList<BoltFacePassage> Intersect(
         ModelBoltFrame frame, ModelVector3D point, double tolerance)
     {
         var origin = RelativeTo(frame.ToModelPoint(point));
@@ -106,13 +106,15 @@ internal sealed record AngleBoltReference(ModelAngleProfileGeometry Geometry,
             AddCorner(widthToe);
         }
 
-        return cut.GetSegments(frame, point, (w, h) =>
+        var heightAxis = Member.HeightAxis;
+        return cut.GetSegments(frame, point, Member.Axis, Member.WidthAxis,
+            new ModelVector3D(-heightAxis.X, -heightAxis.Y, -heightAxis.Z), (w, h) =>
             InLegOrRoot(w, h) && InsideToe(w, h, heightToe) && InsideToe(w, h, widthToe));
 
         void AddCorner(ModelAngleBoundaryArc corner)
         {
-            cut.AtWidth(corner.CenterWidth);
-            cut.AtHeight(corner.CenterHeight);
+            cut.AtWidth(corner.CenterWidth, isFace: false);
+            cut.AtHeight(corner.CenterHeight, isFace: false);
             cut.AtCircle(corner.CenterWidth, corner.CenterHeight, corner.Radius);
         }
 

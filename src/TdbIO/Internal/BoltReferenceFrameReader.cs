@@ -10,13 +10,15 @@ internal static partial class BoltReferenceFrameReader
 
     public static IReadOnlyList<ModelBoltPlatePassage> ResolvePlatePassages(ModelBolt bolt) =>
         EnumeratePassages(bolt, includeSectionMembers: false, catalog: null)
-            .Select(pass => new ModelBoltPlatePassage(pass.PatternPointIndex, pass.Part, pass.First, pass.Second))
+            .Select(pass => new ModelBoltPlatePassage(pass.Index, pass.Part, pass.Segment.First, pass.Segment.Second))
             .ToList().AsReadOnly();
 
     public static IReadOnlyList<ModelBoltBasePassage> ResolveBasePassages(ModelBolt bolt, ProfileCatalogDocument? catalog = null) =>
-        EnumeratePassages(bolt, includeSectionMembers: true, catalog).ToList().AsReadOnly();
+        EnumeratePassages(bolt, includeSectionMembers: true, catalog)
+            .Select(pass => new ModelBoltBasePassage(pass.Index, pass.Part, pass.Segment.First, pass.Segment.Second))
+            .ToList().AsReadOnly();
 
-    private static IEnumerable<ModelBoltBasePassage> EnumeratePassages(
+    private static IEnumerable<(int Index, ModelPart Part, BoltFacePassage Segment, ModelBoltFrame Frame)> EnumeratePassages(
         ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog)
     {
         if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
@@ -35,21 +37,21 @@ internal static partial class BoltReferenceFrameReader
                 if (angle is not null)
                 {
                     foreach (var angleSegment in angle.Intersect(frame, point.Position, FaceTolerance))
-                        yield return new(index, part, angleSegment.First, angleSegment.Second);
+                        yield return (index, part, angleSegment, frame);
                     continue;
                 }
 
                 if (iSection is not null)
                 {
                     foreach (var iSegment in iSection.Intersect(frame, point.Position, FaceTolerance))
-                        yield return new(index, part, iSegment.First, iSegment.Second);
+                        yield return (index, part, iSegment, frame);
                     continue;
                 }
 
                 var segment = plate is null ? member?.Intersect(frame, point.Position, FaceTolerance) :
                     IntersectPlate(frame, point.Position, plate, allowTiltedPlate);
                 if (segment is { } ends)
-                    yield return new(index, part, ends.First, ends.Second);
+                    yield return (index, part, ends, frame);
             }
         }
     }
@@ -203,7 +205,7 @@ internal static partial class BoltReferenceFrameReader
             OnFace(a, plate.PositiveFace, plate.Normal, frame) && OnFace(b, plate.NegativeFace, plate.Normal, frame);
     }
 
-    private static (ModelVector3D First, ModelVector3D Second)? IntersectPlate(
+    private static BoltFacePassage? IntersectPlate(
         ModelBoltFrame frame, ModelVector3D point, ModelPlateGeometry plate, bool allowTilted = false,
         double edgeTolerance = FaceTolerance)
     {
@@ -227,7 +229,7 @@ internal static partial class BoltReferenceFrameReader
             !OnFace(positive, plate.PositiveFace, normal, frame, requireInterior: true, edgeTolerance))
             return null;
 
-        return positiveZ > negativeZ ? (positive, negative) : (negative, positive);
+        return positiveZ > negativeZ ? new(positive, negative, normal) : new(negative, positive, normal);
     }
 
     private static bool OnFace(ModelVector3D point, IReadOnlyList<ModelVector3D> face, ModelVector3D normal,

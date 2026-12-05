@@ -47,20 +47,46 @@ public sealed partial class TdbSceneReaderTests
         Assert.DoesNotContain(result.Document.Geometries, g => g.Topology == SceneTopology.Lines);
     }
 
-    private static TeklaModel CreateModelWithBoltPassages()
+    [Theory]
+    [InlineData(false, 4)]
+    [InlineData(true, 2)]
+    public void DrawsBlueRoundHoleRimsAtConfirmedEntryFaces(bool upperSlotted, int expectedRims)
+    {
+        const int axisVertices = 8;
+        const int rimVertices = 48;
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(includeRoundDiameter: true, upperSlotted));
+        var element = Assert.Single(result.Document.Elements, e => e.SourceId == "bolt:201");
+        var instance = Assert.Single(result.Document.Instances, i => i.ElementId == element.Id);
+        var geometry = Assert.Single(result.Document.Geometries, g => g.Id == instance.GeometryId);
+        var entry = geometry.Vertices[upperSlotted ? 2 : 0];
+        var first = geometry.Vertices[axisVertices];
+
+        Assert.Equal(SceneTopology.Lines, geometry.Topology);
+        Assert.Equal(new RgbaColor(0, 0, 255), instance.Color);
+        Assert.Equal(axisVertices + expectedRims * rimVertices, geometry.Vertices.Count);
+        Assert.Equal(entry.X + 0.009, first.X, 12);
+        Assert.Equal(entry.Y, first.Y, 12);
+        Assert.All(geometry.Vertices.Skip(axisVertices).Take(rimVertices), point => Assert.Equal(entry.Z, point.Z, 12));
+        var last = geometry.Vertices[axisVertices + rimVertices - 1];
+        Assert.Equal(first.X, last.X, 12);
+        Assert.Equal(first.Y, last.Y, 12);
+    }
+
+    private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false)
     {
         var upper = Plate(101, -20, -10);
         var lower = Plate(102, -50, -40);
         var proxy = Part(103);
         var holes = new[]
         {
-            new ModelBoltHole(1, upper.Id, upper, -10, 0, 0, 0, 0),
+            new ModelBoltHole(1, upper.Id, upper, -10, 0, 0, 0, 0) { LongHoleType = upperSlotted ? 1 : 0 },
             new ModelBoltHole(2, upper.Id, upper, -20, -10, 0, 0, 0),
             new ModelBoltHole(3, lower.Id, lower, -40, 0, 0, 0, 0),
             new ModelBoltHole(4, lower.Id, lower, -50, -10, 0, 0, 0),
         };
         var bolt = new ModelBolt(201, Guid.Empty, 9, 0, 1, null, null, new(1, 0, 0, 0), new(2, 1000, 0, 0), holes, [])
         {
+            StoredAttributes = includeRoundDiameter ? new BoltAttrRow(201, 3, "", "", "", 16) { HoleTolerance = 2 } : null,
             StoredPositioning = default(PositioningRow),
             StoredPointList = new ModelBoltPointList(31, [new(new(200, 40, 0), 0), new(new(300, 60, 0), 0), new(new(700, 0, 0), 0)]),
             Penetrations =

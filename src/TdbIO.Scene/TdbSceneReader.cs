@@ -678,28 +678,31 @@ public static partial class TdbSceneReader
         }
 
         // Append bolt passages so existing part and reinforcement geometry keeps its IDs.
-        var splitBoltPassages = new List<(long ElementId, IReadOnlyList<ModelBoltPassage> Passages)>();
+        var splitBoltPassages = new List<(long ElementId, ModelBoltHoleGeometry Geometry)>();
         foreach (var (elementId, bolt) in boltElements)
         {
-            var passages = bolt.ResolvePassages(options.ProfileCatalog);
-            if (passages.Count == 0) continue;
-            if (passages[0].Source == ModelBoltPassageSource.SplitPlate)
-                splitBoltPassages.Add((elementId, passages));
+            var geometry = bolt.ResolveHoleGeometry(options.ProfileCatalog);
+            if (geometry.Passages.Count == 0) continue;
+            if (geometry.Passages[0].Source == ModelBoltPassageSource.SplitPlate)
+                splitBoltPassages.Add((elementId, geometry));
             else
-                AddBoltGeometry(elementId, passages);
+                AddBoltGeometry(elementId, geometry);
         }
 
-        foreach (var (elementId, passages) in splitBoltPassages)
-            AddBoltGeometry(elementId, passages);
+        foreach (var (elementId, geometry) in splitBoltPassages)
+            AddBoltGeometry(elementId, geometry);
 
-        void AddBoltGeometry(long elementId, IReadOnlyList<ModelBoltPassage> passages)
+        void AddBoltGeometry(long elementId, ModelBoltHoleGeometry geometry)
         {
-            var vertices = new List<Vector3d>(passages.Count * 2);
-            foreach (var passage in passages)
+            var vertices = new List<Vector3d>(geometry.Passages.Count * 2);
+            foreach (var passage in geometry.Passages)
             {
                 vertices.Add(ToMetres(passage.First));
                 vertices.Add(ToMetres(passage.Second));
             }
+            foreach (var rim in geometry.RoundHoleRims)
+                AppendRoundHoleRim(vertices, rim);
+
             AddLineGeometry(elementId, vertices, new RgbaColor(0, 0, 255));
             boltPassageGroupCount++;
         }
@@ -1004,6 +1007,26 @@ public static partial class TdbSceneReader
             ViewpointBounds = viewpointBounds,
             ViewpointHiddenElements = viewpointHiddenElements,
         };
+    }
+
+    private static void AppendRoundHoleRim(List<Vector3d> vertices, ModelBoltRoundHoleRim rim)
+    {
+        const int segments = 24;
+        var centre = ToMetres(rim.Passage.First);
+        var x = ToMetres(rim.RadiusX);
+        var y = ToMetres(rim.RadiusY);
+        var start = centre + x;
+        var previous = start;
+        for (int i = 1; i < segments; i++)
+        {
+            var (sin, cos) = Math.SinCos(i * Math.Tau / segments);
+            var next = centre + cos * x + sin * y;
+            vertices.Add(previous);
+            vertices.Add(next);
+            previous = next;
+        }
+        vertices.Add(previous);
+        vertices.Add(start);
     }
 
     private static string AssemblyDisplayName(ModelAssembly assembly)

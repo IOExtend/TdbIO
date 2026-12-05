@@ -21,6 +21,7 @@ API between minor releases.
 - DB1 reads supported straight weld references and separate seam spans in model coordinates. Native JSON publishes their endpoints and scene exports draw the saved spans as lines.
 - DB1 resolves the saved seam sizes, weld type codes, common direction and reference text. Native JSON and scene properties expose the decoded parameters.
 - Native DB1 models, JSON and IOScene include the saved subassembly hierarchy. HTML shows enclosing assemblies in the element properties.
+- Native bolt geometry exposes round hole rims on supported planar entry faces. Scene JSON and HTML draw those rims with the confirmed bolt axes.
 
 ### Changed
 

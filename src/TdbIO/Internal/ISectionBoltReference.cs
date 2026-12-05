@@ -44,7 +44,7 @@ internal sealed record ISectionBoltReference(ModelISectionMemberGeometry Member,
         }
     }
 
-    internal IReadOnlyList<(ModelVector3D First, ModelVector3D Second)> Intersect(
+    internal IReadOnlyList<BoltFacePassage> Intersect(
         ModelBoltFrame frame, ModelVector3D point, double tolerance)
     {
         var origin = Local(RelativeTo(frame.ToModelPoint(point)));
@@ -62,15 +62,15 @@ internal sealed record ISectionBoltReference(ModelISectionMemberGeometry Member,
         cut.AtWidth(web);
         cut.AtHeight(-inner);
         cut.AtHeight(inner);
-        cut.AtWidth(-filletWidth);
-        cut.AtWidth(filletWidth);
-        cut.AtHeight(-filletHeight);
-        cut.AtHeight(filletHeight);
+        cut.AtWidth(-filletWidth, isFace: false);
+        cut.AtWidth(filletWidth, isFace: false);
+        cut.AtHeight(-filletHeight, isFace: false);
+        cut.AtHeight(filletHeight, isFace: false);
         cut.AtCircle(-filletWidth, -filletHeight, radius);
         cut.AtCircle(-filletWidth, filletHeight, radius);
         cut.AtCircle(filletWidth, -filletHeight, radius);
         cut.AtCircle(filletWidth, filletHeight, radius);
-        return cut.GetSegments(frame, point, (w, h) =>
+        return cut.GetSegments(frame, point, Member.Axis, Member.WidthAxis, Member.HeightAxis, (w, h) =>
         {
             double u = Math.Abs(w), v = Math.Abs(h);
             return u < web - tolerance || v > inner + tolerance ||

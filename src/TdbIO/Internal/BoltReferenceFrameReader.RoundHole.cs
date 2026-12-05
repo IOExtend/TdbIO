@@ -2,6 +2,39 @@ namespace TdbIO.Internal;
 
 internal static partial class BoltReferenceFrameReader
 {
+    internal static ModelBoltHoleGeometry ResolveHoleGeometry(ModelBolt bolt, ProfileCatalogDocument? catalog,
+        bool includeRims)
+    {
+        var passages = new List<ModelBoltPassage>();
+        var rims = new List<ModelBoltRoundHoleRim>();
+        double radius = includeRims && bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
+        var roundParts = radius > 0
+            ? bolt.Penetrations.GroupBy(penetration => penetration.First.PartId)
+                .Where(part => part.All(penetration => IsRound(penetration.First) && IsRound(penetration.Second)))
+                .Select(part => part.Key).ToHashSet()
+            : null;
+
+        foreach (var (index, part, segment, frame) in EnumeratePassages(bolt, includeSectionMembers: true, catalog))
+        {
+            var passage = new ModelBoltPassage(index, part, segment.First, segment.Second, ModelBoltPassageSource.BaseGeometry);
+            passages.Add(passage);
+            if (roundParts?.Contains(part.Id) != true || segment.FirstFaceNormal is not { } normal) continue;
+
+            double alignment = frame.AxisZ.Dot(normal);
+            if (!(Math.Abs(alignment) > AxisTolerance)) continue;
+
+            var x = RelativeTo(frame.AxisX, Scale(frame.AxisZ, frame.AxisX.Dot(normal) / alignment));
+            var y = RelativeTo(frame.AxisY, Scale(frame.AxisZ, frame.AxisY.Dot(normal) / alignment));
+            rims.Add(new ModelBoltRoundHoleRim(passage, Scale(x, radius), Scale(y, radius)));
+        }
+        if (passages.Count > 0)
+            return new(passages.AsReadOnly(), rims.AsReadOnly());
+
+        foreach (var split in ResolveSplitPlatePassages(bolt))
+            passages.Add(new(split.PatternPointIndex, split.Part, split.Start, split.End, ModelBoltPassageSource.SplitPlate));
+        return new(passages.AsReadOnly(), []);
+    }
+
     private static ModelBoltFrame? ResolveFromRoundHoleExtent(ModelBolt bolt, ModelVector3D origin, ModelVector3D x,
         PositioningRow position, out List<PassagePart>? parts)
     {
