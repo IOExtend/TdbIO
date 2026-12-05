@@ -55,13 +55,37 @@ internal static class StraightMemberFrameReader
 
     internal static ModelAngleProfileGeometry? ReadAngleProfile(ModelPart part, ProfileCatalogDocument? catalog)
     {
-        if (ReadAngle(part) is not { } member)
+        var member = ReadAngle(part);
+        if (catalog is not null && catalog.TryGetAngleSection(part.Profile, out var angle))
+        {
+            if (!part.AngleSection.HasValue)
+                member = ReadFixedAngle(part, angle.Section);
+            if (member is { } fixedOrParametric && fixedOrParametric.Section == angle.Section)
+                return new(fixedOrParametric, angle.RootRadius, angle.ToeRadius, true);
+        }
+
+        return member is { ParametricRootRadius: { } root } parametric ? new(parametric, root, 0, false) : null;
+    }
+
+    private static ModelAngleMemberGeometry? ReadFixedAngle(ModelPart part, ModelAngleSection section)
+    {
+        if (part.LocalFrame is not { } local || !double.IsFinite(part.Length) || part.Length < 0.001 ||
+            ParametricSectionReader.ReadAnglePlacement(part.StoredPositioning) is not { } position ||
+            Read(part, position.StartOffset, position.EndOffset, position.HeightOffset, position.WidthOffset) is not { } frame)
             return null;
 
-        if (catalog is not null && catalog.TryGetAngleSection(part.Profile, out var angle) && angle.Section == member.Section)
-            return new(member, angle.RootRadius, angle.ToeRadius, true);
+        // Catalog angles store the envelope centre in the local frame. The positioning record locates the outside corner.
+        var corner = frame.At(local.Origin, -section.Width / 2, section.Height / 2);
+        var end = new ModelVector3D(corner.X + part.Length * frame.Axis.X, corner.Y + part.Length * frame.Axis.Y,
+            corner.Z + part.Length * frame.Axis.Z);
+        const double placementTolerance = 0.001;
+        if (!Agrees(corner, frame.Start) || !Agrees(end, frame.End))
+            return null;
 
-        return member.ParametricRootRadius is { } root ? new(member, root, 0, false) : null;
+        return new(section, corner, end, frame.Axis, frame.HeightAxis, frame.WidthAxis);
+
+        static bool Agrees(ModelVector3D a, ModelVector3D b) =>
+            double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z) <= placementTolerance;
     }
 
     internal static ModelISectionMemberGeometry? ReadISection(ModelPart part, ProfileCatalogDocument? catalog)

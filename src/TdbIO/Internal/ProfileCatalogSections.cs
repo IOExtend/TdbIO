@@ -10,7 +10,8 @@ internal static class ProfileCatalogSections
     {
         var definitionsByName = definitions.ToLookup(definition => definition.Name, StringComparer.Ordinal);
         var propertiesById = properties.Where(property => property.Field4 == 1 && property.Field12 == 0 &&
-            (property.Code is >= 2 and <= 8 or 10 or 11 or 123 or 177 or 227 or 228 or 486 or 588 or 651)).ToLookup(property => property.ProfileId);
+            (property.Code is >= 2 and <= 8 or 10 or 11 or 14 or 123 or 177 or 227 or 228 or 486 or 588 or 651
+                or 1519 or 1520 or 939941)).ToLookup(property => property.ProfileId);
         var iSections = new Dictionary<string, ProfileCatalogISection>(StringComparer.Ordinal);
         var circularHollowSections = new Dictionary<string, ModelRoundSection>(StringComparer.Ordinal);
         var angleSections = new Dictionary<string, ProfileCatalogAngleSection>(StringComparer.Ordinal);
@@ -24,9 +25,12 @@ internal static class ProfileCatalogSections
             if (matchingDefinitions.Count() != 1) continue;
 
             var definition = matchingDefinitions.First();
-            var values = propertiesById[names.First().Id];
+            var entry = names.First();
+            var values = propertiesById[entry.Id];
             if (definition is { FamilyCode: 1, ShapeCode: 1001 } &&
-                ReadParallelISection(values.Where(property => property.Code is <= 7 or 177)) is { } iSection)
+                (ReadParallelISection(values.Where(property => property.Code is <= 7 or 177)) ??
+                    (entry.Field12 == 20 ? ReadImperialISection(values.Where(property =>
+                        property.Code is >= 2 and <= 6 or 14 or 177 or 939941)) : null)) is { } iSection)
                 iSections.Add(names.Key, iSection);
             if (definition is { FamilyCode: 7, ShapeCode: 7001 } &&
                 ReadCircularHollowSection(values.Where(property => property.Code is 7 or 486 or 588)) is { } circular)
@@ -36,8 +40,9 @@ internal static class ProfileCatalogSections
                     is { } rectangular)
                 rectangularHollowSections.Add(names.Key, rectangular);
             if (definition is { FamilyCode: 2, ShapeCode: 2001 } &&
-                ReadAngleSection(values.Where(property => property.Code is 2 or 3 or 6 or 7 or 8 or 123 or 227 or 228))
-                    is { } angle)
+                (ReadAngleSection(values.Where(property => property.Code is 2 or 3 or 6 or 7 or 8 or 123 or 227 or 228)) ??
+                    (entry.Field12 == 24 ? ReadImperialAngle(values.Where(property =>
+                        property.Code is 2 or 5 or 6 or 14 or 123 or 1519 or 1520)) : null)) is { } angle)
                 angleSections.Add(names.Key, angle);
             if (definition is { FamilyCode: 4, ShapeCode: 4001 } &&
                 ReadParallelChannel(values.Where(property => property.Code is >= 2 and <= 8 or 10 or 123 or 177))
@@ -57,13 +62,29 @@ internal static class ProfileCatalogSections
             !values.TryGetValue(6, out double radius) || !values.TryGetValue(7, out double savedArea))
             return null;
 
-        if (web <= 0 || flange <= 0 || radius < 0 ||
-            radius >= (width - web) / 2 || radius >= (height - 2 * flange) / 2)
+        if (!FitsISection(height, width, web, flange, radius))
             return null;
 
         double area = 2 * width * flange + (height - 2 * flange) * web + (4 - Math.PI) * radius * radius;
         return MatchesRoundedProperty(area, savedArea) ? new(height, width, web, flange, radius) : null;
     }
+
+    private static ProfileCatalogISection? ReadImperialISection(IEnumerable<ProfileCatalogProperty> properties)
+    {
+        var values = IndexUniqueProperties(properties);
+        if (values is null || values.GetValueOrDefault(177) != 0 || !(values.GetValueOrDefault(14) > 0) ||
+            !values.TryGetValue(6, out double height) || !values.TryGetValue(5, out double width) ||
+            !values.TryGetValue(4, out double web) || !values.TryGetValue(3, out double flange) ||
+            !values.TryGetValue(2, out double radius) || !values.TryGetValue(939941, out double filletDistance))
+            return null;
+
+        // The published distance from the flange face to the fillet tangent is stored to four decimals.
+        return FitsISection(height, width, web, flange, radius) && Math.Abs(flange + radius - filletDistance) <= 0.0001
+            ? new(height, width, web, flange, radius) : null;
+    }
+
+    private static bool FitsISection(double height, double width, double web, double flange, double radius) =>
+        web > 0 && flange > 0 && radius >= 0 && radius < (width - web) / 2 && radius < (height - 2 * flange) / 2;
 
     private static ProfileCatalogChannelSection? ReadParallelChannel(IEnumerable<ProfileCatalogProperty> properties)
     {
@@ -123,6 +144,19 @@ internal static class ProfileCatalogSections
         return MatchesRoundedProperty(perimeter * 1000, savedCoverArea) &&
             (!values.TryGetValue(7, out double savedArea) || MatchesRoundedProperty(area, savedArea))
             ? new(new(height, width, thickness), root, toe) : null;
+    }
+
+    private static ProfileCatalogAngleSection? ReadImperialAngle(IEnumerable<ProfileCatalogProperty> properties)
+    {
+        var values = IndexUniqueProperties(properties);
+        if (values is null || values.ContainsKey(123) || !(values.GetValueOrDefault(14) > 0) ||
+            !values.TryGetValue(6, out double height) || !values.TryGetValue(5, out double width) ||
+            !values.TryGetValue(1519, out double thickness) || !values.TryGetValue(1520, out double otherThickness) ||
+            !values.TryGetValue(2, out double root))
+            return null;
+
+        return thickness > 0 && thickness == otherThickness && root >= 0 && thickness + root < Math.Min(height, width)
+            ? new(new(height, width, thickness), root, ToeRadius: 0) : null;
     }
 
     private static ProfileCatalogRectangularHollowSection? ReadRectangularHollowSection(
