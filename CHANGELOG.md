@@ -6,7 +6,38 @@ API between minor releases.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
+
+- `TableSection.Key` and `TableSection.Descriptors`: the key before a section and its descriptor words, as stored.
+  `TableRow.A` and `TableRow.B`: the two numbers after the body of a row.
+- Typed decoders for the rows of the most used tables of a model database, next to the raw bytes (`ObjectRow`,
+  `AssemblyRow`, `PartRow`, `PointRow` and others; `TableRow.AsPart()`, `TableSection.AsParts()`).
+- `Db1Document.ReadModel()`: a read-only object model (`TeklaModel`) of assemblies, parts, bolts, welds, their points and
+  their attributes.
+- JSON output of the object model: `TeklaModel.ToJson()` and `WriteJson`, and `tdbio export model.db1 model.json`.
+- IFC output of the object model: `TeklaModel.ToIfc()` and `WriteIfc` with `TeklaIfcExportOptions` (IFC2x3 and IFC4),
+  and `tdbio export model.db1 model.ifc`. Each straight part is approximated by a box; a part whose end points are less
+  than 0.001 mm apart gets no body.
+- The `TdbIO.Scene` package: `TdbSceneReader` turns the object model into an IOScene scene document in metres, and
+  `tdbio export model.db1 model.scene.json --scene-json` writes it.
+- A standalone HTML viewer of the scene: `tdbio export model.db1 viewer.html`.
+- `TableRow.TextEncoding` and `Decode(ReadOnlySpan<byte>, Encoding)` on the decoded row types with text: the text values
+  of table rows can be read in a given encoding. `TdbReadOptions.TextEncoding` now applies to them too.
+- `DrawingRow`, the typed decoder of the drawing table (table 27, size 256), with the mark, file name, type name and
+  the save times of a drawing. `Db1Document.ReadDrawings()` gives the drawings of a model database without the deleted
+  and superseded rows, and the `AsDrawings()` bulk decoder decodes every row of a section. `tdbio info` prints the
+  number of drawings as `drawings`, or warns why it cannot count them.
+- Tests of the adapter in `TdbIO.Scene.Tests`, and test runs on Linux and macOS in CI.
+- `docs/versions.md`: differences between Tekla Structures versions.
+- Geometry diagnostics of the scene adapter: `TdbSceneResult.GeometryDiagnostics` (`TdbGeometryDiagnostic`) reports
+  the parts whose proxy box has the default dimensions of 150 mm × 150 mm, because none were read from the profile
+  name, and the parts without a usable geometry; `TdbSceneResult.PartCount` counts the parts. The IFC, scene JSON and
+  HTML exports of `tdbio` warn on standard error how many parts are rectangular proxy boxes, and the last two also list
+  the findings. The warnings are not part of the exported data.
+- `DbvDocument.DomainId`, `Generation`, `BaseOffset`, `CurrentOffset` and `LastEventOffset`: names for `Prologue[1]`,
+  `ListHeader[3]` and the byte offsets of the domain events.
 
 - DSTV NC headers expose typed geometry and cut-angle fields, four piece text slots and an optional second length.
 - DSTV NC exterior contours and basic hole blocks expose typed entries with face and dimension references.
@@ -217,50 +248,6 @@ API between minor releases.
   Hatch placement exposes the stored scale, origin and rotation, with projection for uniform scales.
   Native snapshot JSON is available through `ToJson()`, `WriteJson()` and `tdbio export sheet.dg.dpm`.
 
-### Fixed
-
-- Part marks now apply the series start number in native JSON, scene and IFC. The stored position remains available, and native JSON includes the resolved fabrication position when available.
-
-- The object model follows the numbering entry ID at offset 8 of table 105 to resolve part and assembly marks.
-
-- Finite straight PL cuts can rebuild thin cut-wall caps and use the stored tool axis when the reference end is slightly displaced.
-- Finite rectangular cuts can close when a thin facet collapses into paired edges during mesh welding.
-- Scene JSON and HTML preserve horizontal contour cuts when rounding between nested layers shifts their shared edges.
-- Centered plate contours preserve a shared tangent point where two adjacent circular rounds consume their connecting edge.
-
-## [0.2.0] - 2026-11-29
-
-### Added
-
-- `TableSection.Key` and `TableSection.Descriptors`: the key before a section and its descriptor words, as stored.
-  `TableRow.A` and `TableRow.B`: the two numbers after the body of a row.
-- Typed decoders for the rows of the most used tables of a model database, next to the raw bytes (`ObjectRow`,
-  `AssemblyRow`, `PartRow`, `PointRow` and others; `TableRow.AsPart()`, `TableSection.AsParts()`).
-- `Db1Document.ReadModel()`: a read-only object model (`TeklaModel`) of assemblies, parts, bolts, welds, their points and
-  their attributes.
-- JSON output of the object model: `TeklaModel.ToJson()` and `WriteJson`, and `tdbio export model.db1 model.json`.
-- IFC output of the object model: `TeklaModel.ToIfc()` and `WriteIfc` with `TeklaIfcExportOptions` (IFC2x3 and IFC4),
-  and `tdbio export model.db1 model.ifc`. Each straight part is approximated by a box; a part whose end points are less
-  than 0.001 mm apart gets no body.
-- The `TdbIO.Scene` package: `TdbSceneReader` turns the object model into an IOScene scene document in metres, and
-  `tdbio export model.db1 model.scene.json --scene-json` writes it.
-- A standalone HTML viewer of the scene: `tdbio export model.db1 viewer.html`.
-- `TableRow.TextEncoding` and `Decode(ReadOnlySpan<byte>, Encoding)` on the decoded row types with text: the text values
-  of table rows can be read in a given encoding. `TdbReadOptions.TextEncoding` now applies to them too.
-- `DrawingRow`, the typed decoder of the drawing table (table 27, size 256), with the mark, file name, type name and
-  the save times of a drawing. `Db1Document.ReadDrawings()` gives the drawings of a model database without the deleted
-  and superseded rows, and the `AsDrawings()` bulk decoder decodes every row of a section. `tdbio info` prints the
-  number of drawings as `drawings`, or warns why it cannot count them.
-- Tests of the adapter in `TdbIO.Scene.Tests`, and test runs on Linux and macOS in CI.
-- `docs/versions.md`: differences between Tekla Structures versions.
-- Geometry diagnostics of the scene adapter: `TdbSceneResult.GeometryDiagnostics` (`TdbGeometryDiagnostic`) reports
-  the parts whose proxy box has the default dimensions of 150 mm × 150 mm, because none were read from the profile
-  name, and the parts without a usable geometry; `TdbSceneResult.PartCount` counts the parts. The IFC, scene JSON and
-  HTML exports of `tdbio` warn on standard error how many parts are rectangular proxy boxes, and the last two also list
-  the findings. The warnings are not part of the exported data.
-- `DbvDocument.DomainId`, `Generation`, `BaseOffset`, `CurrentOffset` and `LastEventOffset`: names for `Prologue[1]`,
-  `ListHeader[3]` and the byte offsets of the domain events.
-
 ### Breaking
 
 - `DbvDocument` no longer has the raw properties `B`, `C`, `L1`, `L2` and `T` of 0.1.0. Use `BaseOffset` for `B`,
@@ -296,6 +283,16 @@ API between minor releases.
   a whole when one text section of a model database is broken.
 - A template reports the offset of an error as a character offset of its text, and tuple nesting is limited like block
   nesting.
+
+- Part marks now apply the series start number in native JSON, scene and IFC. The stored position remains available, and native JSON includes the resolved fabrication position when available.
+
+- The object model follows the numbering entry ID at offset 8 of table 105 to resolve part and assembly marks.
+
+- Finite straight PL cuts can rebuild thin cut-wall caps and use the stored tool axis when the reference end is slightly displaced.
+- Finite rectangular cuts can close when a thin facet collapses into paired edges during mesh welding.
+- Scene JSON and HTML preserve horizontal contour cuts when rounding between nested layers shifts their shared edges.
+- Centered plate contours preserve a shared tangent point where two adjacent circular rounds consume their connecting edge.
+- Scene and IFC exports no longer use digits in a catalog shape GUID as proxy dimensions.
 
 ## [0.1.0] - 2026-11-14
 
