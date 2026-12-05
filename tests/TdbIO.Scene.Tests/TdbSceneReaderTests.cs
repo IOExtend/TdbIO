@@ -175,17 +175,21 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    public void SubtractsConfirmedRoundBoltHolesFromEachPlate(bool includeBolts, bool upperSlotted)
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    public void SubtractsConfirmedRoundBoltHolesFromEachPart(bool includeBolts, bool upperSlotted, bool lowerMember)
     {
         var options = new TdbSceneOptions { IncludeBolts = includeBolts };
-        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(includeRoundDiameter: true, upperSlotted), options);
+        var model = CreateModelWithBoltPassages(includeRoundDiameter: true, upperSlotted, lowerMember);
+        var result = TdbSceneReader.Read(model, options);
         const double stockVolume = 400 * 200 * 10 / 1e9;
         double twoRoundHoles = 2 * 12 * 9 * 9 * Math.Sin(Math.Tau / 24) * 10 / 1e9;
         Assert.Equal(stockVolume - (upperSlotted ? 0 : twoRoundHoles), PartVolume("part:101"), 11);
-        Assert.Equal(stockVolume - twoRoundHoles, PartVolume("part:102"), 11);
+        string lowerSource = lowerMember ? model.FindPart(102)!.Guid.ToString("D") : "part:102";
+        Assert.Equal(stockVolume - twoRoundHoles, PartVolume(lowerSource), 11);
         Assert.Equal(includeBolts ? 1 : 0, result.BoltPassageGroupCount);
 
         double PartVolume(string sourceId)
@@ -196,10 +200,48 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
-    private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false)
+    [Fact]
+    public void CutsBothFlangesAlongTheSameBoltAxis()
+    {
+        const string name = "SECTION";
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(name))],
+            [Synthetic.CatalogProperty(7, 2, 200), Synthetic.CatalogProperty(7, 3, 100), Synthetic.CatalogProperty(7, 4, 6),
+             Synthetic.CatalogProperty(7, 5, 10), Synthetic.CatalogProperty(7, 6, 10), Synthetic.CatalogProperty(7, 7, 3166)],
+            [Synthetic.CatalogDefinition(name)])));
+        var options = new TdbSceneOptions { ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) };
+        var frame = new ModelPartFrame(new(1, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var stock = SinglePartModel(name, new(1, 1, 0, 0), new(2, 401, 0, 0), type: 2, frame: frame, placement: new(0, 0.5));
+        var part = Assert.Single(stock.Parts);
+        var upper = new ModelBoltHole(1, part.Id, part, 100, 0, 0, 0, 0);
+        var lower = new ModelBoltHole(2, part.Id, part, 90, -10, 0, 0, 0);
+        var bolt = new ModelBolt(201, Guid.Empty, 9, 0, 1, null, null, new(1, 0, 0, 0), new(2, 100, 0, 0), [upper, lower], [])
+        {
+            StoredAttributes = new BoltAttrRow(201, 1, "", "", "", 16) { HoleTolerance = 2 },
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(31, [new(new(50, -75, 0), 0)]),
+            Penetrations = [new(upper, lower) { FirstLocalPoint = new(50, -75, 100), SecondLocalPoint = new(50, -75, 90) }],
+        };
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = new TeklaModel(doc, Guid.Empty, [], [part], [bolt], [], [part, bolt]);
+        Assert.Equal(2, bolt.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);
+
+        double original = ClosedVolume(Assert.Single(TdbSceneReader.Read(stock, options).Document.Geometries));
+        var meshes = TdbSceneReader.Read(model, options).Document.Geometries;
+        double openings = 2 * 12 * 9 * 9 * Math.Sin(Math.Tau / 24) * 10 / 1e9;
+        var actual = Assert.Single(meshes, mesh => mesh.Topology == SceneTopology.Triangles);
+        Assert.Equal(original - openings, ClosedVolume(actual), 11);
+    }
+
+    private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false,
+        bool lowerMember = false)
     {
         var upper = Plate(101, -20, -10);
-        var lower = Plate(102, -50, -40);
+        var lower = lowerMember
+            ? SinglePartModel("10*200", new(1, 100, 0, -45), new(2, 500, 0, -45), type: 2, id: 102,
+                frame: new(new(100, 0, -45), new(1, new(1, 0, 0), new(0, 0, 1))),
+                rectangularSection: new(10, 200), rectangularPlacement: new(0, 0, 0, 0)).Parts[0]
+            : Plate(102, -50, -40);
         var proxy = Part(103);
         var holes = new[]
         {

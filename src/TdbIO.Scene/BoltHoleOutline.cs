@@ -7,14 +7,13 @@ internal static class BoltHoleOutline
     internal const int Segments = 24;
     internal const double FaceToleranceMetres = 1e-8;
 
-    internal static IEnumerable<ModelBoltRoundHoleRim> ReadPairedPlateRims(ModelBoltHoleGeometry geometry)
+    internal static IEnumerable<ModelBoltRoundHoleRim> ReadPairedRims(ModelBoltHoleGeometry geometry)
     {
         if (geometry.RoundHoleRims.Count == 0 || geometry.RoundHoleExitRims.Count == 0) yield break;
 
         var exits = geometry.RoundHoleExitRims.ToLookup(rim => rim.Passage);
         foreach (var rim in geometry.RoundHoleRims)
         {
-            if (rim.Passage.Part.CenteredPlateGeometry is not { Arcs.Count: 0 }) continue;
             foreach (var exit in exits[rim.Passage])
             {
                 if (!Agree(rim.RadiusX, exit.RadiusX) || !Agree(rim.RadiusY, exit.RadiusY)) continue;

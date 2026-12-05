@@ -53,14 +53,16 @@ internal static class PlaneCutCap
 
     internal static bool AppendOpeningPatch(IReadOnlyList<Vector3d> points, Vector3d normal,
         IReadOnlyCollection<(int Start, int End)> boundary,
-        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices) =>
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool tessellate = false) =>
         TraceLoops(boundary) is { Count: > 0 } loops &&
-        // Quantize the triangulation on the plate-cut grid and keep the original vertices for stitching.
-        AppendOnGrid(points, normal, loops, vertices, normals, indices, gridUnitsPerMetre: 100_000_000, preferDelaunay: true);
+        // Retain the original vertices for stitching. Narrow bolt patches can stall Clipper's triangulator.
+        AppendOnGrid(points, normal, loops, vertices, normals, indices, gridUnitsPerMetre: 100_000_000,
+            preferDelaunay: !tessellate, tessellate: tessellate);
 
     private static bool AppendOnGrid(IReadOnlyList<Vector3d> points, Vector3d normal, List<int[]> loops,
         List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool preserveSubdivisions = true,
-        bool forShapeFace = false, double gridUnitsPerMetre = GridUnitsPerMetre, bool preferDelaunay = false)
+        bool forShapeFace = false, double gridUnitsPerMetre = GridUnitsPerMetre,
+        bool preferDelaunay = false, bool tessellate = false)
     {
         Vector3d origin = points[loops[0][0]];
         Vector3d basis = Math.Abs(normal.X) < 0.9 ? Vector3d.UnitX : Vector3d.UnitY;
@@ -122,7 +124,7 @@ internal static class PlaneCutCap
 
         Int128 area = TwiceArea(rings);
         bool useDelaunay = preferDelaunay || !preserveSubdivisions || (forShapeFace && (hasSharedVertices || rings.Count > 1));
-        if (area <= 0 || TriangulateCap(rings, area, useDelaunay, hasSharedVertices) is not { } triangles)
+        if (area <= 0 || TriangulateCap(rings, area, useDelaunay, hasSharedVertices, tessellate) is not { } triangles)
             return false;
         for (int i = 0; i < triangles.Length; i += 3)
         {

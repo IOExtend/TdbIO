@@ -1489,8 +1489,10 @@ GUIDs from a caller-selected `xs_user.*` file. The CLI exposes these options as
 When `IncludeBolts` and `GenerateGeometry` are enabled, the adapter draws confirmed axis passages
 and available round hole rims from `ModelBolt.ResolveHoleGeometry(profileCatalog)` as blue line
 segments in metres. For straight-edged centered plates, the adapter also subtracts
-confirmed round openings whose rims match both full thickness faces. These cuts
-belong to part geometry and are independent of the bolt group visibility option.
+confirmed round openings whose rims match both full thickness faces. Straight
+members use the same rims to cut through supported planar face pairs on the
+reconstructed solid. These cuts belong to part geometry and are independent of
+the bolt group visibility option.
 It adds the split-plate segments after the base geometry segments so existing scene
 identifiers stay stable. A bolt group without a confirmed segment still appears in the hierarchy.
 
