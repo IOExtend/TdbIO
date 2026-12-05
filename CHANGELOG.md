@@ -6,6 +6,10 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- Native reinforcement bars, groups and meshes expose their stored class in the model and JSON. Scene JSON and HTML apply the Tekla class palette when drawing those objects.
+
 ### Fixed
 
 - DB1 reads each part's class from its stored text. Scene JSON and HTML use the Tekla class palette, including its cycle for classes above 14.

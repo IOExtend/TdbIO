@@ -184,7 +184,7 @@ internal static partial class Synthetic
                     (28, omitFirst ? 2 : 1), (44, 1)), 1, 2)),
             Db1Section(52, 120, [1], values),
             Db1Section(53, 56, [1], (4, definition, 1, 2)),
-            Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2)),
+            Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (8, 16), (16, 90), (20, 91), (24, 53)), 1, 2)),
             .. meshSections]));
 
         static void WriteDoubles(byte[] body, params double[] values)

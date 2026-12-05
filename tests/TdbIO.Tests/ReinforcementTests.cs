@@ -820,6 +820,7 @@ public sealed class ReinforcementTests
         var bar = Assert.Single(model.Reinforcements);
         Assert.Equal("GRADE", bar.Grade);
         Assert.Equal("SIZE", bar.Size);
+        Assert.Equal(16, bar.Class);
         Assert.Equal(!withHook, bar.IsStraightBar);
         Assert.Equal([12d], bar.BendRadii);
         ReinforcementHook expectedHook = withHook ? new(-90, 15, 28) : default;
@@ -830,6 +831,7 @@ public sealed class ReinforcementTests
         var json = data.RootElement.GetProperty("reinforcements")[0];
         Assert.Equal("GRADE", json.GetProperty("grade").GetString());
         Assert.Equal("SIZE", json.GetProperty("size").GetString());
+        Assert.Equal(16, json.GetProperty("class").GetInt32());
         Assert.Equal(!withHook, json.TryGetProperty("isStraightBar", out _));
         Assert.Equal(12, json.GetProperty("bendRadii")[0].GetDouble());
         JsonElement hook = json.GetProperty("hooks")[0];

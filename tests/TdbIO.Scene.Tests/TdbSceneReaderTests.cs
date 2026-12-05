@@ -644,7 +644,9 @@ public sealed partial class TdbSceneReaderTests
         var bar = Assert.Single(result.Document.Elements, element => element.Category == "Reinforcement");
         Assert.Contains(result.Document.Elements, element => element.Id == bar.ParentId && element.Category == "Part");
         var mesh = Assert.Single(result.Document.Geometries);
-        Assert.Equal(bar.Id, Assert.Single(result.Document.Instances).ElementId);
+        var instance = Assert.Single(result.Document.Instances);
+        Assert.Equal(bar.Id, instance.ElementId);
+        Assert.Equal(new IOScene.RgbaColor(231, 83, 92), instance.Color);
         Assert.Equal(0, mesh.Vertices.Min(v => v.X), 12);
         Assert.Equal(2, mesh.Vertices.Max(v => v.X), 12);
         Assert.Equal(36 * Math.Sin(Math.Tau / 72) * 0.01 * 0.01,
@@ -670,6 +672,7 @@ public sealed partial class TdbSceneReaderTests
         {
             Assert.Equal(bar.Id, instance.ElementId);
             Assert.Equal(mesh.Id, instance.GeometryId);
+            Assert.Equal(new IOScene.RgbaColor(231, 83, 92), instance.Color);
         });
         var translations = result.Document.Instances.Select(i => Assert.IsType<Transform3d>(i.Transform).Translation).ToArray();
         Assert.Equal([0, -0.2, -0.4, -0.6], translations.Select(p => Math.Round(p.X, 12)));

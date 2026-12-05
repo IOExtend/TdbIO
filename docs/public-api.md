@@ -890,6 +890,8 @@ the `groupPlacement` JSON adds `firstOffset`,
 `firstInteriorOffset` when there are interior bars, and `interiorStep` when there are at
 least two interior bars. All offsets are relative to the stored reference path in model millimetres.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
+For a bar, group or mesh with a linked attribute row, `ModelReinforcement.Class` and the JSON `class` property expose the
+stored class from byte 8 of table 54. The scene adapter uses it to color the supported reinforcement geometry.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
 

@@ -513,6 +513,7 @@ internal static partial class ModelJsonWriter
             writer.WriteString("guid", reinforcement.Guid.ToString("D"));
             writer.WriteNumber("type", reinforcement.Type);
             writer.WriteNumber("subtype", reinforcement.Subtype);
+            if (reinforcement.Class is int @class) writer.WriteNumber("class", @class);
             if (reinforcement.Grade is { } grade) writer.WriteString("grade", grade);
             if (reinforcement.Size is { } size) writer.WriteString("size", size);
             if (reinforcement.StoredSubtype9Definition?.Attributes is { } setAttributes)

@@ -678,9 +678,9 @@ public static partial class TdbSceneReader
                     var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId, vertices[0], vertices[1], geometry.ActualDiameter);
                     if (mesh is null) continue;
 
-                    long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                    var element = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                         geometry.ActualDiameter, translated.Placement.BarCount);
-                    AddReinforcementMesh(id, mesh, translated.Placement);
+                    AddReinforcementMesh(element, mesh, translated.Placement);
                 }
                 else if (!AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                     geometry.ActualDiameter, geometry.CutAxes))
@@ -743,10 +743,10 @@ public static partial class TdbSceneReader
                 return;
             }
 
-            long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+            var element = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                 geometry.ActualDiameter, geometry.Paths.Count);
             foreach (var centerline in geometry.Paths)
-                AddReinforcementMesh(id, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
+                AddReinforcementMesh(element, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
             bentReinforcementGroupCount++;
         }
 
@@ -765,11 +765,11 @@ public static partial class TdbSceneReader
                 straight.Add(cylinder);
             }
             var bent = RoundReinforcementMesh.Create(nextGeomId, cross.Path, cross.ActualDiameter);
-            long id = AddReinforcementElement(item, item.HostId, cross.Grade, cross.Size, cross.ActualDiameter,
+            var element = AddReinforcementElement(item, item.HostId, cross.Grade, cross.Size, cross.ActualDiameter,
                 placement.BarCount + geometry.LongitudinalCount, geometry);
-            AddReinforcementMesh(id, bent, placement);
+            AddReinforcementMesh(element, bent, placement);
             foreach (var cylinder in straight)
-                AddReinforcementMesh(id, cylinder, null);
+                AddReinforcementMesh(element, cylinder, null);
             bentReinforcementGroupCount++;
         }
 
@@ -791,8 +791,8 @@ public static partial class TdbSceneReader
                 if (placement is null) bentReinforcementCount++;
                 else bentReinforcementGroupCount++;
             }
-            long elementId = AddReinforcementElement(bar, hostId, grade, size, diameter, placement?.BarCount);
-            AddReinforcementMesh(elementId, mesh, placement);
+            var element = AddReinforcementElement(bar, hostId, grade, size, diameter, placement?.BarCount);
+            AddReinforcementMesh(element, mesh, placement);
         }
 
         bool AddIndividualReinforcementAxes(ModelObject group, int? hostId, string grade, string size, double diameter,
@@ -806,16 +806,17 @@ public static partial class TdbSceneReader
                 meshes.Add(mesh);
             }
             if (meshes.Count == 0) return false;
-            long id = AddReinforcementElement(group, hostId, grade, size, diameter, meshes.Count);
+            var element = AddReinforcementElement(group, hostId, grade, size, diameter, meshes.Count);
             foreach (var mesh in meshes)
-                AddReinforcementMesh(id, mesh, null);
+                AddReinforcementMesh(element, mesh, null);
             return true;
         }
 
-        long AddReinforcementElement(ModelObject item, int? hostId, string grade, string size, double diameter, int? barCount,
-            ModelReinforcementMeshGeometry? mesh = null)
+        (long Id, RgbaColor? Color) AddReinforcementElement(ModelObject item, int? hostId, string grade, string size,
+            double diameter, int? barCount, ModelReinforcementMeshGeometry? mesh = null)
         {
             long elementId = nextElemId++;
+            int? reinforcementClass = (item as ModelReinforcement)?.Class;
             long parentId = hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId)
                 ? partElementId
                 : rootElemId;
@@ -837,6 +838,15 @@ public static partial class TdbSceneReader
                     },
                 ],
             };
+            if (reinforcementClass is int @class)
+            {
+                properties.Properties.Add(new()
+                {
+                    Name = "Class",
+                    Key = "tekla:reinforcement:class",
+                    Value = SceneValue.FromInteger(@class, @class.ToString(CultureInfo.InvariantCulture)),
+                });
+            }
             if (barCount is int count)
             {
                 properties.Properties.Add(new SceneProperty
@@ -878,16 +888,16 @@ public static partial class TdbSceneReader
             });
             convertedElements++;
             elementsWithGeometry++;
-            return elementId;
+            return (elementId, reinforcementClass is int colorClass ? ColorForClass(colorClass) : null);
         }
 
-        void AddReinforcementMesh(long elementId, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
+        void AddReinforcementMesh((long Id, RgbaColor? Color) element, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
         {
             scene.Geometries.Add(mesh);
             nextGeomId++;
             if (placement is null)
             {
-                scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
+                scene.Instances.Add(new SceneInstance { ElementId = element.Id, GeometryId = mesh.Id, Color = element.Color });
                 return;
             }
 
@@ -895,8 +905,9 @@ public static partial class TdbSceneReader
             {
                 scene.Instances.Add(new SceneInstance
                 {
-                    ElementId = elementId,
+                    ElementId = element.Id,
                     GeometryId = mesh.Id,
+                    Color = element.Color,
                     Transform = Transform3d.Translate(ToMetres(placement.GetOffset(i))),
                 });
             }
