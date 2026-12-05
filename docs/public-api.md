@@ -734,6 +734,10 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
 
+Weld connections are resolved from active type-13 rows in table 32. The first endpoint is the weld
+and the second is the part. Each resolved part is listed once in the weld's connected parts in row order.
+The part lists the weld in its own weld collection. JSON carries both sets of identifiers.
+
 `ModelPourObject.RelatedObjectIds` lists the distinct saved identifiers in relationship row order.
 The list can include generated reinforcement members without a corresponding `FindObject(id)` result.
 When table 100 and table 135 reference each other's objects, `ModelPourObject.PourUnit`

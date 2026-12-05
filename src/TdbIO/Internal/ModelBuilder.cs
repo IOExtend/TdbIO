@@ -542,7 +542,7 @@ internal static class ModelBuilder
         }
 
         // Link welds
-        var weldsByPart = new Dictionary<int, List<ModelWeld>>();
+        WeldConnectionReader.Link(sections, weldsById, partsById);
         var weldsByAssembly = new Dictionary<int, List<ModelWeld>>();
         foreach (var weld in welds)
         {
@@ -581,9 +581,6 @@ internal static class ModelBuilder
                     assWelds.Add(weld);
             }
         }
-
-        foreach (var part in parts)
-            part.Welds = weldsByPart.GetValueOrDefault(part.Id) ?? (IReadOnlyList<ModelWeld>)Array.Empty<ModelWeld>();
 
         foreach (var ass in assemblies)
             ass.Welds = weldsByAssembly.GetValueOrDefault(ass.Id) ?? (IReadOnlyList<ModelWeld>)Array.Empty<ModelWeld>();

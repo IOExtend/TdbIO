@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
 using TdbIO.Internal;
 using Xunit;
 
@@ -32,8 +33,10 @@ public class ObjectModelTests
         Assert.Throws<ArgumentNullException>(() => ModelBuilder.Build(null!));
     }
 
-    [Fact]
-    public void ReadModelDecodesSyntheticModelCorrectly()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadModelDecodesSyntheticModelCorrectly(bool includeSecondWeldPart)
     {
         var partGuid = Guid.NewGuid();
         var assGuid = Guid.NewGuid();
@@ -252,6 +255,17 @@ public class ObjectModelTests
         });
         var weldSec = MakeSection(WeldingRow.ExpectedRowSize, WeldingRow.TableKey, weldRow);
 
+        var weldPartsSec = MakeSection(RelationRow.ExpectedRowSize, 32,
+            WeldLink(105, 13, 104, 102),
+            WeldLink(106, 13, 104, 999),
+            WeldLink(107, 13, 104, 101, 0x0C),
+            WeldLink(108, 10, 104, 101),
+            WeldLink(109, 13, 102, 104),
+            WeldLink(110, 13, 104, 102));
+        var moreWeldPartsSec = MakeSection(RelationRow.ExpectedRowSize, 32,
+            includeSecondWeldPart ? [WeldLink(111, 13, 104, 101)] : []);
+        var unrelatedSec = MakeSection(RelationRow.ExpectedRowSize, 16, WeldLink(112, 13, 104, 101));
+
         // 12. Attributes (Tables 38, 39, 48, 49)
         var numDefRow = MakeRow(NumAttrAttrRow.ExpectedRowSize, span =>
         {
@@ -291,7 +305,8 @@ public class ObjectModelTests
         // Feed sections directly through internal builder
         var model = ModelBuilder.BuildFromSections(
             doc,
-            [objSec, assSec, ptSec, csSec, spSec, paSec, partSec, partNumSec, assNumSec, phaseSec, boltSec, holeSec, weldSec, numDefSec, numAttrSec, strDefSec, strAttrSec]);
+            [objSec, assSec, ptSec, csSec, spSec, paSec, partSec, partNumSec, assNumSec, phaseSec, boltSec, holeSec, weldSec,
+                numDefSec, numAttrSec, strDefSec, strAttrSec, unrelatedSec, weldPartsSec, moreWeldPartsSec]);
 
         Assert.NotNull(model);
         Assert.Equal(doc.ModelGuid, model.ModelGuid);
@@ -385,6 +400,14 @@ public class ObjectModelTests
         Assert.Same(ass, weld.Assembly);
         Assert.Single(ass.Welds);
         Assert.Same(weld, ass.Welds[0]);
+        ModelPart[] expectedConnected = includeSecondWeldPart ? [secPart, mainPart] : [secPart];
+        Assert.Equal(expectedConnected, weld.ConnectedParts);
+        Assert.Equal(includeSecondWeldPart ? [weld] : Array.Empty<ModelWeld>(), mainPart.Welds);
+        Assert.Same(weld, Assert.Single(secPart.Welds));
+        using var json = JsonDocument.Parse(model.ToJson());
+        var storedWeld = Assert.Single(json.RootElement.GetProperty("welds").EnumerateArray());
+        Assert.Equal(expectedConnected.Select(p => p.Id),
+            storedWeld.GetProperty("connectedPartIds").EnumerateArray().Select(v => v.GetInt32()));
 
         // Verify Lookups
         Assert.Same(mainPart, model.FindObject(101));
@@ -394,6 +417,15 @@ public class ObjectModelTests
         Assert.Same(ass, model.FindAssembly(100));
         Assert.Same(bolt, model.FindBolt(103));
         Assert.Same(weld, model.FindWeld(104));
+
+        static TableRow WeldLink(int id, int type, int weldId, int partId, byte marker = 4) =>
+            MakeRowWithMarker(RelationRow.ExpectedRowSize, marker, span =>
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(span, id);
+                BinaryPrimitives.WriteInt32LittleEndian(span[4..], type);
+                BinaryPrimitives.WriteInt32LittleEndian(span[8..], weldId);
+                BinaryPrimitives.WriteInt32LittleEndian(span[12..], partId);
+            });
     }
 
     [SkippableFact]
@@ -476,6 +508,8 @@ public class ObjectModelTests
 
                 foreach (var b in p.Bolts)
                     Assert.Contains(p, b.ConnectedParts);
+                foreach (var weld in p.Welds)
+                    Assert.Contains(p, weld.ConnectedParts);
             }
 
             // Bolts
@@ -498,6 +532,9 @@ public class ObjectModelTests
                 Assert.True(w.Id > 0);
                 Assert.Same(w, model.FindWeld(w.Id));
                 Assert.Same(w, model.FindObject(w.Id));
+                Assert.Equal(w.ConnectedParts.Count, w.ConnectedParts.Select(p => p.Id).Distinct().Count());
+                foreach (var part in w.ConnectedParts)
+                    Assert.Contains(w, part.Welds);
             }
         }
     }
@@ -982,6 +1019,7 @@ public class ObjectModelTests
         Assert.Single(model.Welds);
         var weld = model.Welds[0];
         Assert.Equal(400, weld.Id);
+        Assert.Empty(weld.ConnectedParts);
         Assert.NotNull(weld.Parent);
         Assert.Equal(300, weld.Parent.Id);
         Assert.Equal(compGuid, weld.Parent.Guid);
