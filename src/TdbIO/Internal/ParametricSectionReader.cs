@@ -184,10 +184,13 @@ internal static class ParametricSectionReader
         return (section, new(height, radial));
     }
 
-    internal static ModelAngleSectionPlacement? ReadAnglePlacement(PositioningRow? positioning) =>
-        ReadSectionOffsets(positioning) is { Plane: 1, Depth: 1, Start: >= 0, End: <= 0 } offsets
-            ? new(offsets.Start, offsets.End, offsets.Height, offsets.Width)
-            : null;
+    internal static ModelAngleSectionPlacement? ReadAnglePlacement(PositioningRow? positioning, bool allowExtendedEnds = false)
+    {
+        if (ReadSectionOffsets(positioning) is not { Plane: 1, Depth: 1 } offsets ||
+            (!allowExtendedEnds && (offsets.Start < 0 || offsets.End > 0)))
+            return null;
+        return new(offsets.Start, offsets.End, offsets.Height, offsets.Width);
+    }
 
     internal static bool HasUnshiftedSectionPosition(PositioningRow? positioning) =>
         ReadSectionOffsets(positioning) is { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 };
