@@ -36,6 +36,20 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void JoinsOverlappingSlotsAndARoundOpeningAcrossTheSameFaces()
+    {
+        var (mesh, round) = TestWeb(0, 0, 0, 0);
+        double original = ClosedVolume(mesh, -Vector3d.UnitZ);
+        var first = new ModelBoltSlotRim(round.Passage, round.RadiusX, round.RadiusY, new(6, 0, 0));
+        var second = first with { Passage = round.Passage with { First = new(6, 0, 0), Second = new(6, 0, -10) } };
+        var cut = ConvexPrismCuts.ApplyBoltHoles(mesh, [(1, round)], section: null, slots: [first, second]);
+
+        const double radius = 0.009;
+        double expected = (12 * radius * radius * Math.Sin(Math.Tau / 24) + 2 * radius * 0.018) * 0.01;
+        Assert.InRange(original - ClosedVolume(cut, -Vector3d.UnitZ), expected - 1e-10, expected + 1e-10);
+    }
+
+    [Fact]
     public void KeepsAShortCapEdgeThatCollapsesOnTheInitialGrid()
     {
         Vector3d[] points =

@@ -5,7 +5,8 @@ namespace TdbIO.Scene;
 internal static partial class ConvexPrismCuts
 {
     internal static SceneGeometry ApplyBoltHoles(SceneGeometry mesh,
-        IEnumerable<(int BoltId, ModelBoltRoundHoleRim Rim)> rims, ModelISectionMemberGeometry? section)
+        IEnumerable<(int BoltId, ModelBoltRoundHoleRim Rim)> rims, ModelISectionMemberGeometry? section,
+        IEnumerable<ModelBoltSlotRim>? slots = null)
     {
         var original = mesh;
         var filletCutters = new List<CutPlane[]>();
@@ -33,6 +34,21 @@ internal static partial class ConvexPrismCuts
             if (alignment < 0) y = -y;
             sweeps.Add(new(start, end, axis, x, y));
         }
+        if (slots is not null)
+        {
+            foreach (var slot in slots)
+            {
+                var start = ToMetres(slot.Passage.First);
+                var end = ToMetres(slot.Passage.Second);
+                var axis = (end - start).Normalized();
+                var along = ToMetres(slot.RadiusAlong);
+                var across = ToMetres(slot.RadiusAcross);
+                double orientation = Vector3d.Dot(Vector3d.Cross(along, across), axis);
+                if (!double.IsFinite(orientation) || orientation == 0) continue;
+                if (orientation < 0) across = -across;
+                sweeps.Add(new(start, end, axis, along, across, ToMetres(slot.HalfExtension)));
+            }
+        }
 
         var joined = new HashSet<int>();
         for (int i = 0; i < sweeps.Count; i++)
@@ -44,8 +60,8 @@ internal static partial class ConvexPrismCuts
                 mesh = union;
                 continue;
             }
-            var entryRing = Ring(sweep.Start, sweep.X, sweep.Y);
-            var exitRing = Ring(sweep.End, sweep.X, sweep.Y);
+            var entryRing = sweep.ReadRing(sweep.Start);
+            var exitRing = sweep.ReadRing(sweep.End);
             if (SubtractRoundSweep(mesh, [entryRing, exitRing], -sweep.Axis, sweep.Axis, requireThrough: true) is { } cut)
                 mesh = cut;
             else
@@ -154,6 +170,20 @@ internal static partial class ConvexPrismCuts
         var points = new Vector3d[BoltHoleOutline.Segments];
         for (int i = 0; i < points.Length; i++)
             points[i] = BoltHoleOutline.At(center, x, y, i);
+        return points;
+    }
+
+    private static Vector3d[] SlotRing(Vector3d center, Vector3d along, Vector3d across, Vector3d extension)
+    {
+        const int steps = BoltHoleOutline.Segments / 2;
+        var points = new Vector3d[2 * (steps + 1)];
+        for (int i = 0; i <= steps; i++)
+        {
+            var (sin, cos) = Math.SinCos(-Math.PI / 2 + i * Math.PI / steps);
+            var point = extension + cos * along + sin * across;
+            points[i] = center + point;
+            points[i + steps + 1] = center - point;
+        }
         return points;
     }
 }

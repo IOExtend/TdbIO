@@ -102,7 +102,8 @@ public sealed class ModelBolt : ModelObject
 
     /// <summary>Resolves the bolt passages and the analytic opening rims on supported planar faces.</summary>
     /// <remarks>Rims use the saved diameter and tolerance for round holes. Each rim is centred on the
-    /// corresponding endpoint of the confirmed passage and uses its base or split-plate face before boundary clipping.</remarks>
+    /// corresponding endpoint of the confirmed passage and uses its base or split-plate face before boundary clipping.
+    /// Supported centered slots also use the saved X or Y extension.</remarks>
     /// <param name="profileCatalog">An optional catalog for exact section geometry.</param>
     public ModelBoltHoleGeometry ResolveHoleGeometry(ProfileCatalogDocument? profileCatalog = null) =>
         Internal.BoltReferenceFrameReader.ResolveHoleGeometry(this, profileCatalog);

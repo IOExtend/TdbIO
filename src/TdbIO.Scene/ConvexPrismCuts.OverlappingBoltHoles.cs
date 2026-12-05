@@ -34,8 +34,8 @@ internal static partial class ConvexPrismCuts
         {
             var bore = sweeps[i];
             bool reverse = Vector3d.Dot(bore.Axis, first.Axis) < 0;
-            var entry = Ring(reverse ? bore.End : bore.Start, bore.X, bore.Y);
-            var exit = Ring(reverse ? bore.Start : bore.End, bore.X, bore.Y);
+            var entry = bore.ReadRing(reverse ? bore.End : bore.Start);
+            var exit = bore.ReadRing(reverse ? bore.Start : bore.End);
             var path = new Path64(entry.Length);
             foreach (var point in entry)
             {
@@ -63,12 +63,16 @@ internal static partial class ConvexPrismCuts
         return cut;
     }
 
-    private readonly record struct BoltSweep(Vector3d Start, Vector3d End, Vector3d Axis, Vector3d X, Vector3d Y)
+    private readonly record struct BoltSweep(Vector3d Start, Vector3d End, Vector3d Axis, Vector3d X, Vector3d Y,
+        Vector3d Extension = default)
     {
         private const double Tolerance = BoltHoleOutline.FaceToleranceMetres;
 
         internal bool IsNormal => Math.Abs(Vector3d.Dot(X, Axis)) <= Tolerance &&
             Math.Abs(Vector3d.Dot(Y, Axis)) <= Tolerance;
+
+        internal Vector3d[] ReadRing(Vector3d center) =>
+            Extension == default ? Ring(center, X, Y) : SlotRing(center, X, Y, Extension);
 
         internal bool SharesFaces(BoltSweep other)
         {
@@ -82,10 +86,33 @@ internal static partial class ConvexPrismCuts
         {
             var offset = ((other.Start - Start) + (other.End - End)) * 0.5;
             double radius = Math.Sqrt(X.LengthSquared), otherRadius = Math.Sqrt(other.X.LengthSquared);
-            if (offset.LengthSquared <= Tolerance * Tolerance && Math.Abs(radius - otherRadius) <= Tolerance)
-                return false;
-            double reach = radius + otherRadius - Tolerance;
-            return offset.LengthSquared < reach * reach;
+            double reach = radius + otherRadius + Extension.Length + other.Extension.Length - Tolerance;
+            if (offset.LengthSquared >= reach * reach) return false;
+            if (Extension == default && other.Extension == default)
+                return offset.LengthSquared > Tolerance * Tolerance || Math.Abs(radius - otherRadius) > Tolerance;
+
+            var first = ReadRing(default);
+            var second = other.ReadRing(offset);
+            return !Separates(first, second, Axis) && !Separates(second, first, Axis);
+        }
+
+        private static bool Separates(Vector3d[] first, Vector3d[] second, Vector3d axis)
+        {
+            for (int i = 0; i < first.Length; i++)
+            {
+                var normal = Vector3d.Cross(first[(i + 1) % first.Length] - first[i], axis).Normalized();
+                double min = double.PositiveInfinity, max = double.NegativeInfinity;
+                foreach (var point in first)
+                {
+                    double coordinate = Vector3d.Dot(point, normal);
+                    min = Math.Min(min, coordinate);
+                    max = Math.Max(max, coordinate);
+                }
+                if (second.All(point => Vector3d.Dot(point, normal) >= max - Tolerance) ||
+                    second.All(point => Vector3d.Dot(point, normal) <= min + Tolerance))
+                    return true;
+            }
+            return false;
         }
     }
 }
