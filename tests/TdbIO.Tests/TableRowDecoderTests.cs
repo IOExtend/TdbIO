@@ -401,12 +401,12 @@ public class TableRowDecoderTests
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 1);
             BinaryPrimitives.WriteInt32LittleEndian(span[4..], 2);
             BinaryPrimitives.WriteInt32LittleEndian(span[8..], 0);
-            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 4);
+            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 104);
             BinaryPrimitives.WriteInt32LittleEndian(span[16..], 1);
             BinaryPrimitives.WriteInt32LittleEndian(span[20..], 0);
             BinaryPrimitives.WriteInt32LittleEndian(span[24..], 2);
             BinaryPrimitives.WriteInt32LittleEndian(span[28..], 0);
-            Encoding.UTF8.GetBytes("B\0").CopyTo(span[32..]);
+            Encoding.UTF8.GetBytes("4 \0").CopyTo(span[32..]);
             Encoding.UTF8.GetBytes("BEAM\0").CopyTo(span[54..]);
             Encoding.UTF8.GetBytes("HEA300\0").CopyTo(span[116..]);
             BinaryPrimitives.WriteInt32LittleEndian(span[180..], 999);
@@ -423,11 +423,13 @@ public class TableRowDecoderTests
         Assert.Equal(2, decoded.ObjType);
         Assert.Equal(0, decoded.FormType);
         Assert.Equal(4, decoded.ObjClass);
+        Assert.Equal(104, decoded.Raw12);
         Assert.Equal(1, decoded.AssStartNo);
         Assert.Equal(0, decoded.Flags);
         Assert.Equal(2, decoded.NPoints);
         Assert.Equal(0, decoded.PartFlags);
-        Assert.Equal("B", decoded.Prefix);
+        Assert.Equal("4 ", decoded.ClassText);
+        Assert.Equal(decoded.ClassText, decoded.Prefix);
         Assert.Equal("BEAM", decoded.Name);
         Assert.Equal("HEA300", decoded.Profile);
         Assert.Equal(999, decoded.ParameterStringId);
@@ -437,6 +439,24 @@ public class TableRowDecoderTests
         Assert.Equal("PAINTED", decoded.Finish);
         Assert.Equal(7, decoded.AssemblyType);
         Assert.Equal(2, decoded.PourPhase);
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("99", 99)]
+    [InlineData("", -1)]
+    [InlineData("not a number", -1)]
+    public void PartAttrRowReadsClassText(string classText, int expectedClass)
+    {
+        var body = new byte[PartAttrRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(12), 104);
+        Encoding.ASCII.GetBytes(classText).CopyTo(body.AsSpan(32));
+
+        var part = PartAttrRow.Decode(body);
+
+        Assert.Equal(expectedClass, part.ObjClass);
+        Assert.Equal(classText, part.ClassText);
+        Assert.Equal(104, part.Raw12);
     }
 
     [Fact]

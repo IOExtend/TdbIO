@@ -2210,6 +2210,7 @@ public sealed partial class TdbSceneReaderTests
     [Theory]
     [InlineData(0, 0, 0, 0)]
     [InlineData(4, 30, 67, 131)]
+    [InlineData(5, 32, 202, 157)]
     [InlineData(6, 255, 229, 0)]
     [InlineData(14, 61, 0, 163)]
     [InlineData(15, 157, 157, 169)]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using TdbIO.Internal;
 
@@ -432,12 +433,12 @@ public readonly record struct StrAttrRow(int Id, int AttrId, int FatherId, int O
 /// <param name="Id">The part attribute identifier (primary key).</param>
 /// <param name="ObjType">Object type code.</param>
 /// <param name="FormType">Form type code.</param>
-/// <param name="ObjClass">Part class number (color/display class).</param>
+/// <param name="ObjClass">Numeric part class, or -1 if the stored class text is missing or non-numeric.</param>
 /// <param name="AssStartNo">Assembly start number.</param>
 /// <param name="Flags">Attribute flags.</param>
 /// <param name="NPoints">Number of points.</param>
 /// <param name="PartFlags">Additional part flags.</param>
-/// <param name="Prefix">Part numbering prefix / group.</param>
+/// <param name="Prefix">The stored class text, historically exposed through this property. See <see cref="ClassText"/>.</param>
 /// <param name="Name">Part name (e.g. "BEAM", "COLUMN", "PLATE").</param>
 /// <param name="Profile">Part profile name (e.g. "IPE300", "HEA200", "PL10*100").</param>
 /// <param name="ParameterStringId">Identifier in the string table for parameter strings.</param>
@@ -473,6 +474,12 @@ public readonly record struct PartAttrRow(
     /// <summary>The table key in model database sections: 44.</summary>
     public const int TableKey = 44;
 
+    /// <summary>The original class text as stored, including non-numeric values.</summary>
+    public string ClassText => Prefix;
+
+    /// <summary>The stored word at byte 12, previously returned as <see cref="ObjClass"/>.</summary>
+    public int Raw12 { get; init; }
+
     /// <summary>Decodes a row body into a <see cref="PartAttrRow"/>, choosing the encoding of its text values from their bytes.</summary>
     public static PartAttrRow Decode(ReadOnlySpan<byte> body) => Decode(body, null);
 
@@ -487,16 +494,18 @@ public readonly record struct PartAttrRow(
     {
         if (body.Length < ExpectedRowSize)
             throw new ArgumentException($"Row body length {body.Length} is smaller than expected size {ExpectedRowSize}.", nameof(body));
+        string classText = Bytes.Text(body, 32, 22, textEncoding, codePage);
+        int partClass = int.TryParse(classText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : -1;
         return new(
             Bytes.I32(body, 0),
             Bytes.I32(body, 4),
             Bytes.I32(body, 8),
-            Bytes.I32(body, 12),
+            partClass,
             Bytes.I32(body, 16),
             Bytes.I32(body, 20),
             Bytes.I32(body, 24),
             Bytes.I32(body, 28),
-            Bytes.Text(body, 32, 22, textEncoding, codePage),
+            classText,
             Bytes.Text(body, 54, 62, textEncoding, codePage),
             Bytes.Text(body, 116, 62, textEncoding, codePage),
             Bytes.I32(body, 180),
@@ -505,7 +514,10 @@ public readonly record struct PartAttrRow(
             Bytes.Text(body, 268, 32, textEncoding, codePage),
             Bytes.Text(body, 300, 62, textEncoding, codePage),
             Bytes.I32(body, 364),
-            Bytes.I32(body, 368));
+            Bytes.I32(body, 368))
+        {
+            Raw12 = Bytes.I32(body, 12),
+        };
     }
 
     /// <summary>Decodes the body of <paramref name="row"/> into a <see cref="PartAttrRow"/>.</summary>

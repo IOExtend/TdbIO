@@ -958,7 +958,7 @@ public static partial class TdbSceneReader
             2 => new RgbaColor(231, 83, 92),
             3 => new RgbaColor(91, 151, 35),
             4 => new RgbaColor(30, 67, 131),
-            5 => new RgbaColor(33, 202, 156),
+            5 => new RgbaColor(32, 202, 157), // RGB written by Tekla's model export.
             6 => new RgbaColor(255, 229, 0),
             7 => new RgbaColor(146, 56, 177),
             8 => new RgbaColor(181, 103, 51),

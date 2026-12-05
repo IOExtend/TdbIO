@@ -147,8 +147,8 @@ public class ObjectModelTests
         var paRow1 = MakeRow(PartAttrRow.ExpectedRowSize, span =>
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 201);
-            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 3); // Class
-            Encoding.UTF8.GetBytes("C\0").CopyTo(span[32..]);
+            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 104);
+            Encoding.UTF8.GetBytes("3\0").CopyTo(span[32..]);
             Encoding.UTF8.GetBytes("COLUMN\0").CopyTo(span[54..]);
             Encoding.UTF8.GetBytes("HEA\0").CopyTo(span[116..]);
             BinaryPrimitives.WriteInt32LittleEndian(span[180..], 1); // ParameterStringId = 1 ("300") -> "HEA300"
@@ -158,8 +158,8 @@ public class ObjectModelTests
         var paRow2 = MakeRow(PartAttrRow.ExpectedRowSize, span =>
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 202);
-            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 4); // Class
-            Encoding.UTF8.GetBytes("P\0").CopyTo(span[32..]);
+            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 104);
+            Encoding.UTF8.GetBytes("4\0").CopyTo(span[32..]);
             Encoding.UTF8.GetBytes("PLATE\0").CopyTo(span[54..]);
             Encoding.UTF8.GetBytes("PL10*200\0").CopyTo(span[116..]);
             BinaryPrimitives.WriteInt32LittleEndian(span[180..], 0);
