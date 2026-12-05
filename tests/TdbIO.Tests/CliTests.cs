@@ -941,6 +941,43 @@ public sealed class CliTests : IDisposable
         Assert.StartsWith("ISO-10303-21;", stdoutIfc);
     }
 
+    [Fact]
+    public void ExportModelViewsWritesHtmlSectionAndSceneCamera()
+    {
+        var body = new byte[1416];
+        BinaryPrimitives.WriteInt32LittleEndian(body, ModelViewRow.TableKey);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 45);
+        Ascii("Level").CopyTo(body, 640);
+        foreach (int offset in new[] { 64, 96, 264, 296 })
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 1);
+        foreach (int offset in new[] { 576, 584, 592 })
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 4000);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(152), 2000);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(32), 750);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 250);
+        string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
+            Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1)))));
+
+        var scene = Run("export", input, "--scene-json", "--model-views");
+        Assert.Equal(Cli.ExitOk, scene.Exit);
+        using var sceneJson = JsonDocument.Parse(scene.Out);
+        Assert.Equal("Level", sceneJson.RootElement.GetProperty("Viewpoints")[0].GetProperty("Name").GetString());
+
+        string htmlOut = Path.Combine(_folder, "views.html");
+        var export = Run("export", input, htmlOut, "--model-views");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        string html = System.IO.File.ReadAllText(htmlOut);
+        const string tag = "<script id=\"ioviewer-meta\" type=\"application/json\">";
+        int start = html.IndexOf(tag, StringComparison.Ordinal) + tag.Length;
+        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+        using var meta = JsonDocument.Parse(html[start..end]);
+        var saved = meta.RootElement.GetProperty("viewpoints")[0];
+        Assert.Equal("Level", saved.GetProperty("name").GetString());
+        var box = saved.GetProperty("sections").GetProperty("box");
+        Assert.Equal(1.75, box.GetProperty("min")[2].GetDouble());
+        Assert.Equal(2.75, box.GetProperty("max")[2].GetDouble());
+    }
+
     [Theory]
     [InlineData("fixture.scene.json", false)]
     [InlineData("fixture.html", false)]

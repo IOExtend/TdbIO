@@ -1,0 +1,75 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using IOScene;
+
+namespace TdbIO.Scene;
+
+public static partial class TdbSceneReader
+{
+    private static IReadOnlyDictionary<string, BoundingBox3d> AddModelViews(SceneDocument scene,
+        IReadOnlyList<ModelViewRow>? views)
+    {
+        if (views is null || views.Count == 0) return ReadOnlyDictionary<string, BoundingBox3d>.Empty;
+        var workAreas = new Dictionary<string, BoundingBox3d>(StringComparer.Ordinal);
+        foreach (var view in views)
+        {
+            if (string.IsNullOrWhiteSpace(view.Name)) continue;
+
+            BoundingBox3d bounds = ViewBounds(view);
+            double radius = bounds.Size.Length / 2;
+            var up = new Vector3d(view.DisplayAxisY.X, view.DisplayAxisY.Y, view.DisplayAxisY.Z).Normalized();
+            var right = new Vector3d(view.DisplayAxisX.X, view.DisplayAxisX.Y, view.DisplayAxisX.Z).Normalized();
+            var normal = Vector3d.Cross(right, up).Normalized();
+            if (bounds.IsEmpty || radius <= 0 || !double.IsFinite(radius) || normal == Vector3d.Zero ||
+                !double.IsFinite(normal.LengthSquared))
+                continue;
+
+            const double fieldOfView = Math.PI / 4;
+            double distance = radius / Math.Tan(fieldOfView / 2);
+            string id = view.Id.ToString(CultureInfo.InvariantCulture);
+            if (!workAreas.TryAdd(id, bounds)) continue;
+
+            scene.Viewpoints.Add(new SceneViewpoint
+            {
+                Id = id,
+                Name = view.Name,
+                Camera = new SceneCamera
+                {
+                    Position = bounds.Center + distance * normal,
+                    Target = bounds.Center,
+                    Up = up,
+                    Projection = SceneProjection.Orthographic,
+                    FieldOfView = fieldOfView,
+                    NearDistance = distance - radius,
+                    FarDistance = distance + radius,
+                },
+            });
+        }
+        return new ReadOnlyDictionary<string, BoundingBox3d>(workAreas);
+    }
+
+    private static BoundingBox3d ViewBounds(ModelViewRow view)
+    {
+        var bounds = new BoundingBox3d(ToMetres(view.WorkAreaMin), ToMetres(view.WorkAreaMax));
+        if (view.ViewOrigin is not { } origin || view.DepthUp < 0 || view.DepthDown < 0)
+            return bounds;
+
+        var x = new Vector3d(view.ViewAxisX.X, view.ViewAxisX.Y, view.ViewAxisX.Z);
+        var y = new Vector3d(view.ViewAxisY.X, view.ViewAxisY.Y, view.ViewAxisY.Z);
+        var normal = Vector3d.Cross(x, y).Normalized();
+        double up = view.DepthUp * SectionExtrusionFrame.MetresPerMillimetre;
+        double down = view.DepthDown * SectionExtrusionFrame.MetresPerMillimetre;
+        var centre = ToMetres(origin);
+        // IOViewer's box is axis-aligned. Only an axis-aligned depth slab can be intersected with it exactly.
+        if (normal == Vector3d.UnitX || normal == -Vector3d.UnitX)
+            return new(bounds.Min with { X = Math.Max(bounds.Min.X, centre.X - (normal.X > 0 ? down : up)) },
+                bounds.Max with { X = Math.Min(bounds.Max.X, centre.X + (normal.X > 0 ? up : down)) });
+        if (normal == Vector3d.UnitY || normal == -Vector3d.UnitY)
+            return new(bounds.Min with { Y = Math.Max(bounds.Min.Y, centre.Y - (normal.Y > 0 ? down : up)) },
+                bounds.Max with { Y = Math.Min(bounds.Max.Y, centre.Y + (normal.Y > 0 ? up : down)) });
+        if (normal == Vector3d.UnitZ || normal == -Vector3d.UnitZ)
+            return new(bounds.Min with { Z = Math.Max(bounds.Min.Z, centre.Z - (normal.Z > 0 ? down : up)) },
+                bounds.Max with { Z = Math.Min(bounds.Max.Z, centre.Z + (normal.Z > 0 ? up : down)) });
+        return bounds;
+    }
+}

@@ -16,7 +16,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
               [--shape-catalog <model-folder>] [--rebar-catalog <file>]
-              [--rebar-model-options <file>] [--transparent-parts]
+              [--rebar-model-options <file>] [--transparent-parts] [--model-views]
        tdbio --help | -h | --version
 ```
 
@@ -46,6 +46,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, active base points and reference models with their saved source paths and revisions when available. |
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
 | `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity and keeps supported reinforcement opaque. |
+| `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with orthographic cameras framed from the saved display axes and work area. The HTML viewer restores the work area and applies the view depth for axis-aligned planes. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 

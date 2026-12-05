@@ -922,12 +922,16 @@ public static partial class TdbSceneReader
         var diagnostics = new List<SceneDiagnostic>();
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
+        var viewpointBounds = AddModelViews(scene, options.ModelViews);
         diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
             catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
-            straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount);
+            straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount)
+        {
+            ViewpointBounds = viewpointBounds,
+        };
     }
 
     private static bool UsesExtendedCountGeometry(IReadOnlyList<ModelVector3D> reference, ModelReinforcementBarGeometry geometry)

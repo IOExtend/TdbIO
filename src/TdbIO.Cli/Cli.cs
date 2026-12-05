@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using IOScene;
 using IOViewer.Exporters;
+using IOViewer.Model;
 using TdbIO.Scene;
 
 namespace TdbIO.CommandLine;
@@ -25,7 +26,7 @@ internal static class Cli
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
-                      [--transparent-parts]
+                      [--transparent-parts] [--model-views]
                tdbio --help | -h | --version
 
         Commands:
@@ -52,6 +53,7 @@ internal static class Cli
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
           --transparent-parts          Display model parts at 50% opacity in DB1 scene JSON or HTML.
+          --model-views                Include named saved model views in DB1 scene JSON or HTML.
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
@@ -87,6 +89,7 @@ internal static class Cli
         string? ReinforcementModelOptionsPath,
         bool PoolSaveStamps,
         bool TransparentParts,
+        bool IncludeModelViews,
         bool IncludeReferenceModels,
         string? ReferenceVisibilityPath);
 
@@ -186,6 +189,7 @@ internal static class Cli
         bool poolSaveStamps = false;
         bool referenceModels = false;
         bool transparentParts = false;
+        bool modelViews = false;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -229,6 +233,11 @@ internal static class Cli
             {
                 if (transparentParts) throw new UsageException("Option '--transparent-parts' is repeated.");
                 transparentParts = true;
+            }
+            else if (arg == "--model-views" && name == "export")
+            {
+                if (modelViews) throw new UsageException("Option '--model-views' is repeated.");
+                modelViews = true;
             }
             else if (arg == "--reference-models" && name == "export")
             {
@@ -334,6 +343,8 @@ internal static class Cli
             throw new UsageException("The output file path must not be the same as the reinforcement model options.");
         if (transparentParts && !sceneJson && !html)
             throw new UsageException("Option '--transparent-parts' applies to DB1 scene JSON and HTML exports.");
+        if (modelViews && !sceneJson && !html)
+            throw new UsageException("Option '--model-views' applies to DB1 scene JSON and HTML exports.");
         bool includeReferenceModels = referenceModels || referenceVisibilityPath != null;
         if (includeReferenceModels && !sceneJson && !html)
             throw new UsageException("Reference model options apply to DB1 scene JSON and HTML exports.");
@@ -343,7 +354,7 @@ internal static class Cli
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
             reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
-            includeReferenceModels, referenceVisibilityPath);
+            modelViews, includeReferenceModels, referenceVisibilityPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -622,6 +633,8 @@ internal static class Cli
             throw new UsageException("Option '--project-metadata' applies to native model JSON.");
         if (cmd.TransparentParts && doc is not Db1Document)
             throw new UsageException("Option '--transparent-parts' applies to model databases (.db1).");
+        if (cmd.IncludeModelViews && doc is not Db1Document)
+            throw new UsageException("Option '--model-views' applies to model databases (.db1).");
         if (cmd.IncludeReferenceModels && doc is not Db1Document)
             throw new UsageException("Reference model options apply to model databases (.db1).");
         if (doc is DrawingSnapshotDocument snapshot)
@@ -658,11 +671,14 @@ internal static class Cli
         else if (cmd.Html || cmd.SceneJson)
         {
             RequireSceneOutputPath(cmd);
-            var sceneResult = TdbSceneReader.Read(model, SceneOptions(cmd));
+            var options = SceneOptions(cmd);
+            if (cmd.IncludeModelViews) options.ModelViews = db1.ReadModelViews();
+            var sceneResult = TdbSceneReader.Read(model, options);
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
             geometryWarnings.AddRange(sceneResult.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning &&
                 d.Code.StartsWith("reference-", StringComparison.Ordinal)).Select(d => d.Message));
-            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd));
+            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd),
+                sceneResult.ViewpointBounds);
         }
         else
         {
@@ -702,7 +718,7 @@ internal static class Cli
     }
 
     private static void WriteScene(TextWriter w, SceneDocument scene, IReadOnlyList<SceneDiagnostic> diagnostics, Command cmd,
-        IReadOnlyList<string>? referenceInputs = null)
+        IReadOnlyList<string>? referenceInputs = null, IReadOnlyDictionary<string, BoundingBox3d>? viewpointBounds = null)
     {
         if (diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
             throw new InvalidDataException(error.Message);
@@ -711,7 +727,14 @@ internal static class Cli
         {
             WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
             {
-                if (cmd.Html) HtmlViewerExporter.Save(scene, tmp);
+                if (cmd.Html)
+                {
+                    var viewer = new ViewerDocument(scene);
+                    if (viewpointBounds is not null)
+                        foreach (var (id, bounds) in viewpointBounds)
+                            viewer.ViewpointStates.Add(id, new ViewerViewpointState { SectionBox = new(bounds.Min, bounds.Max) });
+                    HtmlViewerExporter.Save(viewer, tmp);
+                }
                 else if (cmd.Indent)
                 {
                     using var fs = File.Create(tmp);

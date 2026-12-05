@@ -16,6 +16,7 @@ API between minor releases.
 - The DB1 transaction index exposes the size before rounding for the final TimeId allocation and supported earlier allocations.
 
 - The native API reads saved DB1 model views with their names, view and display axes, depths and work areas.
+- Scene JSON and HTML can include named DB1 views. HTML restores their clipping bounds when selected.
 
 ### Fixed
 

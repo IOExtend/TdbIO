@@ -13,6 +13,9 @@ public sealed class TdbSceneOptions
     /// </summary>
     public string? ModelKey { get; set; }
 
+    /// <summary>Optional saved DB1 model views to convert into named scene viewpoints.</summary>
+    public IReadOnlyList<ModelViewRow>? ModelViews { get; set; }
+
     /// <summary>Displays model parts at 50% opacity so their reinforcement is visible. Default is false.</summary>
     public bool TransparentParts { get; set; }
 

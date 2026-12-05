@@ -58,6 +58,10 @@ public sealed class TdbSceneResult
     /// <summary>The scene, in metres with Z up.</summary>
     public SceneDocument Document { get; }
 
+    /// <summary>Saved viewpoint clipping bounds in metres, keyed by scene viewpoint ID.</summary>
+    public IReadOnlyDictionary<string, BoundingBox3d> ViewpointBounds { get; internal init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, BoundingBox3d>.Empty;
+
     /// <summary>Findings of the conversion.</summary>
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }
 

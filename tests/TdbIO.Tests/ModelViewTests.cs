@@ -29,6 +29,7 @@ public class ModelViewTests
         Assert.Equal(new ModelVector3D(-.8, .6, 0), views[0].ViewAxisY);
         Assert.Equal(new ModelVector3D(.6, .8, 0), views[0].DisplayAxisX);
         Assert.Equal(new ModelVector3D(-.48, .36, .8), views[0].DisplayAxisY);
+        Assert.Equal(new ModelVector3D(225.5, -140.75, 1800), views[0].ViewOrigin);
         Assert.Equal(new ModelVector3D(-1000.25, -2200.75, -4420.25), views[0].WorkAreaMin);
         Assert.Equal(new ModelVector3D(9036.75, 1721.5, 256.875), views[0].WorkAreaMax);
     }
@@ -66,6 +67,7 @@ public class ModelViewTests
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 651.125);
         WriteVector(64, .36, .48, .8);
         WriteVector(88, -.8, .6, 0);
+        WriteVector(136, 225.5, -140.75, 1800);
         WriteVector(264, .6, .8, 0);
         WriteVector(288, -.48, .36, .8);
         WriteVector(552, -1000.25, -2200.75, -4420.25);

@@ -20,6 +20,9 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
     /// <summary>The keyed section of saved model views.</summary>
     public const int TableKey = 251;
 
+    /// <summary>The origin of the saved view plane, in model millimetres.</summary>
+    public ModelVector3D? ViewOrigin { get; init; }
+
     internal const int LegacyRowSize = 1376;
     internal const int CurrentRowSize = 1416;
     internal const int NameOffset = 640;
@@ -40,7 +43,10 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
             return new ModelViewRow(Bytes.I32(body, 4), Bytes.Text(body, NameOffset, NameWidth, row.TextEncoding, row.Text?.CodePage),
                 ReadCoordinate(body, 32), ReadCoordinate(body, 40),
                 ReadVector(body, 64), ReadVector(body, 88), ReadVector(body, 264), ReadVector(body, 288),
-                ReadVector(body, 552), ReadVector(body, 576));
+                ReadVector(body, 552), ReadVector(body, 576))
+            {
+                ViewOrigin = ReadVector(body, 136),
+            };
         }
         catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)
         {
