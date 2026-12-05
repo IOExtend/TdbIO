@@ -429,6 +429,76 @@ public class ObjectModelTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvesSavedWeldAttributesWithoutChoosingBetweenDuplicateRows(bool duplicate)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var definition = MakeRow(24, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 100);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], 101);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 102);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 103);
+            BinaryPrimitives.WriteInt32LittleEndian(body[16..], 105);
+        });
+        var common = MakeRow(116, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 101);
+            BinaryPrimitives.WriteInt32LittleEndian(body[24..], 104);
+            BinaryPrimitives.WriteSingleLittleEndian(body[96..], 600);
+            BinaryPrimitives.WriteSingleLittleEndian(body[100..], -800);
+        });
+        var first = MakeRow(104, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 102);
+            BinaryPrimitives.WriteSingleLittleEndian(body[8..], 5.25f);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 10);
+        });
+        var second = MakeRow(104, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 103);
+            BinaryPrimitives.WriteSingleLittleEndian(body[8..], 7.5f);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 4);
+        });
+        var text = MakeRow(45, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 104);
+            "EXAMPLE"u8.CopyTo(body[16..]);
+        });
+
+        var model = ModelBuilder.BuildFromSections(doc,
+        [
+            MakeSection(24, 20, definition), MakeSection(116, 98, common), MakeSection(45, 50, text),
+            MakeSection(104, 46, second, first, second with { Marker = duplicate ? (byte)4 : (byte)0x0C }),
+        ]);
+
+        var weld = Assert.Single(model.Welds);
+        Assert.Equal(definition.AsWelding(), weld.StoredWelding);
+        Assert.Equal(new WeldCommonAttrRow(101, 104, new(600, -800, 0)), weld.StoredCommonAttributes);
+        Assert.Equal("EXAMPLE", weld.ReferenceText);
+        Assert.Equal(new WeldSeamAttrRow(102, 5.25f, 10), weld.StoredSeam1Attributes);
+        Assert.Equal(duplicate ? (WeldSeamAttrRow?)null : new WeldSeamAttrRow(103, 7.5f, 4), weld.StoredSeam2Attributes);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var saved = Assert.Single(json.RootElement.GetProperty("welds").EnumerateArray());
+        Assert.Equal(105, saved.GetProperty("compoundSeam1Id").GetInt32());
+        Assert.Equal(103, saved.GetProperty("seam2Id").GetInt32());
+        Assert.Equal(5.25, saved.GetProperty("seam1Attributes").GetProperty("size").GetDouble());
+        Assert.Equal(!duplicate, saved.TryGetProperty("seam2Attributes", out _));
+        Assert.Equal("EXAMPLE", saved.GetProperty("commonAttributes").GetProperty("referenceText").GetString());
+    }
+
+    [Fact]
+    public void ReportsNonFiniteWeldAttributeOffsets()
+    {
+        var seam = MakeRow(104, body => BinaryPrimitives.WriteSingleLittleEndian(body[8..], float.NaN));
+        var common = MakeRow(116, body => BinaryPrimitives.WriteSingleLittleEndian(body[100..], float.PositiveInfinity));
+        Assert.Equal(109L, Assert.Throws<InvalidDataException>(() => seam.AsWeldSeamAttr()).Data[FormatError.OffsetKey]);
+        Assert.Equal(201L, Assert.Throws<InvalidDataException>(() => common.AsWeldCommonAttr()).Data[FormatError.OffsetKey]);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ReadsStraightWeldReferenceSegment(bool duplicate)

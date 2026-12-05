@@ -963,6 +963,21 @@ public sealed class ModelWeld : ModelObject
     /// <summary>The identifier of the common weld attributes row.</summary>
     public int CommonAttrId { get; }
 
+    /// <summary>The saved weld record and all of its attribute references.</summary>
+    public WeldingRow? StoredWelding { get; internal init; }
+
+    /// <summary>The unique active row for the first saved seam, when available.</summary>
+    public WeldSeamAttrRow? StoredSeam1Attributes { get; internal init; }
+
+    /// <summary>The unique active row for the second saved seam, when available.</summary>
+    public WeldSeamAttrRow? StoredSeam2Attributes { get; internal init; }
+
+    /// <summary>The unique active common weld attribute row, when available.</summary>
+    public WeldCommonAttrRow? StoredCommonAttributes { get; internal init; }
+
+    /// <summary>The resolved weld reference text, or null if its string reference is unavailable.</summary>
+    public string? ReferenceText { get; internal init; }
+
     /// <summary>The parent connection or component creating this weld, or <c>null</c> if none.</summary>
     public ModelObject? Parent { get; internal set; }
 

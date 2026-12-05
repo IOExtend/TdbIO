@@ -19,6 +19,7 @@ API between minor releases.
 - Scene JSON and HTML can include named DB1 views with their stored projection. HTML restores their clipping bounds when selected.
 - The native model view reader exposes the saved object group filter and representation names.
 - DB1 reads supported straight weld references and separate seam spans in model coordinates. Native JSON publishes their endpoints and scene exports draw the saved spans as lines.
+- DB1 resolves the saved seam sizes, weld type codes, common direction and reference text. Native JSON and scene properties expose the decoded parameters.
 
 ### Fixed
 

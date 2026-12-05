@@ -78,6 +78,12 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="WeldingRow"/> (table 20, size 24).</summary>
     public WeldingRow AsWelding() => WeldingRow.Decode(this);
 
+    /// <summary>Decodes the row body as saved weld seam attributes (table 46, size 104).</summary>
+    public WeldSeamAttrRow AsWeldSeamAttr() => WeldSeamAttrRow.Decode(this);
+
+    /// <summary>Decodes the row body as saved common weld attributes (table 98, size 116).</summary>
+    public WeldCommonAttrRow AsWeldCommonAttr() => WeldCommonAttrRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="DrawingRow"/> (table 27, size 256).</summary>
     public DrawingRow AsDrawing() => DrawingRow.Decode(this);
 

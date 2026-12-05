@@ -691,12 +691,14 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `NumAttrRow` | 38 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
 | `StrAttrRow` | 39 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
 | `PartAttrRow` | 44 | 372 | `Id`, `ObjType`, `FormType`, `ObjClass`, `ClassText` (also returned by the legacy `Prefix` property), `Raw12`, `AssStartNo`, `Flags`, `NPoints`, `PartFlags`, `Name`, `Profile`, `ParameterStringId`, `AssemblyPosition`, `AssemblyName`, `Material`, `Finish`, `AssemblyType`, `PourPhase`. |
+| `WeldSeamAttrRow` | 46 | 104 | `Id`, `Size` in millimetres and `TypeCode`. |
 | `NumAttrAttrRow` | 48 | 44 | `Id`, `Type`, `Value` (double), `Name`, `PrivilegeId`. |
 | `StrAttrAttrRow` | 49 | 120 | `Id`, `Type`, `Name`, `Value` (string), `ValueId`, `PrivilegeId`. |
 | `StringPoolRow` | 50 | 45 | `Id`, `NextId`, `HashId`, `RefCount`, `Text`. |
 | `PartNumberingRow` | 94 | 68 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `MultiFPos`, `Prefix`. |
 | `AssemblyNumberingRow` | 95 | 76 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `FamilyFPos`, `QualifierFPos`, `MultiFPos`, `Prefix`. |
 | `ReinforcementNumberingRow` | 96 | 44 | `Id`, `PositionNumber`, `StartNumber`, `Prefix`, and `Field4` (raw). |
+| `WeldCommonAttrRow` | 98 | 116 | `Id`, `ReferenceTextId` and `StoredDirection`. |
 | `ObjectNumberingRow` | 105 | 12 | `Id`, `Field4` (raw), `NumberingEntryId` (offset 8). `NumberId` and `NumberingGroup` retain their positional values. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
 | `BoltAttrRow` | 108 | 316 | `Id`, `PointCount`, `Text50`, `Text94`, `Standard` and nominal `Diameter` in millimetres. |
@@ -737,6 +739,11 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 Weld connections are resolved from active type-13 rows in table 32. The first endpoint is the weld
 and the second is the part. Each resolved part is listed once in the weld's connected parts in row order.
 The part lists the weld in its own weld collection. JSON carries both sets of identifiers.
+
+`ModelWeld.StoredWelding` retains all saved attribute references. `StoredSeam1Attributes` and
+`StoredSeam2Attributes` resolve the unique active seam rows in table 46. `StoredCommonAttributes` resolves
+table 98, and `ReferenceText` reads the referenced string pool entry. Native JSON writes the saved IDs
+and any resolved attributes. Scene properties show seam sizes, type codes and non-empty reference text.
 
 `ModelWeld.ReferenceSegment` resolves supported type-40003 weld relationships through the two-point format in
 table 43. It uses the weld origin in table 3 and the referenced axes in table 47 to return both endpoints in model

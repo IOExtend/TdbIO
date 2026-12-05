@@ -582,6 +582,14 @@ public static partial class TdbSceneReader
                     new() { Name = "Phase", Key = "tekla:weld:phase", Value = SceneValue.FromInteger(weld.Phase, weld.Phase.ToString(CultureInfo.InvariantCulture)) }
                 };
 
+                AddSeamProperties(weld.StoredSeam1Attributes, 1);
+                AddSeamProperties(weld.StoredSeam2Attributes, 2);
+                if (!string.IsNullOrEmpty(weld.ReferenceText))
+                    weldProps.Add(new SceneProperty
+                    {
+                        Name = "Reference Text", Key = "tekla:weld:reference_text", Value = SceneValue.FromText(weld.ReferenceText),
+                    });
+
                 foreach (var (k, v) in weld.StringAttributes)
                 {
                     weldProps.Add(new SceneProperty { Name = k, Key = $"tekla:attr:{k}", Value = SceneValue.FromText(v) });
@@ -600,6 +608,23 @@ public static partial class TdbSceneReader
                 scene.Elements.Add(weldElement);
                 if (options.GenerateGeometry && (weld.SeamSegments.Count > 0 || weld.ReferenceSegment.HasValue))
                     weldElements.Add((weldId, weld));
+
+                void AddSeamProperties(WeldSeamAttrRow? attributes, int index)
+                {
+                    if (attributes is not { } seam) return;
+
+                    weldProps.Add(new SceneProperty
+                    {
+                        Name = $"Seam {index} Size", Key = $"tekla:weld:seam{index}_size",
+                        Value = SceneValue.FromNumber(seam.Size * SectionExtrusionFrame.MetresPerMillimetre, "m",
+                            FormattableString.Invariant($"{seam.Size:G} mm")),
+                    });
+                    weldProps.Add(new SceneProperty
+                    {
+                        Name = $"Seam {index} Type", Key = $"tekla:weld:seam{index}_type",
+                        Value = SceneValue.FromInteger(seam.TypeCode, seam.TypeCode.ToString(CultureInfo.InvariantCulture)),
+                    });
+                }
             }
         }
 

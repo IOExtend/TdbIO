@@ -142,6 +142,27 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void PublishesWeldSeamPropertiesAlongsideTheReferenceText()
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var weld = new ModelWeld(1, Guid.Empty, 13, 0, 1, null, null, 5)
+        {
+            StoredSeam1Attributes = new(2, 6, 10),
+            StoredSeam2Attributes = new(3, 3.5f, 4),
+            ReferenceText = "EXAMPLE",
+        };
+        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [weld], [weld]);
+        var scene = TdbSceneReader.Read(model).Document;
+        var weldProps = Assert.Single(scene.PropertySets, set => set.Key == "tekla:weld").Properties;
+        var size = Assert.Single(weldProps, p => p.Key == "tekla:weld:seam1_size");
+        Assert.Equal(SceneValue.FromNumber(0.006, "m", "6 mm"), size.Value);
+        var type = Assert.Single(weldProps, p => p.Key == "tekla:weld:seam2_type");
+        Assert.Equal(SceneValue.FromInteger(4, "4"), type.Value);
+        var text = Assert.Single(weldProps, p => p.Key == "tekla:weld:reference_text");
+        Assert.Equal(SceneValue.FromText("EXAMPLE"), text.Value);
+    }
+
+    [Fact]
     public void DrawsSeparateWeldSpansWithoutFillingTheGap()
     {
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));

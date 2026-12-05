@@ -341,6 +341,23 @@ internal static partial class ModelJsonWriter
             writer.WriteString("guid", w.Guid.ToString("D"));
             writer.WriteNumber("phase", w.Phase);
             writer.WriteNumber("commonAttrId", w.CommonAttrId);
+            if (w.StoredWelding is { } stored)
+            {
+                writer.WriteNumber("seam1Id", stored.Seam1Id);
+                writer.WriteNumber("seam2Id", stored.Seam2Id);
+                writer.WriteNumber("compoundSeam1Id", stored.CompoundSeam1Id);
+                writer.WriteNumber("compoundSeam2Id", stored.CompoundSeam2Id);
+            }
+            WriteWeldSeamAttributes(writer, "seam1Attributes", w.StoredSeam1Attributes);
+            WriteWeldSeamAttributes(writer, "seam2Attributes", w.StoredSeam2Attributes);
+            if (w.StoredCommonAttributes is { } common)
+            {
+                writer.WriteStartObject("commonAttributes");
+                writer.WriteNumber("referenceTextId", common.ReferenceTextId);
+                if (w.ReferenceText is { } text) writer.WriteString("referenceText", text);
+                WriteVector(writer, "storedDirection", common.StoredDirection);
+                writer.WriteEndObject();
+            }
 
             if (w.AssemblyId.HasValue) writer.WriteNumber("assemblyId", w.AssemblyId.Value);
             else writer.WriteNull("assemblyId");
@@ -387,6 +404,16 @@ internal static partial class ModelJsonWriter
         WriteRebarModifiers(writer, model.RebarModifiers);
         WritePourObjects(writer, model.PourObjects);
         WritePourUnits(writer, model.PourUnits);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteWeldSeamAttributes(Utf8JsonWriter writer, string propertyName, WeldSeamAttrRow? attributes)
+    {
+        if (attributes is not { } seam) return;
+
+        writer.WriteStartObject(propertyName);
+        writer.WriteNumber("size", seam.Size);
+        writer.WriteNumber("typeCode", seam.TypeCode);
         writer.WriteEndObject();
     }
 

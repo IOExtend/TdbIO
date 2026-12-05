@@ -353,12 +353,16 @@ internal static class ModelBuilder
         // 7. Build Welds
         var welds = new List<ModelWeld>(weldRows.Count);
         var weldsById = new Dictionary<int, ModelWeld>(weldRows.Count);
+        var weldSeamAttributes = TableRowIndex.Create(sections, WeldSeamAttrRow.TableKey, WeldSeamAttrRow.ExpectedRowSize);
+        var weldCommonAttributes = TableRowIndex.Create(sections, WeldCommonAttrRow.TableKey, WeldCommonAttrRow.ExpectedRowSize);
         foreach (var w in weldRows)
         {
             var obj = objects.GetValueOrDefault(w.Id);
             int phase = phases.GetValueOrDefault(w.Id);
             var numAttrs = numAttrsByObj.GetValueOrDefault(w.Id);
             var strAttrs = strAttrsByObj.GetValueOrDefault(w.Id);
+
+            WeldCommonAttrRow? common = TableRowIndex.FindUnique(weldCommonAttributes, w.CommonAttrId)?.AsWeldCommonAttr();
 
             var weld = new ModelWeld(
                 w.Id,
@@ -372,7 +376,12 @@ internal static class ModelBuilder
                 strAttrs,
                 numAttrs)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(w.Id)
+                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(w.Id),
+                StoredWelding = w,
+                StoredSeam1Attributes = TableRowIndex.FindUnique(weldSeamAttributes, w.Seam1Id)?.AsWeldSeamAttr(),
+                StoredSeam2Attributes = TableRowIndex.FindUnique(weldSeamAttributes, w.Seam2Id)?.AsWeldSeamAttr(),
+                StoredCommonAttributes = common,
+                ReferenceText = common is { ReferenceTextId: > 0 } attr ? stringPool.GetValueOrDefault(attr.ReferenceTextId) : null,
             };
 
             welds.Add(weld);
