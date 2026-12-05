@@ -76,6 +76,8 @@ The unit declared in an IFC file belongs to the IFC exporter.
 In `Internal/Parsing`, the model builder constructs native objects from decoded rows.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
 offsets. `AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
+The model types for these entities live under `src/TdbIO/Model`. `TeklaModel`
+owns the object collections and lookup API.
 The geometry readers interpret stored geometry and placement. Table 119 is decoded
 through `PositioningRow` before placement rules interpret the stored fields.
 `Internal/Json` serializes the native model.
