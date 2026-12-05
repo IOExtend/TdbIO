@@ -70,7 +70,7 @@ internal static class StraightMemberFrameReader
     private static ModelAngleMemberGeometry? ReadFixedAngle(ModelPart part, ModelAngleSection section)
     {
         if (part.LocalFrame is not { } local || !double.IsFinite(part.Length) || part.Length < 0.001 ||
-            ParametricSectionReader.ReadAnglePlacement(part.StoredPositioning) is not { } position ||
+            ParametricSectionReader.ReadAnglePlacement(part.StoredPositioning, allowExtendedEnds: true) is not { } position ||
             Read(part, position.StartOffset, position.EndOffset, position.HeightOffset, position.WidthOffset) is not { } frame)
             return null;
 
@@ -78,14 +78,27 @@ internal static class StraightMemberFrameReader
         var corner = frame.At(local.Origin, -section.Width / 2, section.Height / 2);
         var end = new ModelVector3D(corner.X + part.Length * frame.Axis.X, corner.Y + part.Length * frame.Axis.Y,
             corner.Z + part.Length * frame.Axis.Z);
-        const double placementTolerance = 0.001;
-        if (!Agrees(corner, frame.Start) || !Agrees(end, frame.End))
+        if (!Agrees(corner, frame.Start, position.StartOffset) || !Agrees(end, frame.End, position.EndOffset))
             return null;
 
         return new(section, corner, end, frame.Axis, frame.HeightAxis, frame.WidthAxis);
 
-        static bool Agrees(ModelVector3D a, ModelVector3D b) =>
-            double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z) <= placementTolerance;
+        bool Agrees(ModelVector3D a, ModelVector3D b, double axialOffset)
+        {
+            // The three offsets are quantized independently before storage as single-precision values.
+            var difference = new ModelVector3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+            return Math.Abs(difference.Dot(frame.Axis)) <= OffsetTolerance(axialOffset) &&
+                Math.Abs(difference.Dot(frame.HeightAxis)) <= OffsetTolerance(position.HeightOffset) &&
+                Math.Abs(difference.Dot(frame.WidthAxis)) <= OffsetTolerance(position.WidthOffset);
+        }
+
+        static double OffsetTolerance(double offset)
+        {
+            float stored = (float)Math.Abs(offset);
+            float next = MathF.BitIncrement(stored);
+            double spacing = float.IsFinite(next) ? (double)next - stored : stored - (double)MathF.BitDecrement(stored);
+            return 0.001 + spacing / 2;
+        }
     }
 
     internal static ModelISectionMemberGeometry? ReadISection(ModelPart part, ProfileCatalogDocument? catalog)

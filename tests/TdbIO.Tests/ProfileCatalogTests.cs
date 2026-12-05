@@ -274,10 +274,15 @@ public sealed class ProfileCatalogTests
     }
 
     [Theory]
-    [InlineData(8, 0, true)]
-    [InlineData(7, 0, false)]
-    [InlineData(8, 1, false)]
-    public void PlacesImperialFixedAngleFromItsSavedEnvelopeCentre(int secondThickness, double originError, bool resolved)
+    [InlineData(8, 0, 0, false, true)]
+    [InlineData(7, 0, 0, false, false)]
+    [InlineData(8, 1, 0, false, false)]
+    [InlineData(8, 0, 0.0008, false, true)]
+    [InlineData(8, 0, -0.001, false, true)]
+    [InlineData(8, 0, 0.0012, false, false)]
+    [InlineData(8, 0, 0, true, true)]
+    public void PlacesImperialFixedAngleFromItsSavedEnvelopeCentre(int secondThickness, double originError,
+        double componentRounding, bool extended, bool resolved)
     {
         using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
             [CatalogName(5, Ascii("L4X3-1/2X3/8"), field12: 24)],
@@ -285,11 +290,14 @@ public sealed class ProfileCatalogTests
                 CatalogProperty(5, 14, 1400), CatalogProperty(5, 1519, 8), CatalogProperty(5, 1520, secondThickness)],
             [CatalogDefinition("L4X3-1/2X3/8", 2, 2001)])));
         var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        double startOffset = extended ? -10 : 10;
+        double endOffset = extended ? 15 : -10;
         var part = new ModelPart(20, Guid.Empty, 2, 0, 1, null, null, "", "L4X3-1/2X3/8", "", "", 0, 0, 0,
-            "", new(1, 0, 0, 0), new(2, 120, 0, 0), 100, null)
+            "", new(1, 0, 0, 0), new(2, 120, 0, 0), 120 + endOffset - startOffset, null)
         {
-            StoredPositioning = new(1, 10, 0, 0, -10, 0, 0, 1, 3, 0, 0, 1, 5),
-            LocalFrame = new(new(10, -53, -45 + originError), new(1, new(1, 0, 0), new(0, -1, 0))),
+            StoredPositioning = new(1, (float)(startOffset + componentRounding), 0, 0,
+                (float)(endOffset + componentRounding), 0, 0, 1, (float)(3 + componentRounding), 0, 0, 1, 5),
+            LocalFrame = new(new(startOffset, -53, -45 + originError), new(1, new(1, 0, 0), new(0, -1, 0))),
         };
 
         var geometry = part.ResolveAngleProfileGeometry(catalog);
@@ -298,8 +306,8 @@ public sealed class ProfileCatalogTests
         {
             var angle = Assert.IsType<ModelAngleProfileGeometry>(geometry);
             Assert.Equal(new ModelAngleSection(100, 80, 8), angle.Member.Section);
-            Assert.Equal(new ModelVector3D(10, -3, -5), angle.Member.StartCorner);
-            Assert.Equal(new ModelVector3D(110, -3, -5), angle.Member.EndCorner);
+            Assert.Equal(new ModelVector3D(startOffset, -3, -5), angle.Member.StartCorner);
+            Assert.Equal(new ModelVector3D(120 + endOffset, -3, -5), angle.Member.EndCorner);
             Assert.Equal(12, angle.RootRadius);
             Assert.Equal(0, angle.ToeRadius);
         }

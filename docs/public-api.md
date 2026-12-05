@@ -947,6 +947,9 @@ line and the section axes of a supported straight angle in model millimetres.
 toe arcs in millimetres measured from the outside corner along both legs.
 A catalog definition must match the exact profile name. Parametric parts also
 require matching dimensions. Fixed angles use the dimensions from the catalog.
+Their saved envelope center and length determine the placed corners when each local placement
+coordinate agrees within the 0.001 mm offset precision and single-precision storage rounding. The placed
+end can extend past its corresponding reference point.
 Supported square-toed profiles have zero toe arc radii.
 
 `DrawingDocument.ReadBoltPatternProjections(snapshot, model)` joins drawing
