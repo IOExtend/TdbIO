@@ -77,5 +77,6 @@ errors and XML documentation off. The library, the adapter, the tool and the tes
 The release script checks that the engine package has no runtime package dependencies and that each
 framework shipped by the adapter depends on the exact engine version and a stable IOScene lower bound.
 
-With `BuildNativeCoreOnly=true` the library is compiled without the IFC output (`src/TdbIO/Ifc`) and produces no
-package. CI tests it this way on its own and with `TdbIO.Scene`, which must build on the native engine alone.
+With `BuildNativeCoreOnly=true` the library excludes `src/TdbIO/Compatibility` and produces no package.
+CI tests the resulting assembly by itself and with `TdbIO.Scene`. The ordinary package includes
+the existing IFC API under the same assembly name.

@@ -68,11 +68,11 @@ The repository ships no Tekla Structures files.
 ## Library boundaries
 
 The native reader, the decoded object model and the JSON output follow the
-Tekla Structures file model and live in the engine (`src/TdbIO`). The IFC
-output is target-format output: its sources are in `src/TdbIO/Ifc` and are
-kept apart from the native engine. The regular package keeps their
-signatures and namespaces. Keep new format operations with the reader or
-the model; the unit declared in an IFC file belongs to the IFC output.
+Tekla Structures file model and live in the engine (`src/TdbIO`). The existing IFC
+exporter and its public entry points live in `src/TdbIO/Compatibility/Ifc`.
+The regular package carries those entry points in the same assembly and
+namespaces. Keep new native operations with the reader or the model.
+The unit declared in an IFC file belongs to the IFC exporter.
 The model builder links native records and delegates plate and reinforcement geometry to
 their readers. Table 119 is decoded through `PositioningRow` before placement rules
 interpret the stored fields.
@@ -88,8 +88,8 @@ The native engine build excludes this presentation code.
 
 CI runs the engine tests and the scene adapter tests against the native
 engine. This mode uses a separate artifact path to preserve the regular
-build. Tests of the CLI, HTML viewer and legacy IFC export run in the
-regular test suite. The CLI tests use the built tool assembly.
+build. Both test modes check the library API they receive. Tests of the CLI,
+HTML viewer and IFC export run in the regular suite. The CLI tests use the built tool assembly.
 
 ```sh
 dotnet test tests/TdbIO.Tests/TdbIO.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path ./artifacts/native-core-check

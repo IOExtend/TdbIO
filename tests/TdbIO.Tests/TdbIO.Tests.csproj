@@ -24,6 +24,10 @@
     <ProjectReference Include="..\..\src\TdbIO.Cli\TdbIO.Cli.csproj" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(BuildNativeCoreOnly)' == 'true'">
+    <DefineConstants>$(DefineConstants);TDBIO_NATIVE_CORE_ONLY</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(BuildNativeCoreOnly)' == 'true'">
     <Compile Remove="CliTests.cs;CliUmaskTests.cs;IfcExportTests.cs" />
   </ItemGroup>

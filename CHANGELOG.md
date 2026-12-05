@@ -21,6 +21,10 @@ API between minor releases.
 - DB1 reads supported straight weld references and separate seam spans in model coordinates. Native JSON publishes their endpoints and scene exports draw the saved spans as lines.
 - DB1 resolves the saved seam sizes, weld type codes, common direction and reference text. Native JSON and scene properties expose the decoded parameters.
 
+### Changed
+
+- The legacy IFC source lives in `src/TdbIO/Compatibility/Ifc`. The native-only build excludes the compatibility folder, and the regular package carries the same IFC API.
+
 ### Fixed
 
 - DB1 resolves the parts joined by each weld from the saved relationship rows. Parts and native JSON include the corresponding weld links.
