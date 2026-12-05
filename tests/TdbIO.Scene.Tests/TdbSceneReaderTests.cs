@@ -174,6 +174,28 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void SubtractsConfirmedRoundBoltHolesFromEachPlate(bool includeBolts, bool upperSlotted)
+    {
+        var options = new TdbSceneOptions { IncludeBolts = includeBolts };
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(includeRoundDiameter: true, upperSlotted), options);
+        const double stockVolume = 400 * 200 * 10 / 1e9;
+        double twoRoundHoles = 2 * 12 * 9 * 9 * Math.Sin(Math.Tau / 24) * 10 / 1e9;
+        Assert.Equal(stockVolume - (upperSlotted ? 0 : twoRoundHoles), PartVolume("part:101"), 11);
+        Assert.Equal(stockVolume - twoRoundHoles, PartVolume("part:102"), 11);
+        Assert.Equal(includeBolts ? 1 : 0, result.BoltPassageGroupCount);
+
+        double PartVolume(string sourceId)
+        {
+            var element = Assert.Single(result.Document.Elements, item => item.SourceId == sourceId);
+            var instance = Assert.Single(result.Document.Instances, item => item.ElementId == element.Id);
+            return ClosedVolume(Assert.Single(result.Document.Geometries, item => item.Id == instance.GeometryId));
+        }
+    }
+
     private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false)
     {
         var upper = Plate(101, -20, -10);

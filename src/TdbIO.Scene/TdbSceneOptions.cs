@@ -32,7 +32,7 @@ public sealed class TdbSceneOptions
     public bool TransparentParts { get; set; }
 
     /// <summary>
-    /// Whether to include bolt groups in the scene hierarchy. Default is true.
+    /// Whether to include bolt groups in the scene hierarchy. Default is true. Part meshes are independent of this option.
     /// </summary>
     public bool IncludeBolts { get; set; } = true;
 
