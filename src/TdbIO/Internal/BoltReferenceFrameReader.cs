@@ -229,7 +229,7 @@ internal static partial class BoltReferenceFrameReader
             !OnFace(positive, plate.PositiveFace, normal, frame, requireInterior: true, edgeTolerance))
             return null;
 
-        return positiveZ > negativeZ ? new(positive, negative, normal) : new(negative, positive, normal);
+        return positiveZ > negativeZ ? new(positive, negative, normal, normal) : new(negative, positive, normal, normal);
     }
 
     private static bool OnFace(ModelVector3D point, IReadOnlyList<ModelVector3D> face, ModelVector3D normal,

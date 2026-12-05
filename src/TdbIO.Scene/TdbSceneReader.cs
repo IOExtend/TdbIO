@@ -728,6 +728,8 @@ public static partial class TdbSceneReader
             }
             foreach (var rim in geometry.RoundHoleRims)
                 AppendRoundHoleRim(vertices, rim);
+            foreach (var rim in geometry.RoundHoleExitRims)
+                AppendRoundHoleRim(vertices, rim);
 
             AddLineGeometry(elementId, vertices, color);
             boltPassageGroupCount++;
@@ -1095,7 +1097,7 @@ public static partial class TdbSceneReader
     private static void AppendRoundHoleRim(List<Vector3d> vertices, ModelBoltRoundHoleRim rim)
     {
         const int segments = 24;
-        var centre = ToMetres(rim.Passage.First);
+        var centre = ToMetres(rim.Center);
         var x = ToMetres(rim.RadiusX);
         var y = ToMetres(rim.RadiusY);
         var start = centre + x;

@@ -5,7 +5,8 @@ internal static partial class BoltReferenceFrameReader
     internal static IReadOnlyList<ModelBoltSplitPlatePassage> ResolveSplitPlatePassages(ModelBolt bolt) =>
         EnumerateSplitPlatePassages(bolt).Select(entry => entry.Passage).ToList().AsReadOnly();
 
-    private static IEnumerable<(ModelBoltSplitPlatePassage Passage, ModelBoltFrame Frame, ModelVector3D? FirstFaceNormal)>
+    private static IEnumerable<(ModelBoltSplitPlatePassage Passage, ModelBoltFrame Frame,
+        ModelVector3D? FirstFaceNormal, ModelVector3D? SecondFaceNormal)>
         EnumerateSplitPlatePassages(ModelBolt bolt)
     {
         if (bolt.StoredPositioning is not { SupportsBoltPlanarOffsets: true } position ||
@@ -54,9 +55,9 @@ internal static partial class BoltReferenceFrameReader
                 continue;
 
             // Forward local Z is positive along the stored plate normal. Use that normal only for endpoint order.
-            yield return (new(i, stock, a.Low.Second, a.Low.First), forward, plate.Normal);
-            yield return (new(i, stock, a.High.Second, a.High.First), forward, a.CutFaceNormal);
-            yield return (new(i, neighbour, a.Adjacent.Second, a.Adjacent.First), forward, otherPlate.Normal);
+            yield return (new(i, stock, a.Low.Second, a.Low.First), forward, plate.Normal, a.LowCutFaceNormal);
+            yield return (new(i, stock, a.High.Second, a.High.First), forward, a.HighCutFaceNormal, plate.Normal);
+            yield return (new(i, neighbour, a.Adjacent.Second, a.Adjacent.First), forward, otherPlate.Normal, otherPlate.Normal);
         }
 
         bool MatchesReferences(ModelBoltFrame frame)
@@ -99,7 +100,8 @@ internal static partial class BoltReferenceFrameReader
               RelativeTo(gap.Second, stock.Second).Dot(frame.AxisZ) > FaceTolerance))
             return null;
 
-        return new((stock.First, gap.First), (gap.Second, stock.Second), (adjacent.First, adjacent.Second), gap.FirstFaceNormal);
+        return new((stock.First, gap.First), (gap.Second, stock.Second), (adjacent.First, adjacent.Second),
+            gap.FirstFaceNormal, gap.SecondFaceNormal);
     }
 
     private static bool ClearOfCircularEdges(ModelPlateGeometry plate, ModelBoltFrame frame, ModelVector3D point)
@@ -133,5 +135,5 @@ internal static partial class BoltReferenceFrameReader
 
     private readonly record struct SplitSections((ModelVector3D First, ModelVector3D Second) High,
         (ModelVector3D First, ModelVector3D Second) Low, (ModelVector3D First, ModelVector3D Second) Adjacent,
-        ModelVector3D? CutFaceNormal);
+        ModelVector3D? HighCutFaceNormal, ModelVector3D? LowCutFaceNormal);
 }

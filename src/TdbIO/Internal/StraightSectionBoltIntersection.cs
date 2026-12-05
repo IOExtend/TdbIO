@@ -93,16 +93,17 @@ internal sealed class StraightSectionBoltIntersection
         {
             if (current is not { } interval || !interval.HasLength(tolerance)) return;
 
-            ModelVector3D? normal = PlaneAxisAt(interval.High) switch
-            {
-                0 => lengthAxis,
-                1 => widthAxis,
-                2 => heightAxis,
-                _ => null,
-            };
             segments.Add(new(frame.ToModelPoint(point with { Z = interval.High }),
-                frame.ToModelPoint(point with { Z = interval.Low }), normal));
+                frame.ToModelPoint(point with { Z = interval.Low }), FaceNormal(interval.High), FaceNormal(interval.Low)));
         }
+
+        ModelVector3D? FaceNormal(double parameter) => PlaneAxisAt(parameter) switch
+        {
+            0 => lengthAxis,
+            1 => widthAxis,
+            2 => heightAxis,
+            _ => null,
+        };
     }
 
     private void TrackOuterFace(double offset, double rate, double low, double high, int axis)

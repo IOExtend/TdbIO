@@ -7,6 +7,7 @@ internal static partial class BoltReferenceFrameReader
     {
         var passages = new List<ModelBoltPassage>();
         var rims = new List<ModelBoltRoundHoleRim>();
+        var exitRims = new List<ModelBoltRoundHoleRim>();
         double radius = includeRims && bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
         var roundParts = radius > 0
             ? bolt.Penetrations.GroupBy(penetration => penetration.First.PartId)
@@ -18,29 +19,44 @@ internal static partial class BoltReferenceFrameReader
         {
             var passage = new ModelBoltPassage(index, part, segment.First, segment.Second, ModelBoltPassageSource.BaseGeometry);
             passages.Add(passage);
-            AddRim(passage, frame, segment.FirstFaceNormal);
+            AddRims(passage, frame, segment.FirstFaceNormal, segment.SecondFaceNormal);
         }
         if (passages.Count == 0)
         {
-            foreach (var (split, frame, firstFaceNormal) in EnumerateSplitPlatePassages(bolt))
+            foreach (var (split, frame, firstFaceNormal, secondFaceNormal) in EnumerateSplitPlatePassages(bolt))
             {
                 var passage = new ModelBoltPassage(split.PatternPointIndex, split.Part, split.Start, split.End,
                     ModelBoltPassageSource.SplitPlate);
                 passages.Add(passage);
-                AddRim(passage, frame, firstFaceNormal);
+                AddRims(passage, frame, firstFaceNormal, secondFaceNormal);
             }
         }
-        return new(passages.AsReadOnly(), rims.AsReadOnly());
-
-        void AddRim(ModelBoltPassage passage, ModelBoltFrame frame, ModelVector3D? firstFaceNormal)
+        return new(passages.AsReadOnly(), rims.AsReadOnly())
         {
-            if (roundParts?.Contains(passage.Part.Id) != true || firstFaceNormal is not { } normal) return;
+            RoundHoleExitRims = exitRims.AsReadOnly(),
+        };
+
+        void AddRims(ModelBoltPassage passage, ModelBoltFrame frame,
+            ModelVector3D? firstFaceNormal, ModelVector3D? secondFaceNormal)
+        {
+            if (roundParts?.Contains(passage.Part.Id) != true) return;
+            AddRim(passage, frame, firstFaceNormal, rims, atSecondEndpoint: false);
+            AddRim(passage, frame, secondFaceNormal, exitRims, atSecondEndpoint: true);
+        }
+
+        void AddRim(ModelBoltPassage passage, ModelBoltFrame frame, ModelVector3D? faceNormal,
+            List<ModelBoltRoundHoleRim> destination, bool atSecondEndpoint)
+        {
+            if (faceNormal is not { } normal) return;
             double alignment = frame.AxisZ.Dot(normal);
             if (!(Math.Abs(alignment) > AxisTolerance)) return;
 
             var x = RelativeTo(frame.AxisX, Scale(frame.AxisZ, frame.AxisX.Dot(normal) / alignment));
             var y = RelativeTo(frame.AxisY, Scale(frame.AxisZ, frame.AxisY.Dot(normal) / alignment));
-            rims.Add(new ModelBoltRoundHoleRim(passage, Scale(x, radius), Scale(y, radius)));
+            destination.Add(new ModelBoltRoundHoleRim(passage, Scale(x, radius), Scale(y, radius))
+            {
+                AtSecondEndpoint = atSecondEndpoint,
+            });
         }
     }
 

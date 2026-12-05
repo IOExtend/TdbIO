@@ -78,20 +78,22 @@ internal sealed record RectangularBoltReference(
                 return null;
         }
         var first = frame.ToModelPoint(point with { Z = high });
-        var relative = RelativeTo(first, origin);
-        ModelVector3D? normal = null;
-        foreach (var face in faces)
+        var second = frame.ToModelPoint(point with { Z = low });
+        return new BoltFacePassage(first, second, FaceNormal(first), FaceNormal(second));
+
+        ModelVector3D? FaceNormal(ModelVector3D endpoint)
         {
-            double offset = relative.Dot(face.Normal);
-            if (Math.Abs(offset - face.Minimum) > tolerance && Math.Abs(offset - face.Maximum) > tolerance) continue;
-            if (normal.HasValue)
+            var relative = RelativeTo(endpoint, origin);
+            ModelVector3D? normal = null;
+            foreach (var face in faces)
             {
-                normal = null;
-                break;
+                double offset = relative.Dot(face.Normal);
+                if (Math.Abs(offset - face.Minimum) > tolerance && Math.Abs(offset - face.Maximum) > tolerance) continue;
+                if (normal.HasValue) return null;
+                normal = face.Normal;
             }
-            normal = face.Normal;
+            return normal;
         }
-        return new BoltFacePassage(first, frame.ToModelPoint(point with { Z = low }), normal);
     }
 
     private static ModelVector3D RelativeTo(ModelVector3D point, ModelVector3D origin) =>

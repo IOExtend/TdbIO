@@ -242,7 +242,8 @@ public class ModelBoltFrameTests
         var part = AngleMember();
         var bolt = Bolt(part, default, -4, 6, localX: 5, localY: 50,
             extraPoints: [new(new(5, 16, 0), 0), new(new(5, 5, 0), 0), new(new(5, 11, 0), 0),
-                new(new(5, 1, 0), 0), new(new(5, 137, 0), 0), new(new(1.5, 50, 0), 0)]);
+                new(new(5, 1, 0), 0), new(new(5, 137, 0), 0), new(new(1.5, 50, 0), 0)],
+            attributes: new BoltAttrRow(20, 1, "", "", "", 3) { HoleTolerance = 1 });
 
         Assert.Collection(bolt.ResolveBasePassages(),
             flat => Check(flat, 0, 50, 6),
@@ -250,6 +251,12 @@ public class ModelBoltFrameTests
             toOppositeToe => Check(toOppositeToe, 2, 5, 81),
             tangent => Check(tangent, 3, 11, 21));
         Assert.Empty(bolt.ResolvePlatePassages());
+        var holes = bolt.ResolveHoleGeometry();
+        Assert.DoesNotContain(holes.RoundHoleRims, rim => rim.Passage.PatternPointIndex == 1);
+        var rootExit = Assert.Single(holes.RoundHoleExitRims, rim => rim.Passage.PatternPointIndex == 1);
+        Assert.Equal(new ModelVector3D(5, 16, -4), rootExit.Center);
+        Assert.Equal(0, rootExit.RadiusX.Z);
+        Assert.Equal(0, rootExit.RadiusY.Z);
 
         void Check(ModelBoltBasePassage passage, int index, double y, double z)
         {
@@ -541,8 +548,10 @@ public class ModelBoltFrameTests
 
         Assert.Equal(bolt.ResolvePassages(), geometry.Passages);
         Assert.Equal(slottedStock ? [-25d] : [-15d, 7d, -25d],
-            geometry.RoundHoleRims.Select(rim => rim.Passage.First.Z).ToArray());
-        Assert.All(geometry.RoundHoleRims, rim =>
+            geometry.RoundHoleRims.Select(rim => rim.Center.Z).ToArray());
+        Assert.Equal(slottedStock ? [25d] : [-7d, 15d, 25d],
+            geometry.RoundHoleExitRims.Select(rim => rim.Center.Z).ToArray());
+        Assert.All(geometry.RoundHoleRims.Concat(geometry.RoundHoleExitRims), rim =>
         {
             Assert.Equal(ModelBoltPassageSource.SplitPlate, rim.Passage.Source);
             Assert.Equal(new ModelVector3D(2, 0, 0), rim.RadiusX);
@@ -713,6 +722,7 @@ public class ModelBoltFrameTests
             Assert.Null(frame);
             Assert.Empty(passages);
             Assert.Empty(holeGeometry.RoundHoleRims);
+            Assert.Empty(holeGeometry.RoundHoleExitRims);
             return;
         }
 
@@ -727,11 +737,15 @@ public class ModelBoltFrameTests
         Assert.Equal(4, result.Second.Z, 12);
         Assert.Equal(bolt.ResolvePassages(), holeGeometry.Passages);
         var rim = Assert.Single(holeGeometry.RoundHoleRims, rim => ReferenceEquals(plate, rim.Passage.Part));
-        Assert.Equal(result.First, rim.Passage.First);
+        Assert.Equal(result.First, rim.Center);
         Assert.Equal(2, rim.RadiusX.X, 12);
         Assert.Equal(2.5, Math.Abs(rim.RadiusY.Y), 12);
         Assert.Equal(0, rim.RadiusX.Z, 12);
         Assert.Equal(0, rim.RadiusY.Z, 12);
+        var exitRim = Assert.Single(holeGeometry.RoundHoleExitRims, rim => ReferenceEquals(plate, rim.Passage.Part));
+        Assert.Equal(result.Second, exitRim.Center);
+        Assert.Equal(rim.RadiusX, exitRim.RadiusX);
+        Assert.Equal(rim.RadiusY, exitRim.RadiusY);
     }
 
     [Theory]
@@ -988,12 +1002,13 @@ public class ModelBoltFrameTests
     }
 
     private static ModelBolt Bolt(ModelPart part, PositioningRow position, double low, double high,
-        double localX, double localY, GeometryListPoint[]? extraPoints = null)
+        double localX, double localY, GeometryListPoint[]? extraPoints = null, BoltAttrRow? attributes = null)
     {
         var first = new ModelBoltHole(1, part.Id, part, high, 0, 0, 0, 0);
         var second = new ModelBoltHole(2, part.Id, part, low, low - high, 0, 0, 0);
         return new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [first, second], [])
         {
+            StoredAttributes = attributes,
             StoredPointList = new ModelBoltPointList(30, [new(new(localX, localY, 0), 0), .. (extraPoints ?? [])]),
             StoredPositioning = position,
             Penetrations =

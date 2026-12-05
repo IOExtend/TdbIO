@@ -147,7 +147,7 @@ public sealed partial class TdbSceneReaderTests
     [Theory]
     [InlineData(false, 4)]
     [InlineData(true, 2)]
-    public void DrawsBlueRoundHoleRimsAtConfirmedEntryFaces(bool upperSlotted, int expectedRims)
+    public void DrawsBlueRoundHoleRimsAtBothConfirmedFaces(bool upperSlotted, int rimsPerEnd)
     {
         const int axisVertices = 8;
         const int rimVertices = 48;
@@ -155,18 +155,23 @@ public sealed partial class TdbSceneReaderTests
         var element = Assert.Single(result.Document.Elements, e => e.SourceId == "bolt:201");
         var instance = Assert.Single(result.Document.Instances, i => i.ElementId == element.Id);
         var geometry = Assert.Single(result.Document.Geometries, g => g.Id == instance.GeometryId);
-        var entry = geometry.Vertices[upperSlotted ? 2 : 0];
-        var first = geometry.Vertices[axisVertices];
+        int firstPassage = upperSlotted ? 2 : 0;
 
         Assert.Equal(SceneTopology.Lines, geometry.Topology);
         Assert.Equal(new RgbaColor(0, 0, 255), instance.Color);
-        Assert.Equal(axisVertices + expectedRims * rimVertices, geometry.Vertices.Count);
-        Assert.Equal(entry.X + 0.009, first.X, 12);
-        Assert.Equal(entry.Y, first.Y, 12);
-        Assert.All(geometry.Vertices.Skip(axisVertices).Take(rimVertices), point => Assert.Equal(entry.Z, point.Z, 12));
-        var last = geometry.Vertices[axisVertices + rimVertices - 1];
-        Assert.Equal(first.X, last.X, 12);
-        Assert.Equal(first.Y, last.Y, 12);
+        Assert.Equal(axisVertices + 2 * rimsPerEnd * rimVertices, geometry.Vertices.Count);
+        CheckRim(firstPassage, axisVertices);
+        CheckRim(firstPassage + 1, axisVertices + rimsPerEnd * rimVertices);
+
+        void CheckRim(int endpoint, int firstVertex)
+        {
+            var center = geometry.Vertices[endpoint];
+            var first = geometry.Vertices[firstVertex];
+            Assert.Equal(center.X + 0.009, first.X, 12);
+            Assert.Equal(center.Y, first.Y, 12);
+            Assert.All(geometry.Vertices.Skip(firstVertex).Take(rimVertices), point => Assert.Equal(center.Z, point.Z, 12));
+            Assert.Equal(first, geometry.Vertices[firstVertex + rimVertices - 1]);
+        }
     }
 
     private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false)
