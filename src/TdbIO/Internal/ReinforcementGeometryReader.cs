@@ -88,7 +88,7 @@ internal static class ReinforcementGeometryReader
                         reinforcement.PolylineReferenceNormal = localFrame.AxisZ;
                     reinforcement.GroupPlacementCandidate = coveredElbow?.Placement ?? (reinforcement.ExactSpacingCandidates.Count > 0
                         ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
-                        : ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ?? ResolveUniformGroup(reinforcement, basis));
+                        : ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ?? ResolveUniformGroup(reinforcement, basis, localFrame));
                     if (reinforcement.GroupPlacementCandidate is { } placement &&
                         reinforcement.ReferencePath.Count == 2 &&
                         reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)
@@ -172,7 +172,8 @@ internal static class ReinforcementGeometryReader
             Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0;
     }
 
-    private static ModelReinforcementGroupPlacement? ResolveUniformGroup(ModelReinforcement reinforcement, TableRow basis)
+    private static ModelReinforcementGroupPlacement? ResolveUniformGroup(ModelReinforcement reinforcement, TableRow basis,
+        ModelReinforcementFrame frame)
     {
         if (reinforcement is not
             {
@@ -214,7 +215,23 @@ internal static class ReinforcementGeometryReader
         }
 
         if (requested is int count)
+        {
+            const double lengthTolerance = 1e-6;
+            if (count == 2 && usePlacementDirection && path is [var start, var end] && start == frame.Origin &&
+                double.Hypot(first.X, first.Y) <= lengthTolerance && double.Hypot(last.X, last.Y) <= lengthTolerance &&
+                first.Z > lengthTolerance && Math.Abs(first.Z + last.Z) <= lengthTolerance &&
+                new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z).Unit() is { } direction &&
+                direction.Dot(frame.AxisX) >= 1 - 1e-12)
+            {
+                // This layout stores both stations relative to the reference path at the middle of the pair.
+                var firstOffset = ReinforcementPathReader.TransformVector(basis, new(0, 0, first.Z));
+                var lastOffset = ReinforcementPathReader.TransformVector(basis, new(0, 0, last.Z));
+                return path.All(p => IsTranslatedPointFinite(p, firstOffset) && IsTranslatedPointFinite(p, lastOffset))
+                    ? new ModelReinforcementGroupPlacement(count, firstOffset, default, default, lastOffset)
+                    : null;
+            }
             return span / (count - 1) > 1e-6 ? new ModelReinforcementGroupPlacement(count, delta) : null;
+        }
         var values = distribution.SpacingValues;
         if (!targetSpacing || values.Count == 0 || values.Count == int.MaxValue || !(values[0] > 0))
             return null;

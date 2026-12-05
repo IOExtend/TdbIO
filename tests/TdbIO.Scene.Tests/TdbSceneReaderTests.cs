@@ -724,6 +724,25 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void PlacesBothBarsOfACenteredPairAtTheirSavedStations()
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(2, [2],
+            localZStations: (37.5, -37.5)));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var file = Assert.IsType<Db1Document>(TdbFile.Open(db1));
+        var result = TdbSceneReader.Read(file.ReadModel(), new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+        });
+
+        Assert.Equal(1, result.StraightReinforcementGroupCount);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.All(result.Document.Instances, instance => Assert.Equal(mesh.Id, instance.GeometryId));
+        Assert.Equal([new Vector3d(0, 0, 0.0375), new Vector3d(0, 0, -0.0375)],
+            result.Document.Instances.Select(i => Assert.IsType<Transform3d>(i.Transform).Translation));
+    }
+
+    [Fact]
     public void InstancesExactSpacingAtItsNonuniformOffsetsIncludingTheFirstBar()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(1, [100, 250, 150], 75));

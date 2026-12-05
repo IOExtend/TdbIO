@@ -29,6 +29,8 @@ API between minor releases.
 
 ### Fixed
 
+- Straight two-bar reinforcement groups with a centered reference path use both stored lateral stations.
+
 - DB1 resolves the parts joined by each weld from the saved relationship rows. Parts and native JSON include the corresponding weld links.
 - DB1 table and text section readers skip the validated id map before looking for section markers.
 - DB1 reads each part's class from its stored text. Scene JSON and HTML use the Tekla class palette, including its cycle for classes above 14.

@@ -746,6 +746,31 @@ public sealed class ReinforcementTests
     }
 
     [Theory]
+    [InlineData(37.5, -37.5, 37.5, -37.5)]
+    [InlineData(37.5, -40, 0, -77.5)]
+    [InlineData(0, -75, 0, -75)]
+    public void ResolvesBothStationsOfACenteredStraightPair(double first, double last, double expectedFirst, double expectedLast)
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(2, [2],
+            localZStations: (first, last)));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var bar = Assert.Single(model.Reinforcements);
+        var group = Assert.IsType<ModelStraightReinforcementGroup>(bar.StraightGroup);
+
+        Assert.Equal([default(ModelVector3D), new ModelVector3D(0, 2000, 0)], bar.ReferencePath);
+        Assert.Equal(2, group.BarCount);
+        Assert.Equal(new ModelVector3D(0, 0, expectedFirst), group.GetOffset(0));
+        Assert.Equal(new ModelVector3D(0, 0, expectedLast), group.GetOffset(1));
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var placement = json.RootElement.GetProperty("reinforcements")[0].GetProperty("straightGroup");
+        Assert.Equal(expectedLast, placement.GetProperty("lastOffset").GetProperty("z").GetDouble());
+        Assert.Equal(expectedFirst != 0, placement.TryGetProperty("firstOffset", out var firstOffset));
+        if (expectedFirst != 0)
+            Assert.Equal(expectedFirst, firstOffset.GetProperty("z").GetDouble());
+    }
+
+    [Theory]
     [InlineData(12.4, 0, 125, 1)]
     [InlineData(12.5, 0, 125, 2)]
     [InlineData(619.99, 0, 200, 4)]

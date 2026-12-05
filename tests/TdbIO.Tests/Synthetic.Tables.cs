@@ -58,9 +58,10 @@ internal static partial class Synthetic
         ReinforcementDb1([-180, 20, 45, endHookAngle, 20, 45], 15, 6, web);
 
     public static byte[] StraightReinforcementGroupDb1(int mode, double[] spacing, double extraPlacement = 0,
-        double? lastPlacement = null, double uniformSpan = 600, double axialShift = 0, bool omitFirst = false) =>
+        double? lastPlacement = null, double uniformSpan = 600, double axialShift = 0, bool omitFirst = false,
+        (double First, double Last)? localZStations = null) =>
         ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement, null),
-            uniformSpan: uniformSpan, axialShift: axialShift, omitFirst: omitFirst);
+            uniformSpan: uniformSpan, axialShift: axialShift, omitFirst: omitFirst, localZStations: localZStations);
 
     public static byte[] ElbowReinforcementDb1(bool isGroup = false, double armLength = 170, bool withHook = false,
         int groupMode = 1) =>
@@ -85,7 +86,8 @@ internal static partial class Synthetic
     private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
         (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement, int? DefinitionCount)? group = null,
         double? elbow = null, double uniformSpan = 600, double axialShift = 0, double? elbowSideCover = null,
-        bool omitFirst = false, double lastLegShift = 0, bool? meshCrossBarsBelow = null)
+        bool omitFirst = false, double lastLegShift = 0, bool? meshCrossBarsBelow = null,
+        (double First, double Last)? localZStations = null)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -94,7 +96,9 @@ internal static partial class Synthetic
         {
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 1);
             BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(24), -1);
-            if (layout.Mode == 1 || elbow.HasValue || web.HasValue)
+            if (localZStations is { } stations)
+                WriteDoubles(place, 0, 0, stations.First, 0, 0, stations.Last, 0, 0, 0, 0, 0, 0);
+            else if (layout.Mode == 1 || elbow.HasValue || web.HasValue)
                 WriteDoubles(place, -5, 30, 5, -5, layout.Mode == 1 ? 30 + 1e-8 : 30, -595, 0, 0, layout.ExtraPlacement,
                     0, 0, layout.LastPlacement ?? layout.ExtraPlacement);
             else

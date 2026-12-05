@@ -923,6 +923,8 @@ layout expose `barCount` and `lastOffset` as `groupPlacement` in JSON.
 For supported straight groups, `ModelReinforcement.StraightGroup` and its `straightGroup`
 JSON counterpart give the bar count and the translation of the last bar from `ReferencePath`.
 `GetOffset(index)` returns the translation of the indexed bar in model millimetres.
+In the supported centered two-bar layout, the path is between the bars. The JSON
+`straightGroup` gives both `firstOffset` and `lastOffset` from that path.
 In addition to supported groups with exact intervals, supported layouts include straight,
 single-bend and hook-free two-bend groups with an explicit count. The stored placement
 vector can translate unspliced groups obliquely. For supported straight groups
