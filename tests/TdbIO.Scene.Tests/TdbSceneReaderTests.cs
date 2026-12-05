@@ -2139,6 +2139,32 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void PreservesDisjointTaperedPocketsOnAClippedFace()
+    {
+        var frame = new ModelPartFrame(default, new(9, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("120*300", new(1, 0, 0, 0), new(2, 3400, 0, 0),
+            type: 2, frame: frame, rectangularSection: new(120, 300), rectangularPlacement: new(0, 0, 60, 0));
+        SetPlaneOperations(model, (12, new(26, 0, 0), new(-0.8, 0, 0.6)),
+            (12, new(3290, 0, 0), new(0.6, 0, 0.8)));
+        double solidVolume = ClosedVolume(Assert.Single(TdbSceneReader.Read(model).Document.Geometries));
+        var part = Assert.Single(model.Parts);
+        const int pockets = 17;
+        part.GeometryOperations = Enumerable.Range(0, pockets).Select(index =>
+        {
+            double x = 200 + 160 * index;
+            var toolFrame = new ModelPartFrame(new(x, 130, 54), new(7, new(0, 1, 0), new(0, 0, 1)));
+            var tool = SinglePartModel("PRMD16*22-26*30", new(1, x, 130, 54), new(2, x, 150, 54),
+                type: 11, frame: toolFrame, taperedSection: new(new(16, 22), new(26, 30)),
+                defaultPosition: true).Parts[0];
+            return new ModelPartGeometryOperation(new(index + 1, 11, 0, 0, "", 0), tool);
+        }).ToArray();
+
+        double pocketVolume = 20d * (2 * 16 * 22 + 16 * 30 + 26 * 22 + 2 * 26 * 30) / 6 / 1e9;
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(solidVolume - pockets * pocketVolume, ClosedVolume(mesh), 12);
+    }
+
+    [Fact]
     public void AppliesAShallowLayerAfterAThroughCutOnAPlate()
     {
         ModelVector3D[] lower = [new(0, -200, 0), new(1000, -200, 0), new(1000, 200, 0), new(0, 200, 0)];
