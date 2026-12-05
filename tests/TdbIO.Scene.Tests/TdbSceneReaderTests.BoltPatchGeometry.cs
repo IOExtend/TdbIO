@@ -49,6 +49,42 @@ public sealed partial class TdbSceneReaderTests
         Assert.InRange(original - ClosedVolume(cut, -Vector3d.UnitZ), expected - 1e-10, expected + 1e-10);
     }
 
+    [Theory]
+    [InlineData(85, false, true)]
+    [InlineData(85, true, true)]
+    [InlineData(3, false, false)]
+    public void CutsOnlyTheSavedDepthWhenTwoSlotsCrossTheInsideCrease(double station, bool reverse, bool crossesCrease)
+    {
+        var part = Assert.Single(SinglePartModel("BPL10X100", null, null).Parts);
+        var plate = Assert.IsType<ModelBentPlateGeometry>(Internal.BentPlateReader.Read(
+            default(ObjectRow) with { Type = 2, Subtype = 2 },
+            default(PartAttrRow) with { ObjType = 2, FormType = 4, Profile = "BPL" },
+            "10X100", new(new(0, 0, 5), new(1, new(1, 0, 0), new(0, -1, 0))),
+            new(new(1, 3, 1), [new(default, 0), new(new(100, 0, 0), 0), new(new(100, 0, 60), 0)]),
+            default(PositioningRow) with { DepthCode = 2 }, new(1, 0, 0, 0), new(2, 100, 0, 0)));
+        var mesh = Assert.IsType<SceneGeometry>(ExtrusionMesh.Create(1,
+            plate.PositiveSide.Select(Metres).ToArray(), plate.NegativeSide.Select(Metres).ToArray(), -Vector3d.UnitY));
+        double original = ClosedVolume(mesh, -Vector3d.UnitZ);
+
+        var slots = new[] { -25, 25 }.Select((y, i) =>
+        {
+            ModelVector3D outside = new(station, y, 0);
+            ModelVector3D inside = new(station, y, 10);
+            var passage = new ModelBoltPassage(i, part, reverse ? inside : outside, reverse ? outside : inside,
+                ModelBoltPassageSource.BaseGeometry);
+            return new ModelBoltSlotRim(passage, new(3, 0, 0), new(0, 3, 0), new(4, 0, 0));
+        }).ToArray();
+        var cut = ConvexPrismCuts.ApplyBoltHoles(mesh, [], section: null, slots, plate);
+
+        const double radius = 0.003;
+        double slotArea = 12 * radius * radius * Math.Sin(Math.Tau / 24) + 2 * radius * 0.008;
+        double removed = original - ClosedVolume(cut, -Vector3d.UnitZ);
+        double expected = crossesCrease ? 2 * slotArea * 0.01 : 0;
+        Assert.InRange(removed, expected - 1e-10, expected + 1e-10);
+
+        static Vector3d Metres(ModelVector3D point) => new(point.X * 0.001, point.Y * 0.001, point.Z * 0.001);
+    }
+
     [Fact]
     public void KeepsAShortCapEdgeThatCollapsesOnTheInitialGrid()
     {

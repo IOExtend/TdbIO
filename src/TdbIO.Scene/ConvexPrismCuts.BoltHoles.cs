@@ -6,7 +6,7 @@ internal static partial class ConvexPrismCuts
 {
     internal static SceneGeometry ApplyBoltHoles(SceneGeometry mesh,
         IEnumerable<(int BoltId, ModelBoltRoundHoleRim Rim)> rims, ModelISectionMemberGeometry? section,
-        IEnumerable<ModelBoltSlotRim>? slots = null)
+        IEnumerable<ModelBoltSlotRim>? slots = null, ModelBentPlateGeometry? bentPlate = null)
     {
         var original = mesh;
         var filletCutters = new List<CutPlane[]>();
@@ -51,6 +51,8 @@ internal static partial class ConvexPrismCuts
         }
 
         var joined = new HashSet<int>();
+        if (bentPlate is not null)
+            mesh = ApplySlotsAtBentPlateCrease(mesh, sweeps, bentPlate, joined);
         for (int i = 0; i < sweeps.Count; i++)
         {
             if (joined.Contains(i)) continue;
