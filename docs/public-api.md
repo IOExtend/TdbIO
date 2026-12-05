@@ -925,7 +925,13 @@ split-plate passages it uses the confirmed stock, cutter or adjacent plate face
 at the ordered endpoint. Rims are not clipped against face boundaries. Unsupported
 boundary tags and ambiguous faces retain their confirmed passages and omit rims
 at unsupported endpoints. The table 140 boundary words alone cannot distinguish
-every slotted hole from a round one.
+every slotted hole from a round one. For groups with one stored penetration per
+part in hole-number order, the corresponding selected table 152 setting can
+identify a centered slot with a positive X or Y allowance. `SlotRims` and
+`SlotExitRims` carry the projected circular radius vectors and the half extension
+along the slot. The scene adapter uses paired rims to cut the slot into supported
+parts. Settings with simultaneous X and Y allowances or unrecognized offset
+words retain their passages without a slot rim.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.

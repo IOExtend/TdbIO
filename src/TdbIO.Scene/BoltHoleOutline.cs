@@ -29,6 +29,17 @@ internal static class BoltHoleOutline
         return center + cos * x + sin * y;
     }
 
+    internal static IEnumerable<ModelBoltSlotRim> ReadPairedSlots(ModelBoltHoleGeometry geometry)
+    {
+        if (geometry.SlotRims.Count == 0 || geometry.SlotExitRims.Count == 0) yield break;
+
+        var exits = geometry.SlotExitRims.ToLookup(rim => rim.Passage);
+        foreach (var rim in geometry.SlotRims)
+            if (exits[rim.Passage].Any(exit => Agree(rim.RadiusAlong, exit.RadiusAlong) &&
+                    Agree(rim.RadiusAcross, exit.RadiusAcross) && Agree(rim.HalfExtension, exit.HalfExtension)))
+                yield return rim;
+    }
+
     private static bool Agree(ModelVector3D a, ModelVector3D b)
     {
         const double tolerance = FaceToleranceMetres / SectionExtrusionFrame.MetresPerMillimetre;

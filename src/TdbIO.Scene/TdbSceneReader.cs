@@ -142,6 +142,8 @@ public static partial class TdbSceneReader
         var boltRimsByPart = boltGeometries?.SelectMany(group =>
                 BoltHoleOutline.ReadPairedRims(group.Value).Select(rim => (BoltId: group.Key, Rim: rim)))
             .ToLookup(entry => entry.Rim.Passage.Part.Id);
+        var boltSlotsByPart = boltGeometries?.Values.SelectMany(BoltHoleOutline.ReadPairedSlots)
+            .ToLookup(rim => rim.Passage.Part.Id);
         var weldElements = new List<(long ElementId, ModelWeld Weld)>();
         var coordinateWeldElements = new List<(long ElementId, ModelWeld Weld, ModelWeldSegment Segment)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
@@ -349,11 +351,13 @@ public static partial class TdbSceneReader
                     continue;
                 }
             }
+            bool hasSlots = boltSlotsByPart?.Contains(part.Id) == true;
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, part.PlaneOperations,
-                    options.ProfileCatalog, boltRimsByPart?[part.Id].Select(entry => entry.Rim) ?? [], out var plateMesh))
+                    options.ProfileCatalog, hasSlots ? [] : boltRimsByPart?[part.Id].Select(entry => entry.Rim) ?? [],
+                    out var plateMesh))
             {
-                if (plateMesh is not null && AddSolidGeometry(plateMesh))
+                if (plateMesh is not null && AddSolidGeometry(plateMesh, applyBoltHoles: hasSlots))
                     centeredPlateCount++;
                 continue;
             }
@@ -516,7 +520,7 @@ public static partial class TdbSceneReader
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
                 cut = ConvexPrismCuts.ApplyRoundPolybeamCuts(cut, part.GeometryOperations);
                 if (applyBoltHoles && boltRimsByPart?[part.Id] is { } rims)
-                    cut = ConvexPrismCuts.ApplyBoltHoles(cut, rims, boltSection);
+                    cut = ConvexPrismCuts.ApplyBoltHoles(cut, rims, boltSection, boltSlotsByPart?[part.Id]);
                 AddGeometry(cut);
                 return true;
             }

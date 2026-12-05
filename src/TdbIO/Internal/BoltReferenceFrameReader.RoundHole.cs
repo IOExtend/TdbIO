@@ -7,6 +7,9 @@ internal static partial class BoltReferenceFrameReader
         var passages = new List<ModelBoltPassage>();
         var rims = new List<ModelBoltRoundHoleRim>();
         var exitRims = new List<ModelBoltRoundHoleRim>();
+        var slots = new List<ModelBoltSlotRim>();
+        var exitSlots = new List<ModelBoltSlotRim>();
+        var slotSettings = ReadSlotSettings(bolt);
         double radius = bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
         // In the validated legacy layout, a group with this tag on every stored boundary is oversized and circular.
         bool oversizedGroup = bolt.Holes.Count != 0 && bolt.Holes.All(IsOversized);
@@ -22,16 +25,19 @@ internal static partial class BoltReferenceFrameReader
         {
             passages.Add(passage);
             if (roundParts?.Contains(passage.Part.Id) != true) continue;
-            AddRim(passage, frame, firstNormal, rims, atSecondEndpoint: false);
-            AddRim(passage, frame, secondNormal, exitRims, atSecondEndpoint: true);
+            BoltHoleSettingsRow? slot = slotSettings?.GetValueOrDefault(passage.Part.Id);
+            AddRim(passage, frame, firstNormal, slot, atSecondEndpoint: false);
+            AddRim(passage, frame, secondNormal, slot, atSecondEndpoint: true);
         }
         return new(passages.AsReadOnly(), rims.AsReadOnly())
         {
             RoundHoleExitRims = exitRims.AsReadOnly(),
+            SlotRims = slots.AsReadOnly(),
+            SlotExitRims = exitSlots.AsReadOnly(),
         };
 
         void AddRim(ModelBoltPassage passage, ModelBoltFrame frame, ModelVector3D? faceNormal,
-            List<ModelBoltRoundHoleRim> destination, bool atSecondEndpoint)
+            BoltHoleSettingsRow? slot, bool atSecondEndpoint)
         {
             if (faceNormal is not { } normal) return;
             double alignment = frame.AxisZ.Dot(normal);
@@ -39,11 +45,49 @@ internal static partial class BoltReferenceFrameReader
 
             var x = RelativeTo(frame.AxisX, Scale(frame.AxisZ, frame.AxisX.Dot(normal) / alignment));
             var y = RelativeTo(frame.AxisY, Scale(frame.AxisZ, frame.AxisY.Dot(normal) / alignment));
+            if (slot is { Id: > 0 } setting)
+            {
+                if (setting is not { Raw16: 0, Raw20: 0, Raw24: 0 }) return;
+                bool alongX = setting.LongHoleX > 0 && setting.LongHoleY == 0;
+                if (!alongX && !(setting.LongHoleY > 0 && setting.LongHoleX == 0)) return;
+                double extension = alongX ? setting.LongHoleX : setting.LongHoleY;
+                if (!double.IsFinite(extension)) return;
+                var along = alongX ? x : y;
+                var across = alongX ? y : Negate(x);
+                var slotDestination = atSecondEndpoint ? exitSlots : slots;
+                slotDestination.Add(new(passage, Scale(along, radius), Scale(across, radius), Scale(along, extension / 2))
+                {
+                    AtSecondEndpoint = atSecondEndpoint,
+                });
+                return;
+            }
+
+            var destination = atSecondEndpoint ? exitRims : rims;
             destination.Add(new ModelBoltRoundHoleRim(passage, Scale(x, radius), Scale(y, radius))
             {
                 AtSecondEndpoint = atSecondEndpoint,
             });
         }
+    }
+
+    private static Dictionary<int, BoltHoleSettingsRow>? ReadSlotSettings(ModelBolt bolt)
+    {
+        if (bolt.HoleSettings.Count == 0 || bolt.Penetrations.Count > bolt.HoleSettings.Count ||
+            !bolt.HoleSettings.Any(setting => setting.IsSelected && setting.Definition is { TypeCode: 0 }))
+            return null;
+
+        // Each confirmed boundary pair occupies one settings index in hole-number order.
+        var parts = new HashSet<int>();
+        var slots = new Dictionary<int, BoltHoleSettingsRow>();
+        for (int i = 0; i < bolt.Penetrations.Count; i++)
+        {
+            int id = bolt.Penetrations[i].First.PartId;
+            if (!parts.Add(id)) return null;
+            if (bolt.HoleSettings[i] is { IsSelected: true, Definition: { TypeCode: 0 } setting } &&
+                (setting.LongHoleX != 0 || setting.LongHoleY != 0 || setting.Raw16 != 0 || setting.Raw20 != 0 || setting.Raw24 != 0))
+                slots.Add(id, setting);
+        }
+        return slots;
     }
 
     private static ModelBoltFrame? ResolveFromRoundHoleExtent(ModelBolt bolt, ModelVector3D origin, ModelVector3D x,
@@ -58,7 +102,8 @@ internal static partial class BoltReferenceFrameReader
 
         var (plate, member, penetration) = a.Geometry.Plate is not null ? (a, b, first) : (b, a, second);
         if (plate.Geometry is not { Plate: { } geometry, AllowTiltedPlate: true } ||
-            member.Geometry.Member is null || !IsRound(penetration.First) || !IsRound(penetration.Second))
+            member.Geometry.Member is null || !IsRound(penetration.First) || !IsRound(penetration.Second) ||
+            ReadSlotSettings(bolt)?.ContainsKey(penetration.First.PartId) == true)
             return null;
 
         double span = plate.FirstPoint.Z - plate.SecondPoint.Z;

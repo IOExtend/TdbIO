@@ -295,8 +295,42 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
+    [Theory]
+    [InlineData(12, 0, 0, true)]
+    [InlineData(0, 12, 0, true)]
+    [InlineData(12, 0, 1, false)]
+    [InlineData(5, 12, 0, false)]
+    public void CutsSupportedCenteredSlotsOnTheSelectedPart(float x, float y, int offset, bool supported)
+    {
+        var model = CreateModelWithBoltPassages(includeRoundDiameter: true,
+            slotSettings: [new(true, 1, new(1, 0, x, y, offset, 0, 0)), new(false, 0, null)]);
+        var holeGeometry = model.Bolts[0].ResolveHoleGeometry();
+        var result = TdbSceneReader.Read(model, new() { IncludeBolts = false });
+        const double stockVolume = 400 * 200 * 10 / 1e9;
+        const double radius = 9;
+        double roundArea = 12 * radius * radius * Math.Sin(Math.Tau / 24);
+        double slotArea = roundArea + 2 * radius * 12;
+
+        Assert.Equal(supported ? 2 : 0, holeGeometry.SlotRims.Count);
+        Assert.Equal(supported ? 2 : 0, holeGeometry.SlotExitRims.Count);
+        Assert.All(holeGeometry.SlotRims, rim =>
+        {
+            Assert.Equal(x > 0 ? 6 : 0, Math.Abs(rim.HalfExtension.X), 12);
+            Assert.Equal(y > 0 ? 6 : 0, Math.Abs(rim.HalfExtension.Y), 12);
+        });
+        Assert.Equal(stockVolume - (supported ? 2 * slotArea * 10 / 1e9 : 0), Volume("part:101"), 11);
+        Assert.Equal(stockVolume - 2 * roundArea * 10 / 1e9, Volume("part:102"), 11);
+
+        double Volume(string id)
+        {
+            var element = Assert.Single(result.Document.Elements, part => part.SourceId == id);
+            var instance = Assert.Single(result.Document.Instances, item => item.ElementId == element.Id);
+            return ClosedVolume(Assert.Single(result.Document.Geometries, item => item.Id == instance.GeometryId));
+        }
+    }
+
     private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false,
-        bool lowerMember = false)
+        bool lowerMember = false, IReadOnlyList<ModelBoltHoleSetting>? slotSettings = null)
     {
         var upper = Plate(101, -20, -10);
         var lower = lowerMember
@@ -315,6 +349,7 @@ public sealed partial class TdbSceneReaderTests
         var bolt = new ModelBolt(201, Guid.Empty, 9, 0, 1, null, null, new(1, 0, 0, 0), new(2, 1000, 0, 0), holes, [])
         {
             StoredAttributes = includeRoundDiameter ? new BoltAttrRow(201, 3, "", "", "", 16) { HoleTolerance = 2 } : null,
+            HoleSettings = slotSettings ?? [],
             StoredPositioning = default(PositioningRow),
             StoredPointList = new ModelBoltPointList(31, [new(new(200, 40, 0), 0), new(new(300, 60, 0), 0), new(new(700, 0, 0), 0)]),
             Penetrations =
