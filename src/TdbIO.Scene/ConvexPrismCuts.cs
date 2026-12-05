@@ -52,6 +52,29 @@ internal static class ConvexPrismCuts
         }
     }
 
+    internal static bool TryApplyMixedContours(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
+        ProfileCatalogDocument? catalog, out SceneGeometry? result)
+    {
+        result = mesh;
+        var cutters = new List<CutPlane[]>();
+        bool horizontal = false, vertical = false;
+        foreach (var operation in operations)
+        {
+            if (operation.ResolveContourCutGeometry(catalog) is not { } tool)
+                continue;
+            if (tool.ResolveConvexPrismGeometry() is not { } prism)
+                return false;
+            CutPlane[] planes = [.. prism.SidePlanes.Select(ToCutPlane), ToCutPlane(prism.StartPlane), ToCutPlane(prism.EndPlane)];
+            if (planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
+                continue;
+
+            horizontal |= Math.Abs(tool.Normal.Z) >= 1 - 1e-10;
+            vertical |= Math.Abs(tool.Normal.Z) <= 1e-10;
+            cutters.Add(planes);
+        }
+        return horizontal && vertical && TrySubtract(mesh, cutters, bounded: true, out result);
+    }
+
     private static CutPlane[] RoundPlanes(ModelRoundMemberGeometry tool)
     {
         const int segments = 24; // The reference round cut uses a 15-degree ring.

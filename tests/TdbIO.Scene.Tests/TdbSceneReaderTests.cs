@@ -2058,6 +2058,23 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void SubtractsOverlappingSideAndLayerCutsFromTheSamePanel()
+    {
+        var model = RectangularPrismWithCut(825, 1100, 75, 10, 80, numeric: false);
+        var part = model.Parts[0];
+        part.GeometryOperations = [.. part.GeometryOperations,
+            VerticalCut(2, 510, 980, -2, 52, 250),
+            VerticalCut(3, 510.004, 980.004, 0, 52, 250)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double verticalVolume = 470.004 * 52 * 400;
+        double horizontalVolume = 175 * 275 * 70;
+        double overlapVolume = 155.004 * 275 * 42;
+        Assert.Equal((1000 * 400 * 100 - verticalVolume - horizontalVolume + overlapVolume) / 1e9,
+            ClosedVolume(mesh), 10);
+    }
+
+    [Fact]
     public void IncludesTheNarrowRemainderOfAnOverlappingVerticalCut()
     {
         var model = RectangularPrismWithCut(300, 750, 0, 50, 80, numeric: false);

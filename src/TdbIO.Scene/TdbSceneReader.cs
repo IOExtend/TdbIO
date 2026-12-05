@@ -444,6 +444,7 @@ public static partial class TdbSceneReader
 
             bool AddRectangularGeometry(SceneGeometry geometry)
             {
+                var stock = geometry;
                 if (ParallelPrismCuts.TryApply(geometry, part.GeometryOperations, options.ProfileCatalog, out var cut))
                 {
                     if (cut is null) return false;
@@ -453,6 +454,13 @@ public static partial class TdbSceneReader
                 {
                     var trimmed = ConvexPrismCuts.ApplyThroughContours(geometry, part.GeometryOperations, options.ProfileCatalog);
                     if (trimmed is null) return false;
+                    // Layering can leave edges that the side cut cannot reassemble. Retry both cuts on the stock.
+                    if (ReferenceEquals(trimmed, geometry) && !ReferenceEquals(geometry, stock) &&
+                        ConvexPrismCuts.TryApplyMixedContours(stock, part.GeometryOperations, options.ProfileCatalog, out var mixed))
+                    {
+                        if (mixed is null) return false;
+                        trimmed = mixed;
+                    }
                     geometry = trimmed;
                 }
                 return AddSolidGeometry(geometry, applyTaperedCuts: part.Subtype == 0);

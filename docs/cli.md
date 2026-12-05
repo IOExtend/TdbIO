@@ -92,7 +92,9 @@ profile parameters also define centered round parts. Supported contour slabs use
 the supplied model catalog has no profile with that name. Straight angles use the catalog radii when the saved
 placement and nominal dimensions agree with the profile. For parts using rectangular proxies,
 the catalog supplies height and width when both resolve by exact profile name. The usual
-profile-name estimate applies when no unambiguous pair is available.
+profile-name estimate applies when no unambiguous pair is available. For straight rectangular members
+with both horizontal and vertical convex contour cuts, the viewer can retry the cuts together when
+applying the vertical cuts to the layered mesh leaves it unchanged.
 
 The parametric `L135×85×10` section with a supported placement uses a 15 mm root radius and straight toes.
 A matching catalog definition supplies its own radii.
