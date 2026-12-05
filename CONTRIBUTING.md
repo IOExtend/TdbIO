@@ -96,8 +96,9 @@ table layouts for the corresponding `Db1Document` methods.
 `ComponentOwnership` resolves the native parent chains used for component visibility.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows.
-The model types for these entities live under `src/TdbIO/Model`. `TeklaModel`
-owns the object collections and lookup API.
+The model entities and their geometry value types live under `src/TdbIO/Model`.
+`TeklaModel` owns the object collections and lookup API. The database documents and
+their raw row decoders live at the engine root.
 The geometry readers interpret stored geometry and placement. Table 119 is decoded
 through `PositioningRow` before placement rules interpret the stored fields.
 `Internal/Json` serializes the native model. Native object group rules evaluate against
