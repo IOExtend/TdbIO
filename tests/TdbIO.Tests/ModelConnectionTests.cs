@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text.Json;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
 
@@ -38,6 +39,64 @@ public sealed class ModelConnectionTests
             Assert.Null(model.FindConnection(id));
             Assert.IsType<ModelObject>(model.FindObject(id));
         });
+    }
+
+    [Fact]
+    public void PreservesAndResolvesSavedConnectionAndMacroInputs()
+    {
+        var point = new byte[32];
+        BinaryPrimitives.WriteInt32LittleEndian(point, 41);
+        BinaryPrimitives.WriteDoubleLittleEndian(point.AsSpan(8), 123);
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1],
+                (4, Object(10, 3), 1, 2), (4, Object(11, 3), 1, 2), (4, Object(12, 3), 1, 2),
+                (4, Object(20, 4), 1, 2), (4, Object(21, 4), 1, 2),
+                (4, Object(41, 1), 1, 2), (4, Object(42, 2), 1, 2)),
+            Db1Section(6, 104, [1],
+                (4, Connection(10, 1004, primary: 42, secondary: 41), 1, 2),
+                (4, Connection(11, 101, primary: 999, secondary: 42), 1, 2),
+                (4, Connection(12, 101, primary: 12, secondary: -1), 1, 2)),
+            Db1Section(13, 32, [1], (4, point, 1, 2)),
+            Db1Section(16, 60, [1], (4, Relation(20, 11), 1, 2)),
+            Db1Section(32, 60, [1],
+                (4, Relation(20, 42), 1, 2),
+                (4, Relation(20, 999), 1, 2),
+                (4, Relation(20, 42), 1, 2),
+                (4, Relation(20, 20), 1, 2),
+                (4, Relation(20, 0), 1, 2),
+                (4, Relation(20, 11, type: 1007), 1, 2),
+                (12, Relation(20, 12), 1, 2),
+                (4, Relation(21, 41), 1, 2)),
+            Db1Section(32, 60, [1], (4, Relation(20, 41), 1, 2)),
+            Db1Section(37, 36, [1],
+                (4, Macro(20, 30_000_076, 897), 1, 2),
+                (4, Macro(21, -1, 897), 1, 2))));
+
+        var model = document.ReadModel();
+        var first = model.Connections[0];
+        Assert.Equal(42, first.PrimaryObjectId);
+        Assert.Same(model.FindObject(42), first.PrimaryObject);
+        Assert.Equal(41, first.FirstSecondaryObjectId);
+        Assert.Same(model.FindObject(41), first.FirstSecondaryObject);
+        Assert.Equal(123, first.FirstSecondaryPoint?.X);
+        Assert.Equal(999, model.Connections[1].PrimaryObjectId);
+        Assert.Null(model.Connections[1].PrimaryObject);
+        Assert.Null(model.Connections[1].FirstSecondaryPoint);
+        Assert.Equal(12, model.Connections[2].PrimaryObjectId);
+        Assert.Null(model.Connections[2].PrimaryObject);
+        Assert.Null(model.Connections[2].FirstSecondaryObjectId);
+        var macro = Assert.Single(model.MacroComponents);
+        Assert.Equal([42, 999, 41], macro.InputObjectIds);
+        Assert.Equal([42, 41], macro.InputObjects.Select(input => input.Id));
+        Assert.Null(model.FindOwningComponent(42));
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var connectionRecord = json.RootElement.GetProperty("connections")[0];
+        Assert.Equal(42, connectionRecord.GetProperty("primaryObjectId").GetInt32());
+        Assert.Equal(123, connectionRecord.GetProperty("firstSecondaryPoint").GetProperty("x").GetDouble());
+        var macroRecord = json.RootElement.GetProperty("macroComponents")[0];
+        Assert.Equal(macro.InputObjectIds, macroRecord.GetProperty("inputObjectIds").EnumerateArray().Select(id => id.GetInt32()));
     }
 
     [Fact]
@@ -97,12 +156,23 @@ public sealed class ModelConnectionTests
         return body;
     }
 
-    private static byte[] Connection(int id, int number, int type = 3)
+    private static byte[] Connection(int id, int number, int type = 3, int primary = 0, int secondary = 0)
     {
         var body = new byte[104];
         BinaryPrimitives.WriteInt32LittleEndian(body, id);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), type);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(8), number);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(16), primary);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(20), secondary);
+        return body;
+    }
+
+    private static byte[] Relation(int macroId, int inputId, int type = 4)
+    {
+        var body = new byte[60];
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), type);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(8), macroId);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(12), inputId);
         return body;
     }
 }

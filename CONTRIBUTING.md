@@ -83,7 +83,7 @@ offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved pene
 `AssemblyMembershipLinker` sets assembly, part, bolt, weld and reinforcement memberships.
 `ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
 `ModelObjectReader` resolves remaining native objects and stored reinforcement numbering.
-`ComponentModelReader` recognizes table 6 connections and supported table 37 macro records.
+`ComponentModelReader` recognizes table 6 connections and supported table 37 macro records, and links their stored inputs.
 `ComponentOwnership` resolves the native parent chains used for component visibility.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows.

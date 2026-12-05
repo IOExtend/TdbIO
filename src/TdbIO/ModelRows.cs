@@ -251,6 +251,8 @@ public readonly record struct RelationRow(int Id, int Type, int Id1, int Id2, st
     /// <summary>The table key in model database sections: 16.</summary>
     public const int TableKey = 16;
 
+    internal const int ObjectLinkTableKey = 32;
+
     /// <summary>Decodes a row body into a <see cref="RelationRow"/>, choosing the encoding of its text values from their bytes.</summary>
     public static RelationRow Decode(ReadOnlySpan<byte> body) => Decode(body, null);
 

@@ -748,6 +748,15 @@ resolved links in file order. A missing parent or a cycle leaves the affected li
 Native JSON exposes `parentAssemblyId` and `subassemblyIds` when present.
 IOScene uses the resolved hierarchy. The HTML viewer shows the enclosing assembly in the element properties and groups the list by category.
 
+Table 6 stores a connection's primary object ID at byte 16 and its first secondary object or point ID
+at byte 20. `PrimaryObjectId` and `FirstSecondaryObjectId` keep positive references for missing objects.
+`PrimaryObject`, `FirstSecondaryObject` and `FirstSecondaryPoint` expose the resolved entries.
+The reader exposes the first secondary reference from this row. For recognized macros, the active
+type-4 rows in table 32 store the macro ID as the first endpoint and the input ID as the second.
+`InputObjectIds` contains distinct positive input IDs in file order, excluding self-references.
+`InputObjects` resolves the IDs present in the model. Native JSON includes these references in the
+optional `connections` and `macroComponents` arrays. Ownership still follows the saved object parent chain.
+
 Reinforcement uses the same table-1 assembly word for membership. A reinforcement object can be
 the assembly's main object when its ID matches the reference in table 2 and its saved membership
 points to that assembly. `MainObjectId` preserves the reference when it cannot be resolved.

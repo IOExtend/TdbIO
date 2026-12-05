@@ -2,7 +2,6 @@ namespace TdbIO.Internal;
 
 internal static class WeldConnectionReader
 {
-    internal const int TableKey = 32;
     private const int WeldConnectionType = 13;
 
     internal static void Link(IReadOnlyList<TableSection> sections,
@@ -15,7 +14,7 @@ internal static class WeldConnectionReader
         var weldsByPart = new Dictionary<ModelPart, List<ModelWeld>>();
         foreach (var section in sections)
         {
-            if (section.Key != TableKey || section.RowSize != RelationRow.ExpectedRowSize) continue;
+            if (section.Key != RelationRow.ObjectLinkTableKey || section.RowSize != RelationRow.ExpectedRowSize) continue;
 
             foreach (var row in section.Rows)
             {

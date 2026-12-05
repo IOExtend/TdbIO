@@ -21,4 +21,10 @@ public sealed class ModelMacroComponent : ModelObject
 
     /// <summary>The stored value at byte 20. The recognized macro layouts contain 896 or 897.</summary>
     public int Field20 { get; }
+
+    /// <summary>The distinct positive input identifiers from active table 32 relation rows, in file order.</summary>
+    public IReadOnlyList<int> InputObjectIds { get; internal set; } = [];
+
+    /// <summary>The input objects found in the model, in the same order as their saved references.</summary>
+    public IReadOnlyList<ModelObject> InputObjects { get; internal set; } = [];
 }

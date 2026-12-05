@@ -50,6 +50,7 @@ internal static partial class ModelJsonWriter
         writer.WriteEndObject();
 
         WritePlaneOperations(writer, model.PlaneOperations);
+        WriteComponents(writer, model);
 
         // Assemblies
         writer.WriteStartArray("assemblies");

@@ -17,4 +17,19 @@ public sealed class ModelConnection : ModelObject
 
     /// <summary>The stored component number. Negative values are preserved.</summary>
     public int Number { get; }
+
+    /// <summary>The primary object identifier stored at byte 16 of the table 6 record, when positive.</summary>
+    public int? PrimaryObjectId { get; internal init; }
+
+    /// <summary>The resolved primary object.</summary>
+    public ModelObject? PrimaryObject { get; internal set; }
+
+    /// <summary>The first secondary object or point identifier stored at byte 20, when positive.</summary>
+    public int? FirstSecondaryObjectId { get; internal init; }
+
+    /// <summary>The resolved object for the first secondary reference.</summary>
+    public ModelObject? FirstSecondaryObject { get; internal set; }
+
+    /// <summary>The point in model millimetres when the first secondary reference resolves to a saved point.</summary>
+    public ModelPoint? FirstSecondaryPoint { get; internal set; }
 }

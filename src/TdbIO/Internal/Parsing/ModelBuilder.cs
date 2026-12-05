@@ -72,6 +72,10 @@ internal static class ModelBuilder
         WeldGeometryReader.Link(sections, welds, partAxes);
         AssemblyMembershipLinker.LinkWelds(assemblies, assembliesById, welds, FindObject);
 
+        var connections = remainingObjectsById.Values.OfType<ModelConnection>().ToList();
+        var macros = remainingObjectsById.Values.OfType<ModelMacroComponent>().ToList();
+        ComponentModelReader.LinkInputs(sections, connections, macros, points, FindObject);
+
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         AssemblyMembershipLinker.LinkReinforcement(assembliesById, reinforcements);
         ReinforcementRelationshipReader.LinkHosts(sections, reinforcements, FindObject);
@@ -105,8 +109,8 @@ internal static class ModelBuilder
         return new TeklaModel(doc, doc.ModelGuid, assemblies, parts, bolts, welds, allObjects, sections)
         {
             PlaneOperations = planeOperations,
-            Connections = remainingObjectsById.Values.OfType<ModelConnection>().ToList().AsReadOnly(),
-            MacroComponents = remainingObjectsById.Values.OfType<ModelMacroComponent>().ToList().AsReadOnly(),
+            Connections = connections.AsReadOnly(),
+            MacroComponents = macros.AsReadOnly(),
             Reinforcements = reinforcements.AsReadOnly(),
             ReinforcementSplices = reinforcementSplices.AsReadOnly(),
             GeneratedReinforcementGroups = generatedGroups.AsReadOnly(),
