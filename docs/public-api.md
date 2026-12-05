@@ -1338,6 +1338,10 @@ saved projection. Missing or unknown projection codes use orthographic framing. 
 does not apply the named Tekla filter or representation.
 `TdbSceneResult.ViewpointBounds` gives their clipping bounds in metres. For axis-aligned view planes
 the bounds also apply the saved view depth. The viewer framing is calculated from the bounds.
+`TdbSceneResult.ViewpointHiddenElements` supplies native reinforcement element IDs when both
+saved reinforcement switches are off. An empty list clears that restriction when the user selects
+another saved view with available visibility settings. When the two switches differ, the
+export keeps reinforcement visible.
 
 Set `TdbSceneOptions.TransparentParts` to display model parts at 50% opacity while keeping reinforcement opaque.
 Set `TdbSceneOptions.IncludeReferenceModels` to include saved external references in a DB1 scene.

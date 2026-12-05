@@ -6,11 +6,17 @@ namespace TdbIO.Scene;
 
 public static partial class TdbSceneReader
 {
-    private static IReadOnlyDictionary<string, BoundingBox3d> AddModelViews(SceneDocument scene,
+    private static (IReadOnlyDictionary<string, BoundingBox3d> Bounds,
+        IReadOnlyDictionary<string, IReadOnlyList<long>> HiddenElements) AddModelViews(SceneDocument scene,
         IReadOnlyList<ModelViewRow>? views)
     {
-        if (views is null || views.Count == 0) return ReadOnlyDictionary<string, BoundingBox3d>.Empty;
+        if (views is null || views.Count == 0)
+            return (ReadOnlyDictionary<string, BoundingBox3d>.Empty,
+                ReadOnlyDictionary<string, IReadOnlyList<long>>.Empty);
+
         var workAreas = new Dictionary<string, BoundingBox3d>(StringComparer.Ordinal);
+        var hiddenElements = new Dictionary<string, IReadOnlyList<long>>(StringComparer.Ordinal);
+        IReadOnlyList<long>? reinforcementIds = null;
         foreach (var view in views)
         {
             if (string.IsNullOrWhiteSpace(view.Name)) continue;
@@ -29,6 +35,16 @@ public static partial class TdbSceneReader
             double distance = radius / (perspective ? Math.Sin(fieldOfView / 2) : Math.Tan(fieldOfView / 2));
             string id = view.Id.ToString(CultureInfo.InvariantCulture);
             if (!workAreas.TryAdd(id, bounds)) continue;
+            if (view.Visibility is { } visibility)
+            {
+                const ModelViewObjectTypes reinforcement = ModelViewObjectTypes.Reinforcement;
+                bool hideReinforcement = ((visibility.ModelObjects | visibility.InsideComponents) & reinforcement) == 0;
+                hiddenElements.Add(id, hideReinforcement
+                    ? reinforcementIds ??= Array.AsReadOnly(scene.Elements
+                        .Where(element => element.ModelId == ModelId && element.Category == "Reinforcement")
+                        .Select(element => element.Id).ToArray())
+                    : []);
+            }
 
             scene.Viewpoints.Add(new SceneViewpoint
             {
@@ -46,7 +62,8 @@ public static partial class TdbSceneReader
                 },
             });
         }
-        return new ReadOnlyDictionary<string, BoundingBox3d>(workAreas);
+        return (new ReadOnlyDictionary<string, BoundingBox3d>(workAreas),
+            new ReadOnlyDictionary<string, IReadOnlyList<long>>(hiddenElements));
     }
 
     private static BoundingBox3d ViewBounds(ModelViewRow view)

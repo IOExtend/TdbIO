@@ -62,6 +62,10 @@ public sealed class TdbSceneResult
     public IReadOnlyDictionary<string, BoundingBox3d> ViewpointBounds { get; internal init; } =
         System.Collections.ObjectModel.ReadOnlyDictionary<string, BoundingBox3d>.Empty;
 
+    /// <summary>Hidden native scene element IDs, keyed by the saved viewpoint ID.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<long>> ViewpointHiddenElements { get; internal init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, IReadOnlyList<long>>.Empty;
+
     /// <summary>Findings of the conversion.</summary>
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }
 

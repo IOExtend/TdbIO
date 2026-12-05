@@ -678,7 +678,7 @@ internal static class Cli
             geometryWarnings.AddRange(sceneResult.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning &&
                 d.Code.StartsWith("reference-", StringComparison.Ordinal)).Select(d => d.Message));
             WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd),
-                sceneResult.ViewpointBounds);
+                sceneResult.ViewpointBounds, sceneResult.ViewpointHiddenElements);
         }
         else
         {
@@ -718,7 +718,8 @@ internal static class Cli
     }
 
     private static void WriteScene(TextWriter w, SceneDocument scene, IReadOnlyList<SceneDiagnostic> diagnostics, Command cmd,
-        IReadOnlyList<string>? referenceInputs = null, IReadOnlyDictionary<string, BoundingBox3d>? viewpointBounds = null)
+        IReadOnlyList<string>? referenceInputs = null, IReadOnlyDictionary<string, BoundingBox3d>? viewpointBounds = null,
+        IReadOnlyDictionary<string, IReadOnlyList<long>>? viewpointHiddenElements = null)
     {
         if (diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
             throw new InvalidDataException(error.Message);
@@ -732,7 +733,13 @@ internal static class Cli
                     var viewer = new ViewerDocument(scene);
                     if (viewpointBounds is not null)
                         foreach (var (id, bounds) in viewpointBounds)
-                            viewer.ViewpointStates.Add(id, new ViewerViewpointState { SectionBox = new(bounds.Min, bounds.Max) });
+                        {
+                            viewer.ViewpointStates.Add(id, new ViewerViewpointState
+                            {
+                                SectionBox = new(bounds.Min, bounds.Max),
+                                HiddenElementIds = viewpointHiddenElements?.GetValueOrDefault(id)?.ToList(),
+                            });
+                        }
                     HtmlViewerExporter.Save(viewer, tmp);
                 }
                 else if (cmd.Indent)
