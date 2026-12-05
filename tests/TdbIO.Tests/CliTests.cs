@@ -953,6 +953,7 @@ public sealed class CliTests : IDisposable
         foreach (int offset in new[] { 576, 584, 592 })
             BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 4000);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(152), 2000);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(808), 0x22);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(32), 750);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 250);
         string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
@@ -973,6 +974,7 @@ public sealed class CliTests : IDisposable
         using var meta = JsonDocument.Parse(html[start..end]);
         var saved = meta.RootElement.GetProperty("viewpoints")[0];
         Assert.Equal("Level", saved.GetProperty("name").GetString());
+        Assert.Equal("perspective", saved.GetProperty("camera").GetProperty("projection").GetString());
         var box = saved.GetProperty("sections").GetProperty("box");
         Assert.Equal(1.75, box.GetProperty("min")[2].GetDouble());
         Assert.Equal(2.75, box.GetProperty("max")[2].GetDouble());

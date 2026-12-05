@@ -7,6 +7,13 @@ namespace TdbIO.Internal;
 /// <param name="encoding">The <see cref="TdbReadOptions.TextEncoding"/> the file was opened with, or null.</param>
 internal sealed class RowText(Encoding? encoding)
 {
+    private static readonly (int At, int Width)[] ModelViewFields =
+    [
+        (ModelViewRow.NameOffset, ModelViewRow.NameWidth),
+        (ModelViewRow.RepresentationOffset, ModelViewRow.SettingsNameWidth),
+        (ModelViewRow.FilterOffset, ModelViewRow.SettingsNameWidth),
+    ];
+
     // The text fields (offset, width) that the typed row decoders read, by table key and row size.
     // Keep in step with the Bytes.Text calls there.
     private static readonly (int Key, int RowSize, (int At, int Width)[] Fields)[] TextFields =
@@ -14,8 +21,8 @@ internal sealed class RowText(Encoding? encoding)
         (AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize, [(20, 64)]),
         (RelationRow.TableKey, RelationRow.ExpectedRowSize, [(16, 40)]),
         (DrawingRow.TableKey, DrawingRow.ExpectedRowSize, [(8, 64), (100, 44), (144, 84)]),
-        (ModelViewRow.TableKey, ModelViewRow.LegacyRowSize, [(ModelViewRow.NameOffset, ModelViewRow.NameWidth)]),
-        (ModelViewRow.TableKey, ModelViewRow.CurrentRowSize, [(ModelViewRow.NameOffset, ModelViewRow.NameWidth)]),
+        (ModelViewRow.TableKey, ModelViewRow.LegacyRowSize, ModelViewFields),
+        (ModelViewRow.TableKey, ModelViewRow.CurrentRowSize, ModelViewFields),
         (PartAttrRow.TableKey, PartAttrRow.ExpectedRowSize,
             [(32, 22), (54, 62), (116, 62), (184, 22), (206, 62), (268, 32), (300, 62)]),
         (NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize, [(16, 21)]),

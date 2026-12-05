@@ -2,6 +2,17 @@ using TdbIO.Internal;
 
 namespace TdbIO;
 
+/// <summary>The saved projection of a model view.</summary>
+public enum ModelViewProjection
+{
+    /// <summary>The saved projection code is absent or unrecognized.</summary>
+    Unknown,
+    /// <summary>Parallel projection.</summary>
+    Orthographic,
+    /// <summary>Perspective projection.</summary>
+    Perspective,
+}
+
 /// <summary>A saved model view record from table 251. The view and display axes are stored separately.</summary>
 /// <param name="Id">The local identifier of the view.</param>
 /// <param name="Name">The saved name, which can be empty.</param>
@@ -23,10 +34,22 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
     /// <summary>The origin of the saved view plane, in model millimetres.</summary>
     public ModelVector3D? ViewOrigin { get; init; }
 
+    /// <summary>The saved projection of the view.</summary>
+    public ModelViewProjection Projection { get; init; }
+
+    /// <summary>The name of the saved object group filter, or an empty string.</summary>
+    public string FilterName { get; init; } = string.Empty;
+
+    /// <summary>The name of the saved object representation, or an empty string.</summary>
+    public string RepresentationName { get; init; } = string.Empty;
+
     internal const int LegacyRowSize = 1376;
     internal const int CurrentRowSize = 1416;
     internal const int NameOffset = 640;
     internal const int NameWidth = 84;
+    internal const int RepresentationOffset = 852;
+    internal const int FilterOffset = 1109;
+    internal const int SettingsNameWidth = 257;
 
     /// <summary>Decodes a saved model view with the text encoding of its source row.</summary>
     /// <exception cref="InvalidDataException">The row layout or its name or coordinates are invalid.</exception>
@@ -46,6 +69,14 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
                 ReadVector(body, 552), ReadVector(body, 576))
             {
                 ViewOrigin = ReadVector(body, 136),
+                Projection = (Bytes.U32(body, 808) & 0x03) switch
+                {
+                    1 => ModelViewProjection.Orthographic,
+                    2 => ModelViewProjection.Perspective,
+                    _ => ModelViewProjection.Unknown,
+                },
+                FilterName = Bytes.Text(body, FilterOffset, SettingsNameWidth, row.TextEncoding, row.Text?.CodePage),
+                RepresentationName = Bytes.Text(body, RepresentationOffset, SettingsNameWidth, row.TextEncoding, row.Text?.CodePage),
             };
         }
         catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)

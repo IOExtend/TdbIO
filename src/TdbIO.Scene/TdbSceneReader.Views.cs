@@ -25,7 +25,8 @@ public static partial class TdbSceneReader
                 continue;
 
             const double fieldOfView = Math.PI / 4;
-            double distance = radius / Math.Tan(fieldOfView / 2);
+            bool perspective = view.Projection == ModelViewProjection.Perspective;
+            double distance = radius / (perspective ? Math.Sin(fieldOfView / 2) : Math.Tan(fieldOfView / 2));
             string id = view.Id.ToString(CultureInfo.InvariantCulture);
             if (!workAreas.TryAdd(id, bounds)) continue;
 
@@ -38,7 +39,7 @@ public static partial class TdbSceneReader
                     Position = bounds.Center + distance * normal,
                     Target = bounds.Center,
                     Up = up,
-                    Projection = SceneProjection.Orthographic,
+                    Projection = perspective ? SceneProjection.Perspective : SceneProjection.Orthographic,
                     FieldOfView = fieldOfView,
                     NearDistance = distance - radius,
                     FarDistance = distance + radius,

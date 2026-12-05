@@ -8,11 +8,16 @@ namespace TdbIO.Tests;
 public class ModelViewTests
 {
     [Theory]
-    [InlineData(1376)]
-    [InlineData(1416)]
-    public void ReadsActiveSavedModelViews(int size)
+    [InlineData(1376, 0x61, ModelViewProjection.Orthographic)]
+    [InlineData(1416, 0x22, ModelViewProjection.Perspective)]
+    [InlineData(1416, 0x63, ModelViewProjection.Unknown)]
+    public void ReadsActiveSavedModelViews(int size, uint flags, ModelViewProjection expectedProjection)
     {
         byte[] named = ViewRow(size, 85, "Étage\0stale");
+        BinaryPrimitives.WriteUInt32LittleEndian(named.AsSpan(808), flags);
+        string representation = new string('R', 256);
+        Encoding.Latin1.GetBytes(representation).CopyTo(named, 852);
+        Encoding.Latin1.GetBytes("Étage béton").CopyTo(named, 1109);
         byte[] unnamed = ViewRow(size, 86, "");
         byte[] removed = ViewRow(size, 87, "Removed");
         var document = Db1Document.Create(Db1TablesPayload(
@@ -23,6 +28,11 @@ public class ModelViewTests
         Assert.Equal([85, 86], views.Select(view => view.Id));
         Assert.Equal("Étage", views[0].Name);
         Assert.Empty(views[1].Name);
+        Assert.Equal(expectedProjection, views[0].Projection);
+        Assert.Equal(representation, views[0].RepresentationName);
+        Assert.Equal("Étage béton", views[0].FilterName);
+        Assert.Empty(views[1].FilterName);
+        Assert.Empty(views[1].RepresentationName);
         Assert.Equal(8122.625, views[0].DepthUp);
         Assert.Equal(651.125, views[0].DepthDown);
         Assert.Equal(new ModelVector3D(.36, .48, .8), views[0].ViewAxisX);
