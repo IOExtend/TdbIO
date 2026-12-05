@@ -509,6 +509,15 @@ public sealed class ModelAssembly : ModelObject
     /// <summary>The assembly class code.</summary>
     public int Class { get; }
 
+    /// <summary>The saved enclosing assembly identifier, or null for a top-level assembly.</summary>
+    public int? ParentAssemblyId { get; internal init; }
+
+    /// <summary>The enclosing assembly, when its saved link resolves without a cycle.</summary>
+    public ModelAssembly? ParentAssembly { get; internal set; }
+
+    /// <summary>The resolved direct subassemblies in file order.</summary>
+    public IReadOnlyList<ModelAssembly> Subassemblies { get; internal set; } = [];
+
     /// <summary>The main part of the assembly, or <c>null</c> if not yet resolved.</summary>
     public ModelPart? MainPart { get; internal set; }
 

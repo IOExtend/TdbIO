@@ -67,6 +67,14 @@ internal static partial class ModelJsonWriter
             writer.WriteNumber("class", a.Class);
             writer.WriteNumber("phase", a.Phase);
 
+            if (a.ParentAssemblyId is int parentId) writer.WriteNumber("parentAssemblyId", parentId);
+            if (a.Subassemblies.Count > 0)
+            {
+                writer.WriteStartArray("subassemblyIds");
+                foreach (var child in a.Subassemblies) writer.WriteNumberValue(child.Id);
+                writer.WriteEndArray();
+            }
+
             if (a.MainPart != null) writer.WriteNumber("mainPartId", a.MainPart.Id);
             else writer.WriteNull("mainPartId");
 

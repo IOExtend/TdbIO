@@ -52,6 +52,36 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void NestsAssemblyNodesEvenWhenTheParentFollowsTheChildInFileOrder()
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var rootAssembly = new ModelAssembly(100, Guid.Empty, 1, 0, 1, null, "Parent", "", 0, 0, 0, 0);
+        var childAssembly = new ModelAssembly(200, Guid.Empty, 1, 0, 1, null, "Child", "", 0, 0, 0, 0)
+        {
+            ParentAssemblyId = rootAssembly.Id,
+            ParentAssembly = rootAssembly,
+        };
+        var missingParent = new ModelAssembly(300, Guid.Empty, 1, 0, 1, null, "Orphan", "", 0, 0, 0, 0)
+        {
+            ParentAssemblyId = 999,
+        };
+        rootAssembly.Subassemblies = [childAssembly];
+        var model = new TeklaModel(doc, Guid.Empty, [childAssembly, rootAssembly, missingParent], [], [], [],
+            [childAssembly, rootAssembly, missingParent]);
+
+        var result = TdbSceneReader.Read(model);
+        var groups = result.Document.Elements.Where(element => element.Category == "Assembly").ToArray();
+        Assert.Equal(["asm:200", "asm:100", "asm:300"], groups.Select(element => element.SourceId));
+        Assert.Equal(groups[1].Id, groups[0].ParentId);
+        Assert.Equal(result.Document.Elements[0].Id, groups[1].ParentId);
+        Assert.Equal(result.Document.Elements[0].Id, groups[2].ParentId);
+        var properties = Assert.Single(result.Document.PropertySets, set => set.Id == groups[0].PropertySetIds[0]).Properties;
+        var parentProperty = Assert.Single(properties, property => property.Key == "tekla:assembly:parent_name");
+        Assert.Equal(SceneValue.FromText("0 Parent"), parentProperty.Value);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
     public void ConvertsLabeledVerticalGridPlanesToGridLinesInMetres()
     {
         var model = SinglePartModel("IPE200", new(1, 0, 0, 0), new(2, 6000, 0, 0));

@@ -1296,6 +1296,51 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void BuildsNestedAssembliesAndKeepsUnresolvedParentIds()
+    {
+        (int Id, int Parent)[] rows = [(300, 200), (400, 100), (200, 100), (100, 100), (500, 999), (800, 600),
+            (700, 600), (600, 700)];
+        var objects = MakeSection(72, 1, rows.Select(entry => MakeRow(72, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, entry.Id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], entry.Id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], entry.Parent);
+            BinaryPrimitives.WriteInt32LittleEndian(body[28..], 1);
+        })).ToArray());
+        var assemblies = MakeSection(92, 2, rows.Select(entry => MakeRow(92, body =>
+            BinaryPrimitives.WriteInt32LittleEndian(body, entry.Id))).ToArray());
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [objects, assemblies]);
+
+        var root = model.FindAssembly(100)!;
+        var child = model.FindAssembly(200)!;
+        var orphan = model.FindAssembly(500)!;
+        Assert.Null(root.ParentAssemblyId);
+        Assert.Equal(root.Id, root.AssemblyId);
+        Assert.Equal([400, 200], root.Subassemblies.Select(assembly => assembly.Id));
+        Assert.Same(root, child.ParentAssembly);
+        Assert.Equal(child.Id, child.AssemblyId);
+        Assert.Same(model.FindAssembly(300), Assert.Single(child.Subassemblies));
+        Assert.Equal(999, orphan.ParentAssemblyId);
+        Assert.Null(orphan.ParentAssembly);
+
+        var cycleMember = model.FindAssembly(600)!;
+        Assert.Equal(700, cycleMember.ParentAssemblyId);
+        Assert.Null(cycleMember.ParentAssembly);
+        Assert.Null(model.FindAssembly(700)!.ParentAssembly);
+        Assert.Same(cycleMember, model.FindAssembly(800)!.ParentAssembly);
+        Assert.Same(model.FindAssembly(800), Assert.Single(cycleMember.Subassemblies));
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var records = json.RootElement.GetProperty("assemblies").EnumerateArray()
+            .ToDictionary(record => record.GetProperty("id").GetInt32());
+        Assert.Equal([400, 200], records[100].GetProperty("subassemblyIds").EnumerateArray().Select(record => record.GetInt32()));
+        Assert.Equal(100, records[200].GetProperty("parentAssemblyId").GetInt32());
+        Assert.Equal(999, records[500].GetProperty("parentAssemblyId").GetInt32());
+        Assert.Equal(700, records[600].GetProperty("parentAssemblyId").GetInt32());
+    }
+
+    [Fact]
     public void AssemblyWithUnresolvedMainPartLeavesMainPartNull()
     {
         var assGuid = Guid.NewGuid();

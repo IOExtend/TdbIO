@@ -724,7 +724,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | --- | --- |
 | `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Reinforcements`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`, `FindReinforcement(id)`. `GetAttributeReferences(objectId)` returns the active associations by stored object ID. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
-| `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
+| `ModelAssembly` | Assembly / cast unit: `ParentAssemblyId`, `ParentAssembly`, `Subassemblies`, `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`, `ReferenceSegment`, `SeamSegments`. |
@@ -735,6 +735,13 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelCoordsys` | Local coordinate system origin and scale: `Id`, `X`, `Y`, `Z`, `Length`. |
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
+
+For an assembly, the assembly word at offset 8 of its table-1 object row identifies the enclosing
+assembly when it holds a positive ID different from the assembly's own ID.
+`ParentAssemblyId` preserves the saved reference. `ParentAssembly` and `Subassemblies` expose
+resolved links in file order. A missing parent or a cycle leaves the affected links unresolved.
+Native JSON exposes `parentAssemblyId` and `subassemblyIds` when present.
+IOScene uses the resolved hierarchy. The HTML viewer shows the enclosing assembly in the element properties and groups the list by category.
 
 Weld connections are resolved from active type-13 rows in table 32. The first endpoint is the weld
 and the second is the part. Each resolved part is listed once in the weld's connected parts in row order.

@@ -20,6 +20,7 @@ API between minor releases.
 - The native model view reader exposes the saved object group filter and representation names.
 - DB1 reads supported straight weld references and separate seam spans in model coordinates. Native JSON publishes their endpoints and scene exports draw the saved spans as lines.
 - DB1 resolves the saved seam sizes, weld type codes, common direction and reference text. Native JSON and scene properties expose the decoded parameters.
+- Native DB1 models, JSON and IOScene include the saved subassembly hierarchy. HTML shows enclosing assemblies in the element properties.
 
 ### Changed
 

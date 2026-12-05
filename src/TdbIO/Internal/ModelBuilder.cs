@@ -140,7 +140,8 @@ internal static class ModelBuilder
                 strAttrs,
                 numAttrs)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(a.Id)
+                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(a.Id),
+                ParentAssemblyId = obj.AssemblyId > 0 && obj.AssemblyId != a.Id ? obj.AssemblyId : null,
             };
 
             assemblies.Add(assembly);
@@ -380,6 +381,7 @@ internal static class ModelBuilder
             weldsById[w.Id] = weld;
         }
 
+        AssemblyMembershipLinker.LinkHierarchy(assemblies, assembliesById);
         AssemblyMembershipLinker.LinkParts(assRows, assembliesById, parts, partsById);
         AssemblyMembershipLinker.LinkBolts(assemblies, assembliesById, parts, bolts);
 

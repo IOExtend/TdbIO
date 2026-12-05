@@ -136,27 +136,28 @@ public static partial class TdbSceneReader
         int proxyBoxCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
+        // Assign the IDs in file order before resolving parent links.
+        long assemblyElementId = nextElemId;
+        foreach (var assembly in model.Assemblies)
+            asmElementMap[assembly.Id] = nextElemId++;
+
         // 1. Assemblies
         foreach (var asm in model.Assemblies)
         {
-            long asmId = nextElemId++;
-            asmElementMap[asm.Id] = asmId;
+            long asmId = assemblyElementId++;
+            var parent = asm.ParentAssembly;
+            long parentId = parent is not null && asmElementMap.TryGetValue(parent.Id, out var parentIdValue)
+                ? parentIdValue
+                : rootElemId;
             convertedElements++;
-
-            string asmMark = $"{asm.Prefix}{asm.PositionNumber}".Trim();
-            string asmName = string.IsNullOrEmpty(asm.Name) ? "Assembly" : asm.Name;
-            if (!string.IsNullOrEmpty(asmMark))
-            {
-                asmName = $"{asmMark} {asmName}";
-            }
 
             var asmElement = new SceneElement
             {
                 Id = asmId,
                 ModelId = ModelId,
                 Kind = SceneNodeKind.Group,
-                ParentId = rootElemId,
-                Name = asmName,
+                ParentId = parentId,
+                Name = AssemblyDisplayName(asm),
                 Category = "Assembly",
                 TypeName = string.IsNullOrEmpty(asm.Prefix) ? "Assembly" : asm.Prefix,
                 SourceId = asm.Guid != Guid.Empty ? asm.Guid.ToString("D") : $"asm:{asm.Id}",
@@ -175,6 +176,14 @@ public static partial class TdbSceneReader
             AddProp("Class", "tekla:assembly:class", SceneValue.FromInteger(asm.Class, asm.Class.ToString(CultureInfo.InvariantCulture)));
             AddProp("Phase", "tekla:assembly:phase", SceneValue.FromInteger(asm.Phase, asm.Phase.ToString(CultureInfo.InvariantCulture)));
             AddProp("Assembly Type", "tekla:assembly:type", SceneValue.FromInteger(asm.AssemblyType, asm.AssemblyType.ToString(CultureInfo.InvariantCulture)));
+            if (asm.ParentAssemblyId is int savedParentId)
+                AddProp("Parent Assembly Id", "tekla:assembly:parent_id",
+                    SceneValue.FromInteger(savedParentId, savedParentId.ToString(CultureInfo.InvariantCulture)));
+            if (parent is not null)
+                AddProp("Parent Assembly", "tekla:assembly:parent_name", SceneValue.FromText(AssemblyDisplayName(parent)));
+            if (asm.Subassemblies.Count > 0)
+                AddProp("Subassembly Count", "tekla:assembly:subassembly_count",
+                    SceneValue.FromInteger(asm.Subassemblies.Count, asm.Subassemblies.Count.ToString(CultureInfo.InvariantCulture)));
 
             foreach (var (k, v) in asm.StringAttributes)
             {
@@ -995,6 +1004,13 @@ public static partial class TdbSceneReader
             ViewpointBounds = viewpointBounds,
             ViewpointHiddenElements = viewpointHiddenElements,
         };
+    }
+
+    private static string AssemblyDisplayName(ModelAssembly assembly)
+    {
+        string mark = $"{assembly.Prefix}{assembly.PositionNumber}".Trim();
+        string name = string.IsNullOrEmpty(assembly.Name) ? "Assembly" : assembly.Name;
+        return mark.Length > 0 ? $"{mark} {name}" : name;
     }
 
     private static bool UsesExtendedCountGeometry(IReadOnlyList<ModelVector3D> reference, ModelReinforcementBarGeometry geometry)

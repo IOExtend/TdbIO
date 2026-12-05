@@ -2,6 +2,63 @@ namespace TdbIO.Internal;
 
 internal static class AssemblyMembershipLinker
 {
+    internal static void LinkHierarchy(IReadOnlyList<ModelAssembly> assemblies,
+        IReadOnlyDictionary<int, ModelAssembly> assembliesById)
+    {
+        var parents = new Dictionary<ModelAssembly, ModelAssembly>();
+        foreach (var assembly in assemblies)
+        {
+            if (FindAssembly(assembliesById, assembly.ParentAssemblyId) is { } parent)
+                parents.Add(assembly, parent);
+        }
+        if (parents.Count == 0) return;
+
+        RemoveParentCycles(parents, assemblies);
+        var children = new Dictionary<ModelAssembly, List<ModelAssembly>>();
+        foreach (var assembly in assemblies)
+        {
+            if (!parents.TryGetValue(assembly, out var parent)) continue;
+
+            assembly.ParentAssembly = parent;
+            AddMember(children, parent, assembly);
+        }
+
+        foreach (var assembly in assemblies)
+        {
+            if (children.TryGetValue(assembly, out var members))
+                assembly.Subassemblies = members.AsReadOnly();
+        }
+    }
+
+    private static void RemoveParentCycles(Dictionary<ModelAssembly, ModelAssembly> parents,
+        IReadOnlyList<ModelAssembly> assemblies)
+    {
+        var visited = new HashSet<ModelAssembly>();
+        var indices = new Dictionary<ModelAssembly, int>();
+        var path = new List<ModelAssembly>();
+        foreach (var assembly in assemblies)
+        {
+            ModelAssembly? current = assembly;
+            while (current is not null && !visited.Contains(current))
+            {
+                if (!indices.TryAdd(current, path.Count))
+                {
+                    // Keep the saved IDs, but remove the resolved links of every cycle member.
+                    for (int i = indices[current]; i < path.Count; i++)
+                        parents.Remove(path[i]);
+                    break;
+                }
+
+                path.Add(current);
+                current = parents.GetValueOrDefault(current);
+            }
+
+            visited.UnionWith(path);
+            indices.Clear();
+            path.Clear();
+        }
+    }
+
     internal static void LinkParts(IReadOnlyList<AssemblyRow> rows, IReadOnlyDictionary<int, ModelAssembly> assemblies,
         IReadOnlyList<ModelPart> parts, IReadOnlyDictionary<int, ModelPart> partsById)
     {
@@ -86,10 +143,11 @@ internal static class AssemblyMembershipLinker
     private static ModelAssembly? FindAssembly(IReadOnlyDictionary<int, ModelAssembly> assemblies, int? id) =>
         id is int assemblyId ? assemblies.GetValueOrDefault(assemblyId) : null;
 
-    private static void AddMember<T>(Dictionary<int, List<T>> byId, int id, T value)
+    private static void AddMember<TKey, TValue>(Dictionary<TKey, List<TValue>> groups, TKey key, TValue value)
+        where TKey : notnull
     {
-        if (!byId.TryGetValue(id, out var members))
-            byId.Add(id, members = []);
+        if (!groups.TryGetValue(key, out var members))
+            groups.Add(key, members = []);
         members.Add(value);
     }
 }
