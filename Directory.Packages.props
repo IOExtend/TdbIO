@@ -10,7 +10,7 @@
     <!-- Dependencies of TdbIO.Scene and TdbIO.Cli. -->
     <PackageVersion Include="Clipper2" Version="2.0.0" />
     <PackageVersion Include="IOScene" Version="[0.1.2, 0.2.0-0.0)" />
-    <PackageVersion Include="IOViewer" Version="0.4.3" />
+    <PackageVersion Include="IOViewer" Version="0.4.4" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,7 +22,7 @@
     <!-- Test-only packages, pinned to exact versions (no floating ranges). -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 
 </Project>
