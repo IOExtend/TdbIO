@@ -17,7 +17,7 @@ from several threads.
 | Type | Use |
 | --- | --- |
 | `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` tell the kind of a file from its first bytes (at most 64 KiB) without reading it whole; they never throw for the content and give `Unknown` for data that is short, cut or not recognised. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed; `fileName` is used only to recognise reports. |
-| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`, `TrimBim`, `ObjectGroup`. |
+| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`, `TrimBim`, `ObjectGroup`, `ObjectRepresentation`. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
 
@@ -39,6 +39,7 @@ The kind of each document:
 | `Template` | `TemplateDocument` | uncompressed text whose first word is `template`, after an optional UTF-8 byte order mark and blank lines |
 | `Report` | `ReportDocument` | no signature: content that is not recognised, in a file whose name ends with `.xsr` |
 | `ObjectGroup` | `ObjectGroupDocument` | uncompressed text starting with `TITLE_OBJECT_GROUP`, after an optional UTF-8 byte order mark and blank lines |
+| `ObjectRepresentation` | `ObjectRepresentationDocument` | uncompressed text starting with `REPRESENTATIONS`, after an optional UTF-8 byte order mark and blank lines |
 
 An `Xsteel` file with any other type byte is `Unknown` for `DetectKind`; `Open` throws `InvalidDataException` naming the
 type byte. Gzip data is never a report, whatever its file name.
@@ -47,8 +48,8 @@ type byte. Gzip data is never a report, whatever its file name.
 
 | Exception | When |
 | --- | --- |
-| `InvalidDataException` | Malformed, cut or inconsistent data; an unknown `Xsteel` type; a limit exceeded; a file that is not recognised; text that a forced `TdbReadOptions.TextEncoding` cannot decode. No partial result is returned. The message ends with ` at offset 0x…` (and ` line N` for line-based text), and `Exception.Data["Offset"]` holds the offset as a `long`: in the unpacked data for the content of gzip files, in the file for errors of the gzip wrapper itself (header, compressed data, size and CRC-32) and for other files; the error for input longer than a read limit gives that limit. Syntax errors in templates and object groups use character offsets. |
-| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark, or an object group version other than 1.05. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
+| `InvalidDataException` | Malformed, cut or inconsistent data; an unknown `Xsteel` type; a limit exceeded; a file that is not recognised; text that a forced `TdbReadOptions.TextEncoding` cannot decode. No partial result is returned. The message ends with ` at offset 0x…` (and ` line N` for line-based text), and `Exception.Data["Offset"]` holds the offset as a `long`: in the unpacked data for the content of gzip files, in the file for errors of the gzip wrapper itself (header, compressed data, size and CRC-32) and for other files; the error for input longer than a read limit gives that limit. Syntax errors in templates, object groups and representations use character offsets. |
+| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark, an object group version other than 1.05, or an object representation version other than 1.03 or 1.04. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
 | `ArgumentNullException`, `ArgumentException` | A null or empty path, a null or unreadable stream, a null key for `TemplateBlock.GetValue`. |
 | `ArgumentOutOfRangeException` | `TdbReadOptions.MaxUnpackedLength` out of range. |
 | `IOException`, `UnauthorizedAccessException` | The file or stream cannot be read. |
@@ -1693,13 +1694,30 @@ axes, reference models and structural hierarchy remain available. See the
 [documented Tekla filter rules](https://support.tekla.com/cs/doc/tekla-structures/2026/mod_possible_values_in_filtering)
 and [pattern syntax](https://support.tekla.com/cs/doc/tekla-structures/2025/mod_wildcards).
 
+## Object representations
+
+`ObjectRepresentationDocument` reads versions 1.03 and 1.04 of the `.rep`
+format. It exposes ordered group names, color and visibility codes, the optional
+attribute name, RGB channels and stored analysis utility thresholds.
+
+`TdbSceneOptions.ObjectRepresentation` applies a single representation to the
+converted model. `RepresentationGroups` supplies named `.PObjGrp` documents by
+their exact name. The earliest matching rule supplies the object's color.
+Supported rows use explicit RGB or color by class, with the standard visible
+setting. Other visibility codes, palette indices without RGB, and attribute-based
+colors are available as raw fields. When a required setting or group cannot be
+applied, the scene keeps its default appearance and reports a warning.
+`TransparentParts` independently sets the displayed part opacity.
+
+See the [Tekla representation settings](https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings).
+
 ## Limits
 
 | Limit | Value |
 | --- | --- |
 | Bytes read into memory, unpacked | `TdbReadOptions.MaxUnpackedLength`, 1 GiB by default; checked against the gzip size field before unpacking |
 | Gzip | one member, header flags 0, size and CRC-32 checked |
-| `.nc1`, `.tpl`, `.rpt`, `.xsr` and object group size | 16 MiB; reading stops there (or at `MaxUnpackedLength` when it is smaller) |
+| `.nc1`, `.tpl`, `.rpt`, `.xsr`, object group and object representation size | 16 MiB; reading stops there (or at `MaxUnpackedLength` when it is smaller) |
 | `.nc1` line length | 4096 characters |
 | Template block depth | 64 (the root is level 0) |
 | Template tuple nesting | 64 levels |

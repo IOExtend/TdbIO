@@ -26,6 +26,7 @@ API between minor releases.
 - The scene subtracts supported bent round channels with planar openings and blind ends.
 - The native reader opens Tekla object group files and preserves their ordered filter rules. CLI info reports both rule counts.
 - Saved HTML viewpoints apply supported local Tekla view filters alongside the stored object-type switches.
+- The native reader exposes Tekla object representation files. Scene exports apply supported custom RGB rules when the saved views share one local representation.
 
 ### Changed
 

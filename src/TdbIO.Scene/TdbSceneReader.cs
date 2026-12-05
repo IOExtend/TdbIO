@@ -75,6 +75,8 @@ public static partial class TdbSceneReader
             referenceDirectory = Path.GetFullPath(referenceDirectory!);
         }
         var scene = new SceneDocument { Title = key };
+        var diagnostics = new List<SceneDiagnostic>();
+        var objectColor = ModelObjectAppearance.Read(options, diagnostics);
 
         scene.Models.Add(new SceneModel
         {
@@ -289,6 +291,12 @@ public static partial class TdbSceneReader
             // Material
             string matKey = $"{part.Class}_{part.Material}";
             var color = ColorForClass(part.Class);
+            if (objectColor?.Invoke(part) is { } customColor)
+            {
+                color = customColor;
+                matKey = string.Create(CultureInfo.InvariantCulture,
+                    $"\0{color.R:X2}{color.G:X2}{color.B:X2}{matKey}");
+            }
             if (options.TransparentParts) color = color with { A = 128 };
             if (!materialCache.TryGetValue(matKey, out int matId))
             {
@@ -686,21 +694,22 @@ public static partial class TdbSceneReader
         }
 
         // Append bolt passages so existing part and reinforcement geometry keeps its IDs.
-        var splitBoltPassages = new List<(long ElementId, ModelBoltHoleGeometry Geometry)>();
+        var splitBoltPassages = new List<(long ElementId, ModelBoltHoleGeometry Geometry, RgbaColor Color)>();
         foreach (var (elementId, bolt) in boltElements)
         {
             var geometry = bolt.ResolveHoleGeometry(options.ProfileCatalog);
             if (geometry.Passages.Count == 0) continue;
+            RgbaColor color = objectColor?.Invoke(bolt) ?? new RgbaColor(0, 0, 255);
             if (geometry.Passages[0].Source == ModelBoltPassageSource.SplitPlate)
-                splitBoltPassages.Add((elementId, geometry));
+                splitBoltPassages.Add((elementId, geometry, color));
             else
-                AddBoltGeometry(elementId, geometry);
+                AddBoltGeometry(elementId, geometry, color);
         }
 
-        foreach (var (elementId, geometry) in splitBoltPassages)
-            AddBoltGeometry(elementId, geometry);
+        foreach (var (elementId, geometry, color) in splitBoltPassages)
+            AddBoltGeometry(elementId, geometry, color);
 
-        void AddBoltGeometry(long elementId, ModelBoltHoleGeometry geometry)
+        void AddBoltGeometry(long elementId, ModelBoltHoleGeometry geometry, RgbaColor color)
         {
             var vertices = new List<Vector3d>(geometry.Passages.Count * 2);
             foreach (var passage in geometry.Passages)
@@ -711,7 +720,7 @@ public static partial class TdbSceneReader
             foreach (var rim in geometry.RoundHoleRims)
                 AppendRoundHoleRim(vertices, rim);
 
-            AddLineGeometry(elementId, vertices, new RgbaColor(0, 0, 255));
+            AddLineGeometry(elementId, vertices, color);
             boltPassageGroupCount++;
         }
 
@@ -946,7 +955,8 @@ public static partial class TdbSceneReader
             convertedElements++;
             elementsWithGeometry++;
             filterObjects?.Add(elementId, item);
-            return (elementId, reinforcementClass is int colorClass ? ColorForClass(colorClass) : null);
+            return (elementId, objectColor?.Invoke(item) ??
+                (reinforcementClass is int colorClass ? ColorForClass(colorClass) : null));
         }
 
         void AddReinforcementMesh((long Id, RgbaColor? Color) element, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
@@ -975,7 +985,7 @@ public static partial class TdbSceneReader
         {
             if (weld.SeamSegments.Count == 0 && weld.ReferenceSegment is { } reference)
             {
-                AddLineGeometry(elementId, [ToMetres(reference.Start), ToMetres(reference.End)]);
+                AddLineGeometry(elementId, [ToMetres(reference.Start), ToMetres(reference.End)], objectColor?.Invoke(weld));
                 continue;
             }
 
@@ -985,7 +995,7 @@ public static partial class TdbSceneReader
                 vertices.Add(ToMetres(seam.Segment.Start));
                 vertices.Add(ToMetres(seam.Segment.End));
             }
-            AddLineGeometry(elementId, vertices);
+            AddLineGeometry(elementId, vertices, objectColor?.Invoke(weld));
         }
 
         void AddLineGeometry(long elementId, List<Vector3d> vertices, RgbaColor? color = null)
@@ -1001,7 +1011,6 @@ public static partial class TdbSceneReader
             elementsWithGeometry++;
         }
 
-        var diagnostics = new List<SceneDiagnostic>();
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
         AddGridAxes(scene, options.GridPlanes);

@@ -6,7 +6,7 @@ namespace TdbIO.Internal;
 
 internal static class ObjectGroupFilter
 {
-    internal static Predicate<ModelObject>? Compile(IReadOnlyList<ObjectGroupRule> rules)
+    internal static Predicate<ModelObject>? Compile(IReadOnlyList<ObjectGroupRule> rules, bool includeUnresolved = true)
     {
         var groups = new Stack<Group>();
         groups.Push(new());
@@ -34,7 +34,7 @@ internal static class ObjectGroupFilter
 
         if (groups.Count != 1) return null;
         var root = groups.Pop();
-        return obj => root.Evaluate(obj) is not false;
+        return obj => root.Evaluate(obj) ?? includeUnresolved;
     }
 
     private static Func<ModelObject, bool?>? Rule(ObjectGroupRule rule)

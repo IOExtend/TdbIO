@@ -19,6 +19,12 @@ public sealed class TdbSceneOptions
     /// <summary>Optional object group documents keyed by their exact saved model view filter name.</summary>
     public IReadOnlyDictionary<string, ObjectGroupDocument>? ModelViewFilters { get; set; }
 
+    /// <summary>Optional single object representation applied to the entire converted model.</summary>
+    public ObjectRepresentationDocument? ObjectRepresentation { get; set; }
+
+    /// <summary>Optional named object groups used by the model-wide object representation.</summary>
+    public IReadOnlyDictionary<string, ObjectGroupDocument>? RepresentationGroups { get; set; }
+
     /// <summary>Optional saved DB1 grid planes whose plan axes are included in the scene.</summary>
     public IReadOnlyList<GridPlaneGeometry>? GridPlanes { get; set; }
 

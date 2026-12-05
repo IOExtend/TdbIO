@@ -950,6 +950,7 @@ public sealed class CliTests : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(body, ModelViewRow.TableKey);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 45);
         Ascii("Level").CopyTo(body, 640);
+        Ascii("custom").CopyTo(body, ModelViewRow.RepresentationOffset);
         foreach (int offset in new[] { 64, 96, 264, 296 })
             BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 1);
         foreach (int offset in new[] { 576, 584, 592 })
@@ -966,7 +967,7 @@ public sealed class CliTests : IDisposable
         shown[600] = 1 << 1;
         var filtered = (byte[])shown.Clone();
         Le32(47).CopyTo(filtered, 4);
-        filtered.AsSpan(640, ModelViewRow.SettingsNameWidth).Clear();
+        filtered.AsSpan(ModelViewRow.NameOffset, ModelViewRow.NameWidth).Clear();
         Ascii("Filtered level").CopyTo(filtered, 640);
         Ascii("custom").CopyTo(filtered, ModelViewRow.FilterOffset);
         string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
@@ -995,10 +996,87 @@ public sealed class CliTests : IDisposable
             }
             """));
 
+        File(Path.Combine("attributes", "Color group.PObjGrp"), Ascii("""
+            TITLE_OBJECT_GROUP
+            {
+            Version= 1.05
+            Count= 1
+            SECTION_OBJECT_GROUP
+            {
+            0
+            1
+            co_part
+            proCLASS
+            Class
+            ==
+            Equals
+            0
+            0
+            Empty
+            }
+            }
+            """));
+        string appearance = File(Path.Combine("attributes", "custom.rep"), Ascii("""
+            REPRESENTATIONS
+            {
+            Version= 1.04
+            Count= 2
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            Color group
+            112233
+            10
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            42
+            128
+            200
+            }
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            All
+            -2
+            10
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            -1
+            -1
+            -1
+            }
+            }
+            """));
+
         var scene = Run("export", input, "--scene-json", "--model-views");
         Assert.Equal(Cli.ExitOk, scene.Exit);
         using var sceneJson = JsonDocument.Parse(scene.Out);
         Assert.Equal("Level", sceneJson.RootElement.GetProperty("Viewpoints")[0].GetProperty("Name").GetString());
+        Assert.DoesNotContain("object representation", scene.Err);
+        Assert.Equal([42, 128, 200, 255], sceneJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")
+            .EnumerateArray().Select(channel => channel.GetInt32()));
 
         string htmlOut = Path.Combine(_folder, "views.html");
         var export = Run("export", input, htmlOut, "--model-views");
@@ -1022,7 +1100,11 @@ public sealed class CliTests : IDisposable
 
         var collision = Run("export", input, filter, "--html", "--model-views");
         Assert.Equal(Cli.ExitUsage, collision.Exit);
-        Assert.Contains("same as a model view filter", collision.Err);
+        Assert.Contains("same as a model view attribute", collision.Err);
+
+        var repCollision = Run("export", input, appearance, "--html", "--model-views");
+        Assert.Equal(Cli.ExitUsage, repCollision.Exit);
+        Assert.Contains("same as a model view attribute", repCollision.Err);
     }
 
     [Theory]

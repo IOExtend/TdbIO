@@ -25,7 +25,11 @@ public sealed class ObjectGroupDocument : TdbDocument
 
     /// <summary>Creates a predicate for supported model filter rules, or returns null if the rules cannot be evaluated.</summary>
     /// <remarks>An unresolved template property only excludes an object when the expression is otherwise false.</remarks>
-    public Predicate<ModelObject>? CreateModelFilter() => ObjectGroupFilter.Compile(Rules);
+    public Predicate<ModelObject>? CreateModelFilter() => CreateModelFilter(includeUnresolved: true);
+
+    /// <summary>Creates a predicate and controls whether an unresolved match is included.</summary>
+    /// <param name="includeUnresolved">True to include unresolved objects, or false to require a confirmed match.</param>
+    public Predicate<ModelObject>? CreateModelFilter(bool includeUnresolved) => ObjectGroupFilter.Compile(Rules, includeUnresolved);
 
     internal static ObjectGroupDocument Create(byte[] data, Encoding? encoding)
     {

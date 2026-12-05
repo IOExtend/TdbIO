@@ -127,8 +127,8 @@ internal static class Cli
             {
                 TdbFileKind kind = TdbFile.DetectKind(command.Path);
                 if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv
-                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog or TdbFileKind.ObjectGroup))
-                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots, profile catalogs and object groups only.");
+                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog or TdbFileKind.ObjectGroup or TdbFileKind.ObjectRepresentation))
+                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots, profile catalogs and object group or representation files only.");
             }
 
             TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions { TextEncoding = command.Encoding });
@@ -510,6 +510,11 @@ internal static class Cli
                 Add("blocks", blocks);
                 Add("maxDepth", depth);
                 break;
+            case ObjectRepresentationDocument representation:
+                Add("encoding", representation.EncodingName);
+                Add("version", representation.Version);
+                Add("rules", representation.Rules.Count);
+                break;
             case ObjectGroupDocument objectGroup:
                 Add("encoding", objectGroup.EncodingName);
                 Add("version", objectGroup.Version);
@@ -690,21 +695,23 @@ internal static class Cli
         {
             RequireSceneOutputPath(cmd);
             var options = SceneOptions(cmd);
-            IReadOnlyList<string>? viewFilterInputs = null;
+            var viewAttributeInputs = new List<string>();
             if (cmd.IncludeModelViews)
             {
                 options.ModelViews = db1.ReadModelViews();
                 if (cmd.Html)
-                    viewFilterInputs = LoadModelViewFilters(cmd, options, geometryWarnings);
+                    viewAttributeInputs.AddRange(LoadModelViewFilters(cmd, options, geometryWarnings));
+                viewAttributeInputs.AddRange(LoadObjectRepresentation(cmd, options, geometryWarnings));
             }
             if (cmd.IncludeGridAxes) options.GridPlanes = db1.ReadGridPlaneGeometry();
             var sceneResult = TdbSceneReader.Read(model, options);
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
             geometryWarnings.AddRange(sceneResult.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning &&
-                (d.Code.StartsWith("reference-", StringComparison.Ordinal) || d.Code == "view-filter-unsupported"))
+                (d.Code.StartsWith("reference-", StringComparison.Ordinal) ||
+                    d.Code is "view-filter-unsupported" or "representation-unsupported"))
                 .Select(d => d.Message));
             WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd),
-                sceneResult.ViewpointBounds, sceneResult.ViewpointHiddenElements, viewFilterInputs);
+                sceneResult.ViewpointBounds, sceneResult.ViewpointHiddenElements, viewAttributeInputs);
         }
         else
         {
@@ -746,7 +753,7 @@ internal static class Cli
     private static void WriteScene(TextWriter w, SceneDocument scene, IReadOnlyList<SceneDiagnostic> diagnostics, Command cmd,
         IReadOnlyList<string>? referenceInputs = null, IReadOnlyDictionary<string, BoundingBox3d>? viewpointBounds = null,
         IReadOnlyDictionary<string, IReadOnlyList<long>>? viewpointHiddenElements = null,
-        IReadOnlyList<string>? viewFilterInputs = null)
+        IReadOnlyList<string>? viewAttributeInputs = null)
     {
         if (diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
             throw new InvalidDataException(error.Message);
@@ -778,7 +785,7 @@ internal static class Cli
                 }
                 else SceneJson.Save(scene, tmp);
             }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath,
-                cmd.ReinforcementModelOptionsPath, referenceInputs, viewFilterInputs);
+                cmd.ReinforcementModelOptionsPath, referenceInputs, viewAttributeInputs);
         }
         else if (cmd.Indent)
         {
@@ -824,11 +831,8 @@ internal static class Cli
     {
         var requested = options.ModelViews!.Where(view => !string.IsNullOrWhiteSpace(view.Name) &&
             !string.IsNullOrWhiteSpace(view.FilterName)).ToLookup(view => view.FilterName, StringComparer.Ordinal);
-        string folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(cmd.Path))!, "attributes");
-        var files = requested.Count > 0 && Directory.Exists(folder)
-            ? Directory.EnumerateFiles(folder).Where(file => Path.GetExtension(file).Equals(".VObjGrp", StringComparison.OrdinalIgnoreCase))
-                .ToLookup(file => Path.GetFileNameWithoutExtension(file), StringComparer.Ordinal)
-            : Enumerable.Empty<string>().ToLookup(file => file, StringComparer.Ordinal);
+        if (requested.Count == 0) return [];
+        var files = LocalAttributes(cmd.Path, ".VObjGrp");
         var groups = new Dictionary<string, ObjectGroupDocument>(StringComparer.Ordinal);
         var inputs = new List<string>();
         foreach (var request in requested)
@@ -854,6 +858,58 @@ internal static class Cli
         }
         options.ModelViewFilters = groups;
         return inputs;
+    }
+
+    private static IReadOnlyList<string> LoadObjectRepresentation(Command cmd, TdbSceneOptions options, List<string> warnings)
+    {
+        string[] names = options.ModelViews!.Where(view => !string.IsNullOrWhiteSpace(view.Name))
+            .Select(view => view.RepresentationName).Distinct(StringComparer.Ordinal).ToArray();
+        if (names is not [var name])
+        {
+            if (names.Any(value => !string.IsNullOrWhiteSpace(value) && value != "standard"))
+                warnings.Add("Saved model views use different object representations. The export uses the default scene colors.");
+            return [];
+        }
+        if (string.IsNullOrWhiteSpace(name)) return [];
+
+        string[] matches = LocalAttributes(cmd.Path, ".rep")[name].ToArray();
+        if (matches.Length == 0 && name == "standard") return [];
+        var inputs = matches.ToList();
+        var readOptions = new TdbReadOptions { TextEncoding = cmd.Encoding };
+        try
+        {
+            if (matches.Length != 1)
+                throw new InvalidDataException("The saved object representation requires a unique local .rep file.");
+            if (TdbFile.Open(matches[0], readOptions) is not ObjectRepresentationDocument document)
+                throw new InvalidDataException("The local .rep file is not an object representation.");
+
+            var groups = new Dictionary<string, ObjectGroupDocument>(StringComparer.Ordinal);
+            var groupFiles = LocalAttributes(cmd.Path, ".PObjGrp");
+            foreach (string groupName in document.Rules.Select(rule => rule.GroupName)
+                .Where(groupName => groupName != "All").Distinct(StringComparer.Ordinal))
+            {
+                string[] members = groupFiles[groupName].ToArray();
+                inputs.AddRange(members);
+                if (members is not [var member] || TdbFile.Open(member, readOptions) is not ObjectGroupDocument group)
+                    throw new InvalidDataException("The saved object representation requires a unique local definition for each group.");
+                groups.Add(groupName, group);
+            }
+            options.ObjectRepresentation = document;
+            options.RepresentationGroups = groups;
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException)
+        {
+            warnings.Add($"The saved object representation could not be read. {error.Message}");
+        }
+        return inputs;
+    }
+
+    private static ILookup<string, string> LocalAttributes(string modelPath, string extension)
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(modelPath))!, "attributes");
+        IEnumerable<string> files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder) : [];
+        return files.Where(file => Path.GetExtension(file).Equals(extension, StringComparison.OrdinalIgnoreCase))
+            .ToLookup(file => Path.GetFileNameWithoutExtension(file), StringComparer.Ordinal);
     }
 
     private static IReadOnlyList<string>? ReferenceInputs(TeklaModel model, Command cmd)
@@ -944,7 +1000,7 @@ internal static class Cli
     private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
         string? catalogPath = null, string? shapeCatalogPath = null, string? reinforcementCatalogPath = null,
         string? reinforcementModelOptionsPath = null, IReadOnlyList<string>? referenceInputs = null,
-        IReadOnlyList<string>? viewFilterInputs = null)
+        IReadOnlyList<string>? viewAttributeInputs = null)
     {
         CheckInputPaths();
 
@@ -993,8 +1049,8 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as the reinforcement model options.");
             if (referenceInputs?.Any(path => AreSameFile(path, outputPath)) == true)
                 throw new UsageException("The output file path must not be the same as a reference cache or visibility file.");
-            if (viewFilterInputs?.Any(path => AreSameFile(path, outputPath)) == true)
-                throw new UsageException("The output file path must not be the same as a model view filter file.");
+            if (viewAttributeInputs?.Any(path => AreSameFile(path, outputPath)) == true)
+                throw new UsageException("The output file path must not be the same as a model view attribute file.");
             if (shapeCatalogPath is { } root && File.Exists(outputPath) &&
                 (OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")))
                 throw new UsageException("The output file path must not be the same as a shape catalog file.");

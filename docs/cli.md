@@ -64,6 +64,12 @@ rules with each view's object-type visibility. A missing local `standard` file
 uses the saved type visibility. Missing custom files and unsupported groups
 produce warnings. Scene JSON carries the saved viewpoint cameras.
 
+When all named views share one representation, the export loads the matching
+`attributes/<name>.rep` and its local `.PObjGrp` files. Supported custom RGB and
+color-by-class rows apply throughout that export. The representation reader
+retains the stored visibility codes. Export supports the standard visible code.
+The explicit `--transparent-parts` option still sets part opacity.
+
 ## Model history
 
 ```sh
@@ -245,6 +251,7 @@ JSON.
 | `Template` | `encoding`, `rootKeyword`, `instance`, `type`, `version` (the values of the root properties of these names), `blocks` (the number of blocks below the root), `maxDepth` (the deepest block level; the root is level 0) |
 | `Report` | `encoding`, `lines`, `pages` (the number of form feeds), `endsWithLineBreak` |
 | `ObjectGroup` | `encoding`, `version`, `rules` and `enabledRules` (saved rule counts) |
+| `ObjectRepresentation` | `encoding`, `version` and `rules` (saved row count) |
 
 For a model database `info` also reads the text sections, so a malformed text section makes it fail with exit code 2.
 It reads the table sections to count the drawings. When it cannot (the tables cannot be read, the drawing table has rows

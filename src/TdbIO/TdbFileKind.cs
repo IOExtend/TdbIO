@@ -60,4 +60,7 @@ public enum TdbFileKind
 
     /// <summary>An uncompressed Tekla object group definition with a <c>TITLE_OBJECT_GROUP</c> header.</summary>
     ObjectGroup,
+
+    /// <summary>An uncompressed Tekla object representation definition with a <c>REPRESENTATIONS</c> header.</summary>
+    ObjectRepresentation,
 }
