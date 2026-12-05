@@ -53,11 +53,22 @@ internal static class PlaneCutCap
 
     internal static bool AppendOpeningPatch(IReadOnlyList<Vector3d> points, Vector3d normal,
         IReadOnlyCollection<(int Start, int End)> boundary,
-        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool tessellate = false) =>
-        TraceLoops(boundary) is { Count: > 0 } loops &&
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool tessellate = false)
+    {
+        if (TraceLoops(boundary) is not { Count: > 0 } loops) return false;
+        int firstVertex = vertices.Count, firstNormal = normals.Count, firstIndex = indices.Count;
         // Retain the original vertices for stitching. Narrow bolt patches can stall Clipper's triangulator.
-        AppendOnGrid(points, normal, loops, vertices, normals, indices, gridUnitsPerMetre: 100_000_000,
-            preferDelaunay: !tessellate, tessellate: tessellate);
+        if (AppendOnGrid(points, normal, loops, vertices, normals, indices, gridUnitsPerMetre: 100_000_000,
+            preferDelaunay: !tessellate, tessellate: tessellate))
+            return true;
+        if (!tessellate) return false;
+
+        vertices.RemoveRange(firstVertex, vertices.Count - firstVertex);
+        normals.RemoveRange(firstNormal, normals.Count - firstNormal);
+        indices.RemoveRange(firstIndex, indices.Count - firstIndex);
+        // Preserve short boundary edges whose endpoints coincide on the coarser grid.
+        return AppendOnGrid(points, normal, loops, vertices, normals, indices, tessellate: true);
+    }
 
     private static bool AppendOnGrid(IReadOnlyList<Vector3d> points, Vector3d normal, List<int[]> loops,
         List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool preserveSubdivisions = true,

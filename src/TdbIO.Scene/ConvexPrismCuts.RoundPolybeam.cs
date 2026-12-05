@@ -27,14 +27,21 @@ internal static partial class ConvexPrismCuts
 
     private static SceneGeometry? SubtractRoundSweep(SceneGeometry mesh, Vector3d[][] rings,
         Vector3d startDirection, Vector3d endDirection, bool requireThrough, bool limitToFootprint = false,
-        IReadOnlyList<Vector3d[][]>? roundComponents = null, bool useReferencePlane = false)
+        IReadOnlyList<Vector3d[][]>? roundComponents = null, bool useReferencePlane = false,
+        bool allowShortenedPassage = false)
     {
         if (mesh.Normals is not { } normals) return null;
+        double passageLength = allowShortenedPassage
+            ? Vector3d.Dot(CenterOf(rings[^1]) - CenterOf(rings[0]), endDirection)
+            : 0;
         var start = FindOpeningPatch(mesh, rings[0], startDirection, limitToFootprint,
-            roundComponents?.Select(component => component[0]).ToArray(), useReferencePlane);
+            roundComponents?.Select(component => component[0]).ToArray(), useReferencePlane, passageLength);
         var end = FindOpeningPatch(mesh, rings[^1], endDirection, limitToFootprint,
-            roundComponents?.Select(component => component[^1]).ToArray(), useReferencePlane);
+            roundComponents?.Select(component => component[^1]).ToArray(), useReferencePlane, passageLength);
         if ((start is null && end is null) || (requireThrough && (start is null || end is null))) return null;
+        if (allowShortenedPassage && (start is null || end is null || Enumerable.Range(0, rings[0].Length).Any(i =>
+                Vector3d.Dot(end.Ring[i] - start.Ring[i], endDirection) <= 0)))
+            return null;
         if (start is not null) rings[0] = start.Ring;
         if (end is not null) rings[^1] = end.Ring;
 
@@ -169,7 +176,7 @@ internal static partial class ConvexPrismCuts
     }
 
     private static OpeningPatch? FindOpeningPatch(SceneGeometry mesh, Vector3d[] ring, Vector3d outward,
-        bool limitToFootprint, Vector3d[][]? components, bool useReferencePlane)
+        bool limitToFootprint, Vector3d[][]? components, bool useReferencePlane, double passageLength)
     {
         Vector3d[] anchor = components?[0] ?? ring;
         Vector3d center = CenterOf(anchor);
@@ -201,11 +208,24 @@ internal static partial class ConvexPrismCuts
             faceTolerance = useReference ? referenceTolerance : 0;
             nearest = Math.Abs(distance);
         }
+        bool shortened = face is null && passageLength > 0;
+        if (shortened)
+        {
+            face = FindShortenedOpeningFace(mesh, center, outward, passageLength);
+            faceTolerance = referenceTolerance;
+        }
         if (face is not { } plane) return null;
 
         double alignment = Vector3d.Dot(outward, plane.Normal);
         if (!(alignment > 0)) return null;
-        ring = AlignOpeningRing(ring, outward, plane.Origin, plane.Normal);
+        var aligned = AlignOpeningRing(ring, outward, plane.Origin, plane.Normal);
+        if (shortened && Enumerable.Range(0, ring.Length).Any(i =>
+            {
+                double inward = Vector3d.Dot(ring[i] - aligned[i], outward);
+                return inward < -referenceTolerance || inward >= passageLength;
+            }))
+            return null;
+        ring = aligned;
         double winding = 0;
         for (int i = 1; i + 1 < ring.Length; i++)
             winding += Vector3d.Dot(Vector3d.Cross(ring[i] - ring[0], ring[i + 1] - ring[0]), plane.Normal);
@@ -267,6 +287,29 @@ internal static partial class ConvexPrismCuts
         static bool ContainsNear(double value, double a, double b, double c) =>
             value >= Math.Min(a, Math.Min(b, c)) - EndPlaneTolerance &&
             value <= Math.Max(a, Math.Max(b, c)) + EndPlaneTolerance;
+    }
+
+    private static CutPlane? FindShortenedOpeningFace(SceneGeometry mesh, Vector3d endpoint, Vector3d outward,
+        double length)
+    {
+        // A solid cut can move the first outward-facing surface inside the confirmed interval.
+        const double tolerance = BoltHoleOutline.FaceToleranceMetres;
+        CutPlane? face = null;
+        double nearest = length;
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            var (a, b, c) = VerticesOf(mesh, i);
+            var normal = Vector3d.Cross(b - a, c - a).Normalized();
+            double alignment = Vector3d.Dot(normal, outward);
+            if (!(alignment > 0)) continue;
+            double inward = Vector3d.Dot(endpoint - a, normal) / alignment;
+            if (inward < -tolerance || inward >= nearest ||
+                !ContainsTriangle(endpoint - outward * inward, a, b, c, normal, tolerance))
+                continue;
+            nearest = inward;
+            face = new(a, normal);
+        }
+        return face;
     }
 
     private static Vector3d[] AlignOpeningRing(Vector3d[] ring, Vector3d outward, Vector3d origin, Vector3d normal)
