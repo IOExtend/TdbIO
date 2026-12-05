@@ -20,7 +20,7 @@ public static partial class TdbSceneReader
     private const int ModelId = 1;
 
     internal static readonly string Producer = "TdbIO.Scene "
-        + (typeof(TdbSceneReader).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.2.0");
+        + (typeof(TdbSceneReader).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown");
 
     /// <summary>Reads a Tekla model database file (.db1) and converts it into a scene.</summary>
     /// <param name="path">Path to the model database file (.db1).</param>

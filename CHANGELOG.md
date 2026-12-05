@@ -6,6 +6,8 @@ API between minor releases.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
 - Native reinforcement bars, groups, meshes and RebarSets expose their stored class in the model and JSON. Generated groups expose the inherited class when their modifier links are resolved. Scene JSON and HTML apply the class palette to supported geometry.
@@ -20,16 +22,20 @@ API between minor releases.
 - The native model view reader exposes the saved object group filter and representation names.
 - DB1 reads supported straight weld references and separate seam spans in model coordinates. Native JSON publishes their endpoints and scene exports draw the saved spans as lines.
 - DB1 resolves the saved seam sizes, weld type codes, common direction and reference text. Native JSON and scene properties expose the decoded parameters.
+- Native weld geometry includes supported two- and three-point seam paths. Scene JSON and HTML draw the individual segments.
 - Native DB1 models, JSON and IOScene include the saved subassembly hierarchy. HTML shows enclosing assemblies in the element properties.
+- The native model and JSON expose supported connections and macro components with their saved inputs and placements. HTML uses their ownership links when restoring viewpoint visibility.
 - Native bolt geometry exposes round hole rims on supported planar base and split-plate faces. Scene JSON and HTML draw those rims with the confirmed bolt axes.
 - The native model resolves the filled outer sweep and trimming planes of supported round polybeam cutting operands.
 - The scene subtracts supported bent round channels with planar openings and blind ends.
+- The scene resolves supported finite rectangular, round and catalog I-section tools and subtracts them from reconstructed solids.
 - The native reader opens Tekla object group files and preserves their ordered filter rules. CLI info reports both rule counts.
 - Saved HTML viewpoints apply supported local Tekla view filters alongside the stored object-type switches.
 - The native reader exposes Tekla object representation files. Scene exports apply supported custom RGB rules when the saved views share one local representation.
 
 ### Changed
 
+- Separate DB1 record decoding, relationship linking and model construction. CI builds and tests the native engine with the scene adapter independently of IFC compatibility.
 - The legacy IFC source lives in `src/TdbIO/Compatibility/Ifc`. The native-only build excludes the compatibility folder, and the regular package carries the same IFC API.
 
 ### Fixed
@@ -39,6 +45,7 @@ API between minor releases.
 - Plane cuts of centered plates use the stored circular edges to locate crossings on both faces.
 - Shallow contour cuts in horizontal centered plates use the resolved operand geometry regardless of its profile name.
 - Tapered pockets remain visible when the first triangulation of their shared clipped face fails.
+- The scene closes round cuts across fitted ends and uses both endpoints of confirmed bolt passages.
 
 - DB1 resolves the parts joined by each weld from the saved relationship rows. Parts and native JSON include the corresponding weld links.
 - DB1 table and text section readers skip the validated id map before looking for section markers.
