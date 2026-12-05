@@ -2,47 +2,29 @@ namespace TdbIO.Internal;
 
 internal static partial class BoltReferenceFrameReader
 {
-    internal static ModelBoltHoleGeometry ResolveHoleGeometry(ModelBolt bolt, ProfileCatalogDocument? catalog,
-        bool includeRims)
+    internal static ModelBoltHoleGeometry ResolveHoleGeometry(ModelBolt bolt, ProfileCatalogDocument? catalog)
     {
         var passages = new List<ModelBoltPassage>();
         var rims = new List<ModelBoltRoundHoleRim>();
         var exitRims = new List<ModelBoltRoundHoleRim>();
-        double radius = includeRims && bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
+        double radius = bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
         var roundParts = radius > 0
             ? bolt.Penetrations.GroupBy(penetration => penetration.First.PartId)
                 .Where(part => part.All(penetration => IsRound(penetration.First) && IsRound(penetration.Second)))
                 .Select(part => part.Key).ToHashSet()
             : null;
 
-        foreach (var (index, part, segment, frame) in EnumeratePassages(bolt, includeSectionMembers: true, catalog))
+        foreach (var (passage, frame, firstNormal, secondNormal) in EnumerateResolvedPassages(bolt, catalog))
         {
-            var passage = new ModelBoltPassage(index, part, segment.First, segment.Second, ModelBoltPassageSource.BaseGeometry);
             passages.Add(passage);
-            AddRims(passage, frame, segment.FirstFaceNormal, segment.SecondFaceNormal);
-        }
-        if (passages.Count == 0)
-        {
-            foreach (var (split, frame, firstFaceNormal, secondFaceNormal) in EnumerateSplitPlatePassages(bolt))
-            {
-                var passage = new ModelBoltPassage(split.PatternPointIndex, split.Part, split.Start, split.End,
-                    ModelBoltPassageSource.SplitPlate);
-                passages.Add(passage);
-                AddRims(passage, frame, firstFaceNormal, secondFaceNormal);
-            }
+            if (roundParts?.Contains(passage.Part.Id) != true) continue;
+            AddRim(passage, frame, firstNormal, rims, atSecondEndpoint: false);
+            AddRim(passage, frame, secondNormal, exitRims, atSecondEndpoint: true);
         }
         return new(passages.AsReadOnly(), rims.AsReadOnly())
         {
             RoundHoleExitRims = exitRims.AsReadOnly(),
         };
-
-        void AddRims(ModelBoltPassage passage, ModelBoltFrame frame,
-            ModelVector3D? firstFaceNormal, ModelVector3D? secondFaceNormal)
-        {
-            if (roundParts?.Contains(passage.Part.Id) != true) return;
-            AddRim(passage, frame, firstFaceNormal, rims, atSecondEndpoint: false);
-            AddRim(passage, frame, secondFaceNormal, exitRims, atSecondEndpoint: true);
-        }
 
         void AddRim(ModelBoltPassage passage, ModelBoltFrame frame, ModelVector3D? faceNormal,
             List<ModelBoltRoundHoleRim> destination, bool atSecondEndpoint)

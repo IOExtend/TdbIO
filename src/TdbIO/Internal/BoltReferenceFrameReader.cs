@@ -18,6 +18,27 @@ internal static partial class BoltReferenceFrameReader
             .Select(pass => new ModelBoltBasePassage(pass.Index, pass.Part, pass.Segment.First, pass.Segment.Second))
             .ToList().AsReadOnly();
 
+    internal static IReadOnlyList<ModelBoltPassage> ResolvePassages(ModelBolt bolt, ProfileCatalogDocument? catalog) =>
+        EnumerateResolvedPassages(bolt, catalog).Select(result => result.Passage).ToList().AsReadOnly();
+
+    private static IEnumerable<(ModelBoltPassage Passage, ModelBoltFrame Frame,
+        ModelVector3D? FirstFaceNormal, ModelVector3D? SecondFaceNormal)> EnumerateResolvedPassages(
+        ModelBolt bolt, ProfileCatalogDocument? catalog)
+    {
+        bool hasBasePassages = false;
+        foreach (var (index, part, segment, frame) in EnumeratePassages(bolt, includeSectionMembers: true, catalog))
+        {
+            hasBasePassages = true;
+            yield return (new(index, part, segment.First, segment.Second, ModelBoltPassageSource.BaseGeometry), frame,
+                segment.FirstFaceNormal, segment.SecondFaceNormal);
+        }
+        if (hasBasePassages) yield break;
+
+        foreach (var (split, frame, firstNormal, secondNormal) in EnumerateSplitPlatePassages(bolt))
+            yield return (new(split.PatternPointIndex, split.Part, split.Start, split.End, ModelBoltPassageSource.SplitPlate),
+                frame, firstNormal, secondNormal);
+    }
+
     private static IEnumerable<(int Index, ModelPart Part, BoltFacePassage Segment, ModelBoltFrame Frame)> EnumeratePassages(
         ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog)
     {

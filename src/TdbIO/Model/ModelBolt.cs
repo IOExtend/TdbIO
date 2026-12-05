@@ -95,14 +95,14 @@ public sealed class ModelBolt : ModelObject
     /// <param name="profileCatalog">An optional catalog for exact section geometry.</param>
     /// <returns>The base passages when available, otherwise the split-plate passages. Each set retains its native order.</returns>
     public IReadOnlyList<ModelBoltPassage> ResolvePassages(ProfileCatalogDocument? profileCatalog = null) =>
-        Internal.BoltReferenceFrameReader.ResolveHoleGeometry(this, profileCatalog, includeRims: false).Passages;
+        Internal.BoltReferenceFrameReader.ResolvePassages(this, profileCatalog);
 
     /// <summary>Resolves the bolt passages and the analytic opening rims on supported planar faces.</summary>
-    /// <remarks>Rims use the saved diameter and tolerance for round holes. The rim centre is the first endpoint
-    /// of the confirmed passage. The opening uses the corresponding base or split-plate face before boundary clipping.</remarks>
+    /// <remarks>Rims use the saved diameter and tolerance for round holes. Each rim is centred on the
+    /// corresponding endpoint of the confirmed passage and uses its base or split-plate face before boundary clipping.</remarks>
     /// <param name="profileCatalog">An optional catalog for exact section geometry.</param>
     public ModelBoltHoleGeometry ResolveHoleGeometry(ProfileCatalogDocument? profileCatalog = null) =>
-        Internal.BoltReferenceFrameReader.ResolveHoleGeometry(this, profileCatalog, includeRims: true);
+        Internal.BoltReferenceFrameReader.ResolveHoleGeometry(this, profileCatalog);
 
     /// <summary>The assembly this bolt belongs to, or <c>null</c> if not set.</summary>
     public ModelAssembly? Assembly { get; internal set; }
