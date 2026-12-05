@@ -52,6 +52,6 @@ internal static class IdMapReader
             seen[sequence] = true;
             list[i] = new IdMapEntry(sequence, new Guid(payload.Slice((int)at + 4, 16)), Bytes.I32(payload, at + 20));
         }
-        return new IdMap(field65, field73, list, end);
+        return new IdMap(field65, field73, Array.AsReadOnly(list), end);
     }
 }

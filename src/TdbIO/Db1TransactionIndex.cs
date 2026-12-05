@@ -3,18 +3,39 @@ namespace TdbIO;
 /// <summary>The transaction counter and id-map references stored before the tables in a model database.</summary>
 public sealed class Db1TransactionIndex
 {
+    private readonly IReadOnlyList<IdMapEntry> _idMap;
+    private readonly int[] _idMapOffsets;
+
     internal Db1TransactionIndex(long firstTimeId, long endTimeIdExclusive,
-        IReadOnlyList<Db1TransactionStep> steps, IReadOnlyList<uint> trailingSequences)
+        IReadOnlyList<Db1TransactionStep> steps, IReadOnlyList<uint> trailingSequences, IReadOnlyList<IdMapEntry> idMap)
     {
         FirstTimeId = firstTimeId;
         EndTimeIdExclusive = endTimeIdExclusive;
         Steps = steps;
         TrailingSequences = trailingSequences;
         Ranges = BuildRanges(steps);
+
+        _idMap = idMap;
+        _idMapOffsets = new int[idMap.Count];
+        // The reader validates sequence numbers as a permutation of 1 through the map size.
+        for (int i = 0; i < idMap.Count; i++)
+            _idMapOffsets[idMap[i].Sequence - 1] = i;
+
+        var entries = new IdMapEntry[trailingSequences.Count];
+        for (int i = 0; i < entries.Length; i++)
+            entries[i] = idMap[_idMapOffsets[trailingSequences[i] - 1]];
+        TrailingEntries = Array.AsReadOnly(entries);
+
+        if (steps.Count > 0 && FindIdMapEntry(steps[^1].IdMapSequence) is { } entry && entry.Value == firstTimeId)
+            FirstTimeIdEntry = entry;
     }
 
     /// <summary>The initial value of the counter.</summary>
     public long FirstTimeId { get; }
+
+    /// <summary>The entry referenced by the final step if its stored value equals <see cref="FirstTimeId"/>.
+    /// Null when the index has no such reference.</summary>
+    public IdMapEntry? FirstTimeIdEntry { get; }
 
     /// <summary>The final value of the counter and the exclusive upper bound of the TimeId space.</summary>
     public long EndTimeIdExclusive { get; }
@@ -28,6 +49,14 @@ public sealed class Db1TransactionIndex
 
     /// <summary>The id-map sequence numbers stored after the counter steps, in file order, keeping repeats.</summary>
     public IReadOnlyList<uint> TrailingSequences { get; }
+
+    /// <summary>The resolved entries for <see cref="TrailingSequences"/>, in file order, keeping repeats.</summary>
+    public IReadOnlyList<IdMapEntry> TrailingEntries { get; }
+
+    /// <summary>Finds the stored id-map entry for a step or range sequence. Returns null for zero or a missing sequence.</summary>
+    public IdMapEntry? FindIdMapEntry(uint sequence) => sequence == 0 || sequence > _idMapOffsets.Length
+        ? null
+        : _idMap[_idMapOffsets[sequence - 1]];
 
     /// <summary>Finds the surviving range that contains <paramref name="timeId"/>, or null if it is outside the ranges.</summary>
     public Db1TransactionRange? FindRange(long timeId)

@@ -52,7 +52,7 @@ public sealed partial class Db1Document : TdbDocument
         _idMapEnd is not long end || end + sizeof(uint) == _payload.Length ||
         SectionWalker.HoldsOnlyTextSections(_payload)
             ? null
-            : Db1TransactionIndexReader.Read(_payload, end, IdMap!.Count);
+            : Db1TransactionIndexReader.Read(_payload, end, IdMap!);
 
     /// <summary>Reads every section of 54-byte text rows and joins the rows into chains. The sections are read again on
     /// each call.</summary>

@@ -23,11 +23,20 @@ public class Db1TransactionIndexTests
             ],
             index.Steps);
         Assert.Equal([2u, 2u, 1u], index.TrailingSequences);
+        var entry1 = new IdMapEntry(1, Guid.Parse("01234567-89ab-4222-8222-222222222222"), 896);
+        var entry2 = new IdMapEntry(2, Guid.Parse("76543210-ba98-4111-8111-111111111111"), -13);
+        Assert.Equal([entry2, entry2, entry1], index.TrailingEntries);
+        Assert.Equal(entry1, index.FirstTimeIdEntry);
+        Assert.Equal(entry2, index.FindIdMapEntry(2));
+        Assert.Null(index.FindIdMapEntry(0));
+        Assert.Null(index.FindIdMapEntry(3));
+        Assert.Null(index.FindIdMapEntry(uint.MaxValue));
         Assert.Equal(
             [new Db1TransactionRange(2, 896, 928), new Db1TransactionRange(1, 928, 1024)],
             index.Ranges);
         Assert.Equal(index.Ranges[0], index.FindRange(927));
         Assert.Equal(index.Ranges[1], index.FindRange(928));
+        Assert.Equal(entry1, index.FindIdMapEntry(index.FindRange(928)!.Value.IdMapSequence));
         Assert.Null(index.FindRange(1024));
         Assert.Single(document.ReadTables());
     }
@@ -40,6 +49,7 @@ public class Db1TransactionIndexTests
         var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
 
         Assert.Equal(832, index.FirstTimeId);
+        Assert.Null(index.FirstTimeIdEntry);
         Assert.Equal(
             [
                 new Db1TransactionRange(1, 800, 896),
@@ -64,6 +74,8 @@ public class Db1TransactionIndexTests
         Assert.Empty(index.Ranges);
         Assert.Null(index.FindRange(index.FirstTimeId));
         Assert.Empty(index.TrailingSequences);
+        Assert.Empty(index.TrailingEntries);
+        Assert.Null(index.FirstTimeIdEntry);
     }
 
     [Theory]
@@ -104,7 +116,7 @@ public class Db1TransactionIndexTests
 
     private static byte[] Payload(int[] words) =>
         Db1Payload(
-            [(2, Guid.Parse("11111111-1111-4111-8111-111111111111"), 0),
-             (1, Guid.Parse("22222222-2222-4222-8222-222222222222"), 0)],
+            [(2, Guid.Parse("76543210-ba98-4111-8111-111111111111"), -13),
+             (1, Guid.Parse("01234567-89ab-4222-8222-222222222222"), 896)],
             Concat(words.Select(Le32).ToArray()), FirstSectionLead(), Db1Section(null, 4, [1]));
 }

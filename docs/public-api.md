@@ -85,8 +85,12 @@ The `Db1TransactionIndex` exposes `FirstTimeId`, `EndTimeIdExclusive`, the signe
 `TrailingSequences`. Each `Db1TransactionStep` contains its starting and next TimeId and the sequence
 number of the associated entry in `IdMap` (zero for an unassociated step). Steps can advance, stay in
 place or move backward. Positive steps can cover overlapping ranges. Keep steps in file order when
-reconstructing the counter. The trailing sequence
-numbers keep repeats. The method returns null for a file without a readable id map or table area.
+reconstructing the counter. The method returns null for a file without a readable id map or table area.
+
+`FindIdMapEntry(sequence)` resolves the sequence on a step or range to the stored GUID and raw value.
+`TrailingEntries` resolves `TrailingSequences` in file order, including repeats. If the final step
+references an entry whose raw value equals `FirstTimeId`, `FirstTimeIdEntry` exposes that entry.
+The raw values on the other entries have no established general TimeId interpretation.
 
 `Ranges` contains the surviving half-open intervals after replaying the steps. Advances allocate
 intervals and backward steps trim them. The lowest surviving TimeId can precede `FirstTimeId`, the
