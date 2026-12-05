@@ -10,6 +10,8 @@ API between minor releases.
 
 - Native reinforcement bars, groups, meshes and RebarSets expose their stored class in the model and JSON. Generated groups expose the inherited class when their modifier links are resolved. Scene JSON and HTML apply the class palette to supported geometry.
 
+- Scene JSON and HTML exports can display model parts at 50% opacity to show reinforcement through them.
+
 ### Fixed
 
 - DB1 reads each part's class from its stored text. Scene JSON and HTML use the Tekla class palette, including its cycle for classes above 14.

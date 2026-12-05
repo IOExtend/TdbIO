@@ -2229,6 +2229,10 @@ public sealed partial class TdbSceneReaderTests
 
         Assert.Equal(expected, Assert.Single(document.Materials).Color);
         Assert.Equal(expected, Assert.Single(document.Instances).Color);
+
+        var transparent = TdbSceneReader.Read(model, new TdbSceneOptions { TransparentParts = true }).Document;
+        Assert.Equal(expected with { A = 128 }, Assert.Single(transparent.Materials).Color);
+        Assert.Equal(expected with { A = 128 }, Assert.Single(transparent.Instances).Color);
     }
 
     private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",

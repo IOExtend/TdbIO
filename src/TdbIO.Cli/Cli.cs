@@ -25,6 +25,7 @@ internal static class Cli
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
+                      [--transparent-parts]
                tdbio --help | -h | --version
 
         Commands:
@@ -50,6 +51,7 @@ internal static class Cli
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
+          --transparent-parts          Display model parts at 50% opacity in DB1 scene JSON or HTML.
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
@@ -84,6 +86,7 @@ internal static class Cli
         string? ReinforcementCatalogPath,
         string? ReinforcementModelOptionsPath,
         bool PoolSaveStamps,
+        bool TransparentParts,
         bool IncludeReferenceModels,
         string? ReferenceVisibilityPath);
 
@@ -182,6 +185,7 @@ internal static class Cli
         bool html = false;
         bool poolSaveStamps = false;
         bool referenceModels = false;
+        bool transparentParts = false;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -220,6 +224,11 @@ internal static class Cli
             {
                 if (html) throw new UsageException("Option '--html' is repeated.");
                 html = true;
+            }
+            else if (arg == "--transparent-parts" && name == "export")
+            {
+                if (transparentParts) throw new UsageException("Option '--transparent-parts' is repeated.");
+                transparentParts = true;
             }
             else if (arg == "--reference-models" && name == "export")
             {
@@ -323,6 +332,8 @@ internal static class Cli
             throw new UsageException("Option '--rebar-model-options' applies to scene JSON and HTML exports with '--rebar-catalog'.");
         if (reinforcementModelOptionsPath != null && outputPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
             throw new UsageException("The output file path must not be the same as the reinforcement model options.");
+        if (transparentParts && !sceneJson && !html)
+            throw new UsageException("Option '--transparent-parts' applies to DB1 scene JSON and HTML exports.");
         bool includeReferenceModels = referenceModels || referenceVisibilityPath != null;
         if (includeReferenceModels && !sceneJson && !html)
             throw new UsageException("Reference model options apply to DB1 scene JSON and HTML exports.");
@@ -331,7 +342,8 @@ internal static class Cli
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
-            reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, includeReferenceModels, referenceVisibilityPath);
+            reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
+            includeReferenceModels, referenceVisibilityPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -608,6 +620,8 @@ internal static class Cli
     {
         if (cmd.ProjectMetadata && doc is not Db1Document)
             throw new UsageException("Option '--project-metadata' applies to native model JSON.");
+        if (cmd.TransparentParts && doc is not Db1Document)
+            throw new UsageException("Option '--transparent-parts' applies to model databases (.db1).");
         if (cmd.IncludeReferenceModels && doc is not Db1Document)
             throw new UsageException("Reference model options apply to model databases (.db1).");
         if (doc is DrawingSnapshotDocument snapshot)
@@ -723,7 +737,11 @@ internal static class Cli
 
     private static TdbSceneOptions SceneOptions(Command cmd)
     {
-        var options = new TdbSceneOptions { ModelKey = Path.GetFileNameWithoutExtension(cmd.Path) };
+        var options = new TdbSceneOptions
+        {
+            ModelKey = Path.GetFileNameWithoutExtension(cmd.Path),
+            TransparentParts = cmd.TransparentParts,
+        };
         if (cmd.IncludeReferenceModels)
         {
             options.IncludeReferenceModels = true;

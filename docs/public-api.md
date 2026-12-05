@@ -1313,6 +1313,7 @@ of axial separation at any vertex.
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `BentReinforcementGroupCount`, `BoltPassageGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
+Set `TdbSceneOptions.TransparentParts` to display model parts at 50% opacity while keeping reinforcement opaque.
 Set `TdbSceneOptions.IncludeReferenceModels` to include saved external references in a DB1 scene.
 The adapter uses the current revision's local TrimBIM cache and applies the saved
 scale, axes and origin. Repeated placements use separate scene models and share

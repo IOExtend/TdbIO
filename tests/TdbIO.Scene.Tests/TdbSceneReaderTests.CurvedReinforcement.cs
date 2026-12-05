@@ -18,7 +18,7 @@ public sealed partial class TdbSceneReaderTests
             Assert.Single(model.ResolveGeneratedReinforcementGeometry(catalog)));
         Assert.Same(group, nativeGroup.Group);
         Assert.Equal(geometry.Paths.Count, nativeGroup.Geometry.Paths.Count);
-        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ReinforcementCatalog = catalog });
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ReinforcementCatalog = catalog, TransparentParts = true });
 
         Assert.Equal(1, result.BentReinforcementGroupCount);
         Assert.Equal(3, result.Document.Instances.Count);

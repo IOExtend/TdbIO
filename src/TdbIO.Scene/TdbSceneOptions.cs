@@ -13,6 +13,9 @@ public sealed class TdbSceneOptions
     /// </summary>
     public string? ModelKey { get; set; }
 
+    /// <summary>Displays model parts at 50% opacity so their reinforcement is visible. Default is false.</summary>
+    public bool TransparentParts { get; set; }
+
     /// <summary>
     /// Whether to include bolt groups in the scene hierarchy. Default is true.
     /// </summary>

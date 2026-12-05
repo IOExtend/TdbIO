@@ -274,6 +274,7 @@ public static partial class TdbSceneReader
             // Material
             string matKey = $"{part.Class}_{part.Material}";
             var color = ColorForClass(part.Class);
+            if (options.TransparentParts) color = color with { A = 128 };
             if (!materialCache.TryGetValue(matKey, out int matId))
             {
                 matId = nextMatId++;

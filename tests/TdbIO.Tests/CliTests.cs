@@ -925,6 +925,15 @@ public sealed class CliTests : IDisposable
         Assert.Contains("\"Kind\"", sceneJson);
         Assert.DoesNotContain("tdbio: warning:", sceneJson, StringComparison.Ordinal);
 
+        var transparent = Run("export", okFile, "--scene-json", "--transparent-parts");
+        Assert.Equal(Cli.ExitOk, transparent.Exit);
+        using var transparentJson = JsonDocument.Parse(transparent.Out);
+        Assert.Equal(128, transparentJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")[3].GetInt32());
+
+        var unsupported = Run("export", okFile, "--ifc", "--transparent-parts");
+        Assert.Equal(Cli.ExitUsage, unsupported.Exit);
+        Assert.Contains("scene JSON and HTML", unsupported.Err);
+
         // 4. Export IFC to stdout
         var (stdoutIfcExit, stdoutIfc, stdoutIfcErr) = Run("export", okFile, "--ifc");
         Assert.Equal(Cli.ExitOk, stdoutIfcExit);
