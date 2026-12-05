@@ -93,8 +93,8 @@ dotnet test tests/TdbIO.Scene.Tests/TdbIO.Scene.Tests.csproj -c Release -p:Build
 
 `dotnet pack` compares the public API of both target frameworks with the
 last published release (`PackageValidationBaselineVersion`), so a change
-that breaks a consumer fails the pack. Record an intended removal in
-`src/TdbIO/CompatibilitySuppressions.xml` and name it under "Breaking" in
+that breaks a consumer fails the pack. Use a narrowly scoped APICompat
+suppression for an intended removal and document it under "Breaking" in
 `CHANGELOG.md`.
 
 ## Code conventions
