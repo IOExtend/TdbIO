@@ -8,12 +8,15 @@ namespace TdbIO.Tests;
 public class ModelViewTests
 {
     [Theory]
-    [InlineData(1376, 0x61, ModelViewProjection.Orthographic)]
-    [InlineData(1416, 0x22, ModelViewProjection.Perspective)]
-    [InlineData(1416, 0x63, ModelViewProjection.Unknown)]
-    public void ReadsActiveSavedModelViews(int size, uint flags, ModelViewProjection expectedProjection)
+    [InlineData(1376, 0x61, ModelViewProjection.Orthographic, 0, ModelViewDisplayOrientation.ViewPlane)]
+    [InlineData(1416, 0x22, ModelViewProjection.Perspective, 1, ModelViewDisplayOrientation.ThreeDimensional)]
+    [InlineData(1416, 0x63, ModelViewProjection.Unknown, 2, ModelViewDisplayOrientation.ViewPlane)]
+    [InlineData(1416, 0x22, ModelViewProjection.Perspective, -1, ModelViewDisplayOrientation.Unknown)]
+    public void ReadsActiveSavedModelViews(int size, uint flags, ModelViewProjection expectedProjection,
+        int orientation, ModelViewDisplayOrientation expectedOrientation)
     {
         byte[] named = ViewRow(size, 85, "Étage\0stale");
+        BinaryPrimitives.WriteInt32LittleEndian(named.AsSpan(20), orientation);
         BinaryPrimitives.WriteUInt32LittleEndian(named.AsSpan(808), flags);
         string representation = new string('R', 256);
         Encoding.Latin1.GetBytes(representation).CopyTo(named, 852);
@@ -29,6 +32,7 @@ public class ModelViewTests
         Assert.Equal("Étage", views[0].Name);
         Assert.Empty(views[1].Name);
         Assert.Equal(expectedProjection, views[0].Projection);
+        Assert.Equal(expectedOrientation, views[0].DisplayOrientation);
         Assert.Equal(representation, views[0].RepresentationName);
         Assert.Equal("Étage béton", views[0].FilterName);
         Assert.Empty(views[1].FilterName);

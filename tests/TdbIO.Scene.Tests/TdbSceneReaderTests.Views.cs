@@ -32,6 +32,25 @@ public sealed partial class TdbSceneReaderTests
         Assert.Empty(result.ViewpointHiddenElements);
     }
 
+    [Theory]
+    [InlineData(ModelViewDisplayOrientation.ViewPlane, 0, 1, 0)]
+    [InlineData(ModelViewDisplayOrientation.ThreeDimensional, 0, 0, 1)]
+    public void UsesTheAxesOfTheSavedDisplayOrientation(ModelViewDisplayOrientation orientation, double x, double y, double z)
+    {
+        var model = SinglePartModel("IPE200", new(1, 0, 0, 0), new(2, 6000, 0, 0));
+        var view = new ModelViewRow(27, "Section", 2000, 500, new(1, 0, 0), new(0, 1, 0),
+            new(0, 1, 0), new(0, 0, 1), new(0, 0, 0), new(10000, 6000, 8000))
+        {
+            DisplayOrientation = orientation,
+        };
+
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ModelViews = [view] });
+        var camera = Assert.Single(result.Document.Viewpoints).Camera;
+        Assert.Equal(new Vector3d(x, y, z), camera.Up);
+        var direction = (camera.Position - camera.Target).Normalized();
+        Assert.Equal(orientation == ModelViewDisplayOrientation.ViewPlane ? Vector3d.UnitZ : Vector3d.UnitX, direction);
+    }
+
     [Fact]
     public void ConvertsLabeledVerticalGridPlanesToGridLinesInMetres()
     {

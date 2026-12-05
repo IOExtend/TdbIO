@@ -23,8 +23,11 @@ public static partial class TdbSceneReader
 
             BoundingBox3d bounds = ViewBounds(view);
             double radius = bounds.Size.Length / 2;
-            var up = new Vector3d(view.DisplayAxisY.X, view.DisplayAxisY.Y, view.DisplayAxisY.Z).Normalized();
-            var right = new Vector3d(view.DisplayAxisX.X, view.DisplayAxisX.Y, view.DisplayAxisX.Z).Normalized();
+            bool useViewPlane = view.DisplayOrientation == ModelViewDisplayOrientation.ViewPlane;
+            var axisX = useViewPlane ? view.ViewAxisX : view.DisplayAxisX;
+            var axisY = useViewPlane ? view.ViewAxisY : view.DisplayAxisY;
+            var right = new Vector3d(axisX.X, axisX.Y, axisX.Z).Normalized();
+            var up = new Vector3d(axisY.X, axisY.Y, axisY.Z).Normalized();
             var normal = Vector3d.Cross(right, up).Normalized();
             if (bounds.IsEmpty || radius <= 0 || !double.IsFinite(radius) || normal == Vector3d.Zero ||
                 !double.IsFinite(normal.LengthSquared))

@@ -13,6 +13,17 @@ public enum ModelViewProjection
     Perspective,
 }
 
+/// <summary>The coordinate system selected as the saved display orientation.</summary>
+public enum ModelViewDisplayOrientation
+{
+    /// <summary>The stored orientation code is unrecognized.</summary>
+    Unknown,
+    /// <summary>The display is aligned with the saved view plane.</summary>
+    ViewPlane,
+    /// <summary>The display uses its saved 3D axes.</summary>
+    ThreeDimensional,
+}
+
 /// <summary>A saved model view record from table 251. The view and display axes are stored separately.</summary>
 /// <param name="Id">The local identifier of the view.</param>
 /// <param name="Name">The saved name, which can be empty.</param>
@@ -36,6 +47,9 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
 
     /// <summary>The saved projection of the view.</summary>
     public ModelViewProjection Projection { get; init; }
+
+    /// <summary>The saved choice of view plane or 3D display orientation.</summary>
+    public ModelViewDisplayOrientation DisplayOrientation { get; init; }
 
     /// <summary>The name of the saved object group filter, or an empty string.</summary>
     public string FilterName { get; init; } = string.Empty;
@@ -72,6 +86,12 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
                 ReadVector(body, 552), ReadVector(body, 576))
             {
                 ViewOrigin = ReadVector(body, 136),
+                DisplayOrientation = Bytes.I32(body, 20) switch
+                {
+                    0 or 2 => ModelViewDisplayOrientation.ViewPlane,
+                    1 => ModelViewDisplayOrientation.ThreeDimensional,
+                    _ => ModelViewDisplayOrientation.Unknown,
+                },
                 Projection = (Bytes.U32(body, 808) & 0x03) switch
                 {
                     1 => ModelViewProjection.Orthographic,
