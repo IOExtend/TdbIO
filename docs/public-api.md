@@ -1517,7 +1517,9 @@ The adapter builds closed meshes from simple centered base plate contours, inclu
 Circular edges are sampled in steps of up to five degrees. With a supplied catalog, the adapter
 also extrudes supported I-sections for straight parts with `ModelPart.ISectionPlacement`
 and usable local axes. A confirmed round bolt axis through both flanges can produce openings
-across their root fillets when the bore clears the web. The placement gives the shift of the
+across their root fillets when the bore clears the web. When round passages intersect and are
+normal to the same face pair, the adapter can subtract their combined outline.
+The placement gives the shift of the
 section center along local Y as a fraction of its height and along local Z as a fraction of its width. Native JSON includes these
 values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
