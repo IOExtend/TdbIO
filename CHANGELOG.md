@@ -8,7 +8,7 @@ API between minor releases.
 
 ### Added
 
-- Native reinforcement bars, groups and meshes expose their stored class in the model and JSON. Scene JSON and HTML apply the Tekla class palette when drawing those objects.
+- Native reinforcement bars, groups, meshes and RebarSets expose their stored class in the model and JSON. Generated groups expose the inherited class when their modifier links are resolved. Scene JSON and HTML apply the class palette to supported geometry.
 
 ### Fixed
 

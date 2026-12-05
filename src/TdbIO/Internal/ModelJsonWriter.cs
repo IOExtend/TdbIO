@@ -631,6 +631,7 @@ internal static partial class ModelJsonWriter
             writer.WriteNumber("id", group.Id);
             writer.WriteString("guid", group.Guid);
             if (group.Source is { } source) writer.WriteNumber("sourceId", source.Id);
+            if (group.Class is int @class) writer.WriteNumber("class", @class);
             if (group.StoredBounds is { } bounds)
             {
                 writer.WriteStartObject("storedBounds");

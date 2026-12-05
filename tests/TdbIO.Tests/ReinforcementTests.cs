@@ -432,16 +432,20 @@ public sealed class ReinforcementTests
         return Assert.IsType<Db1Document>(TdbFile.Open(stream));
     }
 
-    [Fact]
-    public void ReadsGeneratedReinforcementGroupsAndPreservesUnresolvedMemberIds()
+    [Theory]
+    [InlineData(false, 27)]
+    [InlineData(true, null)]
+    public void ReadsGeneratedReinforcementGroupsAndPreservesUnresolvedMemberIds(bool unresolvedModifier, int? expectedClass)
     {
-        var model = OpenGeneratedGroups().ReadModel();
+        var model = OpenGeneratedGroups(unresolvedModifier: unresolvedModifier).ReadModel();
         Assert.Equal([30, 31, 32], model.GeneratedReinforcementGroups.Select(group => group.Id));
 
         var group = Assert.IsType<ModelGeneratedReinforcementGroup>(model.FindObject(30));
         Assert.Same(group, model.FindGeneratedReinforcementGroup(30));
         Assert.Same(model.FindReinforcement(20), group.Source);
         Assert.Same(group, Assert.Single(group.Source!.GeneratedGroups));
+        Assert.Equal(27, group.Source.Class);
+        Assert.Equal(expectedClass, group.Class);
         Assert.Empty(model.FindReinforcement(21)!.GeneratedGroups);
         Assert.Equal(new ReinforcementGroupBounds(new ModelVector3D(-3, 0, 2), new ModelVector3D(8, 10, 12)),
             group.StoredBounds);
@@ -474,6 +478,7 @@ public sealed class ReinforcementTests
         Assert.Equal(3, root.GetProperty("counts").GetProperty("generatedReinforcementGroups").GetInt32());
         var groups = root.GetProperty("generatedReinforcementGroups");
         Assert.Equal(20, groups[0].GetProperty("sourceId").GetInt32());
+        Assert.Equal(expectedClass, groups[0].TryGetProperty("class", out var classValue) ? classValue.GetInt32() : null);
         var exported = groups[0].GetProperty("members");
         Assert.Equal(0, exported[0].GetProperty("storedPourObjectId").GetInt32());
         Assert.Equal(51, exported[1].GetProperty("storedPourObjectId").GetInt32());
@@ -548,7 +553,8 @@ public sealed class ReinforcementTests
         var definition = Assert.IsType<ModelReinforcementSubtype9Definition>(
             model.FindReinforcement(20)?.StoredSubtype9Definition);
         var attributes = Assert.IsType<ReinforcementSubtype9Attributes>(definition.Attributes);
-        Assert.Equal(new ReinforcementSubtype9Attributes(70, "bar family", "unknown", "size label", "", 25.5), attributes);
+        Assert.Equal(new ReinforcementSubtype9Attributes(70, "bar family", "unknown", "size label", "", 25.5) { Class = 27 },
+            attributes);
         Assert.Equal([42, 41], definition.Elements8.Select(element => element.Id));
         Assert.All(definition.Elements8, element => Assert.Null(element.StoredSettings));
         Assert.Null(definition.Elements8[0].Points);
@@ -577,6 +583,7 @@ public sealed class ReinforcementTests
         Assert.Equal("bar family", attributes.Name);
         Assert.Equal("unknown", source.Grade);
         Assert.Equal("size label", source.Size);
+        Assert.Equal(27, source.Class);
         Assert.Equal(25.5, attributes.BendingRadius);
         Assert.Null(model.FindReinforcement(22)!.Size);
 
@@ -586,6 +593,7 @@ public sealed class ReinforcementTests
         Assert.Equal("bar family", exported.GetProperty("name").GetString());
         Assert.Equal("unknown", exported.GetProperty("grade").GetString());
         Assert.Equal("size label", exported.GetProperty("size").GetString());
+        Assert.Equal(27, exported.GetProperty("class").GetInt32());
         Assert.Equal(25.5, exported.GetProperty("bendingRadius").GetDouble());
     }
 
@@ -1270,7 +1278,7 @@ public sealed class ReinforcementTests
         Assert.Contains("line 3", error.Message);
     }
 
-    private static Db1Document OpenGeneratedGroups(double minimumX = -3)
+    private static Db1Document OpenGeneratedGroups(double minimumX = -3, bool unresolvedModifier = false)
     {
         Guid groupGuid = new("ae29f753-7d48-451f-8985-537c52defc76");
         Guid memberGuid = new("d43f510e-b462-4998-8366-9222914c86c3");
@@ -1299,7 +1307,8 @@ public sealed class ReinforcementTests
                 (4, Identity(32, 10247), 1, 2),
                 (12, Identity(33, 10247), 1, 2),
                 (4, Identity(34, 10247, subtype: 1), 1, 2),
-                (4, Identity(51, 90), 1, 2)),
+                (4, Identity(51, 90), 1, 2),
+                (4, Identity(76, 96, subtype: 2), 1, 2)),
             Synthetic.Db1Section(16, 60, [1],
                 (4, Relation(100, 60005, 20, 30), 1, 2),
                 (4, Relation(101, 60005, 20, 30), 1, 2),
@@ -1318,10 +1327,13 @@ public sealed class ReinforcementTests
                 (12, Relation(114, 99, 61, 52), 1, 2),
                 (4, Relation(115, 99, 62, 0), 1, 2),
                 (4, Relation(116, 99, 65, 0), 1, 2),
-                (4, Relation(117, 99, 65, 51), 1, 2)),
+                (4, Relation(117, 99, 65, 51), 1, 2),
+                (unresolvedModifier ? (byte)4 : (byte)12, Relation(118, 96, 20, 76), 1, 2)),
             Synthetic.Db1Section(52, 120, [1], (4, points, 1, 2)),
             Synthetic.Db1Section(96, 44, [1], (4, Numbering(80, "R"), 1, 2)),
             Synthetic.Db1Section(105, 12, [1], (4, Body(12, (0, 61), (4, 77), (8, 80)), 1, 2)),
+            Synthetic.Db1Section(113, 28, [1], (4, Body(28, (0, 20), (4, 70)), 1, 2)),
+            Synthetic.Db1Section(114, 58, [1], (4, Body(58, (0, 70), (4, 27)), 1, 2)),
             Synthetic.Db1Section(131, 20, [1],
                 (4, member, 1, 2), (4, duplicateGuid1, 1, 2), (4, duplicateGuid2, 1, 2)),
             Synthetic.Db1Section(136, 48, [1], (4, bounds, 1, 2), (4, mismatchedBounds, 1, 2)));
@@ -1363,7 +1375,7 @@ public sealed class ReinforcementTests
         WriteDoubles(frame, 8, originX, 200, 300);
         byte[] axes = Body(52, (48, 60));
         WriteDoubles(axes, 0, 0, 2, 0, -4, 0, 0);
-        byte[] attributes = Body(58, (0, 70), (8, 71), (12, 72), (16, 73), (20, 74));
+        byte[] attributes = Body(58, (0, 70), (4, 27), (8, 71), (12, 72), (16, 73), (20, 74));
         WriteDoubles(attributes, 24, 25.5);
         byte[] firstValues = Body(120, (0, 82), (4, valueContinuation), (8, 2));
         WriteDoubles(firstValues, 24, 15.5, 0);

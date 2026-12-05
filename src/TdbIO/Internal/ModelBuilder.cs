@@ -707,7 +707,7 @@ internal static class ModelBuilder
             if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is not { } definition) continue;
             TableRow? attribute = TableRowIndex.FindUnique(attributes,
                 Bytes.I32(definition.Body.Span, ReinforcementPathReader.AttributeIdOffset));
-            if (reinforcement.Subtype is 0 or 1 or 8 && attribute is { } classRow)
+            if (reinforcement.Subtype is 0 or 1 or 6 or 8 && attribute is { } classRow)
                 reinforcement.Class = Bytes.I32(classRow.Body.Span, ReinforcementPathReader.ClassOffset);
             TableRow? setting = attribute is { } stored
                 ? TableRowIndex.FindUnique(settings, Bytes.I32(stored.Body.Span, ReinforcementPathReader.SettingsIdOffset))

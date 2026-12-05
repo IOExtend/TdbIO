@@ -15,6 +15,10 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     /// <summary>The unique subtype-9 reinforcement linked to this group by table 16, when resolved.</summary>
     public ModelReinforcement? Source { get; internal set; }
 
+    /// <summary>The class inherited from the source RebarSet when every linked modifier is resolved as an end detail or splitter.</summary>
+    public int? Class => Source is { Class: int @class } source && source.ModifierIds.Count == source.RebarModifiers.Count
+        ? @class : null;
+
     /// <summary>The saved extent from tables 136 and 52, when resolved.</summary>
     /// <remarks>The values use the stored coordinate frame. For a resolved source this is its local frame.</remarks>
     public ReinforcementGroupBounds? StoredBounds { get; internal set; }

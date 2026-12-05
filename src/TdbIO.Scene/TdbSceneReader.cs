@@ -816,7 +816,12 @@ public static partial class TdbSceneReader
             double diameter, int? barCount, ModelReinforcementMeshGeometry? mesh = null)
         {
             long elementId = nextElemId++;
-            int? reinforcementClass = (item as ModelReinforcement)?.Class;
+            int? reinforcementClass = item switch
+            {
+                ModelReinforcement reinforcement => reinforcement.Class,
+                ModelGeneratedReinforcementGroup group => group.Class,
+                _ => null,
+            };
             long parentId = hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId)
                 ? partElementId
                 : rootElemId;

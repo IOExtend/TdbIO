@@ -16,7 +16,7 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The numbering entry linked to this object, when present.</summary>
     public ReinforcementNumberingRow? Numbering { get; }
 
-    /// <summary>The stored Tekla class of a supported bar, group or mesh, when its attribute row is available.</summary>
+    /// <summary>The stored Tekla class of a supported bar, group, mesh or RebarSet, when its attribute row is available.</summary>
     public int? Class { get; internal set; }
 
     /// <summary>The stored reference vertices in model coordinates, in millimetres and in file order.

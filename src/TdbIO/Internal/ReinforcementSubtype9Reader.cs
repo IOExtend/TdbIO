@@ -33,6 +33,7 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
                 reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition);
                 if (reinforcement.StoredSubtype9Definition?.Attributes is { } stored)
                 {
+                    reinforcement.Class = stored.Class;
                     reinforcement.Grade = stored.Grade;
                     reinforcement.Size = stored.Size;
                 }
@@ -82,7 +83,10 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
 
         return new ReinforcementSubtype9Attributes(id,
             stringPool.GetValueOrDefault(Bytes.I32(body, 8)), stringPool.GetValueOrDefault(Bytes.I32(body, 12)),
-            stringPool.GetValueOrDefault(Bytes.I32(body, 16)), stringPool.GetValueOrDefault(Bytes.I32(body, 20)), value);
+            stringPool.GetValueOrDefault(Bytes.I32(body, 16)), stringPool.GetValueOrDefault(Bytes.I32(body, 20)), value)
+        {
+            Class = Bytes.I32(body, 4),
+        };
     }
 
     private IReadOnlyList<ReinforcementSubtype9Element> ReadElements(TableRow definition, int definitionOffset,
