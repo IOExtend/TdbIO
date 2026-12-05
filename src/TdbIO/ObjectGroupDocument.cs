@@ -23,6 +23,10 @@ public sealed class ObjectGroupDocument : TdbDocument
     /// <summary>The saved rules in file order, including disabled rules.</summary>
     public IReadOnlyList<ObjectGroupRule> Rules { get; }
 
+    /// <summary>Creates a predicate for supported model filter rules, or returns null if the rules cannot be evaluated.</summary>
+    /// <remarks>An unresolved template property only excludes an object when the expression is otherwise false.</remarks>
+    public Predicate<ModelObject>? CreateModelFilter() => ObjectGroupFilter.Compile(Rules);
+
     internal static ObjectGroupDocument Create(byte[] data, Encoding? encoding)
     {
         string text = TextDecoding.Decode(data, encoding, out string encodingName);

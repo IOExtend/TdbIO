@@ -941,8 +941,10 @@ public sealed class CliTests : IDisposable
         Assert.StartsWith("ISO-10303-21;", stdoutIfc);
     }
 
-    [Fact]
-    public void ExportModelViewsWritesHtmlSectionAndSceneCamera()
+    [Theory]
+    [InlineData("proCLASS", true)]
+    [InlineData("unsupported_property", false)]
+    public void ExportModelViewsWritesHtmlSectionAndSceneCamera(string filterProperty, bool supportedFilter)
     {
         var body = new byte[1416];
         BinaryPrimitives.WriteInt32LittleEndian(body, ModelViewRow.TableKey);
@@ -962,9 +964,36 @@ public sealed class CliTests : IDisposable
         Le32(46).CopyTo(shown, 4);
         Ascii("Level with parts").CopyTo(shown, 640);
         shown[600] = 1 << 1;
+        var filtered = (byte[])shown.Clone();
+        Le32(47).CopyTo(filtered, 4);
+        filtered.AsSpan(640, ModelViewRow.SettingsNameWidth).Clear();
+        Ascii("Filtered level").CopyTo(filtered, 640);
+        Ascii("custom").CopyTo(filtered, ModelViewRow.FilterOffset);
         string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
             Db1Section(PartRow.TableKey, part.Length, [1], (0x04, part, 1, 1)),
-            Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1), (0x04, shown, 1, 1)))));
+            Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1),
+                (0x04, filtered, 1, 1), (0x04, shown, 1, 1)))));
+        Directory.CreateDirectory(Path.Combine(_folder, "attributes"));
+        string filter = File(Path.Combine("attributes", "custom.VObjGrp"), Ascii($$"""
+            TITLE_OBJECT_GROUP
+            {
+            Version= 1.05
+            Count= 1
+            SECTION_OBJECT_GROUP
+            {
+            0
+            1
+            co_part
+            {{filterProperty}}
+            Class
+            ==
+            Equals
+            42
+            0
+            Empty
+            }
+            }
+            """));
 
         var scene = Run("export", input, "--scene-json", "--model-views");
         Assert.Equal(Cli.ExitOk, scene.Exit);
@@ -986,7 +1015,14 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1.75, box.GetProperty("min")[2].GetDouble());
         Assert.Equal(2.75, box.GetProperty("max")[2].GetDouble());
         Assert.Single(saved.GetProperty("hiddenElements").EnumerateArray());
-        Assert.Empty(meta.RootElement.GetProperty("viewpoints")[1].GetProperty("hiddenElements").EnumerateArray());
+        var views = meta.RootElement.GetProperty("viewpoints");
+        Assert.Equal(supportedFilter ? 1 : 0, views[1].GetProperty("hiddenElements").GetArrayLength());
+        Assert.Empty(views[2].GetProperty("hiddenElements").EnumerateArray());
+        Assert.Equal(!supportedFilter, export.Err.Contains("unsupported rules", StringComparison.Ordinal));
+
+        var collision = Run("export", input, filter, "--html", "--model-views");
+        Assert.Equal(Cli.ExitUsage, collision.Exit);
+        Assert.Contains("same as a model view filter", collision.Err);
     }
 
     [Theory]

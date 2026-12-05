@@ -16,6 +16,9 @@ public sealed class TdbSceneOptions
     /// <summary>Optional saved DB1 model views to convert into named scene viewpoints.</summary>
     public IReadOnlyList<ModelViewRow>? ModelViews { get; set; }
 
+    /// <summary>Optional object group documents keyed by their exact saved model view filter name.</summary>
+    public IReadOnlyDictionary<string, ObjectGroupDocument>? ModelViewFilters { get; set; }
+
     /// <summary>Optional saved DB1 grid planes whose plan axes are included in the scene.</summary>
     public IReadOnlyList<GridPlaneGeometry>? GridPlanes { get; set; }
 

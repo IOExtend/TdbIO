@@ -8,15 +8,27 @@ public static partial class TdbSceneReader
 {
     private static (IReadOnlyDictionary<string, BoundingBox3d> Bounds,
         IReadOnlyDictionary<string, IReadOnlyList<long>> HiddenElements) AddModelViews(SceneDocument scene,
-        IReadOnlyList<ModelViewRow>? views)
+        TdbSceneOptions options, IReadOnlyDictionary<long, ModelObject>? filterObjects, List<SceneDiagnostic> diagnostics)
     {
-        if (views is null || views.Count == 0)
+        if (options.ModelViews is not { Count: > 0 } views)
             return (ReadOnlyDictionary<string, BoundingBox3d>.Empty,
                 ReadOnlyDictionary<string, IReadOnlyList<long>>.Empty);
 
         var workAreas = new Dictionary<string, BoundingBox3d>(StringComparer.Ordinal);
         var hiddenElements = new Dictionary<string, IReadOnlyList<long>>(StringComparer.Ordinal);
         var hiddenByType = new Dictionary<ModelViewObjectTypes, IReadOnlyList<long>>();
+        var hiddenByFilter = new Dictionary<string, IReadOnlyList<long>?>(StringComparer.Ordinal);
+        if (filterObjects is not null && options.ModelViewFilters is { } filters)
+        {
+            foreach (string name in views.Select(view => view.FilterName).Distinct(StringComparer.Ordinal))
+            {
+                if (!filters.TryGetValue(name, out var group)) continue;
+                var filter = group.CreateModelFilter();
+                hiddenByFilter.Add(name, filter is null ? null : Array.AsReadOnly(filterObjects
+                    .Where(entry => !filter(entry.Value)).Select(entry => entry.Key).ToArray()));
+            }
+        }
+        bool hasFilters = hiddenByFilter.Values.Any(hidden => hidden is not null);
         foreach (var view in views)
         {
             if (string.IsNullOrWhiteSpace(view.Name)) continue;
@@ -38,6 +50,7 @@ public static partial class TdbSceneReader
             double distance = radius / (perspective ? Math.Sin(fieldOfView / 2) : Math.Tan(fieldOfView / 2));
             string id = view.Id.ToString(CultureInfo.InvariantCulture);
             if (!workAreas.TryAdd(id, bounds)) continue;
+            IReadOnlyList<long>? typeHidden = null;
             if (view.Visibility is { } visibility)
             {
                 const ModelViewObjectTypes supported = ModelViewObjectTypes.Parts | ModelViewObjectTypes.BoltHoles |
@@ -50,8 +63,17 @@ public static partial class TdbSceneReader
                         .Select(element => element.Id).ToArray());
                     hiddenByType.Add(hidden, elementIds);
                 }
-                hiddenElements.Add(id, elementIds);
+                typeHidden = elementIds;
             }
+
+            IReadOnlyList<long>? groupHidden = null;
+            if (hiddenByFilter.TryGetValue(view.FilterName, out groupHidden) && groupHidden is null)
+                diagnostics.Add(new(SceneSeverity.Warning, "view-filter-unsupported",
+                    $"The saved object group filter on model view {id} contains unsupported rules."));
+            if (typeHidden is not null && groupHidden is { Count: > 0 })
+                hiddenElements.Add(id, Array.AsReadOnly(typeHidden.Union(groupHidden).Order().ToArray()));
+            else if (typeHidden is not null || hasFilters)
+                hiddenElements.Add(id, typeHidden ?? groupHidden ?? []);
 
             scene.Viewpoints.Add(new SceneViewpoint
             {

@@ -57,6 +57,13 @@ Use `--encoding cp1252` for a model saved with a Western European code page when
 A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a
 warning and omits the drawing count.
 
+
+With `--model-views` in HTML export, an exact saved filter name selects a local
+`attributes/<name>.VObjGrp` file next to the DB1. The viewer combines supported
+rules with each view's object-type visibility. A missing local `standard` file
+uses the saved type visibility. Missing custom files and unsupported groups
+produce warnings. Scene JSON carries the saved viewpoint cameras.
+
 ## Model history
 
 ```sh

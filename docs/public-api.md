@@ -1675,7 +1675,23 @@ filters (`.VObjGrp`), selection filters (`.SObjGrp`), and representation groups
 rows. Each `ObjectGroupRule` preserves its parentheses, property and comparison
 tokens, labels, connector and literal value. The value retains quotes and the
 stored control separators. `TdbFile.Open` reads the rules for inspection.
-Applying named groups to a model or viewer is a separate operation.
+
+`ObjectGroupDocument.CreateModelFilter()` builds a predicate for native model
+objects. Supported properties include part and assembly object type, part name,
+profile, material, class, phase and numbering, the assembly numbering fields, and
+template `NAME` and `MAINPART.NAME`. The supported comparisons include numeric
+bounds, equality, inequality and string containment. String patterns are case
+sensitive and accept quoted values, multiple values, `*`, `?`, and square
+bracket alternatives. Disabled rows are ignored. Mixed AND and OR at the same
+level require explicit brackets. An unsupported rule or unbalanced expression
+returns null so the caller can keep the view's type visibility.
+
+For named viewpoints, `TdbSceneOptions.ModelViewFilters` accepts group documents
+keyed by the exact saved filter name. `TdbSceneReader` combines the matching
+group with the saved object-type switches for rendered model objects. Grid
+axes, reference models and structural hierarchy remain available. See the
+[documented Tekla filter rules](https://support.tekla.com/cs/doc/tekla-structures/2026/mod_possible_values_in_filtering)
+and [pattern syntax](https://support.tekla.com/cs/doc/tekla-structures/2025/mod_wildcards).
 
 ## Limits
 

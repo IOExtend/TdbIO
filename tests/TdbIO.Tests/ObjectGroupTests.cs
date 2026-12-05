@@ -96,4 +96,59 @@ public class ObjectGroupTests
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes("TITLE_OBJECT_GROUP_EXTRA\n"));
         Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(stream, "example.VObjGrp"));
     }
+
+    [Fact]
+    public void MatchesBracketedBranchesAndIgnoresDisabledRows()
+    {
+        var rules = new ObjectGroupRule[]
+        {
+            Rule("co_object", "proOBJECT_TYPE", "==", "albl_Part", opening: 1),
+            Rule("co_part", "proNAME", "==", "\"Roof\u0002panel\"\u0002SLAB*", closing: 1, connector: "||"),
+            Rule("unsupported", "ignored", "==", "other", connector: "&&") with { Enabled = false },
+            Rule("co_part", "proPROFILE", "==", "P100[*]10", opening: 1),
+            Rule("co_part", "proCLASS", ">=", "4", closing: 1, connector: "Empty"),
+        };
+        var predicate = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile(rules));
+
+        Assert.True(predicate(Part("SLAB roof", "box", 1)));
+        Assert.True(predicate(Part("Roof panel", "box", 1)));
+        Assert.True(predicate(Part("plate", "P100*10", 4)));
+        Assert.False(predicate(Part("Slab roof", "P100X10", 5)));
+        Assert.False(predicate(Part("plate", "P100*10", 3)));
+    }
+
+    [Fact]
+    public void PreservesUnresolvedTemplateValuesButHonorsDefiniteExclusions()
+    {
+        var rule = Rule("TemplateCategory", "MAINPART.NAME", "*CONTAINS*", "SLAB");
+        var predicate = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([rule]));
+        var assembly = new ModelAssembly(2, Guid.Empty, 3, 0, 0, null, "ASSEMBLY", "A", 1, 1, 0, 0);
+        Assert.True(predicate(assembly));
+        assembly.MainPart = Part("COLUMN", "box", 1);
+        Assert.False(predicate(assembly));
+        assembly.MainPart = Part("BASE SLAB", "box", 1);
+        Assert.True(predicate(assembly));
+
+        var requiredType = Rule("co_object", "proOBJECT_TYPE", "==", "albl_Assembly");
+        predicate = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([requiredType, rule]));
+        Assert.False(predicate(Part("SLAB", "box", 1)));
+    }
+
+    [Fact]
+    public void RejectsUnsupportedRulesAndUnbalancedExpressionsAsAWhole()
+    {
+        var rule = Rule("co_part", "proNAME", "==", "SLAB");
+        Assert.Null(Internal.ObjectGroupFilter.Compile([rule, rule with { Category = "unsupported" }]));
+        Assert.Null(Internal.ObjectGroupFilter.Compile([rule with { OpeningParentheses = 1 }]));
+        Assert.Null(Internal.ObjectGroupFilter.Compile([rule with { Connector = "||" }, rule, rule]));
+    }
+
+    private static ObjectGroupRule Rule(string category, string property, string comparison, string value,
+        int opening = 0, int closing = 0, string connector = "&&") =>
+        new(opening, true, category, property, property, comparison, comparison, value, closing, connector);
+
+    private static ModelPart Part(string name, string profile, int classNumber) =>
+        new(1, Guid.Empty, 2, 0, 1, null, null, name, profile, "Concrete", "P", 1, 1, classNumber, "",
+            null, null, 100, null);
+
 }

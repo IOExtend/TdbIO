@@ -84,7 +84,9 @@ The model types for these entities live under `src/TdbIO/Model`. `TeklaModel`
 owns the object collections and lookup API.
 The geometry readers interpret stored geometry and placement. Table 119 is decoded
 through `PositioningRow` before placement rules interpret the stored fields.
-`Internal/Json` serializes the native model.
+`Internal/Json` serializes the native model. Native object group rules evaluate against
+`ModelObject`. The scene adapter maps the result to viewpoint visibility, and the
+CLI locates local attribute files for export.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the
 public API of `TdbIO`. No engine project references an IOScene type or
