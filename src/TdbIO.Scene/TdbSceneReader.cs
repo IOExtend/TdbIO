@@ -922,6 +922,7 @@ public static partial class TdbSceneReader
         var diagnostics = new List<SceneDiagnostic>();
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
+        AddGridAxes(scene, options.GridPlanes);
         var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, options.ModelViews);
         diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,

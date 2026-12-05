@@ -330,6 +330,9 @@ view bounds. Pass a coordinate system and matching bounds from `ReadViewGeometry
 `GridPlaneGeometry.SecondLength` gives the optional span along the second stored direction from
 table 138. `CoordinateSystem.Length` gives the first span. With both spans available,
 `IntersectFiniteView(frame, bounds)` also clips the result to the saved grid plane rectangle.
+`GridPlaneGeometry.Extensions` gives the four stored grid-plane extensions. For a vertical plane,
+`GetPlanAxis()` gives the horizontal segment at the unextended base elevation, including the
+left and right extensions.
 
 `Db1Document.ReadModelPlanes()` reads the active plane records in table 138, including planes
 without a row in table 139. Each `ModelPlaneRow` has the object ID, the stored name and the second
@@ -1342,6 +1345,9 @@ the bounds also apply the saved view depth. The viewer framing is calculated fro
 saved reinforcement switches are off. An empty list clears that restriction when the user selects
 another saved view with available visibility settings. When the two switches differ, the
 export keeps reinforcement visible.
+
+Pass the result of `Db1Document.ReadGridPlaneGeometry()` as `TdbSceneOptions.GridPlanes` to include
+labeled straight grid axes in the scene. IOViewer displays them in its grid overlay.
 
 Set `TdbSceneOptions.TransparentParts` to display model parts at 50% opacity while keeping reinforcement opaque.
 Set `TdbSceneOptions.IncludeReferenceModels` to include saved external references in a DB1 scene.

@@ -36,6 +36,17 @@ public readonly record struct GridPlaneLabelRow(int Id, string Label)
         }
     }
 
+    internal static GridPlaneExtensions ReadExtensions(TableRow row) =>
+        new(ReadExtension(row, 40), ReadExtension(row, 48), ReadExtension(row, 56), ReadExtension(row, 64));
+
+    private static double ReadExtension(TableRow row, int offset)
+    {
+        double value = Bytes.F64(row.Body.Span, offset);
+        if (!double.IsFinite(value))
+            throw FormatError.At("grid plane extension must be finite", row.Offset + 1 + offset);
+        return value;
+    }
+
     private static GridPlaneLabelRow Decode(ReadOnlySpan<byte> body, Encoding? textEncoding, int? codePage)
     {
         if (body.Length < ExpectedRowSize)

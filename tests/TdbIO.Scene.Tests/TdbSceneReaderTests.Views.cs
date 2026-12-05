@@ -33,6 +33,27 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void ConvertsLabeledVerticalGridPlanesToGridLinesInMetres()
+    {
+        var model = SinglePartModel("IPE200", new(1, 0, 0, 0), new(2, 6000, 0, 0));
+        var vertical = new GridPlaneGeometry(12, "A2", new(12, 13, 1600, -800, 9200, 5000),
+            new(13, new(0.6, 0.8, 0), new(0, 0, 1))) { Extensions = new(500, 250, 800, 400) };
+        var horizontal = vertical with { Label = "Level", Axes = vertical.Axes with { SecondDirection = new(0, 1, 0) } };
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { GridPlanes = [vertical, horizontal] });
+
+        var grid = Assert.Single(result.Document.Grids);
+        var axis = Assert.Single(grid.Lines);
+        Assert.Equal(result.Document.Models[0].Id, grid.ModelId);
+        Assert.Equal("A2", axis.Name);
+        Assert.Equal(new Vector3d(1.6, -0.8, 10), axis.Start);
+        Assert.Equal(4.6, axis.End.X, 12);
+        Assert.Equal(3.2, axis.End.Y, 12);
+        Assert.Equal(10, axis.End.Z);
+        Assert.Equal(10, axis.Elevation);
+        Assert.Empty(TdbSceneReader.Read(model).Document.Grids);
+    }
+
+    [Fact]
     public void OnlyHidesReinforcementWhenBothSavedSwitchesAreOff()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(withHook: false));

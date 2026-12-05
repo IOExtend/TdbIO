@@ -239,7 +239,11 @@ public sealed partial class Db1Document
                 var extent = ReadSingleGridCoordinateRow(extents[label.Id], labelRow.Offset + 1, "extent");
                 secondLength = ModelPlaneRow.ReadSecondLength(extent);
             }
-            planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes) { SecondLength = secondLength });
+            planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes)
+            {
+                SecondLength = secondLength,
+                Extensions = GridPlaneLabelRow.ReadExtensions(labelRow),
+            });
         }
         return planes;
     }

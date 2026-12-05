@@ -26,7 +26,7 @@ internal static class Cli
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
                       [--shape-catalog <model-folder>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
-                      [--transparent-parts] [--model-views]
+                      [--transparent-parts] [--model-views] [--grid-axes]
                tdbio --help | -h | --version
 
         Commands:
@@ -54,6 +54,7 @@ internal static class Cli
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
           --transparent-parts          Display model parts at 50% opacity in DB1 scene JSON or HTML.
           --model-views                Include named saved model views in DB1 scene JSON or HTML.
+          --grid-axes                  Include saved straight grid axes in DB1 scene JSON or HTML.
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
@@ -90,6 +91,7 @@ internal static class Cli
         bool PoolSaveStamps,
         bool TransparentParts,
         bool IncludeModelViews,
+        bool IncludeGridAxes,
         bool IncludeReferenceModels,
         string? ReferenceVisibilityPath);
 
@@ -190,6 +192,7 @@ internal static class Cli
         bool referenceModels = false;
         bool transparentParts = false;
         bool modelViews = false;
+        bool gridAxes = false;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -238,6 +241,11 @@ internal static class Cli
             {
                 if (modelViews) throw new UsageException("Option '--model-views' is repeated.");
                 modelViews = true;
+            }
+            else if (arg == "--grid-axes" && name == "export")
+            {
+                if (gridAxes) throw new UsageException("Option '--grid-axes' is repeated.");
+                gridAxes = true;
             }
             else if (arg == "--reference-models" && name == "export")
             {
@@ -345,6 +353,8 @@ internal static class Cli
             throw new UsageException("Option '--transparent-parts' applies to DB1 scene JSON and HTML exports.");
         if (modelViews && !sceneJson && !html)
             throw new UsageException("Option '--model-views' applies to DB1 scene JSON and HTML exports.");
+        if (gridAxes && !sceneJson && !html)
+            throw new UsageException("Option '--grid-axes' applies to DB1 scene JSON and HTML exports.");
         bool includeReferenceModels = referenceModels || referenceVisibilityPath != null;
         if (includeReferenceModels && !sceneJson && !html)
             throw new UsageException("Reference model options apply to DB1 scene JSON and HTML exports.");
@@ -354,7 +364,7 @@ internal static class Cli
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
             reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
-            modelViews, includeReferenceModels, referenceVisibilityPath);
+            modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -635,6 +645,8 @@ internal static class Cli
             throw new UsageException("Option '--transparent-parts' applies to model databases (.db1).");
         if (cmd.IncludeModelViews && doc is not Db1Document)
             throw new UsageException("Option '--model-views' applies to model databases (.db1).");
+        if (cmd.IncludeGridAxes && doc is not Db1Document)
+            throw new UsageException("Option '--grid-axes' applies to model databases (.db1).");
         if (cmd.IncludeReferenceModels && doc is not Db1Document)
             throw new UsageException("Reference model options apply to model databases (.db1).");
         if (doc is DrawingSnapshotDocument snapshot)
@@ -673,6 +685,7 @@ internal static class Cli
             RequireSceneOutputPath(cmd);
             var options = SceneOptions(cmd);
             if (cmd.IncludeModelViews) options.ModelViews = db1.ReadModelViews();
+            if (cmd.IncludeGridAxes) options.GridPlanes = db1.ReadGridPlaneGeometry();
             var sceneResult = TdbSceneReader.Read(model, options);
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
             geometryWarnings.AddRange(sceneResult.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning &&

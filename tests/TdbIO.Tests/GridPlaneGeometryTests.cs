@@ -30,6 +30,28 @@ public sealed class GridPlaneGeometryTests
         Assert.Equal(48, Assert.Single(document.ReadGridPlaneGeometry()).SecondLength);
     }
 
+    [Fact]
+    public void ReadsThePlanAxisWithSavedExtensions()
+    {
+        var extensions = new GridPlaneExtensions(2.5, 3.5, 5.5, 6.5);
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250, -0.8))),
+            extensions: extensions);
+
+        var plane = Assert.Single(document.ReadGridPlaneGeometry());
+        Assert.Equal(extensions, plane.Extensions);
+        Assert.Equal((new ModelVector3D(4.5, -12, 12.5), new ModelVector3D(-11.5, 0, 12.5)), plane.GetPlanAxis());
+        Assert.Null((plane with { Axes = plane.Axes with { SecondDirection = new(0, 1, 0) } }).GetPlanAxis());
+    }
+
+    [Fact]
+    public void InvalidGridExtensionReportsItsOffset()
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250))),
+            extensions: new(0, 0, double.NaN, 0));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadGridPlaneGeometry());
+        Assert.Equal(document.ReadTables()[3].Rows[0].Offset + 57, error.Offset);
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(double.PositiveInfinity)]
@@ -152,10 +174,12 @@ public sealed class GridPlaneGeometryTests
     private static GridPlaneGeometry Plane(double x, double y, double z, ModelVector3D first, ModelVector3D second) =>
         new(81, "X1", new CoordsysRow(81, 250, x, y, z, 20), new CoordsysAxesRow(250, first, second));
 
-    private static Db1Document Open(byte[] origins, byte[] axes, byte[]? extents = null)
+    private static Db1Document Open(byte[] origins, byte[] axes, byte[]? extents = null,
+        GridPlaneExtensions extensions = default)
     {
         byte[] unkeyed = Db1Section(null, 4, [1]);
-        byte[] labels = Db1Section(139, 100, [1], Row(Concat(Le32(81), Ascii("X1"), new byte[94])));
+        byte[] labels = Db1Section(139, 100, [1], Row(Concat(Le32(81), Ascii("X1"), new byte[34],
+            Double(extensions.Left), Double(extensions.Right), Double(extensions.Below), Double(extensions.Above), new byte[28])));
         return Db1Document.Create(Db1TablesPayload(extents is null
             ? [unkeyed, origins, axes, labels]
             : [unkeyed, origins, axes, extents, labels]));
