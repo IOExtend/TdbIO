@@ -88,12 +88,12 @@ internal static class WeldGeometryReader
             ReadOnlySpan<byte> body = polygon.Body.Span;
             int seamCode = Bytes.I32(body, 12);
             if (Bytes.I32(body, 4) == 0 && Bytes.I32(body, 8) == 4 && seamCode is 1 or 2 &&
-                ReadSegment(polygon, sizeof(double), 3 * sizeof(double)) is { } segment)
+                ReadSegment(polygon, pointStride: 3 * sizeof(double)) is { } segment)
                 seams.Add(new ModelWeldSeamSegment(recordId, seamCode, segment));
         }
 
         if (referenceCount == 1 && reference is { } row && IsStraightReference(row.Body.Span))
-            weld.ReferenceSegment = ReadSegment(row, CoordinateCapacity * sizeof(double), sizeof(double));
+            weld.ReferenceSegment = ReadSegment(row, pointStride: sizeof(double));
         if (seams.Count > 0)
             weld.SeamSegments = seams.AsReadOnly();
         if (seams.Count == 0 && seen.Count == 1 && seen.Single() is > 0 and var pathId &&
@@ -105,12 +105,11 @@ internal static class WeldGeometryReader
             weld.SeamPath = new(pathId, 1, Array.AsReadOnly(path.Points));
         }
 
-        ModelWeldSegment? ReadSegment(TableRow row, int axisStride, int pointStride)
+        ModelWeldSegment? ReadSegment(TableRow row, int pointStride)
         {
             WeldFrame placement = frame ??= WeldFrame.Read(origin, coords, basis);
-            ModelVector3D start = placement.ToModelPoint(ReadLocalPoint(row, CoordinateOffset, axisStride), row.Offset + 1);
-            ModelVector3D end = placement.ToModelPoint(ReadLocalPoint(row, CoordinateOffset + pointStride, axisStride),
-                row.Offset + 1);
+            ModelVector3D start = placement.ToModelPoint(ReadLocalPoint(row, CoordinateOffset), row.Offset + 1);
+            ModelVector3D end = placement.ToModelPoint(ReadLocalPoint(row, CoordinateOffset + pointStride), row.Offset + 1);
             return start != end ? new ModelWeldSegment(start, end) : null;
         }
     }
@@ -118,9 +117,12 @@ internal static class WeldGeometryReader
     private static bool IsStraightReference(ReadOnlySpan<byte> body) =>
         Bytes.I32(body, 4) == 0 && Bytes.I32(body, 8) == 2 && Bytes.I32(body, 12) == StraightReferenceFormat;
 
-    private static ModelVector3D ReadLocalPoint(TableRow row, int offset, int axisStride) =>
-        new(ReadCoordinate(row, offset), ReadCoordinate(row, offset + axisStride),
+    private static ModelVector3D ReadLocalPoint(TableRow row, int offset)
+    {
+        const int axisStride = CoordinateCapacity * sizeof(double);
+        return new(ReadCoordinate(row, offset), ReadCoordinate(row, offset + axisStride),
             ReadCoordinate(row, offset + 2 * axisStride));
+    }
 
     private static double ReadCoordinate(TableRow row, int offset) =>
         RequireFinite(Bytes.F64(row.Body.Span, offset), row.Offset + 1 + offset);

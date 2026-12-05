@@ -618,11 +618,13 @@ public class ObjectModelTests
             BinaryPrimitives.WriteInt32LittleEndian(body[8..], 4);
             BinaryPrimitives.WriteInt32LittleEndian(body[12..], code);
             BinaryPrimitives.WriteDoubleLittleEndian(body[16..], from);
-            BinaryPrimitives.WriteDoubleLittleEndian(body[24..], 5);
-            BinaryPrimitives.WriteDoubleLittleEndian(body[32..], 7);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[24..], -0.25);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[32..], 0.5);
             BinaryPrimitives.WriteDoubleLittleEndian(body[40..], to);
-            BinaryPrimitives.WriteDoubleLittleEndian(body[48..], 11);
-            BinaryPrimitives.WriteDoubleLittleEndian(body[56..], 9);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[96..], 5);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[120..], 11);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[176..], 7);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[200..], 9);
         });
 
         static TableRow Link(int id) => MakeRow(60, body =>

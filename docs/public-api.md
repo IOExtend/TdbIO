@@ -800,7 +800,9 @@ table 43. It uses the weld origin in table 3 and the referenced axes in table 47
 millimetres. Native JSON exposes the endpoints in `referenceSegment`.
 
 `ModelWeld.SeamSegments` resolves the straight format of type-40001 relations in the
-same tables. It retains each span separately with the table-43 identifier and saved seam code. Native JSON includes
+same tables. Table 43 stores X, Y and Z in separate blocks. In this format the second point is three
+doubles after the first point within each block. The reader retains each span with its table 43
+identifier and saved seam code. Native JSON includes
 them in `seamSegments`. The scene draws the stored spans where available and uses the straight reference
 when no spans are available.
 
