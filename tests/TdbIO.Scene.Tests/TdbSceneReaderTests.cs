@@ -32,6 +32,82 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(67890, -1, 224, 42, 77)]
+    [InlineData(-1, 5, -1, 42, 128)]
+    [InlineData(67890, 5, 224, 224, 128)]
+    public void AppliesSavedOpacityAndColorInTeklaRuleOrder(int colorCode, int visibility, int red,
+        byte expectedRed, byte expectedAlpha)
+    {
+        var representation = ReadRepresentation(colorCode, visibility, red, 3);
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(), new() { ObjectRepresentation = representation });
+
+        var partColor = new RgbaColor(expectedRed, 18, 128, expectedAlpha);
+        Assert.All(result.Document.Materials, material => Assert.Equal(partColor, material.Color));
+        var bolt = Assert.Single(result.Document.Elements, element => element.SourceId == "bolt:201");
+        var instance = Assert.Single(result.Document.Instances, instance => instance.ElementId == bolt.Id);
+        Assert.Equal(partColor, instance.Color);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void HiddenRepresentationKeepsElementsWithoutDrawableGeometryEvenWithTransparentParts()
+    {
+        var representation = ReadRepresentation(-1, 0, -1, 10);
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(), new()
+        {
+            ObjectRepresentation = representation,
+            TransparentParts = true,
+        });
+
+        Assert.Contains(result.Document.Elements, element => element.Category == "Part");
+        Assert.Contains(result.Document.Elements, element => element.SourceId == "bolt:201");
+        Assert.Empty(result.Document.Instances);
+        Assert.Empty(result.Document.Geometries);
+        Assert.Equal(0, result.ElementsWithGeometry);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    private static ObjectRepresentationDocument ReadRepresentation(int color, int visibility, int red, int lowerVisibility)
+    {
+        string text = FormattableString.Invariant($$"""
+            REPRESENTATIONS
+            {
+            Version= 1.04
+            Count= 2
+            {{Row(color, visibility, red)}}
+            {{Row(12345, lowerVisibility, 42)}}
+            }
+            """);
+        return ObjectRepresentationDocument.Create(Encoding.ASCII.GetBytes(text), null);
+
+        static string Row(int color, int visibility, int red) => FormattableString.Invariant($$"""
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            All
+            {{color}}
+            {{visibility}}
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            {{red}}
+            {{(red == -1 ? -1 : 18)}}
+            {{(red == -1 ? -1 : 128)}}
+            }
+            """);
+    }
+
+    [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
     public void RespectsBoltInclusionAndSceneGeometryOptions(bool includeBolts, bool generateGeometry)

@@ -885,8 +885,8 @@ internal static class Cli
 
             var groups = new Dictionary<string, ObjectGroupDocument>(StringComparer.Ordinal);
             var groupFiles = LocalAttributes(cmd.Path, ".PObjGrp");
-            foreach (string groupName in document.Rules.Select(rule => rule.GroupName)
-                .Where(groupName => groupName != "All").Distinct(StringComparer.Ordinal))
+            foreach (string groupName in document.Rules.Where(rule => rule.VisibilityCode != -1 && rule.GroupName != "All")
+                .Select(rule => rule.GroupName).Distinct(StringComparer.Ordinal))
             {
                 string[] members = groupFiles[groupName].ToArray();
                 inputs.AddRange(members);

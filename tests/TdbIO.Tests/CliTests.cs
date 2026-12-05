@@ -1020,7 +1020,30 @@ public sealed class CliTests : IDisposable
             REPRESENTATIONS
             {
             Version= 1.04
-            Count= 2
+            Count= 3
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            Unavailable ignored group
+            112233
+            -1
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            255
+            0
+            0
+            }
             SECTION_UTILITY_LIMITS
             {
             0
@@ -1032,7 +1055,7 @@ public sealed class CliTests : IDisposable
             {
             Color group
             112233
-            10
+            3
             }
             SECTION_OBJECT_REP_BY_ATTRIBUTE
             {
@@ -1075,7 +1098,7 @@ public sealed class CliTests : IDisposable
         using var sceneJson = JsonDocument.Parse(scene.Out);
         Assert.Equal("Level", sceneJson.RootElement.GetProperty("Viewpoints")[0].GetProperty("Name").GetString());
         Assert.DoesNotContain("object representation", scene.Err);
-        Assert.Equal([42, 128, 200, 255], sceneJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")
+        Assert.Equal([42, 128, 200, 77], sceneJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")
             .EnumerateArray().Select(channel => channel.GetInt32()));
 
         string htmlOut = Path.Combine(_folder, "views.html");

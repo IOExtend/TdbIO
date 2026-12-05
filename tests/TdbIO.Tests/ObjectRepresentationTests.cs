@@ -56,6 +56,26 @@ public class ObjectRepresentationTests
     }
 
     [Theory]
+    [InlineData(-1, null)]
+    [InlineData(0, 0)]
+    [InlineData(1, 26)]
+    [InlineData(2, 51)]
+    [InlineData(3, 77)]
+    [InlineData(4, 102)]
+    [InlineData(5, 128)]
+    [InlineData(6, 153)]
+    [InlineData(7, 179)]
+    [InlineData(8, 204)]
+    [InlineData(9, 230)]
+    [InlineData(10, 255)]
+    [InlineData(11, null)]
+    public void ExposesNativeVisibilityAsOpacity(int visibility, int? opacity)
+    {
+        var rule = new ObjectRepresentationRule("All", -2, visibility, null, null, []);
+        Assert.Equal(opacity, (int?)rule.Opacity);
+    }
+
+    [Theory]
     [InlineData("Count= 1", "Count= 2")]
     [InlineData("Count= 1", "Count= -1")]
     [InlineData("1.03", "1.04")]

@@ -20,7 +20,7 @@ public sealed class ObjectRepresentationDocument : TdbDocument
     /// <summary>The saved format version.</summary>
     public string Version { get; }
 
-    /// <summary>The rules in file order. Earlier rules take precedence for settings they specify.</summary>
+    /// <summary>The rules in file order. Earlier matching rows with an explicit visibility take precedence.</summary>
     public IReadOnlyList<ObjectRepresentationRule> Rules { get; }
 
     internal static ObjectRepresentationDocument Create(byte[] data, Encoding? encoding)
@@ -34,12 +34,16 @@ public sealed class ObjectRepresentationDocument : TdbDocument
 /// <summary>A Tekla object representation row.</summary>
 /// <param name="GroupName">The stored group name with Tekla's space separators decoded.</param>
 /// <param name="ColorCode">The stored color code. The standard color-by-class code is -2.</param>
-/// <param name="VisibilityCode">The stored visibility code. The standard visible code is 10.</param>
+/// <param name="VisibilityCode">The stored visibility code. The value -1 keeps existing settings.</param>
 /// <param name="AttributeName">The saved color-by-attribute setting, or null when unset.</param>
 /// <param name="Rgb">The explicit custom color, if present.</param>
 /// <param name="UtilityLimits">The four stored analysis utility thresholds, in file order.</param>
 public sealed record ObjectRepresentationRule(string GroupName, int ColorCode, int VisibilityCode,
-    string? AttributeName, ObjectRepresentationRgb? Rgb, IReadOnlyList<double> UtilityLimits);
+    string? AttributeName, ObjectRepresentationRgb? Rgb, IReadOnlyList<double> UtilityLimits)
+{
+    /// <summary>The explicit opacity as an 8-bit alpha, or null for a non-explicit visibility code.</summary>
+    public byte? Opacity => VisibilityCode is >= 0 and <= 10 ? (byte)((VisibilityCode * 255 + 5) / 10) : null;
+}
 
 /// <summary>A custom object representation color with 8-bit RGB channels.</summary>
 /// <param name="Red">The red channel.</param>

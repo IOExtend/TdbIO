@@ -28,7 +28,7 @@ public sealed class TdbSceneOptions
     /// <summary>Optional saved DB1 grid planes whose plan axes are included in the scene.</summary>
     public IReadOnlyList<GridPlaneGeometry>? GridPlanes { get; set; }
 
-    /// <summary>Displays model parts at 50% opacity so their reinforcement is visible. Default is false.</summary>
+    /// <summary>Displays visible model parts at 50% opacity so their reinforcement is visible. Default is false.</summary>
     public bool TransparentParts { get; set; }
 
     /// <summary>

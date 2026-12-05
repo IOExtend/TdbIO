@@ -2,17 +2,25 @@ using IOScene;
 
 namespace TdbIO.Scene;
 
-internal static class ModelObjectAppearance
+internal readonly record struct ModelObjectAppearance(RgbaColor? Color, byte Opacity)
 {
-    internal static Func<ModelObject, RgbaColor?>? Read(TdbSceneOptions options, List<SceneDiagnostic> diagnostics)
+    internal RgbaColor? Apply(RgbaColor? fallback)
+    {
+        var color = Color ?? fallback;
+        return Opacity == 255 ? color : (color ?? new RgbaColor(200, 200, 200)) with { A = Opacity };
+    }
+
+    internal static Func<ModelObject, ModelObjectAppearance?>? Read(TdbSceneOptions options, List<SceneDiagnostic> diagnostics)
     {
         if (options.ObjectRepresentation is not { } document) return null;
 
-        var rules = new List<(Predicate<ModelObject>? Group, RgbaColor? Color)>();
+        var rules = new List<(Predicate<ModelObject>? Group, RgbaColor? Color, byte Opacity, bool KeepColor)>();
         foreach (var rule in document.Rules)
         {
-            // Only the standard visible value and explicit RGB or color-by-class are confirmed for this decoder.
-            if (rule.VisibilityCode != 10 || rule.AttributeName is not null || (rule.Rgb is null && rule.ColorCode != -2))
+            // Tekla ignores the whole row when its visibility is As is.
+            if (rule.VisibilityCode == -1) continue;
+            if (rule.Opacity is not byte opacity || rule.AttributeName is not null ||
+                (rule.Rgb is null && rule.ColorCode is not (-2 or -1)))
                 return Unsupported("The saved object representation contains unsupported color or visibility settings.");
 
             Predicate<ModelObject>? group = null;
@@ -24,17 +32,22 @@ internal static class ModelObjectAppearance
             }
 
             RgbaColor? color = rule.Rgb is { } rgb ? new RgbaColor(rgb.Red, rgb.Green, rgb.Blue) : null;
-            rules.Add((group, color));
+            rules.Add((group, color, opacity, color is null && rule.ColorCode == -1));
         }
 
         return item =>
         {
-            foreach (var (group, color) in rules)
-                if (group is null || group(item)) return color;
-            return null;
+            byte? opacity = null;
+            foreach (var rule in rules)
+            {
+                if (rule.Group is not null && !rule.Group(item)) continue;
+                opacity ??= rule.Opacity;
+                if (!rule.KeepColor) return new ModelObjectAppearance(rule.Color, opacity.Value);
+            }
+            return opacity is byte value ? new ModelObjectAppearance(null, value) : null;
         };
 
-        Func<ModelObject, RgbaColor?>? Unsupported(string message)
+        Func<ModelObject, ModelObjectAppearance?>? Unsupported(string message)
         {
             diagnostics.Add(new(SceneSeverity.Warning, "representation-unsupported", message));
             return null;

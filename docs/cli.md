@@ -45,7 +45,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, active base points and reference models with their saved source paths and revisions when available. |
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
-| `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity and keeps supported reinforcement opaque. |
+| `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity unless the saved representation hides them. Other objects retain their own opacity. |
 | `--grid-axes` | DB1 scene JSON and HTML export | Includes labeled straight grid axes at their saved base elevations. |
 | `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and hides native parts, bolt passages, welds and reinforcement when both saved switches for that type are off. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
@@ -66,9 +66,11 @@ produce warnings. Scene JSON carries the saved viewpoint cameras.
 
 When all named views share one representation, the export loads the matching
 `attributes/<name>.rep` and its local `.PObjGrp` files. Supported custom RGB and
-color-by-class rows apply throughout that export. The representation reader
-retains the stored visibility codes. Export supports the standard visible code.
-The explicit `--transparent-parts` option still sets part opacity.
+color-by-class rows apply throughout that export. Visibility codes from 0 to 10
+set the opacity from 0% to 100% in 10-point increments. Objects hidden by the
+representation retain their properties and have no drawable geometry. A row
+with visibility В«As isВ» is ignored. A row with color В«As isВ» can set opacity
+and let a lower matching row determine the color.
 
 ## Model history
 
