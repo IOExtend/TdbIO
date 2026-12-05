@@ -439,7 +439,7 @@ public static partial class TdbSceneReader
             bool AddSectionGeometry(SceneGeometry geometry)
             {
                 SectionEndFittings.Apply(geometry, part);
-                return AddSolidGeometry(geometry);
+                return AddSolidGeometry(geometry, applyContourCuts: true);
             }
 
             bool AddRectangularGeometry(SceneGeometry geometry)
@@ -458,11 +458,12 @@ public static partial class TdbSceneReader
                 return AddSolidGeometry(geometry, applyTaperedCuts: part.Subtype == 0);
             }
 
-            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false)
+            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false, bool applyContourCuts = false)
             {
                 if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
                     return false;
-                if (ConvexPrismCuts.ApplyFiniteTools(cut, part.GeometryOperations) is not { } clipped)
+                if (ConvexPrismCuts.ApplyFiniteTools(cut, part.GeometryOperations, options.ProfileCatalog, applyContourCuts)
+                    is not { } clipped)
                     return false;
                 cut = clipped;
                 if (applyTaperedCuts)

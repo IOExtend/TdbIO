@@ -1407,8 +1407,9 @@ that span both faces of a straight-edged centered plate. Parallel cuts use a pla
 wall edges when the inclined tools have disjoint swept bounds and the cut boundaries keep the same edge
 intersections through the thickness. If it cannot verify the correspondence, it applies the supported parallel cuts.
 The adapter uses the five planes of a supported triangular bevel tool to subtract its finite prism.
+For reconstructed straight catalog profiles it also subtracts supported convex plate-shaped tools with
+straight edges, using both saved face planes and all lateral planes. A tool can be thinner than the part.
 The mesh can contain holes and separate pieces. A fully consumed plate remains as an element with no mesh.
-Blind cuts and other model operations remain available as native data.
 After fitting a reconstructed straight section or building a reconstructed plate, the adapter applies the linked
 plane cuts (type 12). It clips the triangle mesh to the negative half-space of each plane in relationship order.
 The adapter closes the section with a face normal pointing toward the removed material and respects any holes

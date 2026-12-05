@@ -179,7 +179,8 @@ after fittings and horizontal cuts.
 Plane cuts on reconstructed plates, straight profiles and swept polybeams keep the side opposite the stored normal.
 The scene subtracts supported triangular type-39 bevel tools and draws the resulting sloped faces.
 They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
-Straight PL tools then subtract their finite rectangular solids from reconstructed meshes, including catalog I-sections.
+Straight PL tools then subtract their finite rectangular solids from reconstructed meshes.
+Reconstructed straight catalog profiles also support bounded convex plate-shaped cut operands with straight edges.
 On straight rectangular parts, the exporter then applies centered PRMD tools whose end sections open entirely
 within one planar face. The pocket must avoid other faces and other supported pockets.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.

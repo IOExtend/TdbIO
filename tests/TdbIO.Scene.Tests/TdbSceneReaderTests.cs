@@ -393,8 +393,10 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
-    [Fact]
-    public void AppliesAdjacentStraightPlCutsToACatalogISection()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AppliesAdjacentFinitePlCutsToACatalogISection(bool contour)
     {
         const string name = "SECTION";
         using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
@@ -408,13 +410,28 @@ public sealed partial class TdbSceneReaderTests
         double original = ClosedVolume(Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries));
         Assert.Single(model.Parts).GeometryOperations =
         [
-            StraightPlCutter(1, 800, 95, 110, 0, new(65, 40), new(0, 0, -32.5, 20)),
-            StraightPlCutter(2, 800, 95, 110, 0, new(65, 40), new(0, 0, 32.5, 20)),
+            Tool(1, -32.5),
+            Tool(2, 32.5),
         ];
 
         var result = TdbSceneReader.Read(model, options);
         Assert.Equal(1, result.CatalogISectionCount);
         Assert.Equal(original - 40 * 5 * 100 / 1e9, ClosedVolume(Assert.Single(result.Document.Geometries)), 10);
+
+        ModelPartGeometryOperation Tool(int id, double z)
+        {
+            if (!contour)
+                return StraightPlCutter(id, 800, 95, 110, 0, new(65, 40), new(0, 0, z, 20));
+
+            ModelVector3D[] near =
+            [
+                new(800, 95, z - 32.5), new(840, 95, z - 32.5),
+                new(840, 95, z + 32.5), new(800, 95, z + 32.5),
+            ];
+            var plate = new ModelPlateGeometry(15, new(0, 1, 0), near, near.Select(p => p with { Y = 110 }).ToArray());
+            var tool = SinglePartModel("PL15", null, null, plate: plate, type: 11, subtypeOverride: 1);
+            return new(new(id, 11, 0, 0, "", 0), Assert.Single(tool.Parts));
+        }
     }
 
     [Theory]

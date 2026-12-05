@@ -28,13 +28,17 @@ internal static class ConvexPrismCuts
         return Apply(mesh, cutters, bounded: false);
     }
 
-    internal static SceneGeometry? ApplyFiniteTools(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations)
+    internal static SceneGeometry? ApplyFiniteTools(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
+        ProfileCatalogDocument? catalog, bool includeContourTools)
     {
         if (operations.Count == 0) return mesh;
         var cutters = new List<CutPlane[]>();
         foreach (var operation in operations)
         {
-            if (operation.ResolveFiniteCutPrismGeometry() is not { } prism)
+            var tool = operation.ResolveFiniteCutPrismGeometry();
+            if (tool is null && includeContourTools)
+                tool = operation.ResolveContourCutGeometry(catalog)?.ResolveConvexPrismGeometry();
+            if (tool is not { } prism)
                 continue;
             CutPlane[] planes = [.. prism.SidePlanes.Select(ToCutPlane), ToCutPlane(prism.StartPlane), ToCutPlane(prism.EndPlane)];
             if (!planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
