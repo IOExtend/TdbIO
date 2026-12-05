@@ -8,13 +8,13 @@ namespace TdbIO;
 /// <param name="ParentId">The parent object identifier (<c>kuuluu</c>).</param>
 /// <param name="AssemblyId">The assembly identifier the object belongs to.</param>
 /// <param name="Guid">The 128-bit RFC 4122 GUID of the object.</param>
-/// <param name="Type">The object type code (e.g. 1 for part, 2 for assembly).</param>
+/// <param name="Type">The stored database object type code (e.g. 2 for part, 9 for fitting or 12 for plane cut).</param>
 /// <param name="Subtype">The object subtype code.</param>
 /// <param name="ExternalType">The external type GUID.</param>
 /// <param name="Mask1">The first mask word.</param>
 /// <param name="Mask2">The second mask word.</param>
 /// <param name="ObjFlag">The object status flags.</param>
-/// <param name="OwnerId">The owner identifier.</param>
+/// <param name="OwnerId">The stored owner identifier. Owners are in <see cref="Db1Document.ReadOwnerRecords"/>.</param>
 /// <param name="PrivilegeId">The privilege or access control identifier.</param>
 public readonly record struct ObjectRow(
     int Id,
@@ -150,11 +150,11 @@ public readonly record struct CoordsysRow(int Id, int AttrId, double X, double Y
 /// <summary>Decoded row of table 10 (<c>part</c>, size 64): part reference points and local coordinate system.</summary>
 /// <param name="Id">The part identifier (primary key).</param>
 /// <param name="PartAttrId">The attribute identifier in table 44 (<c>part_attr</c>).</param>
-/// <param name="PositioningAttrId">The positioning attribute identifier.</param>
+/// <param name="PositioningAttrId">The positioning identifier in table 119 (<see cref="PositioningRow"/>).</param>
 /// <param name="StartPointId">The start point identifier in table 13 (<c>point</c>).</param>
 /// <param name="EndPointId">The end point identifier in table 13 (<c>point</c>).</param>
-/// <param name="GeometryTreeRootId">The geometry tree root node identifier.</param>
-/// <param name="CoordsysAttrId">The coordinate system attribute identifier.</param>
+/// <param name="GeometryTreeRootId">The root node identifier in table 127 (<see cref="PartGeometryNodeRow"/>).</param>
+/// <param name="CoordsysAttrId">The direction row identifier in table 47 (<see cref="CoordsysAxesRow"/>).</param>
 /// <param name="Reserved">Reserved integer field.</param>
 /// <param name="CoordsysX">Local coordinate system origin X.</param>
 /// <param name="CoordsysY">Local coordinate system origin Y.</param>
@@ -366,9 +366,9 @@ public readonly record struct DrawingRow(
 /// <param name="Id">The numeric attribute row identifier (primary key).</param>
 /// <param name="AttrId">Identifier of the attribute value in table 48 (<c>numattr_attr</c>).</param>
 /// <param name="FatherId">Identifier of the object owning the attribute.</param>
-/// <param name="OwnerId">Attribute owner identifier.</param>
+/// <param name="OwnerId">The stored attribute owner identifier. Owners are in <see cref="Db1Document.ReadOwnerRecords"/>.</param>
 /// <param name="Flags">Attribute flags.</param>
-/// <param name="NameId">Identifier of the attribute name.</param>
+/// <param name="NameId">The stored 32-bit attribute name hash, read as a signed integer.</param>
 public readonly record struct NumAttrRow(int Id, int AttrId, int FatherId, int OwnerId, int Flags, int NameId)
 {
     /// <summary>The expected row body size in bytes: 24.</summary>
@@ -399,9 +399,9 @@ public readonly record struct NumAttrRow(int Id, int AttrId, int FatherId, int O
 /// <param name="Id">The string attribute row identifier (primary key).</param>
 /// <param name="AttrId">Identifier of the attribute value in table 49 (<c>strattr_attr</c>).</param>
 /// <param name="FatherId">Identifier of the object owning the attribute.</param>
-/// <param name="OwnerId">Attribute owner identifier.</param>
+/// <param name="OwnerId">The stored attribute owner identifier. Owners are in <see cref="Db1Document.ReadOwnerRecords"/>.</param>
 /// <param name="Flags">Attribute flags.</param>
-/// <param name="NameId">Identifier of the attribute name.</param>
+/// <param name="NameId">The stored 32-bit attribute name hash, read as a signed integer.</param>
 public readonly record struct StrAttrRow(int Id, int AttrId, int FatherId, int OwnerId, int Flags, int NameId)
 {
     /// <summary>The expected row body size in bytes: 24.</summary>
@@ -653,7 +653,7 @@ public readonly record struct StringPoolRow(int Id, int NextId, int HashId, int 
 /// <param name="Id">The numbering identifier (primary key).</param>
 /// <param name="SeriesId">Numbering series identifier.</param>
 /// <param name="StartNumber">Start number of the numbering series.</param>
-/// <param name="FPos">Fabrication position number.</param>
+/// <param name="FPos">The stored one-based position within the numbering series.</param>
 /// <param name="MultiFPos">Multi-position number.</param>
 /// <param name="Prefix">Part mark prefix string.</param>
 public readonly record struct PartNumberingRow(int Id, int SeriesId, int StartNumber, int FPos, int MultiFPos, string Prefix)
@@ -745,10 +745,44 @@ public readonly record struct AssemblyNumberingRow(
     public static AssemblyNumberingRow Decode(TableRow row) => Decode(row.Body.Span, row.Text?.Encoding, row.Text?.CodePage);
 }
 
+/// <summary>Decoded row of table 96 (size 44): reinforcement numbering.</summary>
+/// <param name="Id">The numbering entry identifier.</param>
+/// <param name="Field4">The stored value at offset 4.</param>
+/// <param name="PositionNumber">The position number within the series.</param>
+/// <param name="StartNumber">The start number of the series.</param>
+/// <param name="Prefix">The stored numbering prefix.</param>
+public readonly record struct ReinforcementNumberingRow(int Id, int Field4, int PositionNumber, int StartNumber, string Prefix)
+{
+    /// <summary>The expected size of the row body, in bytes.</summary>
+    public const int ExpectedRowSize = 44;
+
+    /// <summary>The table key in model database sections.</summary>
+    public const int TableKey = 96;
+
+    /// <summary>Decodes a row body, optionally using the given text encoding.</summary>
+    public static ReinforcementNumberingRow Decode(ReadOnlySpan<byte> body, Encoding? textEncoding = null) =>
+        Decode(body, textEncoding, null);
+
+    private static ReinforcementNumberingRow Decode(ReadOnlySpan<byte> body, Encoding? textEncoding, int? codePage)
+    {
+        if (body.Length < ExpectedRowSize)
+            throw new ArgumentException($"Row body length {body.Length} is smaller than expected size {ExpectedRowSize}.", nameof(body));
+        return new(
+            Bytes.I32(body, 0),
+            Bytes.I32(body, 4),
+            Bytes.I32(body, 8),
+            Bytes.I32(body, 12),
+            Bytes.Text(body, 16, 28, textEncoding, codePage));
+    }
+
+    /// <summary>Decodes a row using the text encoding of the source document.</summary>
+    public static ReinforcementNumberingRow Decode(TableRow row) => Decode(row.Body.Span, row.Text?.Encoding, row.Text?.CodePage);
+}
+
 /// <summary>Decoded row of table 105 (<c>object_numbering</c>, size 12): object numbering association.</summary>
 /// <param name="Id">The object identifier (primary key).</param>
-/// <param name="NumberId">Numbering entry identifier.</param>
-/// <param name="NumberingGroup">Numbering group code.</param>
+/// <param name="NumberId">The raw value at offset 4, exposed as <see cref="Field4"/>.</param>
+/// <param name="NumberingGroup">The raw value at offset 8, exposed as <see cref="NumberingEntryId"/>.</param>
 public readonly record struct ObjectNumberingRow(int Id, int NumberId, int NumberingGroup)
 {
     /// <summary>The expected row body size in bytes: 12.</summary>
@@ -756,6 +790,12 @@ public readonly record struct ObjectNumberingRow(int Id, int NumberId, int Numbe
 
     /// <summary>The table key in model database sections: 105.</summary>
     public const int TableKey = 105;
+
+    /// <summary>The stored value at offset 4.</summary>
+    public int Field4 => NumberId;
+
+    /// <summary>The numbering record ID at offset 8.</summary>
+    public int NumberingEntryId => NumberingGroup;
 
     /// <summary>Decodes a row body into an <see cref="ObjectNumberingRow"/>.</summary>
     public static ObjectNumberingRow Decode(ReadOnlySpan<byte> body)
@@ -774,11 +814,11 @@ public readonly record struct ObjectNumberingRow(int Id, int NumberId, int Numbe
 
 /// <summary>Decoded row of table 107 (<c>bolt</c>, size 24): bolt group definition and reference points.</summary>
 /// <param name="Id">The bolt object identifier (primary key).</param>
-/// <param name="BoltAttrId">Identifier in table 108 (<c>bolt_attr</c>).</param>
-/// <param name="PositioningAttrId">Positioning attribute identifier.</param>
+/// <param name="BoltAttrId">The identifier in table 108 (<see cref="BoltAttrRow"/>).</param>
+/// <param name="PositioningAttrId">The positioning identifier in table 119 (<see cref="PositioningRow"/>).</param>
 /// <param name="FirstPointId">First reference point identifier in table 13 (<c>point</c>).</param>
 /// <param name="SecondPointId">Second reference point identifier in table 13 (<c>point</c>).</param>
-/// <param name="PolygonId">Polygon shape identifier.</param>
+/// <param name="PolygonId">The stored point list identifier in table 36.</param>
 public readonly record struct BoltRow(int Id, int BoltAttrId, int PositioningAttrId, int FirstPointId, int SecondPointId, int PolygonId)
 {
     /// <summary>The expected row body size in bytes: 24.</summary>
@@ -807,10 +847,10 @@ public readonly record struct BoltRow(int Id, int BoltAttrId, int PositioningAtt
 
 /// <summary>Decoded row of table 132 (<c>object_modification</c>, size 20): object modification timestamp and dependency.</summary>
 /// <param name="ModificationId">The modification event identifier (primary key).</param>
-/// <param name="Id">The object identifier that was modified.</param>
+/// <param name="Id">The stored object identifier or the sentinel value in initialization events.</param>
 /// <param name="ModType">The modification type code.</param>
-/// <param name="DependencyId">The dependency object identifier.</param>
-/// <param name="ModTime">The modification timestamp identifier.</param>
+/// <param name="DependencyId">The stored dependency identifier. Its target table depends on the type code.</param>
+/// <param name="ModTime">The stored time reference at byte 16.</param>
 public readonly record struct ObjectModificationRow(int ModificationId, int Id, int ModType, int DependencyId, int ModTime)
 {
     /// <summary>The expected row body size in bytes: 20.</summary>
@@ -914,7 +954,7 @@ public readonly record struct ObjectPhaseRow(int ObjectId, int PhaseNumber)
 /// <param name="IntPoint2X">Second intermediate coordinate X.</param>
 /// <param name="IntPoint2Y">Second intermediate coordinate Y.</param>
 /// <param name="IntPoint2Z">Second intermediate coordinate Z.</param>
-/// <param name="NumHoles">Number of holes in the pattern.</param>
+/// <param name="NumHoles">The count of hole boundary records in table 140.</param>
 public readonly record struct BoltHolePointsRow(
     int BoltId,
     double IntPoint1X,

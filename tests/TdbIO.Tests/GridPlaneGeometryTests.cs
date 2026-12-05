@@ -1,0 +1,181 @@
+using Xunit;
+using static TdbIO.Tests.Synthetic;
+
+namespace TdbIO.Tests;
+
+public sealed class GridPlaneGeometryTests
+{
+    [Fact]
+    public void ResolvesThePlaneOriginAndBothDirectionsFromActiveRows()
+    {
+        var document = Open(
+            Origins(Row(CoordinateSystem(81, 250)), Row(CoordinateSystem(81, 400), 0x0C)),
+            Axes(Row(Direction(400)), Row(Direction(250, -0.8)), Row(Direction(250), 0x0C)));
+
+        GridPlaneGeometry plane = Assert.Single(document.ReadGridPlaneGeometry());
+        Assert.Equal(81, plane.Id);
+        Assert.Equal("X1", plane.Label);
+        Assert.Equal(new CoordsysRow(81, 250, 4.5, -12, 7, 20), plane.CoordinateSystem);
+        Assert.Equal(new CoordsysAxesRow(250, new(-0.8, 0.6, 0), new(0, 0, 1)), plane.Axes);
+        Assert.Null(plane.SecondLength);
+        Assert.Equal(3, document.ReadTables()[2].AsCoordsysAxes().Count);
+    }
+
+    [Fact]
+    public void ReadsTheSecondLengthFromTheActivePlaneExtentRow()
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250))),
+            Extents(Row(Extent(81, 30), 0x0C), Row(Extent(81, 48))));
+
+        Assert.Equal(48, Assert.Single(document.ReadGridPlaneGeometry()).SecondLength);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.PositiveInfinity)]
+    public void InvalidSecondLengthReportsTheExtentFieldOffset(double length)
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250))), Extents(Row(Extent(81, length))));
+
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadGridPlaneGeometry());
+        Assert.Equal(document.ReadTables()[3].Rows[0].Offset + 265, error.Data["Offset"]);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void MissingOrAmbiguousCoordinatesReportTheReferenceOffset(bool isDirection, bool duplicate)
+    {
+        var origin = Row(CoordinateSystem(81, 250));
+        var axes = Row(Direction(250));
+        var document = isDirection
+            ? Open(Origins(origin), duplicate ? Axes(axes, axes) : Axes())
+            : Open(duplicate ? Origins(origin, origin) : Origins(), Axes(axes));
+        var sections = document.ReadTables();
+        long offset = isDirection ? sections[1].Rows[0].Offset + 5 : sections[3].Rows[0].Offset + 1;
+
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadGridPlaneGeometry());
+        Assert.Equal(offset, error.Data["Offset"]);
+        Assert.Contains(duplicate ? "ambiguous" : "no coordinate system", error.Message);
+    }
+
+    [Fact]
+    public void NonFiniteDirectionReportsTheComponentOffset()
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250, double.NaN))));
+
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadGridPlaneGeometry());
+        Assert.Equal(document.ReadTables()[2].Rows[0].Offset + 1, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void NoGridLabelsReturnsNoPlaneGeometry()
+    {
+        var document = Db1Document.Create(Db1TablesPayload(Db1Section(null, 4, [1]), Origins(), Axes()));
+        Assert.Empty(document.ReadGridPlaneGeometry());
+    }
+
+    [Fact]
+    public void IntersectsAVerticalPlaneInATranslatedView()
+    {
+        var view = new DrawingViewCoordinateSystem(new(1, 2, 3), new(2, 2, 3), new(1, 3, 3));
+        var plane = Plane(5, 0, 0, new(0, 1, 0), new(0, 0, 1));
+
+        Assert.Equal(new DrawingLineSegment(new(4, -3), new(4, 2)),
+            plane.IntersectView(view, new DrawingPlanarBounds(0, 6, -3, 2)));
+        Assert.Null(plane.IntersectView(view, new DrawingPlanarBounds(0, 3, -3, 2)));
+    }
+
+    [Fact]
+    public void ClipsAnObliqueIntersectionAndPreservesCornerTangency()
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var bounds = new DrawingPlanarBounds(0, 3, 0, 2);
+        var diagonal = Plane(0, 4, 0, new(1, -1, 0), new(0, 0, 1));
+        var tangent = Plane(0, 0, 0, new(1, -1, 0), new(0, 0, 1));
+
+        Assert.Equal(new DrawingLineSegment(new(2, 2), new(3, 1)), diagonal.IntersectView(view, bounds));
+        Assert.Equal(new DrawingLineSegment(default, default), tangent.IntersectView(view, bounds));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void ParallelPlanesHaveNoUniqueIntersection(double z)
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var plane = Plane(0, 0, z, new(1, 0, 0), new(0, 1, 0));
+
+        Assert.Null(plane.IntersectView(view, new DrawingPlanarBounds(-1, 1, -1, 1)));
+    }
+
+    [Fact]
+    public void ReversedClippingBoundsAreRejected()
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var plane = Plane(0, 0, 0, new(1, 0, 0), new(0, 0, 1));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => plane.IntersectView(view, new DrawingPlanarBounds(3, 2, 0, 1)));
+    }
+
+    [Fact]
+    public void ClipsToBothSavedSpansAndTheView()
+    {
+        var view = new DrawingViewCoordinateSystem(default, new(1, 0, 0), new(0, 1, 0));
+        var bounds = new DrawingPlanarBounds(0, 10, -5, 3);
+        var plane = Plane(4, 2, -1, new(0, 1, 0), new(0, 0, 1));
+        plane = plane with { CoordinateSystem = plane.CoordinateSystem with { Length = 2 }, SecondLength = 3 };
+
+        Assert.Equal(new DrawingLineSegment(new(4, -5), new(4, 3)), plane.IntersectView(view, bounds));
+        Assert.Equal(new DrawingLineSegment(new(4, 2), new(4, 3)), plane.IntersectFiniteView(view, bounds));
+        Assert.Null((plane with { SecondLength = 0.5 }).IntersectFiniteView(view, bounds));
+        Assert.Throws<InvalidOperationException>(() => (plane with { SecondLength = null }).IntersectFiniteView(view, bounds));
+    }
+
+    [Fact]
+    public void ClipsFiniteGeometryInAnObliquePlaneBasis()
+    {
+        var view = new DrawingViewCoordinateSystem(new(0, 0, 3), new(1, 0, 3), new(0, 1, 3));
+        var bounds = new DrawingPlanarBounds(-5, 5, -5, 5);
+        var plane = Plane(0, 0, 0, new(1, 0, 1), new(0, 1, 1));
+        plane = plane with { CoordinateSystem = plane.CoordinateSystem with { Length = 2 }, SecondLength = 2 };
+
+        var line = Assert.IsType<DrawingLineSegment>(plane.IntersectFiniteView(view, bounds));
+        Assert.Equal(1, line.Start.X, 12);
+        Assert.Equal(2, line.Start.Y, 12);
+        Assert.Equal(2, line.End.X, 12);
+        Assert.Equal(1, line.End.Y, 12);
+    }
+
+    private static GridPlaneGeometry Plane(double x, double y, double z, ModelVector3D first, ModelVector3D second) =>
+        new(81, "X1", new CoordsysRow(81, 250, x, y, z, 20), new CoordsysAxesRow(250, first, second));
+
+    private static Db1Document Open(byte[] origins, byte[] axes, byte[]? extents = null)
+    {
+        byte[] unkeyed = Db1Section(null, 4, [1]);
+        byte[] labels = Db1Section(139, 100, [1], Row(Concat(Le32(81), Ascii("X1"), new byte[94])));
+        return Db1Document.Create(Db1TablesPayload(extents is null
+            ? [unkeyed, origins, axes, labels]
+            : [unkeyed, origins, axes, extents, labels]));
+    }
+
+    private static byte[] Origins(params (byte Marker, byte[] Body, int A, int B)[] rows) => Db1Section(3, 40, [1], rows);
+
+    private static byte[] Axes(params (byte Marker, byte[] Body, int A, int B)[] rows) => Db1Section(47, 52, [1], rows);
+
+    private static byte[] Extents(params (byte Marker, byte[] Body, int A, int B)[] rows) => Db1Section(138, 276, [1], rows);
+
+    private static byte[] Extent(uint id, double length) => Concat(Le32(id), new byte[260], Double(length), new byte[4]);
+
+    private static (byte Marker, byte[] Body, int A, int B) Row(byte[] body, byte marker = 4) => (marker, body, 1, 2);
+
+    private static byte[] CoordinateSystem(uint id, uint attrId) =>
+        Concat(Le32(id), Le32(attrId), Double(4.5), Double(-12), Double(7), Double(20));
+
+    private static byte[] Direction(uint id, double x = 0.8) =>
+        Concat(Double(x), Double(0.6), Double(0), Double(0), Double(0), Double(1), Le32(id));
+
+    private static byte[] Double(double value) => Le64(BitConverter.DoubleToUInt64Bits(value));
+}

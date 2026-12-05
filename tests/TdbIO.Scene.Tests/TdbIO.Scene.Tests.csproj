@@ -14,15 +14,25 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="IOViewer" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TdbIO\TdbIO.csproj" />
     <ProjectReference Include="..\..\src\TdbIO.Scene\TdbIO.Scene.csproj" />
-    <ProjectReference Include="..\..\src\TdbIO.Cli\TdbIO.Cli.csproj" />
     <Compile Include="..\TdbIO.Tests\Synthetic.cs" Link="Synthetic.cs" />
     <Compile Include="..\TdbIO.Tests\Synthetic.Container.cs" Link="Synthetic.Container.cs" />
+    <Compile Include="..\TdbIO.Tests\Synthetic.Tables.cs" Link="Synthetic.Tables.cs" />
+    <Compile Include="..\TdbIO.Tests\Synthetic.TrimBim.cs" Link="Synthetic.TrimBim.cs" />
+    <Compile Include="..\TdbIO.Tests\Synthetic.ReferenceScene.cs" Link="Synthetic.ReferenceScene.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildNativeCoreOnly)' != 'true'">
+    <ProjectReference Include="..\..\src\TdbIO.Cli\TdbIO.Cli.csproj" />
+    <PackageReference Include="IOViewer" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(BuildNativeCoreOnly)' == 'true'">
+    <Compile Remove="TdbSceneReaderTests.ExportConsumers.cs" />
   </ItemGroup>
 
 </Project>

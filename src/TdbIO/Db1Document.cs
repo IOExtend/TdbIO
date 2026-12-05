@@ -9,6 +9,7 @@ public sealed partial class Db1Document : TdbDocument
 {
     private readonly byte[] _payload;
     private readonly Encoding? _textEncoding;
+    private readonly long? _idMapEnd;
 
     private Db1Document(byte[] payload, string version, Guid modelGuid, IdMap? idMap, IReadOnlyList<string> warnings,
         Encoding? textEncoding)
@@ -16,6 +17,7 @@ public sealed partial class Db1Document : TdbDocument
     {
         _payload = payload;
         _textEncoding = textEncoding;
+        _idMapEnd = idMap?.End;
         Version = version;
         ModelGuid = modelGuid;
         IdMapField65 = idMap?.Field65;
@@ -42,6 +44,15 @@ public sealed partial class Db1Document : TdbDocument
 
     /// <summary>The whole unpacked file, header included. Offsets in this library refer to it.</summary>
     public ReadOnlyMemory<byte> Payload => _payload;
+
+    /// <summary>Reads the TimeId counter steps and trailing sequence numbers stored after the id map.</summary>
+    /// <returns>The index in file order, or null for a file without a readable id map or table area.</returns>
+    /// <exception cref="InvalidDataException">The transaction index or its boundary with the table area is malformed.</exception>
+    public Db1TransactionIndex? ReadTransactionIndex() =>
+        _idMapEnd is not long end || end + sizeof(uint) == _payload.Length ||
+        SectionWalker.HoldsOnlyTextSections(_payload)
+            ? null
+            : Db1TransactionIndexReader.Read(_payload, end, IdMap!.Count);
 
     /// <summary>Reads every section of 54-byte text rows and joins the rows into chains. The sections are read again on
     /// each call.</summary>

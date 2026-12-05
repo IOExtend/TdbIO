@@ -3,20 +3,29 @@
 </p>
 
 TdbIO is a .NET library and command line tool that reads Tekla Structures files directly from disk, without Tekla
-Structures: model databases (`.db1`, `.db2` and their `.bak` copies), DBV@ files, id range and GUID map files,
-`history.db`, DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
+Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawings (`.dg`),
+drawing snapshots (`.dg.dpm`), drawing layouts (`.lay`), shape definitions and geometries (`.xml`, `.tez`), DBV@ files, id range and GUID map files,
+`history.db`, version 10 profile catalogs (`profdb.bin`), DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`)
+and reports (`.xsr`).
 
 ## What it does
 
 - Tells the kind of a file from its content and opens it as a typed, read-only document.
 - Unpacks the gzip wrapper of model files and checks it (size, CRC-32), with a cap on the unpacked size.
 - Reads the header of model databases, the id map, the text chains and the date of each save stamp.
+- Reads revisions and linked object actions from a saved main `history.db` file.
+- Reads the header, identifiers, size and named properties of version 9.52 drawing files. Drawing sections
+  are also available as raw rows.
 - Walks the table sections of model databases and DBV@ files to the last byte. Rows are given as raw bytes, and the
   rows of the most used tables of a model database also as typed values.
-- Builds a read-only object model of a model database: parts, assemblies, bolts, welds, their points and attributes.
+- Builds a read-only object model of parts, assemblies, bolts and welds, and reads reinforcement identities, numbering and host links.
 - Writes the object model as JSON, or as IFC (IFC2x3 and IFC4) with each part approximated by a box.
 - Turns the object model into an IOScene scene document in metres (`TdbIO.Scene`), which the command line tool also
   writes as a standalone HTML viewer.
+- Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.
+- Reads stored layout options and frame records in version 9.52.
+- Reads the version 10 profile catalog name index and preserves the raw sections.
+- Reads shape catalog definitions and polygon meshes, including face holes and explicit edges, and exposes item shape GUIDs in the model.
 - Reads DSTV NC parts, the block tree of templates and the pages of reports.
 - Gives every value whose meaning is not known as stored, and reports values that differ from what is expected as
   warnings instead of failing.
@@ -93,6 +102,12 @@ section	headId	rows	length	stamp	savedAt	text
 0	10	2	42	true	2026-02-01T10:20:30	-
 ```
 
+Read revisions and linked object actions from the saved history database:
+
+```sh
+tdbio history history.db --json
+```
+
 Read a DSTV NC file, a template or a report:
 
 ```sh
@@ -107,14 +122,28 @@ Export decoded Tekla model objects to JSON, Industry Foundation Classes (IFC) or
 # Export to Tekla object model JSON
 tdbio export model.db1 model.json
 
+# Include saved project information, phases, base points and reference models
+tdbio export model.db1 model.json --project-metadata
+
 # Export to neutral IOScene JSON
 tdbio export model.db1 model.scene.json --scene-json
+
+# Include saved external reference caches, or select visibility from one settings file
+tdbio export model.db1 model.scene.json --reference-models
+tdbio export model.db1 model.html --reference-visibility xs_user.name
+
+# Export TrimBIM objects, properties and geometry
+tdbio export reference.trb reference.scene.json --scene-json
+tdbio export reference.trb reference.html
 
 # Export to IFC (IFC2x3 / IFC4)
 tdbio export model.db1 model.ifc
 
 # Generate an interactive 3D WebGL HTML viewer that works offline
 tdbio export model.db1 viewer.html
+
+# Export the views and drawing commands of a snapshot
+tdbio export sheet.dg.dpm sheet.json
 ```
 
 Every command takes `--json` to write one JSON object instead of text. Warnings go to standard error and do not change
@@ -189,15 +218,18 @@ file name.
 | Files | Kind | Read | Given raw, not decoded |
 | --- | --- | --- | --- |
 | `.db1`, `xslib.db1` and their `.bak` copies | `Db1` | Header (version, model GUID), id map, text sections and chains, save stamp dates, table sections and rows, typed rows of the most used tables, the object model (`ReadModel`) | Rows of the other tables, the meaning of section keys, descriptor words and of the two numbers after each row, the id map values, the bytes before the first table section, text bytes from 0x80 |
-| `.db2`, `xslib.db2` and their `.bak` copies | `Db2` | Header, records with key, row count and row size | Row content |
+| `.db2`, `xslib.db2` and their `.bak` copies | `Db2` | Header, records and numbering series labels | Row bytes and the stored series words |
 | DBV@ files (gzip data that unpacks to `DBV@`) | `Dbv` | Name, GUID records, number lists, `C9` records, table sections and rows | Most numbers, row bodies |
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
-| `history.db` | `History` | Page size, page count, length | The database content |
-| `.nc1` (DSTV NC) | `Nc1` | Header fields, blocks, `AK` and `BO` lines | Lines of other blocks, the meaning of number suffixes |
+| TrimBIM caches (`.trb`, TRB8) | `TrimBim` | Source object GUIDs, names, classes, descriptions, placements, relationships and geometry | Original cache bytes |
+| `history.db` | `History` | Header, revisions and linked object actions | Stored times, action codes and time GUIDs |
+| `.nc1` (DSTV NC) | `Nc1` | Header fields, geometry, manufacturing data, information entries and comments | Original lines for all blocks, including unrecognized codes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
-| Drawing files | `Drawing` | Recognised only | Opening one throws `NotSupportedException` |
+| Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
+| Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
+| Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, views, ordered graphic commands and native JSON |
 
 Values that differ from the ones always seen are kept and reported in `Warnings`.
 
@@ -205,18 +237,19 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 
 - Version 0.2.0 is a preview. The API can change before 1.0.
 - Reading only. There is no support for writing or changing files.
-- Rows are decoded into typed values only for the most used tables of a model database. `.db2` rows and the rows of the
-  other tables are given as raw bytes with their offsets. The meaning of section keys, of descriptor words and of the
-  two numbers after each row is not established from the files.
-- Part geometry is not decoded from the file. The IFC output and the scene adapter draw each straight part as a box
-  between its start and end point, with the width and height estimated from the profile name (150 mm × 150 mm when the
-  name gives none). These meshes are not Tekla solids and are not made for clash detection or exact measurement.
+- Typed rows cover the most used tables of a model database and known `.db2` numbering series. All rows also expose
+  their original bytes and offsets. Many section keys, descriptor words and row stamps still have unknown meanings.
+- The legacy IFC output uses rectangular proxies for straight parts. The scene adapter reconstructs supported
+  sections, shapes and cuts and reports parts with approximate or missing geometry. See the
+  [scene adapter API](docs/public-api.md#scene-adapter) for the supported geometry.
 - The text chains of model databases are given as bytes. The text values of decoded rows are single-byte in the code
   page of the system that saved the model. A value is read as ASCII or UTF-8 when its bytes are; the other values are
   read in code page 1251 or 1252, chosen once for the whole file. `TdbReadOptions.TextEncoding` (`--encoding` of the
   command line tool) sets the encoding instead. The choice between the two pages cannot tell Cyrillic from Latin letters
   with diacritics, so give the encoding for a model saved with a Western European page.
-- Drawing files are recognised but not read. Of `history.db` only the header is read.
+- See the [drawing API](docs/public-api.md#drawing-files) for the supported drawing properties.
+- The history reader uses a snapshot of the main SQLite file with the known Tekla schema. Journals and write-ahead
+  logs are outside this snapshot.
 - Only gzip data with one member, header flags 0 and nothing after the trailer is accepted.
 - Templates and reports in UTF-16 are not supported. DSTV NC files must be ASCII with CR LF line breaks.
 - A file is read into memory whole. The unpacked size is capped at 1 GiB by default (`TdbReadOptions.MaxUnpackedLength`);

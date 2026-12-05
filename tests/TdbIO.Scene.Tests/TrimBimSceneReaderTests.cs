@@ -1,0 +1,253 @@
+using IOScene;
+using TdbIO.Tests;
+using Xunit;
+
+namespace TdbIO.Scene.Tests;
+
+public sealed class TrimBimSceneReaderTests
+{
+    [Fact]
+    public void ShowsSavedImportMetadataAndNamesTheSceneProducer()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimImportPayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "import.trb");
+        Assert.Empty(result.Diagnostics);
+        var root = Assert.Single(result.Document.Elements);
+        Assert.StartsWith("TdbIO.Scene ", Assert.Single(result.Document.Models).Producer);
+        var set = Assert.Single(result.Document.PropertySets);
+        Assert.Equal(set.Id, Assert.Single(root.PropertySetIds));
+        Assert.Equal("Import metadata", set.Name);
+        Assert.Equal(4, set.Properties.Select(property => property.Key).Distinct().Count());
+        var names = set.Properties.Where(property => property.Name == "PluginName").ToArray();
+        Assert.Equal(new[] { SceneValue.FromText("Probe.dll"), SceneValue.FromText("") }, names.Select(p => p.Value));
+    }
+
+    [Fact]
+    public void WarnsWhenOptionalImportMetadataIsMalformed()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimImportPayload(malformedName: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "import.trb");
+        var warning = Assert.Single(result.Diagnostics);
+        Assert.Equal(SceneSeverity.Warning, warning.Severity);
+        Assert.Equal("trimbim-import-metadata", warning.Code);
+        Assert.Single(result.Document.Models);
+        Assert.Empty(result.Document.PropertySets);
+    }
+
+    [Fact]
+    public void UsesSpatialStoreysAndKeepsSeparateAssemblyParents()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimStoreyPayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "storeys.trb", metresPerUnit: 0.5);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Collection(scene.Levels,
+            level => Assert.Equal(5, level.Elevation),
+            level => Assert.Null(level.Elevation),
+            level => Assert.Equal(0, level.Elevation));
+        Assert.Equal(scene.Levels.Select(level => level.Id), scene.Elements.Where(e => e.Kind == SceneNodeKind.Level)
+            .Select(e => Assert.IsType<int>(e.LevelId)));
+        var assembly = Assert.Single(scene.Elements, e => e.Category == "IFCELEMENTASSEMBLY");
+        var walls = scene.Elements.Where(e => e.Category == "IFCWALL").ToArray();
+        Assert.All(walls, wall => Assert.Equal(assembly.Id, wall.ParentId));
+        Assert.Equal(scene.Levels[0].Id, walls[0].LevelId);
+        Assert.Equal(scene.Levels[1].Id, walls[1].LevelId);
+    }
+
+    [Fact]
+    public void ExposesCoordinateReferencesOnTheModelRootInSi()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimCoordinatePayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "map.trb");
+        Assert.Empty(result.Diagnostics);
+        var root = Assert.Single(result.Document.Elements);
+        var set = Assert.Single(result.Document.PropertySets, properties => properties.Id == Assert.Single(root.PropertySetIds));
+        var easting = Assert.Single(set.Properties, property => property.Name == "Eastings");
+        Assert.Equal(SceneValue.FromNumber(125.5 * 0.3048, SceneUnits.Metre, "125.5 foot"), easting.Value);
+        Assert.Contains(set.Properties, p => p.Name == "World origin Z" &&
+            p.Value.Equals(SceneValue.FromNumber(3.625, SceneUnits.Metre, "3.625 m")));
+        Assert.Contains(set.Properties, p => p.Name == "CRS" && p.Value.Equals(SceneValue.FromText("LOCAL")));
+    }
+
+    [Fact]
+    public void KeepsAssemblyHierarchyAndBothMembershipsOfAGroupedPart()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(withGroups: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "groups.trb");
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var assembly = Assert.Single(scene.Elements, e => e.IfcGuid == "0000000000000000000001");
+        var part = Assert.Single(scene.Elements, e => e.IfcGuid == "0000000000000000000002");
+        var groups = scene.Elements.Where(e => e.Kind == SceneNodeKind.Group).ToArray();
+        Assert.Equal(2, groups.Length);
+        Assert.Equal(assembly.Id, part.ParentId);
+        Assert.Equal(2, part.PropertySetIds.Count);
+        for (int i = 0; i < groups.Length; i++)
+        {
+            var set = Assert.Single(scene.PropertySets, set => set.Id == part.PropertySetIds[i]);
+            var guid = Assert.Single(set.Properties, prop => prop.Name == "IFC GlobalId");
+            Assert.Equal(SceneValue.FromText(groups[i].IfcGuid!), guid.Value);
+        }
+        Assert.Contains(part.PropertySetIds[0], groups[1].PropertySetIds);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void WritesMeasurementsInSiWhenTheProjectUnitIsUnambiguous(int competingOwner)
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload(competingUnitsOwner: competingOwner));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "units.trb");
+        Assert.Empty(result.Diagnostics);
+        var length = Assert.Single(result.Document.PropertySets
+            .SelectMany(set => set.Properties), property => property.Name == "Length");
+        var expected = competingOwner == 0
+            ? SceneValue.FromNumber(1.2345, SceneUnits.Metre, "1.2345 m")
+            : SceneValue.FromText("1234.5");
+        Assert.Equal(expected, length.Value);
+    }
+
+    [Fact]
+    public void KeepsSharedSetsAndConvertsOnlyKnownValuesToSceneProperties()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload(withProperties: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "properties.trb");
+        Assert.Empty(result.Diagnostics);
+        var sets = result.Document.PropertySets.Where(s => s.Name == "Sample properties").ToArray();
+        Assert.Equal(2, sets.Length);
+        Assert.All(result.Document.Elements.Skip(1), e => Assert.Contains(sets[0].Id, e.PropertySetIds));
+        Assert.Single(result.Document.Elements, e => e.PropertySetIds.Contains(sets[1].Id));
+        Assert.Equal(new[]
+        {
+            SceneValue.FromText("Тест 样"), SceneValue.FromInteger(-17, "-17"), SceneValue.FromBoolean(true, "True"),
+            SceneValue.FromNumber(-0.25, null, "-0.25"), SceneValue.FromText("1234.5"),
+        }, sets[0].Properties.Select(p => p.Value).ToArray());
+        Assert.Equal(SceneValue.FromText(string.Empty), Assert.Single(sets[1].Properties).Value);
+    }
+
+    [Fact]
+    public void UsesStoredNamesAndClassesAndKeepsIfcGlobalIds()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "labels.trb");
+        Assert.Empty(result.Diagnostics);
+        var wall = result.Document.Elements.Single(e => e.IfcGuid == "0000000000000000000001");
+        var beam = result.Document.Elements.Single(e => e.IfcGuid == "0000000000000000000002");
+        Assert.Equal("Узел 样板", wall.Name);
+        Assert.Equal("IFCWALL", wall.Category);
+        Assert.Equal(wall.IfcGuid, wall.SourceId);
+        Assert.Equal(beam.IfcGuid, beam.Name);
+        Assert.Equal("IFCBEAM", beam.Category);
+        Assert.Empty(beam.PropertySetIds);
+        var description = Assert.Single(result.Document.PropertySets, s => s.Id == Assert.Single(wall.PropertySetIds));
+        Assert.Equal(SceneValue.FromText("Exterior wall"), Assert.Single(description.Properties).Value);
+    }
+
+    [Fact]
+    public void KeepsUvAndNormalsAndBindsTheEmbeddedImage()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimSurfacePayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(document, "surfaces.trb");
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var texture = Assert.Single(scene.Textures);
+        Assert.Equal("image/png", texture.MimeType);
+        Assert.Equal(Assert.Single(document.ReadTextures()).ImageBytes.ToArray(), texture.Data);
+        var material = Assert.Single(scene.Materials);
+        Assert.Equal(texture.Id, material.TextureId);
+        var textured = Assert.Single(scene.Instances, instance => instance.MaterialId == material.Id);
+        var uvMesh = scene.Geometries.Single(geometry => geometry.Id == textured.GeometryId);
+        Assert.Equal(new Vector2d(0.25, 0.75), uvMesh.UVs![0]);
+        var normalMesh = Assert.Single(scene.Geometries, geometry => geometry.Normals != null);
+        Assert.Equal(new Vector3d(0, 0, -1), normalMesh.Normals![0]);
+        Assert.Equal(new[] { 0, 2, 1 }, normalMesh.Indices);
+    }
+
+    [Fact]
+    public void PlacesStraightLinesSampledArcsAndPointsInTheScene()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload());
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "curves.trb");
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var lines = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Lines);
+        var points = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Points);
+        Assert.Equal(new Vector3d(4, 5, 6), Assert.Single(points.Vertices));
+        Assert.Equal(new Vector3d(0, 0, 0), lines.Vertices[0]);
+        Assert.Equal(new Vector3d(1, 2, 3), lines.Vertices[1]);
+        Assert.Equal(new Vector3d(7, 0, 0), lines.Vertices[2]);
+        Assert.InRange(Vector3d.Distance(new Vector3d(5, 2, 0), lines.Vertices[^1]), 0, 1e-6);
+        Assert.Equal(2, scene.Instances.Count);
+        Assert.All(scene.Instances, instance =>
+        {
+            Assert.Equal(new Vector3d(8, 0, 0), instance.Transform?.Translation);
+            Assert.Equal(new RgbaColor(9, 50, 200, 180), instance.Color);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetainsTheHoleAndSharesTheMeshBetweenColoredInstances(bool extraBoundaryPoints)
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(extraBoundaryPoints: extraBoundaryPoints));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "test.trb");
+        var scene = result.Document;
+        Assert.Empty(result.Diagnostics);
+        var mesh = Assert.Single(scene.Geometries);
+        Assert.Equal(24, mesh.Indices.Count);
+        double area = 0;
+        foreach (int[] tri in mesh.Indices.Chunk(3))
+        {
+            Vector3d a = mesh.Vertices[tri[0]], b = mesh.Vertices[tri[1]], c = mesh.Vertices[tri[2]];
+            double twiceArea = Vector3d.Cross(b - a, c - a).Z;
+            Assert.True(twiceArea > 0);
+            area += twiceArea / 2;
+            Vector3d center = (a + b + c) / 3;
+            Assert.False(center.X > 2 && center.X < 4 && center.Y > 1 && center.Y < 3);
+        }
+        Assert.Equal(76, area, 10);
+        var first = scene.Elements.Single(e => e.IfcGuid == "0000000000000000000001");
+        var second = scene.Elements.Single(e => e.IfcGuid == "0000000000000000000002");
+        Assert.Equal(first.Id, second.ParentId);
+        Assert.Equal(second.IfcGuid, second.SourceId);
+        Assert.Collection(scene.Instances,
+            instance =>
+            {
+                Assert.Equal(mesh.Id, instance.GeometryId);
+                Assert.Equal(first.Id, instance.ElementId);
+                Assert.Equal(new RgbaColor(255, 0, 0, 255), instance.Color);
+            },
+            instance =>
+            {
+                Assert.Equal(mesh.Id, instance.GeometryId);
+                Assert.Equal(second.Id, instance.ElementId);
+                Assert.Equal(new RgbaColor(0, 0, 255, 64), instance.Color);
+                var transform = instance.Transform.GetValueOrDefault();
+                Assert.Equal(new Vector3d(-4, 23, 0), transform.Apply(Vector3d.Zero));
+                Assert.Equal(new Vector3d(-5, 23, 0), transform.Apply(Vector3d.UnitX));
+            });
+    }
+
+    [Fact]
+    public void ScalesCoordinatesAndReportsCyclicParentRecords()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(reverseRelation: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "test.trb", metresPerUnit: 0.5);
+        Assert.Equal("trimbim-parent", Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(new Vector3d(5, 4, 0), Assert.Single(result.Document.Geometries).Vertices[2]);
+        Assert.Equal(new Vector3d(-2, 11.5, 0), result.Document.Instances[1].Transform?.Translation);
+    }
+}

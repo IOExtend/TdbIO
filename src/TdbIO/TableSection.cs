@@ -73,8 +73,20 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="PartRow"/> (size 64).</summary>
     public IReadOnlyList<PartRow> AsParts() => DecodeRows(PartRow.ExpectedRowSize, r => r.AsPart());
 
+    /// <summary>Decodes all rows of this section as <see cref="PartGeometryNodeRow"/> (size 24).</summary>
+    public IReadOnlyList<PartGeometryNodeRow> AsPartGeometryNodes() =>
+        DecodeRows(PartGeometryNodeRow.ExpectedRowSize, row => row.AsPartGeometryNode());
+
+    /// <summary>Decodes all rows of this section as <see cref="GeometryPointListRow"/> (size 456).</summary>
+    public IReadOnlyList<GeometryPointListRow> AsGeometryPointLists() =>
+        DecodeRows(GeometryPointListRow.ExpectedRowSize, row => row.AsGeometryPointList());
+
     /// <summary>Decodes all rows of this section as <see cref="PointRow"/> (size 32).</summary>
     public IReadOnlyList<PointRow> AsPoints() => DecodeRows(PointRow.ExpectedRowSize, r => r.AsPoint());
+
+    /// <summary>Decodes all rows of this section as <see cref="GridDefinitionRow"/> (size 6288).</summary>
+    public IReadOnlyList<GridDefinitionRow> AsGridDefinitions() =>
+        DecodeRows(GridDefinitionRow.ExpectedRowSize, row => row.AsGridDefinition());
 
     /// <summary>Decodes all rows of this section as <see cref="RelationRow"/> (size 60).</summary>
     public IReadOnlyList<RelationRow> AsRelations() => DecodeRows(RelationRow.ExpectedRowSize, r => r.AsRelation());
@@ -94,6 +106,10 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="PartAttrRow"/> (size 372).</summary>
     public IReadOnlyList<PartAttrRow> AsPartAttrs() => DecodeRows(PartAttrRow.ExpectedRowSize, r => r.AsPartAttr());
 
+    /// <summary>Decodes all rows of this section as <see cref="CoordsysAxesRow"/> (size 52).</summary>
+    public IReadOnlyList<CoordsysAxesRow> AsCoordsysAxes() =>
+        DecodeRows(CoordsysAxesRow.ExpectedRowSize, row => row.AsCoordsysAxes());
+
     /// <summary>Decodes all rows of this section as <see cref="NumAttrAttrRow"/> (size 44).</summary>
     public IReadOnlyList<NumAttrAttrRow> AsNumAttrAttrs() => DecodeRows(NumAttrAttrRow.ExpectedRowSize, r => r.AsNumAttrAttr());
 
@@ -109,17 +125,47 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="AssemblyNumberingRow"/> (size 76).</summary>
     public IReadOnlyList<AssemblyNumberingRow> AsAssemblyNumberings() => DecodeRows(AssemblyNumberingRow.ExpectedRowSize, r => r.AsAssemblyNumbering());
 
+    /// <summary>Decodes all rows of this section as <see cref="ReinforcementNumberingRow"/> (size 44).</summary>
+    public IReadOnlyList<ReinforcementNumberingRow> AsReinforcementNumberings() =>
+        DecodeRows(ReinforcementNumberingRow.ExpectedRowSize, r => r.AsReinforcementNumbering());
+
+    /// <summary>Decodes all rows of this section as <see cref="ReinforcementSpliceRow"/> (size 52).</summary>
+    public IReadOnlyList<ReinforcementSpliceRow> AsReinforcementSplices() =>
+        DecodeRows(ReinforcementSpliceRow.ExpectedRowSize, r => r.AsReinforcementSplice());
+
     /// <summary>Decodes all rows of this section as <see cref="ObjectNumberingRow"/> (size 12).</summary>
     public IReadOnlyList<ObjectNumberingRow> AsObjectNumberings() => DecodeRows(ObjectNumberingRow.ExpectedRowSize, r => r.AsObjectNumbering());
+
+    /// <summary>Decodes the rows as generated reinforcement member identities (size 20).</summary>
+    public IReadOnlyList<GeneratedReinforcementMemberIdentityRow> AsGeneratedReinforcementMemberIdentities() =>
+        DecodeRows(GeneratedReinforcementMemberIdentityRow.ExpectedRowSize, r => r.AsGeneratedReinforcementMemberIdentity());
 
     /// <summary>Decodes all rows of this section as <see cref="BoltRow"/> (size 24).</summary>
     public IReadOnlyList<BoltRow> AsBolts() => DecodeRows(BoltRow.ExpectedRowSize, r => r.AsBolt());
 
+    /// <summary>Decodes all rows of this section as <see cref="BoltAttrRow"/> (size 316).</summary>
+    public IReadOnlyList<BoltAttrRow> AsBoltAttrs() => DecodeRows(BoltAttrRow.ExpectedRowSize, r => r.AsBoltAttr());
+
     /// <summary>Decodes all rows of this section as <see cref="ObjectModificationRow"/> (size 20).</summary>
     public IReadOnlyList<ObjectModificationRow> AsObjectModifications() => DecodeRows(ObjectModificationRow.ExpectedRowSize, r => r.AsObjectModification());
 
+    /// <summary>Decodes all rows of this section as <see cref="PositioningRow"/> (size 52).</summary>
+    public IReadOnlyList<PositioningRow> AsPositionings() => DecodeRows(PositioningRow.ExpectedRowSize, r => r.AsPositioning());
+
+    /// <summary>Decodes all rows of this section as <see cref="ModelPlaneRow"/> (size 276).</summary>
+    public IReadOnlyList<ModelPlaneRow> AsModelPlanes() =>
+        DecodeRows(ModelPlaneRow.ExpectedRowSize, row => row.AsModelPlane());
+
+    /// <summary>Decodes all rows of this section as <see cref="GridPlaneLabelRow"/> (size 100).</summary>
+    public IReadOnlyList<GridPlaneLabelRow> AsGridPlaneLabels() =>
+        DecodeRows(GridPlaneLabelRow.ExpectedRowSize, row => row.AsGridPlaneLabel());
+
     /// <summary>Decodes all rows of this section as <see cref="BoltHoleRow"/> (size 48).</summary>
     public IReadOnlyList<BoltHoleRow> AsBoltHoles() => DecodeRows(BoltHoleRow.ExpectedRowSize, r => r.AsBoltHole());
+
+    /// <summary>Decodes all rows of this section as <see cref="BoltHoleSnapshotRow"/> (size 32).</summary>
+    public IReadOnlyList<BoltHoleSnapshotRow> AsBoltHoleSnapshots() =>
+        DecodeRows(BoltHoleSnapshotRow.ExpectedRowSize, r => r.AsBoltHoleSnapshot());
 
     /// <summary>Decodes all rows of this section as <see cref="ObjectPhaseRow"/> (size 8).</summary>
     public IReadOnlyList<ObjectPhaseRow> AsObjectPhases() => DecodeRows(ObjectPhaseRow.ExpectedRowSize, r => r.AsObjectPhase());

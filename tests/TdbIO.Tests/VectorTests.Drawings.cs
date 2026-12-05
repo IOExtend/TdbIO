@@ -1,6 +1,3 @@
-using System.Buffers.Binary;
-using System.Text;
-using System.Text.Json;
 using TdbIO.Internal;
 using Xunit;
 
@@ -55,31 +52,20 @@ public partial class VectorTests
             byte[] data = TestVectors.Read(entry);
             var expected = TableJson.Expected(entry);
             Assert.True(data[6] == expected.GetProperty("type_byte").GetByte(), $"{name}: type byte");
-            // The library recognises a drawing and does not read it. It does not read the id list either, so the checks of
-            // the list below compare the vector with its manifest only.
             Assert.Equal(XsteelHeader.DrawingType, data[6]);
-            Assert.Equal(TdbFileKind.Drawing, TdbFile.DetectKind(new MemoryStream(Synthetic.Gzip(data))));
-            Assert.Throws<NotSupportedException>(() => Db1Document.Create(data));
-            Assert.Equal(expected.GetProperty("version").GetString(), Encoding.ASCII.GetString(data[8..12]));
-            int count = (int)BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(12));
-            Assert.Equal(expected.GetProperty("list_count").GetInt32(), count);
+            using var stream = new MemoryStream(Synthetic.Gzip(data));
+            Assert.Equal(TdbFileKind.Drawing, TdbFile.DetectKind(stream));
+            var drawing = Assert.IsType<DrawingDocument>(TdbFile.Open(stream));
+            Assert.Equal(expected.GetProperty("version").GetString(), drawing.Version);
+            Assert.Equal(expected.GetProperty("list_count").GetInt32() + 1, drawing.HeaderEntryCount);
+            Assert.Equal(expected.GetProperty("list").EnumerateArray().Select(x => x.GetUInt32()),
+                Enumerable.Range(0, drawing.HeaderEntryCount).Select(drawing.GetHeaderEntryId));
 
-            var ids = new List<uint>();
-            var flags = new List<byte>();
-            for (int q = 16; q + 5 <= 16 + 5 * (count + 1); q += 5)
-            {
-                ids.Add(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(q)));
-                flags.Add(data[q + 4]);
-            }
-            Assert.True(flags[^1] == 0 && flags.Take(flags.Count - 1).All(f => f == 4), $"{name}: flags");
-            Assert.Equal(expected.GetProperty("list").EnumerateArray().Select(x => x.GetUInt32()), ids);
-            int contentStart = 16 + 5 * (count + 1);
-            Assert.Equal(expected.GetProperty("content_start").GetInt32(), contentStart);
-            // The vector pins the first 16 bytes of the content area; the rest of the drawing is not part of it.
-            Assert.Equal(contentStart + 16, data.Length);
+            Assert.Equal(expected.GetProperty("content_start").GetInt32(), drawing.ContentOffset);
+            Assert.Equal(data.Length - drawing.ContentOffset, drawing.Content.Length);
             if (expected.TryGetProperty("first_content_hex", out var content))
-                Assert.Equal(content.GetString(), Convert.ToHexString(data[contentStart..]).ToLowerInvariant());
-            // The value of "flags" is not read: the flag bytes are checked against the pattern above.
+                Assert.Equal(content.GetString(), Convert.ToHexString(drawing.Content.Span).ToLowerInvariant());
+            // Opening the document checks the flag bytes. The manifest also records a word in the raw content.
             TestVectors.CheckKeys(entry,
                 ["type_byte", "version", "list_count", "list", "content_start", "first_content_hex"],
                 ["flags", "content_word_at_11"]);

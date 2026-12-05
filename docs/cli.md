@@ -11,7 +11,12 @@ API of the library.
 ```text
 Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio tables <file> [--json]
-       tdbio text <file> [--json]
+       tdbio text <file> [--json] [--pool-save-stamps]
+       tdbio history <file> [--json]
+       tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
+              [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
+              [--shape-catalog <model-folder>] [--rebar-catalog <file>]
+              [--rebar-model-options <file>]
        tdbio --help | -h | --version
 ```
 
@@ -22,7 +27,8 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio info <file>` | every supported kind | `key: value` lines: the kind, its main values and the number of warnings. |
 | `tdbio tables <file>` | model databases (`.db1`), DBV@ files | A tab-separated header line, then one line per table section. |
 | `tdbio text <file>` | model databases (`.db1`) | A tab-separated header line, then one line per text chain, then one line per orphan row. |
-| `tdbio export <file> [output]` | model databases (`.db1`) | The object model as JSON (default), or with an option: `--ifc` (IFC), `--scene-json` (an IOScene scene), or no format option and an `.html` output (a standalone viewer). |
+| `tdbio history <file>` | model history (`history.db`) | Two tab-separated tables of revisions and object actions. |
+| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`), profile catalogs (`profdb.bin`), shape definitions and geometries (`.xml`, `.tez`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
 | `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
@@ -34,21 +40,147 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | Option | Commands | Effect |
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
-| `--encoding <name>` | `info`, `export` | Read a template or report, or the text values of the table rows of a model database (`.db1`) or DBV@ file, with this encoding instead of detecting it: `ascii`, `utf-8`, `cp1251` or `cp1252`. Give it for a model saved with a Western European code page, which the detection reads as `cp1251`. The encoding is strict: a byte it does not define is an input error, except in the text of a drawing under `info`, which then warns instead of counting the drawings. Given for any other kind of file, it is a usage error. |
+| `--pool-save-stamps` | `text` | Lists the string pool's save stamps by head ID, row offset, and saved date and time. JSON uses the `poolSaveStamps` array. |
+| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
+| `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
+| `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, active base points and reference models with their saved source paths and revisions when available. |
+| `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
+| `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
+| `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 
 An option given twice is a usage error.
 
+Use `--encoding cp1252` for a model saved with a Western European code page when detection reports `cp1251`.
+A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a
+warning and omits the drawing count.
+
+## Model history
+
+```sh
+tdbio history history.db --json
+```
+
+The JSON output contains `revisions` and `objectActions`. Each action links a revision ID and a history item
+ID to the object's model GUID, type and stored action code. `actionKind` reports `added`, `modified`, `removed`,
+or `unknown` alongside the raw `actionCode`. `creationTimeGuid` and `actionTimeGuid` carry
+the GUIDs stored for the item's creation and for the action. Revision times are raw stored values. The command
+reads the main SQLite file from a saved model. Journal and write-ahead log contents are outside this snapshot.
+
+## Profile catalog export
+
+```sh
+tdbio info profdb.bin --json
+tdbio export profdb.bin profiles.json --indent
+```
+
+The version 10 catalog JSON includes the section headers, fixed-profile definitions, name index,
+numeric properties and the eight raw trailer bytes as Base64. Duplicate names remain in the index.
+
+Pass a catalog explicitly to use its dimensions in a scene or viewer export.
+
+```sh
+tdbio export model.db1 model.html --profile-catalog profdb.bin
+```
+
+For straight parts with a supported position, the viewer can extrude symmetric I-sections
+from the catalog, including root radii and the center shift relative to the reference line.
+Centered parts can use circular or rectangular hollow sections from the catalog. The native D and PD
+profile parameters also define centered round parts. Supported contour slabs use their numeric thickness when
+the supplied model catalog has no profile with that name. Straight angles use the catalog radii when the saved
+placement and nominal dimensions agree with the profile. For parts using rectangular proxies,
+the catalog supplies height and width when both resolve by exact profile name. The usual
+profile-name estimate applies when no unambiguous pair is available.
+
+The parametric `L135×85×10` section with a supported placement uses a 15 mm root radius and straight toes.
+A matching catalog definition supplies its own radii.
+
+## Shape file export
+
+```sh
+tdbio info shape.xml --json
+tdbio export geometry.tez geometry.json --indent
+```
+
+Definition JSON gives the shape GUID and the separate geometry storage GUID. Geometry JSON preserves the stored
+points, zero-based outer and inner face loops, and explicit edges. Supported item parts include `catalogShapeId`
+in model JSON.
+
+```sh
+tdbio export model.db1 model.html --shape-catalog .
+```
+
+The viewer draws the shape mesh for items with a resolved geometry and a supported local frame. An item with an
+unresolved shape or placement can still use the rectangular proxy. Open catalog meshes are displayed as surfaces.
+
+## Reinforcement export
+
+```sh
+tdbio export model.db1 model.html --rebar-catalog rebar_database.inp
+```
+
+The same option works with a `.scene.json` output file. The exporter matches the stored grade and size
+exactly and uses the catalog's actual diameter column. It draws supported straight and single-bend bars
+and U-shaped bars without hooks or with two identical outward semicircular hooks. It draws supported
+straight, single-bend and hook-free U-shaped groups with explicit counts or intervals,
+using one mesh per group and one instance per bar.
+
+Supported generated straight groups also use the saved grade and size, including a literal
+`Undefined` grade when the catalog has a matching entry. Supply the matching model options
+to display supported groups whose bars end at different positions after a plane cut.
+
+```sh
+tdbio export model.db1 model.scene.json --rebar-catalog rebar_database.inp --rebar-model-options options_model.db
+```
+
+## Drawing snapshot export
+
+```sh
+tdbio export sheet.dg.dpm sheet.json --indent
+```
+
+Omitting the destination writes JSON to standard output. The JSON includes the snapshot header and `views`
+in file order. Each view has a `header` and an `objects` array. Object entries include typed graphic
+collections, `commands` in their stored order and the original object `record` encoded as Base64.
+Command offsets are byte positions in the source snapshot. Their `kind`, `firstIndex` and `itemCount`
+locate the decoded entries. See [the snapshot API](public-api.md#drawing-snapshots) for the graphic fields.
+
 ## Geometry warnings of an export
 
-The IFC, scene JSON and HTML viewer exports draw each part as a rectangular proxy box between its start and end point,
-with the width and height estimated from the numbers in the profile name (150 mm × 150 mm when none are read). The
-estimate does not check the profile. A part with no start or end point, or with the two less than 0.001 mm apart, gets
-no box; the IFC export keeps its element without a body. The meshes are not decoded Tekla solids and are not made for
-clash detection or exact measurement. The warnings go to standard error, so the output on standard output or in the file
-holds none of them, and they do not change the exit code. The JSON export of the object model has no geometry and no
-such warning.
+Scene JSON and HTML build meshes for supported centered base plates with simple contours, including concave ones. Their boundaries are available in
+the native model JSON. Scene JSON and HTML also reconstruct supported straight I-sections
+and round sections, solid rectangular sections, and the supported parametric angle. The optional profile catalog
+adds fixed angles, parallel channels and rectangular hollow sections.
+When a narrower type-38 round operand meets the end of its host on the same axis, the scene shows one stepped solid.
+Supported native tapered PHI sections with equal flanges are extruded from their two end heights.
+Centered hollow round polybeams use their reconstructed straight and circular path edges. Supported rectangular polybeams
+follow a horizontal circular arc at their saved height and radial offsets.
+The remaining scene parts
+and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
+The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
+On reconstructed straight sections, Scene and HTML fit the nearer end of the stored axis to a resolved fitting
+plane. The new end can be skew or extend the section. Conflicting planes for one end leave that end at its
+base position. The fitted faces must leave positive axial separation across the section.
+On supported rectangular arcs, a vertical fitting plane through one reference endpoint sets the angles where the inner
+and outer curved faces meet that plane.
+Scene, HTML and IFC omit linked cutting tools as separate elements. Scene and HTML subtract supported straight-edged
+PL and BL cuts from centered plates when the tool passes through both faces. Inclined tools use separate face sections
+when the boundary topology stays constant through the thickness. The remaining plate may have
+holes, altered outer edges or separate pieces in one mesh. Supported horizontal BL tools can remove partial layers
+from centered horizontal plates. Horizontal plate tools also apply to supported straight or curved rectangular
+prisms. Each supported tool uses its own height interval. A numeric plate tool uses the supplied catalog to resolve its
+thickness, including a form 2 contour cutter with the default positioning. A cut that consumes the entire body leaves
+the scene element with no mesh. IFC still exports its
+proxy boxes. On straight rectangular sections, convex vertical BL and PL tools can cut through the full depth
+after fittings and horizontal cuts.
+Plane cuts on reconstructed plates, straight profiles and swept polybeams keep the side opposite the stored normal.
+The scene subtracts supported triangular type-39 bevel tools and draws the resulting sloped faces.
+They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
+Straight PL tools then subtract their finite rectangular solids from reconstructed meshes, including catalog I-sections.
+On straight rectangular parts, the exporter then applies centered PRMD tools whose end sections open entirely
+within one planar face. The pocket must avoid other faces and other supported pockets.
+These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.
 
-All three exports print one line with the number of proxy boxes. The scene JSON export (`--scene-json`) and the HTML
+All three exports report the number of proxy boxes when any are used. The scene JSON export (`--scene-json`) and the HTML
 viewer export build the scene of the `TdbIO.Scene` adapter and then also print, each after a summary line, one line per
 part whose box has the default dimensions and one line per part with no usable geometry (no start or end point, or a
 degenerate axis). A part is named by its GUID, or `part:{id}` when it has none. Up to 20 parts per kind are listed; the
@@ -60,8 +192,8 @@ the line with the number of boxes.
 | Code | Name | Meaning |
 | --- | --- | --- |
 | 0 | done | The command finished and its output was written. Warnings do not change the code. |
-| 1 | usage | The command line is wrong: no command, an unknown command or option, no file, an empty file name, an extra argument, an option repeated, `--encoding` without a value or with an unknown one, or `--encoding` for a file that is not a template, report, model database or DBV@ file. Two lines on standard error: `tdbio: <problem>` and `Run 'tdbio --help' for usage.` |
-| 2 | input | The file cannot be used: it does not exist or cannot be read, is not recognised, is cut or malformed, is over a limit, is not supported (a drawing file, UTF-16 text), or is of a kind the command does not handle (for example `tables` on a `.nc1` file). One line on standard error, `tdbio: <problem>`, no stack trace. |
+| 1 | usage | The command line is wrong: no command, an unknown command or option, no file, an empty file name, an extra argument, an option repeated, `--encoding` without a value or with an unknown one, or `--encoding` for an unsupported file kind. Two lines on standard error: `tdbio: <problem>` and `Run 'tdbio --help' for usage.` |
+| 2 | input | The file cannot be used: it does not exist or cannot be read, is not recognised, is cut or malformed, is over a limit, is not supported (an unsupported drawing version, UTF-16 text), or is of a kind the command does not handle (for example `tables` on a `.nc1` file). One line on standard error, `tdbio: <problem>`, no stack trace. |
 
 The whole output is built before anything is written, so a failing command writes nothing to standard output. A
 message about malformed data ends with the offset of the problem, for example
@@ -80,7 +212,11 @@ JSON.
 | --- | --- |
 | `Db1` | `version`, `modelGuid`, `idMapEntries`, `idMapField65` (hex in text), `idMapField73`, `drawings` (the rows of the drawing table that are not deleted or superseded), `textSections`, `textChains`, `saveStamps`, `lastSavedAt` (the latest save stamp date) |
 | `Db2` | `version`, `modelGuid`, `records`, `rows` (the sum of the row counts) |
+| `Drawing` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in unpacked bytes |
+| `DrawingLayout` | `version`, `headerEntries` (including the last entry), `contentOffset` and `contentLength` in file bytes |
+| `DrawingSnapshot` | `title`, `width`, `height`, `firstViewId`, `contentOffset` and `contentLength` |
 | `GuidMapper` | `pairs` |
+| `TrimBim` | `objectGuids` (count in the stored source object GUID vector), `importMetadata` (stored importer entries, when present) |
 | `IdRanges` | `next`, `ranges` |
 | `History` | `pageSize`, `pageCount`, `length` |
 | `Dbv` | `name`, `records` (GUID records), `sections`, `rows` (the sum over all sections) |

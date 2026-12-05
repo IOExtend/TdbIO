@@ -14,8 +14,7 @@ public enum TdbFileKind
     /// <c>.bak</c> copies).</summary>
     Db2,
 
-    /// <summary>A drawing file: gzip data that unpacks to <c>Xsteel</c> with type byte 0x20. Recognised but not
-    /// supported.</summary>
+    /// <summary>A drawing file (<c>.dg</c>): gzip data that unpacks to <c>Xsteel</c> with type byte 0x20.</summary>
     Drawing,
 
     /// <summary>An id range file: gzip data that unpacks to <c>IdRangeMapper</c> (<c>.idrm</c> files).</summary>
@@ -40,4 +39,22 @@ public enum TdbFileKind
     /// <summary>A report (<c>.xsr</c>). Reports have no signature: a file is a report only when its content is not
     /// recognised and its name ends with <c>.xsr</c>.</summary>
     Report,
+
+    /// <summary>An uncompressed drawing layout file (<c>.lay</c>) of version 7.98 or 9.52.</summary>
+    DrawingLayout,
+
+    /// <summary>An uncompressed drawing snapshot (<c>.dg.dpm</c>) with a <c>DPM</c> header.</summary>
+    DrawingSnapshot,
+
+    /// <summary>A gzip-compressed version 10 profile catalog (<c>profdb.bin</c>).</summary>
+    ProfileCatalog,
+
+    /// <summary>A shape definition XML file from the shape catalog.</summary>
+    ShapeDefinition,
+
+    /// <summary>A shape geometry XML file, optionally gzip-compressed as a <c>.tez</c> file.</summary>
+    ShapeGeometry,
+
+    /// <summary>An uncompressed TrimBIM cache file with the <c>TRB8</c> identifier.</summary>
+    TrimBim,
 }

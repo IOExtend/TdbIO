@@ -15,7 +15,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TdbIO\TdbIO.csproj" />
+    <PackageReference Include="Clipper2" />
     <PackageReference Include="IOScene" />
+    <!-- Compile the proxy estimate into this adapter to keep its dependency on the engine public. -->
+    <Compile Include="..\Export\ProxyProfileDimensions.cs" Link="Export/ProxyProfileDimensions.cs" />
   </ItemGroup>
 
   <!-- The shared pack metadata expects icon.png beside the project; the adapter ships the engine's icon. -->

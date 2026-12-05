@@ -9,9 +9,12 @@ namespace TdbIO;
 /// or the file is rejected.</summary>
 public sealed class DbvDocument : TdbDocument
 {
+    private readonly long _transactionHeaderOffset;
+
     internal DbvDocument(IReadOnlyList<string> warnings, string name, IReadOnlyList<uint> prologue, IReadOnlyList<uint> listHeader,
         IReadOnlyList<DbvGuidRecord> guidRecords, uint baseOffset, uint currentOffset, uint lastEventOffset,
-        IReadOnlyList<DbvC9Record> c9Records, IReadOnlyList<TableSection> sections, ReadOnlyMemory<byte> payload)
+        IReadOnlyList<DbvC9Record> c9Records, IReadOnlyList<TableSection> sections, ReadOnlyMemory<byte> payload,
+        long transactionHeaderOffset)
         : base(TdbFileKind.Dbv, warnings)
     {
         Name = name;
@@ -24,6 +27,7 @@ public sealed class DbvDocument : TdbDocument
         C9Records = c9Records;
         Sections = sections;
         Payload = payload;
+        _transactionHeaderOffset = transactionHeaderOffset;
     }
 
     /// <summary>The name stored after the signature, printable ASCII.</summary>
@@ -35,15 +39,14 @@ public sealed class DbvDocument : TdbDocument
     /// <summary>The generation/version number of the domain file (from <see cref="ListHeader"/> word 3), equals <c>GuidRecords.Count + 1</c>.</summary>
     public uint Generation => ListHeader[3];
 
-    /// <summary>The base byte offset of the domain events, as stored after the GUID records. The reader does not check
-    /// it on its own; it is part of the check of <see cref="CurrentOffset"/>.</summary>
+    /// <summary>The starting TimeId counter, stored after the GUID records.</summary>
     public uint BaseOffset { get; }
 
-    /// <summary>The byte offset after the domain events. The reader warns when it is not <c>BaseOffset + 32 · K</c>,
+    /// <summary>The final TimeId counter. The reader warns when it is not <c>BaseOffset + 32 · K</c>,
     /// where <c>K</c> is the length stored before the lists.</summary>
     public uint CurrentOffset { get; }
 
-    /// <summary>The byte offset of the last domain event. The reader warns when it is not
+    /// <summary>The stored TimeId counter minus one nominal step. The reader warns when it is not
     /// <c>CurrentOffset - 32</c>.</summary>
     public uint LastEventOffset { get; }
 
@@ -64,6 +67,24 @@ public sealed class DbvDocument : TdbDocument
 
     /// <summary>The unpacked bytes of the file.</summary>
     public ReadOnlyMemory<byte> Payload { get; }
+
+    /// <summary>Reads signed TimeId counter steps and their GUID record indices in file order.</summary>
+    /// <exception cref="InvalidDataException">The step layout, indices or counter values are invalid.</exception>
+    public IReadOnlyList<DbvTransactionStep> ReadTransactionSteps() =>
+        DbvReader.ReadTransactionSteps(Payload.Span, _transactionHeaderOffset, BaseOffset, CurrentOffset, GuidRecords.Count);
+
+    /// <summary>Reads the recognized option entries in a model or drawing options file, in section and row order.
+    /// Boolean, integer, real and text entries use <see cref="DbvOption{T}"/> with the corresponding value type.</summary>
+    /// <returns>The stored entries, or an empty sequence for other domains.</returns>
+    /// <exception cref="InvalidDataException">An entry in a recognized layout is malformed.</exception>
+    public IEnumerable<DbvOption> ReadOptions() =>
+        DomainId == 2 && Name is ("EnvModelOptions" or "EnvDrawingOptions") ? DbvReader.ReadOptions(Payload, Sections) : [];
+
+    /// <summary>Reads the user-defined attribute schema stored in recognized Environment sections.</summary>
+    /// <returns>The schema, or null for other domains.</returns>
+    /// <exception cref="InvalidDataException">A recognized entry is malformed or a link cannot be resolved.</exception>
+    public DbvAttributeSchema? ReadAttributeSchema() =>
+        DomainId == 3 && Name == "Environment" ? DbvAttributeReader.Read(Payload.Span, Sections) : null;
 
     internal static DbvDocument Create(byte[] data, Encoding? textEncoding = null) => DbvReader.Read(data, [], textEncoding);
 }

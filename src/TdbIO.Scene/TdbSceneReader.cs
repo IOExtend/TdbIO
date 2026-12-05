@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using IOScene;
 using TdbIO;
+using TdbIO.Internal.Export;
 using Vector3d = IOScene.Vector3d;
 using RgbaColor = IOScene.RgbaColor;
 
@@ -9,15 +10,16 @@ namespace TdbIO.Scene;
 
 /// <summary>
 /// Converts Tekla Structures models (<see cref="TeklaModel"/>) or model files into an <see cref="SceneDocument"/>.
-/// The geometry of the scene is approximate: every part is a rectangular proxy box between its start and end point,
-/// never the decoded Tekla solid. <see cref="TdbSceneResult.GeometryDiagnostics"/> reports the parts
-/// whose proxy box has the default dimensions and the parts that got no mesh.
+/// The scene uses reconstructed meshes for supported convex centered base plates and rectangular proxy boxes for
+/// other parts with usable axes. Confirmed bolt passages are represented by line segments.
+/// <see cref="TdbSceneResult.GeometryDiagnostics"/> reports default proxy dimensions
+/// and parts without a mesh.
 /// </summary>
-public static class TdbSceneReader
+public static partial class TdbSceneReader
 {
     private const int ModelId = 1;
 
-    private static readonly string Producer = "TdbIO.Scene "
+    internal static readonly string Producer = "TdbIO.Scene "
         + (typeof(TdbSceneReader).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.2.0");
 
     /// <summary>Reads a Tekla model database file (.db1) and converts it into a scene.</summary>
@@ -65,6 +67,13 @@ public static class TdbSceneReader
     {
         model.ValidateFiniteNumbers();
         options ??= new TdbSceneOptions();
+        string? referenceDirectory = options.ReferenceModelDirectory;
+        if (options.IncludeReferenceModels)
+        {
+            referenceDirectory ??= path is not null ? Path.GetDirectoryName(Path.GetFullPath(path))
+                : throw new ArgumentException("A reference model directory is required when reading an in-memory model.", nameof(options));
+            referenceDirectory = Path.GetFullPath(referenceDirectory!);
+        }
         var scene = new SceneDocument { Title = key };
 
         scene.Models.Add(new SceneModel
@@ -97,9 +106,31 @@ public static class TdbSceneReader
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var asmElementMap = new Dictionary<int, long>(model.Assemblies.Count);
+        ReinforcementCatalog? reinforcementCatalog = options.GenerateGeometry ? options.ReinforcementCatalog : null;
+        var partElementMap = reinforcementCatalog is null ? null : new Dictionary<int, long>(model.Parts.Count);
 
         int convertedElements = 0;
         int elementsWithGeometry = 0;
+        int centeredPlateCount = 0;
+        int catalogISectionCount = 0;
+        int roundSectionCount = 0;
+        int rectangularHollowSectionCount = 0;
+        int catalogAngleSectionCount = 0;
+        int parametricAngleSectionCount = 0;
+        int rectangularSectionCount = 0;
+        int catalogChannelSectionCount = 0;
+        int taperedISectionCount = 0;
+        int catalogShapeCount = 0;
+        int catalogOutlineCount = 0;
+        int straightReinforcementCount = 0;
+        int bentReinforcementCount = 0;
+        int straightReinforcementGroupCount = 0;
+        int bentReinforcementGroupCount = 0;
+        int boltPassageGroupCount = 0;
+        var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
+        var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
+        var roundExtensions = options.GenerateGeometry ? model.ResolveRoundExtensions() : null;
+        var joinedOperands = roundExtensions?.Values.Select(extension => extension.OperandId).ToHashSet();
         int partCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
@@ -168,8 +199,12 @@ public static class TdbSceneReader
         // 2. Parts
         foreach (var part in model.Parts)
         {
+            if (part.IsCuttingOperand || joinedOperands?.Contains(part.Id) == true)
+                continue;
+
             partCount++;
             long partId = nextElemId++;
+            if (partElementMap != null) partElementMap[part.Id] = partId;
             convertedElements++;
 
             long parentId = (part.Assembly != null && asmElementMap.TryGetValue(part.Assembly.Id, out var asmElemId))
@@ -177,10 +212,10 @@ public static class TdbSceneReader
                 : rootElemId;
 
             string partName = string.IsNullOrEmpty(part.Name) ? "Part" : part.Name;
-            string partMark = $"{part.Prefix}{part.PositionNumber}".Trim();
-            if (!string.IsNullOrEmpty(partMark))
+            string partMark = part.Mark;
+            if (!string.IsNullOrWhiteSpace(partMark))
             {
-                partName = $"{partMark} {partName}";
+                partName = $"{partMark.Trim()} {partName}";
             }
 
             var partElement = new SceneElement
@@ -201,7 +236,7 @@ public static class TdbSceneReader
             void AddPartProp(string name, string? keyNamespace, SceneValue val) =>
                 partProps.Add(new SceneProperty { Name = name, Key = keyNamespace, Value = val });
 
-            AddPartProp("Part Mark", "tekla:part:mark", SceneValue.FromText($"{part.Prefix}{part.PositionNumber}"));
+            AddPartProp("Part Mark", "tekla:part:mark", SceneValue.FromText(partMark));
             AddPartProp("Profile", "tekla:part:profile", SceneValue.FromText(part.Profile));
             AddPartProp("Material", "tekla:part:material", SceneValue.FromText(part.Material));
             AddPartProp("Class", "tekla:part:class", SceneValue.FromInteger(part.Class, part.Class.ToString(CultureInfo.InvariantCulture)));
@@ -253,52 +288,200 @@ public static class TdbSceneReader
                 materialCache[matKey] = matId;
             }
 
-            // Geometry (in metres, scale factor 0.001): a rectangular proxy box around the part axis, never the decoded
-            // Tekla solid. A part with default dimensions or without a mesh is reported, named by its source id: a warning
-            // never holds text from the file.
-            if (options.GenerateGeometry)
+            if (!options.GenerateGeometry) continue;
+            if (roundExtensions is not null && roundExtensions.TryGetValue(part.Id, out var roundExtension))
             {
-                if (part.StartPoint.HasValue && part.EndPoint.HasValue)
+                AddGeometry(RoundSectionMesh.CreateExtension(nextGeomId, roundExtension));
+                roundSectionCount++;
+                continue;
+            }
+            if (options.ShapeCatalog is { } shapeCatalog &&
+                shapeCatalog.TryGetPlacedGeometry(part, out var shape, out var shapePlacement))
+            {
+                if (!catalogMeshes.TryGetValue(shape, out var catalogMesh))
+                    catalogMeshes.Add(shape, catalogMesh = CatalogShapeMesh.Create(shape));
+                if (catalogMesh is not null)
                 {
-                    var (geomVertices, geomNormals, geomIndices, degenerateAxis, dimensionsFromName) = BuildBoxMesh(part.StartPoint.Value, part.EndPoint.Value, part.Profile, 0.001);
-                    if (degenerateAxis)
+                    var itemMesh = catalogMesh.Place(nextGeomId, shapePlacement);
+                    if (catalogMesh.IsClosed)
                     {
-                        geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
-                            string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: the start and end points coincide, the axis is degenerate; no mesh was emitted.")));
+                        if (AddSolidGeometry(itemMesh)) catalogShapeCount++;
                     }
-                    else if (geomVertices.Count > 0)
+                    else
                     {
-                        int geomId = nextGeomId++;
-                        scene.Geometries.Add(new SceneGeometry
-                        {
-                            Id = geomId,
-                            Topology = SceneTopology.Triangles,
-                            Vertices = geomVertices,
-                            Normals = geomNormals,
-                            Indices = geomIndices,
-                        });
-
-                        scene.Instances.Add(new SceneInstance
-                        {
-                            ElementId = partId,
-                            GeometryId = geomId,
-                            MaterialId = matId,
-                            Color = ColorForClass(part.Class),
-                        });
-
-                        elementsWithGeometry++;
-                        if (!dimensionsFromName)
-                        {
-                            geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
-                                string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
-                        }
+                        AddGeometry(itemMesh);
+                        catalogShapeCount++;
                     }
+                    continue;
                 }
-                else
+            }
+            if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
+                CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, options.ProfileCatalog, out var plateMesh))
+            {
+                if (plateMesh is not null && AddSolidGeometry(plateMesh))
+                    centeredPlateCount++;
+                continue;
+            }
+
+            if (part.StartPoint is not { } start || part.EndPoint is not { } end)
+            {
+                geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
+                    string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no start or end point; no mesh was emitted.")));
+                continue;
+            }
+
+            if (TaperedISectionMesh.Create(nextGeomId, part) is { } taperedI)
+            {
+                if (AddSolidGeometry(taperedI)) taperedISectionCount++;
+                continue;
+            }
+
+            if (part.ResolveCatalogOutlineMemberGeometry(options.ProfileCatalog) is { } outline &&
+                CatalogOutlineMesh.Create(nextGeomId, outline) is { } outlineMesh)
+            {
+                if (AddSectionGeometry(outlineMesh)) catalogOutlineCount++;
+                continue;
+            }
+
+            if (part.ResolveISectionMemberGeometry(options.ProfileCatalog) is { } iSection &&
+                CatalogISectionMesh.Create(nextGeomId, iSection) is { } sectionMesh)
+            {
+                if (AddSectionGeometry(sectionMesh)) catalogISectionCount++;
+                continue;
+            }
+
+            if (part.ResolveRoundPolybeamGeometry() is { } polybeam)
+            {
+                var bentTube = RoundPolybeamMesh.Create(nextGeomId, polybeam);
+                if (AddSolidGeometry(bentTube)) roundSectionCount++;
+                continue;
+            }
+
+            var fittedRound = part.ResolveFittedRoundMemberGeometry(options.ProfileCatalog);
+            if ((fittedRound?.Stock ?? part.ResolveRoundMemberGeometry(options.ProfileCatalog)) is { } roundMember &&
+                RoundSectionMesh.Create(nextGeomId, roundMember, fittedRound) is { } roundMesh)
+            {
+                if (AddSolidGeometry(roundMesh)) roundSectionCount++;
+                continue;
+            }
+
+            if (part.ResolveRectangularHollowMemberGeometry(options.ProfileCatalog) is { } rectangular)
+            {
+                if (AddSectionGeometry(CatalogRectangularHollowSectionMesh.Create(nextGeomId, rectangular)))
+                    rectangularHollowSectionCount++;
+                continue;
+            }
+
+            if (part.ResolveAngleProfileGeometry(options.ProfileCatalog) is { } angle)
+            {
+                var angleMesh = AngleSectionMesh.Create(nextGeomId, angle);
+                if (angleMesh is null && angle.UsesCatalog && part.ResolveAngleProfileGeometry() is { } parametric)
                 {
-                    geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
-                        string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no start or end point; no mesh was emitted.")));
+                    angle = parametric;
+                    angleMesh = AngleSectionMesh.Create(nextGeomId, angle);
                 }
+                if (angleMesh is not null)
+                {
+                    if (AddSectionGeometry(angleMesh))
+                    {
+                        if (angle.UsesCatalog) catalogAngleSectionCount++;
+                        else parametricAngleSectionCount++;
+                    }
+                    continue;
+                }
+            }
+
+            if (part.ResolveChannelMemberGeometry(options.ProfileCatalog) is { } channel &&
+                CatalogChannelSectionMesh.Create(nextGeomId, channel) is { } channelMesh)
+            {
+                if (AddSectionGeometry(channelMesh)) catalogChannelSectionCount++;
+                continue;
+            }
+
+            if (RectangularPolybeamMesh.Create(nextGeomId, part) is { } curvedRectangle)
+            {
+                if (AddRectangularGeometry(curvedRectangle)) rectangularSectionCount++;
+                continue;
+            }
+
+            if (RectangularSectionMesh.Create(nextGeomId, part) is { } rectangleMesh)
+            {
+                if (AddRectangularGeometry(rectangleMesh)) rectangularSectionCount++;
+                continue;
+            }
+
+            var (geomVertices, geomNormals, geomIndices, degenerateAxis, hasDimensions) =
+                BuildBoxMesh(start, end, part.Profile, 0.001, options.ProfileCatalog);
+            if (degenerateAxis)
+            {
+                geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
+                    string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: the start and end points coincide, the axis is degenerate; no mesh was emitted.")));
+                continue;
+            }
+            if (geomVertices.Count == 0) continue;
+
+            AddGeometry(new SceneGeometry
+            {
+                Id = nextGeomId,
+                Topology = SceneTopology.Triangles,
+                Vertices = geomVertices,
+                Normals = geomNormals,
+                Indices = geomIndices,
+            });
+
+            if (!hasDimensions)
+            {
+                geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
+                    string.Create(CultureInfo.InvariantCulture, $"Part {partElement.SourceId}: no dimensions were read from the profile name; the proxy box uses the default dimensions 150x150 mm.")));
+            }
+
+            bool AddSectionGeometry(SceneGeometry geometry)
+            {
+                SectionEndFittings.Apply(geometry, part);
+                return AddSolidGeometry(geometry);
+            }
+
+            bool AddRectangularGeometry(SceneGeometry geometry)
+            {
+                if (ParallelPrismCuts.TryApply(geometry, part.GeometryOperations, options.ProfileCatalog, out var cut))
+                {
+                    if (cut is null) return false;
+                    geometry = cut;
+                }
+                if (part.Subtype == 0)
+                {
+                    var trimmed = ConvexPrismCuts.ApplyThroughContours(geometry, part.GeometryOperations, options.ProfileCatalog);
+                    if (trimmed is null) return false;
+                    geometry = trimmed;
+                }
+                return AddSolidGeometry(geometry, applyTaperedCuts: part.Subtype == 0);
+            }
+
+            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false)
+            {
+                if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
+                    return false;
+                if (ConvexPrismCuts.ApplyFiniteTools(cut, part.GeometryOperations) is not { } clipped)
+                    return false;
+                cut = clipped;
+                if (applyTaperedCuts)
+                    cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
+                AddGeometry(cut);
+                return true;
+            }
+
+            void AddGeometry(SceneGeometry geometry)
+            {
+                scene.Geometries.Add(geometry);
+                scene.Instances.Add(new SceneInstance
+                {
+                    ElementId = partId,
+                    GeometryId = geometry.Id,
+                    MaterialId = matId,
+                    Color = ColorForClass(part.Class),
+                });
+                nextGeomId++;
+                elementsWithGeometry++;
             }
         }
 
@@ -350,6 +533,8 @@ public static class TdbSceneReader
                 boltElement.PropertySetIds.Add(boltPset.Id);
 
                 scene.Elements.Add(boltElement);
+                if (options.GenerateGeometry)
+                    boltElements.Add((boltId, bolt));
             }
         }
 
@@ -403,8 +588,360 @@ public static class TdbSceneReader
             }
         }
 
-        var diagnostics = scene.Validate();
-        return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry, partCount);
+        var additionalStraightGroups = new List<(ModelReinforcement Bar, ModelReinforcementBarGeometry Geometry)>();
+        var additionalBentGroups = new List<(ModelReinforcement Bar, ModelReinforcementBarGeometry Geometry)>();
+        var additionalTranslatedGroups = new List<(ModelReinforcement Bar, ModelReinforcementBarGeometry Geometry)>();
+        if (reinforcementCatalog != null && partElementMap != null)
+        {
+            foreach (var bar in model.Reinforcements)
+            {
+                if (bar.ResolveBarGeometry(reinforcementCatalog) is not { } geometry)
+                    continue;
+                // Append newly supported groups without renumbering existing scene elements.
+                if (bar is { Subtype: 1, Splices.Count: > 0, ReferencePath.Count: 2, GroupPlacement: null })
+                {
+                    additionalStraightGroups.Add((bar, geometry));
+                    continue;
+                }
+                if (bar is { Subtype: 0, ReferencePath: [var first, _, _] } && geometry.Path.Vertices[0] != first)
+                {
+                    additionalTranslatedGroups.Add((bar, geometry));
+                    continue;
+                }
+                if (geometry.Placement is not null && (bar is
+                    { Distribution.SpacingModeCode: 1, ReferencePath.Count: 2, ExactSpacingOffsets.Count: > 0 } &&
+                    bar.ExactSpacingOffsets.Count == bar.Distribution.SpacingValues.Count ||
+                    bar is { Distribution.SpacingModeCode: 1, ReferencePath.Count: 3, Distribution.PlacementPoints.Count: 5 } ||
+                    bar.Distribution?.SpacingModeCode == 2 && UsesExtendedCountGeometry(bar.ReferencePath, geometry)))
+                {
+                    additionalTranslatedGroups.Add((bar, geometry));
+                    continue;
+                }
+                if (bar.GroupPlacement is not null && bar is
+                    ({ Distribution.SpacingModeCode: 6 } or { Distribution.SpacingModeCode: 3, ReferencePath.Count: 3 } or
+                     { Distribution.SpacingModeCode: 1, ReferencePath.Count: 5 or 6 or 8 }))
+                {
+                    additionalBentGroups.Add((bar, geometry));
+                    continue;
+                }
+                AddReinforcementBar(bar, bar.HostId, geometry);
+            }
+        }
+
+        // Append bolt passages so existing part and reinforcement geometry keeps its IDs.
+        var splitBoltPassages = new List<(long ElementId, IReadOnlyList<ModelBoltPassage> Passages)>();
+        foreach (var (elementId, bolt) in boltElements)
+        {
+            var passages = bolt.ResolvePassages(options.ProfileCatalog);
+            if (passages.Count == 0) continue;
+            if (passages[0].Source == ModelBoltPassageSource.SplitPlate)
+                splitBoltPassages.Add((elementId, passages));
+            else
+                AddBoltGeometry(elementId, passages);
+        }
+
+        foreach (var (elementId, passages) in splitBoltPassages)
+            AddBoltGeometry(elementId, passages);
+
+        void AddBoltGeometry(long elementId, IReadOnlyList<ModelBoltPassage> passages)
+        {
+            var vertices = new List<Vector3d>(passages.Count * 2);
+            foreach (var passage in passages)
+            {
+                vertices.Add(ToMetres(passage.First));
+                vertices.Add(ToMetres(passage.Second));
+            }
+            int geometryId = nextGeomId++;
+            scene.Geometries.Add(new SceneGeometry
+            {
+                Id = geometryId,
+                Topology = SceneTopology.Lines,
+                Vertices = vertices,
+            });
+            scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = geometryId });
+            boltPassageGroupCount++;
+            elementsWithGeometry++;
+        }
+
+        // Preserve IDs for previously supported elements and geometries.
+        using var generated = model.ResolveGeneratedReinforcementGeometry(reinforcementCatalog,
+            options.ReinforcementModelOptions, options.ProfileCatalog).GetEnumerator();
+        bool hasGenerated = generated.MoveNext();
+        if (reinforcementCatalog != null)
+        {
+            for (; hasGenerated && generated.Current is ModelResolvedGeneratedReinforcement.StraightGroup(var group, var geometry);
+                 hasGenerated = generated.MoveNext())
+            {
+                if (geometry.TranslatedAxes is { } translated)
+                {
+                    var vertices = translated.ReferencePath.Vertices;
+                    var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId, vertices[0], vertices[1], geometry.ActualDiameter);
+                    if (mesh is null) continue;
+
+                    long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                        geometry.ActualDiameter, translated.Placement.BarCount);
+                    AddReinforcementMesh(id, mesh, translated.Placement);
+                }
+                else if (!AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                    geometry.ActualDiameter, geometry.CutAxes))
+                    continue;
+                straightReinforcementGroupCount++;
+            }
+
+            foreach (var group in model.Reinforcements)
+            {
+                if (group.ResolveVariableBarGeometry(reinforcementCatalog) is { } geometry &&
+                    AddIndividualReinforcementAxes(group, group.HostId, geometry.Grade, geometry.Size, geometry.ActualDiameter,
+                        Enumerable.Range(0, geometry.BarCount).Select(geometry.GetAxis)))
+                    straightReinforcementGroupCount++;
+            }
+        }
+        foreach (var (bar, geometry) in additionalStraightGroups)
+            AddReinforcementBar(bar, bar.HostId, geometry);
+        foreach (var (bar, geometry) in additionalBentGroups.OrderBy(group => group.Bar.Distribution?.SpacingModeCode switch
+                 {
+                     6 => 0,
+                     3 => 1,
+                     _ => 2,
+                 }).ThenBy(group => group.Bar.ReferencePath.Count))
+            AddReinforcementBar(bar, bar.HostId, geometry);
+        foreach (var (bar, geometry) in additionalTranslatedGroups.OrderBy(group => group.Bar.Subtype == 0))
+            AddReinforcementBar(bar, bar.HostId, geometry);
+        if (reinforcementCatalog is not null && partElementMap is not null)
+        {
+            foreach (var mesh in model.Reinforcements)
+                if (mesh.ResolveMeshGeometry(reinforcementCatalog) is { } geometry)
+                    AddBentMesh(mesh, geometry);
+
+            for (; hasGenerated; hasGenerated = generated.MoveNext())
+            {
+                switch (generated.Current)
+                {
+                    case ModelResolvedGeneratedReinforcement.SharedPath(var group, var geometry):
+                        AddReinforcementBar(group, group.Source?.HostId, geometry);
+                        break;
+                    case ModelResolvedGeneratedReinforcement.IndividualAxes(var group, var geometry):
+                        if (AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                            geometry.ActualDiameter, geometry.CutAxes))
+                            straightReinforcementGroupCount++;
+                        break;
+                    case ModelResolvedGeneratedReinforcement.IndividualPaths(var group, var geometry):
+                        AddIndividualReinforcementPaths(group, geometry);
+                        break;
+                }
+            }
+        }
+
+        void AddIndividualReinforcementPaths(ModelGeneratedReinforcementGroup group, ModelGeneratedReinforcementPaths geometry)
+        {
+            if (geometry.Paths[0].Arcs.Count == 0)
+            {
+                if (AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                    geometry.ActualDiameter, geometry.Paths.Select(path => new ModelStraightReinforcementAxis(
+                        path.Vertices[0], path.Vertices[^1]))))
+                    straightReinforcementGroupCount++;
+                return;
+            }
+
+            long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                geometry.ActualDiameter, geometry.Paths.Count);
+            foreach (var centerline in geometry.Paths)
+                AddReinforcementMesh(id, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
+            bentReinforcementGroupCount++;
+        }
+
+        void AddBentMesh(ModelReinforcement item, ModelReinforcementMeshGeometry geometry)
+        {
+            var cross = geometry.CrossBars;
+            if (cross.Placement is not { } placement || placement.BarCount > int.MaxValue - geometry.LongitudinalCount)
+                return;
+            var straight = new List<SceneGeometry>();
+            for (int i = 0; i < geometry.LongitudinalCount; i++)
+            {
+                var axis = geometry.GetLongitudinalAxis(i);
+                if (RoundSectionMesh.CreateStraightBar(nextGeomId + i + 1, axis.Start, axis.End,
+                    geometry.LongitudinalDiameter) is not { } cylinder)
+                    return;
+                straight.Add(cylinder);
+            }
+            var bent = RoundReinforcementMesh.Create(nextGeomId, cross.Path, cross.ActualDiameter);
+            long id = AddReinforcementElement(item, item.HostId, cross.Grade, cross.Size, cross.ActualDiameter,
+                placement.BarCount + geometry.LongitudinalCount, geometry);
+            AddReinforcementMesh(id, bent, placement);
+            foreach (var cylinder in straight)
+                AddReinforcementMesh(id, cylinder, null);
+            bentReinforcementGroupCount++;
+        }
+
+        void AddReinforcementBar(ModelObject bar, int? hostId, ModelReinforcementBarGeometry geometry)
+        {
+            var (grade, size, diameter, centerline, placement) = geometry;
+            SceneGeometry mesh;
+            if (centerline.Arcs.Count == 0)
+            {
+                if (RoundSectionMesh.CreateStraightBar(nextGeomId, centerline.Vertices[0], centerline.Vertices[1], diameter) is not { } cylinder)
+                    return;
+                mesh = cylinder;
+                if (placement is null) straightReinforcementCount++;
+                else straightReinforcementGroupCount++;
+            }
+            else
+            {
+                mesh = RoundReinforcementMesh.Create(nextGeomId, centerline, diameter);
+                if (placement is null) bentReinforcementCount++;
+                else bentReinforcementGroupCount++;
+            }
+            long elementId = AddReinforcementElement(bar, hostId, grade, size, diameter, placement?.BarCount);
+            AddReinforcementMesh(elementId, mesh, placement);
+        }
+
+        bool AddIndividualReinforcementAxes(ModelObject group, int? hostId, string grade, string size, double diameter,
+            IEnumerable<ModelStraightReinforcementAxis> axes)
+        {
+            var meshes = new List<SceneGeometry>();
+            foreach (var axis in axes)
+            {
+                var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId + meshes.Count, axis.Start, axis.End, diameter);
+                if (mesh is null) return false;
+                meshes.Add(mesh);
+            }
+            if (meshes.Count == 0) return false;
+            long id = AddReinforcementElement(group, hostId, grade, size, diameter, meshes.Count);
+            foreach (var mesh in meshes)
+                AddReinforcementMesh(id, mesh, null);
+            return true;
+        }
+
+        long AddReinforcementElement(ModelObject item, int? hostId, string grade, string size, double diameter, int? barCount,
+            ModelReinforcementMeshGeometry? mesh = null)
+        {
+            long elementId = nextElemId++;
+            long parentId = hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId)
+                ? partElementId
+                : rootElemId;
+            var properties = new ScenePropertySet
+            {
+                Id = nextPsetId++,
+                Name = "Reinforcement",
+                Key = "tekla:reinforcement",
+                Properties =
+                [
+                    new() { Name = "Grade", Key = "tekla:reinforcement:grade", Value = SceneValue.FromText(grade) },
+                    new() { Name = "Size", Key = "tekla:reinforcement:size", Value = SceneValue.FromText(size) },
+                    new()
+                    {
+                        Name = "Actual Diameter",
+                        Key = "tekla:reinforcement:diameter",
+                        Value = SceneValue.FromNumber(diameter * SectionExtrusionFrame.MetresPerMillimetre, "m",
+                            FormattableString.Invariant($"{diameter:G} mm")),
+                    },
+                ],
+            };
+            if (barCount is int count)
+            {
+                properties.Properties.Add(new SceneProperty
+                {
+                    Name = "Bar Count",
+                    Key = "tekla:reinforcement:bar-count",
+                    Value = SceneValue.FromNumber(count, null, count.ToString(CultureInfo.InvariantCulture)),
+                });
+            }
+            if (mesh is not null)
+            {
+                properties.Properties.Add(new()
+                {
+                    Name = "Longitudinal Size",
+                    Key = "tekla:reinforcement:longitudinal-size",
+                    Value = SceneValue.FromText(mesh.LongitudinalSize),
+                });
+                properties.Properties.Add(new()
+                {
+                    Name = "Longitudinal Diameter",
+                    Key = "tekla:reinforcement:longitudinal-diameter",
+                    Value = SceneValue.FromNumber(mesh.LongitudinalDiameter * SectionExtrusionFrame.MetresPerMillimetre, "m",
+                        FormattableString.Invariant($"{mesh.LongitudinalDiameter:G} mm")),
+                });
+            }
+            scene.PropertySets.Add(properties);
+            scene.Elements.Add(new SceneElement
+            {
+                Id = elementId,
+                ModelId = ModelId,
+                Kind = SceneNodeKind.Element,
+                ParentId = parentId,
+                Name = mesh is not null ? "Reinforcement mesh" : barCount is null ? $"Reinforcing bar {size}" : $"Reinforcement group {size}",
+                Category = "Reinforcement",
+                TypeName = size,
+                SourceId = item.Guid != Guid.Empty ? item.Guid.ToString("D") : $"rebar:{item.Id}",
+                IfcGuid = item.IfcGuid,
+                PropertySetIds = [properties.Id],
+            });
+            convertedElements++;
+            elementsWithGeometry++;
+            return elementId;
+        }
+
+        void AddReinforcementMesh(long elementId, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
+        {
+            scene.Geometries.Add(mesh);
+            nextGeomId++;
+            if (placement is null)
+            {
+                scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
+                return;
+            }
+
+            for (int i = 0; i < placement.BarCount; i++)
+            {
+                scene.Instances.Add(new SceneInstance
+                {
+                    ElementId = elementId,
+                    GeometryId = mesh.Id,
+                    Transform = Transform3d.Translate(ToMetres(placement.GetOffset(i))),
+                });
+            }
+        }
+
+        var diagnostics = new List<SceneDiagnostic>();
+        if (options.IncludeReferenceModels)
+            AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
+        diagnostics.AddRange(scene.Validate());
+        return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
+            partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
+            catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
+            catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
+            straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount);
+    }
+
+    private static bool UsesExtendedCountGeometry(IReadOnlyList<ModelVector3D> reference, ModelReinforcementBarGeometry geometry)
+    {
+        // The original scene supported perpendicular translations and right-angle U profiles.
+        if (geometry.Path.Arcs is [var first, var last] &&
+            (Math.Abs(Math.Cos(first.SweepRadians)) > 1e-6 || Math.Abs(Math.Cos(last.SweepRadians)) > 1e-6 ||
+                Length(first.Normal.X - last.Normal.X, first.Normal.Y - last.Normal.Y, first.Normal.Z - last.Normal.Z) > 1e-6))
+            return true;
+        if (geometry.Placement is not { BarCount: > 1, LastOffset: var translation })
+            return false;
+        double span = Length(translation.X, translation.Y, translation.Z);
+        for (int i = 1; i < reference.Count; i++)
+        {
+            var a = reference[i - 1];
+            var b = reference[i];
+            double x = b.X - a.X, y = b.Y - a.Y, z = b.Z - a.Z;
+            double length = Length(x, y, z);
+            double projection = x / length * translation.X + y / length * translation.Y + z / length * translation.Z;
+            if (Math.Abs(projection) > 1e-6 * span)
+                return true;
+        }
+        return false;
+
+        static double Length(double x, double y, double z) => double.Hypot(double.Hypot(x, y), z);
+    }
+
+    private static Vector3d ToMetres(ModelVector3D coordinate)
+    {
+        const double metres = SectionExtrusionFrame.MetresPerMillimetre;
+        return new(coordinate.X * metres, coordinate.Y * metres, coordinate.Z * metres);
     }
 
     private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch
@@ -427,11 +964,9 @@ public static class TdbSceneReader
     };
 
     /// <summary>Builds the proxy box of one straight part.</summary>
-    /// <returns>The mesh; whether the two points coincide, so no mesh can be built; and whether the profile name gave
-    /// dimensions (false when the defaults were used). Dimensions read from a name are an estimate, not a check of the
-    /// profile.</returns>
-    private static (List<Vector3d> Vertices, List<Vector3d> Normals, List<int> Indices, bool DegenerateAxis, bool DimensionsFromName) BuildBoxMesh(
-        ModelPoint p0, ModelPoint p1, string profile, double scale)
+    /// <returns>The mesh, whether the two points coincide, and whether the dimensions came from the catalog or name.</returns>
+    private static (List<Vector3d> Vertices, List<Vector3d> Normals, List<int> Indices, bool DegenerateAxis, bool HasDimensions) BuildBoxMesh(
+        ModelPoint p0, ModelPoint p1, string profile, double scale, ProfileCatalogDocument? catalog)
     {
         double dx = (p1.X - p0.X) * scale;
         double dy = (p1.Y - p0.Y) * scale;
@@ -472,7 +1007,12 @@ public static class TdbSceneReader
         double vY = dirZ * perpX - dirX * perpZ;
         double vZ = dirX * perpY - dirY * perpX;
 
-        (double hw, double hh, bool fromName) = EstimateProfileDimensions(profile, scale);
+        var (halfWidthMm, halfHeightMm, hasDimensions) = catalog is not null &&
+            catalog.TryGetDimensions(profile, out ProfileCatalogDimensions dimensions)
+            ? (dimensions.Width / 2, dimensions.Height / 2, true)
+            : ProxyProfileDimensions.Estimate(profile);
+        double hw = halfWidthMm * scale;
+        double hh = halfHeightMm * scale;
 
         double x0 = p0.X * scale;
         double y0 = p0.Y * scale;
@@ -528,62 +1068,6 @@ public static class TdbSceneReader
         AddFace(c2, c3, c7, c6, nTop);     // Top
         AddFace(c3, c0, c4, c7, nLeft);    // Left
 
-        return (vertices, normals, indices, false, fromName);
-    }
-
-    /// <summary>Estimates the width and the height of the profile from its name, in metres.</summary>
-    /// <returns>The half dimensions in metres, and whether the name gave dimensions (false when the defaults of
-    /// 150 mm x 150 mm were used).</returns>
-    private static (double HalfWidth, double HalfHeight, bool FromName) EstimateProfileDimensions(string profile, double scale)
-    {
-        double widthMm = 150.0;
-        double heightMm = 150.0;
-        bool fromName = false;
-
-        if (!string.IsNullOrEmpty(profile))
-        {
-            string p = profile.ToUpperInvariant();
-            if (p.StartsWith("PL", StringComparison.OrdinalIgnoreCase))
-            {
-                var parts = p[2..].Split(['*', 'x', 'X']);
-                if (parts.Length >= 2)
-                {
-                    bool parsedT = double.TryParse(parts[0], CultureInfo.InvariantCulture, out double t);
-                    bool parsedW = double.TryParse(parts[1], CultureInfo.InvariantCulture, out double w);
-
-                    if ((parsedT && !double.IsFinite(t)) || (parsedW && !double.IsFinite(w)))
-                    {
-                        throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Non-finite dimension in profile '{profile}'."));
-                    }
-
-                    if (parsedT && parsedW && t > 0 && w > 0)
-                    {
-                        heightMm = t;
-                        widthMm = w;
-                        fromName = true;
-                    }
-                }
-            }
-            else
-            {
-                int idx = 0;
-                while (idx < p.Length && !char.IsDigit(p[idx])) idx++;
-                int end = idx;
-                while (end < p.Length && char.IsDigit(p[end])) end++;
-                if (end > idx && int.TryParse(p[idx..end], CultureInfo.InvariantCulture, out int size) && size > 10)
-                {
-                    heightMm = size;
-                    widthMm = p.StartsWith("IPE") ? size * 0.5 : size;
-                    fromName = true;
-                }
-            }
-        }
-
-        if (!double.IsFinite(widthMm) || !double.IsFinite(heightMm))
-        {
-            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"Non-finite dimension in profile '{profile}'."));
-        }
-
-        return (widthMm * 0.5 * scale, heightMm * 0.5 * scale, fromName);
+        return (vertices, normals, indices, false, hasDimensions);
     }
 }

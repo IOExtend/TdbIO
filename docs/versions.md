@@ -19,7 +19,7 @@ This document records the database and file format characteristics across multip
 
 ## Container format
 
-### Container header (49 bytes)
+### Model container header (49 bytes)
 
 Across all versions from `9.08` to `9.66`, the container header follows an identical 49-byte (0x31) fixed ASCII layout:
 
@@ -27,11 +27,86 @@ Across all versions from `9.08` to `9.66`, the container header follows an ident
 - `0x06` (1 byte): File type byte:
   - `0x85` for model databases (`.db1`, `xslib.db1`).
   - `0x80` for model records (`.db2`, `xslib.db2`).
-  - `0x20` for drawing files (`.cgr`).
 - `0x07` (1 byte): Separator space (`0x20`).
 - `0x08..0x0B` (4 bytes): Version formatted as `%5.2f` (e.g. `9.08`, `9.21`, `9.52`, `9.60`, `9.65`, `9.66`).
 - `0x0C` (1 byte): Separator space (`0x20`).
 - `0x0D..0x30` (36 bytes): Model GUID formatted as lowercase hyphenated UUID (`8-4-4-4-12`).
+
+### Drawing container header
+
+Drawing files (`.dg`) use type byte `0x20` and share the first 12 bytes of the model container header through the
+version field. In version 9.52 a little-endian entry count starts at offset 12. Each entry consists of a
+little-endian 32-bit identifier and one flag byte. The count gives the entries with flag `0x04`. An additional
+entry with flag zero ends the list.
+
+The drawing content starts with `00 00 00 80 00 00 00`. Each subsequent section starts with a
+little-endian 32-bit row count and 32-bit body size. Each row has flag `0x04` followed by its body.
+Sections with a count of zero end immediately after their header. The rows of one section run directly
+into the next header or the end of the file.
+
+The text chain section is at ordinal 17, counting from zero. Each 45-byte row body starts with four u32
+fields for the row ID, next ID, head tag and another stored value. The remaining 29 bytes hold a text
+fragment. Tag `0xFFFFFFFF` marks a continuation. A row with a link contributes 27 bytes. A zero link
+ends the chain, and the final fragment ends at the first zero byte. Follow the stored IDs to recover
+strings in chain order, including XML markup.
+
+View records are in section 4, with a 4740-byte body and row type 260. The u32 values at bytes 5 and 9
+from the flag are the record identifier and view number. Two coordinate systems begin at bytes 49 and 169.
+Each consists of three XYZ points stored as f64 values, in origin, X-axis point and Y-axis point order.
+All nine zero coordinates denote an unspecified system. The planar ranges at bytes 121 and 241 are
+four f64 values in minimum X, maximum X, minimum Y and maximum Y order. Four zero values denote
+an unspecified range. The stored scale is an f64 at byte 385.
+
+Section 3 contains model object references with 664-byte bodies and row type 259. From the row flag,
+the drawing record ID and view number are u32 values at bytes 5 and 9. The model object GUID at
+byte 17 has its fields in big-endian order.
+
+Section 6 has 584-byte bodies and row type 264.
+Its u32 values at bytes 5 and 9 are the record identifier and the number of its view. Stored links to
+mark text chains are u32 values at bytes 409, 413, 417, 429 and 433 from the flag.
+
+The numeric property section is at ordinal 19, counting from zero. Its row body is a u32 identifier, a u32 type
+code (0 or 1), an f64 value and a 21-byte name field. The text property section is at ordinal 21. Its row body
+is a u32 identifier, u32 type code 2, a 21-byte name field and an 81-byte text field. The names and values
+use zero padding within their fields.
+
+Sections 18 and 20 hold links to the numeric and text properties respectively. Each 12-byte body holds three
+u32 values for the link ID, property ID and scope. For `gr_cl_view_prop`, a nonzero scope refers to a view
+number from section 4. The property value carries the stored preset name.
+
+The width and height are consecutive little-endian f64 values in millimetres. They start at body offset 16
+in section 7 and body offset 112 in section 9, with section ordinals counted from zero. Each section has
+one row. The size row begins with tag 266 and the duplicate row begins with tag 269.
+
+### Drawing layout files
+
+Layout files (`.lay`) use a raw `Xsteel` header with type byte `0x20` in versions 7.98 and 9.52. The
+little-endian count at byte 12 is followed by that many identifier entries with flag `0x04` and
+one additional u32 identifier. The first section header directly follows the last identifier.
+The section framing is the same as for drawings.
+
+The first section holds the named sizes. Its row body size is 144 in 7.98 and 168 in 9.52. In both
+versions, the name starts 13 bytes after the flag and the primary table set identifier is 81 bytes
+after the flag. The two size f64 values start at byte 113 in 7.98 and byte 97 in 9.52, counted
+from the flag. The second section has 176-byte row bodies. Its table set identifiers and names start
+at bytes 5 and 13 from the flag.
+
+The third section contains table records with row body sizes of 572 in 7.98 and 580 in 9.52. From the flag,
+the type code, identifier and name start at bytes 1, 5 and 13. The two u32 values starting at byte 269 store
+the table-set identifier and the reference to another table. A zero in the second field leaves the reference empty.
+In both versions, the scale and the horizontal and vertical anchor offsets are f64 values starting at bytes
+281, 289 and 297. The table and reference anchor codes are u32 values at bytes 305 and 309. Table flags are
+stored as a u32 at byte 569.
+
+Version 9.52 has two further sections. Options have 160-byte bodies and row type 328. The record identifier,
+option identifier and value type code are u32 at bytes 5, 9 and 13 from the row flag. The value slots are
+128 bytes of text at byte 17, an i32 at byte 145 and an f64 at byte 153.
+The value type codes for the integer, text and floating-point slots are 1, 2 and 3 respectively.
+Option identifier 1 uses the integer slot as a drawing-type bit mask.
+
+Frame records have 80-byte bodies and row type 329. From the row flag, the identifier, number, frame type,
+enabled field and color code are u32 at bytes 5, 9, 13, 17 and 21. The distances from the left, top, right
+and bottom edges are f64 values at bytes 25, 33, 41 and 49.
 
 ### Gzip compression: Single-member vs Multi-member streams
 

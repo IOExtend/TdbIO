@@ -29,6 +29,39 @@ public class Db2Tests
         Assert.Equal(0, document.Records[0].Rows.Length);
     }
 
+    [Fact]
+    public void ReadsSeriesLabelsFromActiveRowsAndKeepsAllRowsRaw()
+    {
+        byte[] rows = Synthetic.Concat(
+            SeriesRow(4, "UNIT/BAY/-12"u8, 12, 34, 56),
+            SeriesRow(12, "DELETED/8"u8),
+            SeriesRow(4, "PREFIX/NOT A NUMBER"u8),
+            SeriesRow(4, "/2147483647"u8));
+        byte[] bytes = Db2(Synthetic.Db2Record(22, 4, 80, rows),
+            Synthetic.Db2Record(22, 1, 79, new byte[80]));
+        using var stream = new MemoryStream(Synthetic.Gzip(bytes));
+        var document = Assert.IsType<Db2Document>(TdbFile.Open(stream));
+
+        Assert.Equal(rows, document.Records[0].Rows.ToArray());
+        Assert.Equal(
+            [
+                new Db2NumberingSeries(61, "UNIT/BAY/-12", "UNIT/BAY", -12, 12, 34, 56),
+                new Db2NumberingSeries(304, "/2147483647", "", int.MaxValue, 0, 0, 0),
+            ],
+            document.ReadNumberingSeries());
+
+        static byte[] SeriesRow(byte marker, ReadOnlySpan<byte> label, int field52 = 0, int field56 = 0, int field72 = 0)
+        {
+            var row = new byte[81];
+            row[0] = marker;
+            label.CopyTo(row.AsSpan(1));
+            Synthetic.Le32(field52).CopyTo(row, 53);
+            Synthetic.Le32(field56).CopyTo(row, 57);
+            Synthetic.Le32(field72).CopyTo(row, 73);
+            return row;
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(11)]

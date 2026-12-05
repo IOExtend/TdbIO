@@ -1,0 +1,266 @@
+using System.Globalization;
+
+namespace TdbIO.Internal;
+
+internal static class ParametricSectionReader
+{
+    internal static ModelTaperedISection? ReadTaperedISection(ObjectRow part, PartAttrRow attributes, string parameters,
+        PositioningRow? positioning, ModelPartFrame? frame, ModelPoint? startPoint)
+    {
+        if (part is not { Type: 2, Subtype: 0 } || attributes is not { ObjType: 2, FormType: 0, Profile: "PHI" } ||
+            frame is not { } local || startPoint is not { } start ||
+            ReadSectionOffsets(positioning) is not { Plane: 1, Depth: 0, Start: 0, End: 0, Width: 0 } offsets)
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        Span<Range> fields = stackalloc Range[6];
+        if (values.Split(fields, '-') != 5 ||
+            !ReadPositiveNumber(values[fields[0]], out double startHeight) ||
+            !ReadPositiveNumber(values[fields[1]], out double endHeight) ||
+            !ReadPositiveNumber(values[fields[2]], out double web) ||
+            ReadRectangleDimensions(values[fields[3]], allowX: false) is not { } flange ||
+            ReadRectangleDimensions(values[fields[4]], allowX: false) != flange ||
+            flange.Width <= web || Math.Min(startHeight, endHeight) <= 2 * flange.Height)
+            return null;
+
+        // The stored part frame is centered on the end section. The plane offset uses the start height.
+        double endCenter = startHeight / 2 + offsets.Height;
+        ModelVector3D y = local.Axes.SecondDirection;
+        double dx = local.Origin.X - start.X - endCenter * y.X;
+        double dy = local.Origin.Y - start.Y - endCenter * y.Y;
+        double dz = local.Origin.Z - start.Z - endCenter * y.Z;
+        if (!(double.Hypot(double.Hypot(dx, dy), dz) <= 0.001))
+            return null;
+
+        return new(startHeight, endHeight, web, flange.Height, flange.Width, endCenter - endHeight / 2);
+    }
+
+    internal static ModelRoundSection? ReadRound(ObjectRow part, PartAttrRow attributes, string parameters)
+    {
+        if (part is { Type: 38, Subtype: 0 })
+            return attributes is { ObjType: 38, FormType: 10, Profile: "D" } &&
+                ReadPositiveNumber(parameters.AsSpan(), out double extensionDiameter)
+                ? new(extensionDiameter, 0) : null;
+
+        if (part is not { Type: 2, Subtype: 0 } || attributes.ObjType != 2)
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        if (attributes.Profile == "D" && attributes.FormType is 0 or 10 or 50 &&
+            ReadPositiveNumber(values, out double diameter))
+            return new(diameter, 0);
+
+        if (attributes.Profile != "PD" || attributes.FormType is not (0 or 10))
+            return null;
+
+        int separator = values.IndexOf('*');
+        if (separator < 0 || !ReadPositiveNumber(values[..separator], out diameter) ||
+            !ReadPositiveNumber(values[(separator + 1)..], out double wall) || wall >= diameter / 2)
+            return null;
+
+        return HollowRound(diameter, wall);
+    }
+
+    internal static double? ReadRoundDepthOffset(PartAttrRow attributes, ModelRoundSection? section,
+        PositioningRow? positioning, ModelPartFrame? frame, ModelPoint? start)
+    {
+        if (section is not { InnerDiameter: 0 } || attributes is not { ObjType: 2, Profile: "D", FormType: 50 } ||
+            ReadSectionOffsets(positioning) is not { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0 } offsets ||
+            offsets.Width == 0 || frame is not { } local || start is not { } anchor)
+            return null;
+
+        ModelVector3D x = local.Axes.FirstDirection, y = local.Axes.SecondDirection;
+        var z = new ModelVector3D(x.Y * y.Z - x.Z * y.Y, x.Z * y.X - x.X * y.Z, x.X * y.Y - x.Y * y.X);
+        double length = double.Hypot(double.Hypot(z.X, z.Y), z.Z);
+        if (!(length > 0) || !double.IsFinite(length))
+            return null;
+
+        // K10 already includes the signed displacement from the K13 axis.
+        double dx = local.Origin.X - anchor.X - z.X / length * offsets.Width;
+        double dy = local.Origin.Y - anchor.Y - z.Y / length * offsets.Width;
+        double dz = local.Origin.Z - anchor.Z - z.Z / length * offsets.Width;
+        return double.Hypot(double.Hypot(dx, dy), dz) <= 0.001 ? offsets.Width : null;
+    }
+
+    internal static ModelRoundSection? ReadPolybeamRound(ObjectRow part, PartAttrRow attributes,
+        string parameters, PositioningRow? positioning)
+    {
+        if (part is not { Type: 2 or 11, Subtype: 2 } || attributes.ObjType != part.Type ||
+            attributes is not { Profile: "O", FormType: 4 } ||
+            ReadSectionOffsets(positioning) is not { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 })
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        int separator = values.IndexOf('-');
+        return separator >= 0 && ReadPositiveNumber(values[..separator], out double diameter) &&
+            ReadPositiveNumber(values[(separator + 1)..], out double wall) ? HollowRound(diameter, wall) : null;
+    }
+
+    private static ModelRoundSection? HollowRound(double diameter, double wall)
+    {
+        double inner = diameter - 2 * wall;
+        return inner > 0 && inner < diameter ? new(diameter, inner) : null;
+    }
+
+    internal static ModelAngleSection? ReadAngle(ObjectRow part, PartAttrRow attributes, string parameters)
+    {
+        if (part is not { Type: 2, Subtype: 0 } ||
+            attributes is not { ObjType: 2, Profile: "L", FormType: 0 or 10 })
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        Span<Range> fields = stackalloc Range[4];
+        int count = values.Split(fields, '*');
+        if (count is not (2 or 3) || !ReadPositiveNumber(values[fields[0]], out double height) ||
+            !ReadPositiveNumber(values[fields[count - 1]], out double thickness))
+            return null;
+
+        double width = height;
+        if (count == 3 && !ReadPositiveNumber(values[fields[1]], out width))
+            return null;
+
+        return thickness < Math.Min(height, width) ? new(height, width, thickness) : null;
+    }
+
+    internal static ModelRectangularSection? ReadRectangle(ObjectRow part, PartAttrRow attributes, string parameters)
+    {
+        if (part is not { Type: 2 or 11, Subtype: 0 } || attributes.ObjType != part.Type)
+            return null;
+
+        bool flatBar = attributes is { Profile: "PL", FormType: 0 or 10 };
+        bool numeric = part.Type == 2 && attributes is { Profile: "", FormType: 0 or 10 or 30 or 40 or 50 or 70 };
+        if (!flatBar && !numeric)
+            return null;
+
+        // PL uses the larger dimension as height. Numeric sections store dimensions in axis order.
+        var section = ReadRectangleDimensions(parameters.AsSpan(), allowX: numeric && attributes.FormType == 0);
+        return flatBar && section is { } dimensions
+            ? new(Math.Max(dimensions.Height, dimensions.Width), Math.Min(dimensions.Height, dimensions.Width))
+            : section;
+    }
+
+    internal static ModelTaperedRectangularSection? ReadTaperedRectangle(ObjectRow part, PartAttrRow attributes,
+        string parameters)
+    {
+        if (part is not { Type: 11, Subtype: 0 } || attributes is not { ObjType: 11, FormType: 60, Profile: "PRMD" })
+            return null;
+
+        ReadOnlySpan<char> values = parameters.AsSpan();
+        int separator = values.IndexOf('-');
+        return separator >= 0 &&
+            ReadRectangleDimensions(values[..separator], allowX: false) is { } start &&
+            ReadRectangleDimensions(values[(separator + 1)..], allowX: false) is { } end ? new(start, end) : null;
+    }
+
+    internal static (ModelRectangularSection? Section, ModelPolybeamRectangularPlacement? Placement)
+        ReadPolybeamRectangle(ObjectRow part, PartAttrRow attributes, string parameters, ModelPolybeamPath? path,
+            ModelPartFrame? frame, PositioningRow? positioning)
+    {
+        const double directionTolerance = 1e-8;
+        const double frameTolerance = 0.001;
+        if (part is not { Type: 2, Subtype: 2 } || attributes is not { ObjType: 2, Profile: "", FormType: 44 or 74 } ||
+            path is not { Vertices.Count: 2, Arc.Normal: var normal } ||
+            Math.Abs(normal.X) > directionTolerance || Math.Abs(normal.Y) > directionTolerance || normal.Z <= 0 ||
+            frame is not { Origin: var frameOrigin, Axes.SecondDirection: var vertical } ||
+            Math.Abs(vertical.X) > directionTolerance || Math.Abs(vertical.Y) > directionTolerance ||
+            Math.Abs(vertical.Z - 1) > directionTolerance ||
+            ReadSectionOffsets(positioning) is not { Plane: 1 or 2, Depth: 0 or 1 or 2,
+                Start: 0, End: 0, Height: 0, Width: 0 } offsets ||
+            ReadRectangleDimensions(parameters.AsSpan(), allowX: false) is not { } section)
+            return default;
+
+        double height = CenterOffset(offsets.Plane, section.Height, 0);
+        double radial = CenterOffset(offsets.Depth, section.Width, 0);
+        if (Math.Abs((frameOrigin.Z - path.Vertices[0].Z) - height) > frameTolerance ||
+            !(path.Arc.Radius + radial > section.Width / 2))
+            return default;
+        return (section, new(height, radial));
+    }
+
+    internal static ModelAngleSectionPlacement? ReadAnglePlacement(PositioningRow? positioning) =>
+        ReadSectionOffsets(positioning) is { Plane: 1, Depth: 1, Start: >= 0, End: <= 0 } offsets
+            ? new(offsets.Start, offsets.End, offsets.Height, offsets.Width)
+            : null;
+
+    internal static bool HasUnshiftedSectionPosition(PositioningRow? positioning) =>
+        ReadSectionOffsets(positioning) is { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 };
+
+    internal static bool HasCatalogShapeDepthTwoPosition(PositioningRow? positioning) =>
+        ReadSectionOffsets(positioning) is { Plane: 0, Depth: 2, Start: 0, End: 0, Height: 0, Width: 0 };
+
+    internal static int? ReadCatalogOutlineDepthMode(ObjectRow part, PartAttrRow attributes, PositioningRow? positioning) =>
+        part is { Type: 2, Subtype: 0 } && attributes is { ObjType: 2, Profile: "P", FormType: 60 } &&
+        ReadSectionOffsets(positioning) is { Plane: 1, Depth: 0 or 1, Start: 0, End: 0, Height: 0, Width: 0 } offsets
+            ? offsets.Depth : null;
+
+    internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
+        ModelRectangularSection section, bool flatBar, bool cutter, PositioningRow? positioning)
+    {
+        if (ReadSectionOffsets(positioning) is not { Plane: 0 or 1 or 2, Depth: 0 or 1 or 2 } offsets)
+            return null;
+
+        if (cutter)
+        {
+            if (offsets is not ({ Plane: 0, Depth: 0 } or { Plane: 1 or 2, Depth: 1 }) ||
+                offsets is not { Start: 0, End: 0, Height: 0, Width: 0 })
+                return null;
+        }
+        else if (flatBar ? offsets.Depth == 0 : offsets.Start != 0 || offsets.End != 0)
+            return null;
+
+        return new(offsets.Start, offsets.End,
+            CenterOffset(offsets.Plane, section.Height, offsets.Height),
+            CenterOffset(offsets.Depth, section.Width, offsets.Width));
+    }
+
+    private static double CenterOffset(int mode, double dimension, double offset) => mode switch
+    {
+        1 => dimension / 2 + offset,
+        2 => -(dimension / 2 + offset),
+        _ => offset,
+    };
+
+    private static ModelRectangularSection? ReadRectangleDimensions(ReadOnlySpan<char> values, bool allowX)
+    {
+        int separator = values.IndexOf('*');
+        if (separator < 0 && allowX)
+            separator = values.IndexOf('X');
+        return separator >= 0 && ReadPositiveNumber(values[..separator], out double height) &&
+            ReadPositiveNumber(values[(separator + 1)..], out double width) ? new(height, width) : null;
+    }
+
+    internal static ModelChannelSectionPlacement? ReadChannelPlacement(
+        ObjectRow part, PartAttrRow attributes, string parameters, PositioningRow? positioning)
+    {
+        if (part is not { Type: 2, Subtype: 0 } ||
+            attributes is not { ObjType: 2, Profile: "UPE", FormType: 0 or 10 } ||
+            !ReadPositiveNumber(parameters.AsSpan(), out _) ||
+            ReadSectionOffsets(positioning) is not { Depth: 1, Start: 0, End: 0, Height: 0, Width: 0 } offsets)
+            return null;
+
+        return offsets.Plane switch
+        {
+            0 => new(0),
+            1 => new(0.5),
+            2 => new(-0.5),
+            _ => null,
+        };
+    }
+
+    private static SectionOffsets? ReadSectionOffsets(PositioningRow? positioning)
+    {
+        if (positioning is not { Field8: 0, Field12: 0, Field20: 0, Field24: 0, Field36: 0, Field40: 0 } row)
+            return null;
+
+        return float.IsFinite(row.Field4) && float.IsFinite(row.Field16) &&
+            float.IsFinite(row.PlaneOffset) && float.IsFinite(row.DepthOffset)
+            ? new(row.PlaneCode, row.DepthCode, row.Field4, row.Field16, row.PlaneOffset, row.DepthOffset)
+            : null;
+    }
+
+    private readonly record struct SectionOffsets(int Plane, int Depth, double Start, double End, double Height, double Width);
+
+    private static bool ReadPositiveNumber(ReadOnlySpan<char> value, out double number) =>
+        double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out number) &&
+        double.IsFinite(number) && number > 0;
+}

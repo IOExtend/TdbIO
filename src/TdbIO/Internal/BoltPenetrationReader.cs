@@ -1,0 +1,46 @@
+namespace TdbIO.Internal;
+
+internal static class BoltPenetrationReader
+{
+    public static IReadOnlyList<ModelBoltPenetration> Read(IReadOnlyList<ModelBoltHole> holes,
+        IReadOnlyList<ModelBoltHoleSpan> spans, ModelBoltPointList? pointList)
+    {
+        if (spans.Count != 1 || spans[0].HoleRecordCount != holes.Count || holes.Count == 0 || holes.Count % 2 != 0)
+            return [];
+
+        var ordered = holes.OrderBy(hole => hole.No).ToArray();
+        var span = spans[0];
+        double minZ = ordered.Min(hole => hole.PointZ), maxZ = ordered.Max(hole => hole.PointZ);
+        ModelVector3D? referencePoint = pointList?.Points is { Count: > 0 } points &&
+            points[0].Position is { Z: 0 } firstPoint && MatchesReferencePoint(firstPoint, span.First) &&
+            MatchesReferencePoint(firstPoint, span.Second) && span.First.Z == minZ && span.Second.Z == maxZ
+            ? firstPoint : null;
+
+        var penetrations = new ModelBoltPenetration[ordered.Length / 2];
+        for (int i = 0; i < ordered.Length; i += 2)
+        {
+            var first = ordered[i];
+            var second = ordered[i + 1];
+            double length = first.PointZ - second.PointZ;
+            if (first.No != i + 1 || second.No != i + 2 || first.PartId != second.PartId || first.PartId <= 0 ||
+                !double.IsFinite(length) || length <= 0 || length != -second.Length)
+                return [];
+
+            var penetration = new ModelBoltPenetration(first, second);
+            if (referencePoint is { } point)
+                penetration = penetration with
+                {
+                    FirstLocalPoint = point with { Z = first.PointZ },
+                    SecondLocalPoint = point with { Z = second.PointZ }
+                };
+            penetrations[i / 2] = penetration;
+        }
+        return Array.AsReadOnly(penetrations);
+    }
+
+    private static bool MatchesReferencePoint(ModelVector3D reference, ModelPoint endpoint)
+    {
+        const double tolerance = 1e-8;
+        return Math.Abs(reference.X - endpoint.X) <= tolerance && Math.Abs(reference.Y - endpoint.Y) <= tolerance;
+    }
+}

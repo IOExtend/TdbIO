@@ -8,8 +8,9 @@
 
   <ItemGroup>
     <!-- Dependencies of TdbIO.Scene and TdbIO.Cli. -->
+    <PackageVersion Include="Clipper2" Version="2.0.0" />
     <PackageVersion Include="IOScene" Version="[0.1.2, 0.2.0-0.0)" />
-    <PackageVersion Include="IOViewer" Version="0.4.2" />
+    <PackageVersion Include="IOViewer" Version="0.4.3" />
   </ItemGroup>
 
   <ItemGroup>

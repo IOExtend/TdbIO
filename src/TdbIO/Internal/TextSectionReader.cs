@@ -2,15 +2,15 @@ using System.Buffers;
 
 namespace TdbIO.Internal;
 
-/// <summary>The fixed fields of one 54-byte text row.</summary>
+/// <summary>The fixed fields shared by model and drawing text rows.</summary>
 internal readonly record struct TextRow(int Offset, byte Marker, uint Id, uint Link, uint Tag, uint Field13);
 
-/// <summary>Reads the sections of 54-byte text rows in a <c>.db1</c> payload and joins their rows into chains. Each section
-/// starts with a fixed 36-byte signature and ends with a 00 marker byte followed by <c>4F 61 BC 00</c>.</summary>
+/// <summary>Joins the linked text rows of model databases and drawings.</summary>
 internal static class TextSectionReader
 {
     public const int SignatureLength = 36;
     public const int RowLength = 54;
+    public const int DrawingRowLength = TextField + TextFieldLength;
     private const int TextField = 17;
     private const int TextFieldLength = 29;
     private const int PartLength = 27;
@@ -65,7 +65,23 @@ internal static class TextSectionReader
         Bytes.Need(p + 1, Closer.Length, span.Length, "text section closer");
         if (!span.Slice(p + 1, Closer.Length).SequenceEqual(Closer)) throw FormatError.At("text section closer is missing", p + 1);
         end = p + 1 + Closer.Length;
+        return JoinRows(span, signatureOffset, rows, RowLength, detectSaveStamps: true);
+    }
 
+    /// <summary>Reads the rows of a drawing text section whose framing has already been checked.</summary>
+    public static TextSection ReadDrawingSection(ReadOnlySpan<byte> data, DrawingSection section)
+    {
+        int start = (int)section.Offset + DrawingSectionReader.HeaderLength;
+        int end = start + section.Rows.Length;
+        var rows = new List<TextRow>((int)section.Count);
+        for (int position = start; position < end; position += DrawingRowLength)
+            rows.Add(ReadRow(data, position));
+        return JoinRows(data, (int)section.Offset, rows, DrawingRowLength, detectSaveStamps: false);
+    }
+
+    private static TextSection JoinRows(
+        ReadOnlySpan<byte> data, int sectionOffset, List<TextRow> rows, int rowLength, bool detectSaveStamps)
+    {
         var index = new Dictionary<uint, int>(rows.Count);
         for (int i = 0; i < rows.Count; i++)
             if (!index.TryAdd(rows[i].Id, i)) throw FormatError.At($"text row id {rows[i].Id} is repeated", rows[i].Offset + 1);
@@ -103,7 +119,7 @@ internal static class TextSectionReader
                 owner[current] = chain;
                 ids.Add(row.Id);
                 bool last = row.Link == 0;
-                text.Write(Part(span.Slice(row.Offset, RowLength), last, row.Offset));
+                text.Write(Part(data.Slice(row.Offset, rowLength), last, row.Offset));
                 if (last) break;
                 if (!index.TryGetValue(row.Link, out int next))
                     throw FormatError.At($"text row {row.Id} links to the missing id {row.Link}", row.Offset + 5);
@@ -111,7 +127,7 @@ internal static class TextSectionReader
                 if (owner[next] >= 0) throw FormatError.At($"text row {rows[next].Id} is reached from two chains", rows[next].Offset);
                 current = next;
             }
-            chains.Add(new TextChain(head.Id, head.Tag, head.Field13, ids, text.WrittenSpan.ToArray()));
+            chains.Add(new TextChain(head.Id, head.Tag, head.Field13, ids, text.WrittenSpan.ToArray(), detectSaveStamps));
         }
 
         // Rows that no head reaches are orphans. Each run of them starts at a row that nothing links to; as no row has two
@@ -136,14 +152,14 @@ internal static class TextSectionReader
             if (owner[i] == -1) throw FormatError.At($"text rows from id {rows[i].Id} form a cycle", rows[i].Offset);
             if (owner[i] == Orphan) orphans.Add(rows[i].Id);
         }
-        return new TextSection(signatureOffset, rows.Count, chains, orphans);
+        return new TextSection(sectionOffset, rows.Count, chains, orphans);
     }
 
-    /// <summary>The fixed fields of the row at <paramref name="at"/>; the caller has checked that 54 bytes are there.</summary>
+    /// <summary>The fixed fields of the row at <paramref name="at"/>; the caller has already checked its bounds.</summary>
     public static TextRow ReadRow(ReadOnlySpan<byte> data, int at) =>
         new(at, data[at], Bytes.U32(data, at + 1), Bytes.U32(data, at + 5), Bytes.U32(data, at + 9), Bytes.U32(data, at + 13));
 
-    /// <summary>The part of the chain text held by one 54-byte row: 27 bytes for a row that links on, the bytes up to the
+    /// <summary>The part of the chain text held by one row: 27 bytes for a row that links on, the bytes up to the
     /// first NUL for the last row (bytes after it are left-overs and ignored).</summary>
     public static ReadOnlySpan<byte> Part(ReadOnlySpan<byte> row, bool last, long rowOffset)
     {

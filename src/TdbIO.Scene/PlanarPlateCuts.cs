@@ -1,0 +1,104 @@
+using Clipper2Lib;
+using IOScene;
+using static TdbIO.Scene.PolygonCapTriangulation;
+
+namespace TdbIO.Scene;
+
+internal static partial class PlanarPlateCuts
+{
+    private const double GridUnitsPerMetre = 100_000_000;
+    // Keep the clipping grid well below the range where intersection precision degrades.
+    private const double MaxGridCoordinate = 1e13;
+
+    // A successful result with no mesh means the cuts removed the entire plate.
+    internal static bool TryCreate(int id, ModelPlateGeometry plate, Vector3d[] top, Vector3d[] bottom, Vector3d normal,
+        IReadOnlyList<ModelPartGeometryOperation> operations, out SceneGeometry? mesh)
+    {
+        mesh = null;
+        Vector3d along = Vector3d.Cross(Vector3d.Cross(normal, top[1] - top[0]), normal);
+        double length = double.Hypot(double.Hypot(along.X, along.Y), along.Z);
+        if (!(length > 0) || !double.IsFinite(length)) return false;
+
+        Vector3d origin = top[0];
+        Vector3d x = along * (1 / length), y = Vector3d.Cross(normal, x);
+        double bottomDepth = Vector3d.Dot(bottom[0] - origin, normal);
+        var footprints = new List<Footprint>();
+        foreach (var operation in operations)
+        {
+            if (operation.ResolvePlateThroughCutGeometry(plate) is { } cut)
+                footprints.Add(new(cut.PositiveFaceContour.Select(Metres).ToArray(),
+                    cut.InPlaneShiftToNegativeFace is { } shift ? Metres(shift) : null));
+        }
+
+        if (footprints.Count == 0) return false;
+        var plane = new PlatePlane(origin, x, y, normal, bottomDepth);
+        if (footprints.Any(f => f.Shift.HasValue) && TryCreateInclined(id, plane, top, footprints, out mesh))
+            return true;
+
+        var tools = new Paths64();
+        foreach (var footprint in footprints)
+        {
+            if (!footprint.Shift.HasValue && plane.Project(footprint.Top, GridUnitsPerMetre) is { } path)
+                tools.Add(path);
+        }
+        if (tools.Count == 0 || plane.Project(top, GridUnitsPerMetre, normalizeWinding: false) is not { } subject ||
+            Subtract([subject], tools) is not { } remaining)
+            return false;
+        if (remaining.Count == 0) return true;
+
+        Int128 remainingArea = TwiceArea(remaining);
+        if (remainingArea <= 0 || remainingArea >= Int128.Abs(TwiceArea(subject))) return false;
+        if (TriangulateCap(remaining, remainingArea) is not { } capIndices)
+            return false;
+
+        Vector3d[] cap = remaining.SelectMany(path => path).Select(point =>
+            plane.Lift(point, GridUnitsPerMetre)).ToArray();
+        Vector3d[] lower = cap.Select(point => point + normal * bottomDepth).ToArray();
+        mesh = ExtrusionMesh.Assemble(id, cap, lower, normal, remaining.Select(path => path.Count).ToArray(), capIndices);
+        return mesh is not null;
+    }
+
+    private static Paths64? Subtract(Paths64 subject, Paths64 tools)
+    {
+        if (tools.Count == 0) return subject;
+        var clipper = new Clipper64 { PreserveCollinear = false };
+        clipper.AddSubject(subject);
+        clipper.AddClip(tools);
+        var remaining = new Paths64();
+        return clipper.Execute(ClipType.Difference, FillRule.NonZero, remaining) ? remaining : null;
+    }
+
+    private readonly record struct PlatePlane(Vector3d Origin, Vector3d X, Vector3d Y, Vector3d Normal, double BottomDepth)
+    {
+        internal Vector3d Lift(Point64 point, double scale) =>
+            Origin + X * (point.X / scale) + Y * (point.Y / scale);
+
+        internal Point64? ProjectVector(Vector3d v, double scale)
+        {
+            double u = Vector3d.Dot(v, X) * scale, w = Vector3d.Dot(v, Y) * scale;
+            return Math.Abs(u) <= MaxGridCoordinate && Math.Abs(w) <= MaxGridCoordinate
+                ? new Point64((long)Math.Round(u), (long)Math.Round(w))
+                : null;
+        }
+
+        internal Path64? Project(Vector3d[] points, double scale, bool normalizeWinding = true)
+        {
+            var path = new Path64(points.Length);
+            foreach (Vector3d p in points)
+            {
+                if (ProjectVector(p - Origin, scale) is not { } point) return null;
+                path.Add(point);
+            }
+            var ring = path.Select(point => new Vector2d(point.X, point.Y)).ToArray();
+            Int128 area = TwiceArea(path);
+            if (area == 0 || !PlateBoundaryTriangulation.HasUsableRing(ring)) return null;
+            // With NonZero fill, overlapping cutters of either stored winding must subtract their union.
+            if (normalizeWinding && area < 0) path.Reverse();
+            return path;
+        }
+    }
+
+    private sealed record Footprint(Vector3d[] Top, Vector3d? Shift);
+
+    private static Vector3d Metres(ModelVector3D point) => new(point.X * 0.001, point.Y * 0.001, point.Z * 0.001);
+}

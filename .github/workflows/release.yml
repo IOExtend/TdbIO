@@ -53,45 +53,19 @@ jobs:
         with:
           name: packages
           path: artifacts/*
-      # The push comes before the GitHub release: a refused first publication of a package id can be fixed and the
-      # job run again, because --skip-duplicate makes the push repeatable and no release exists yet.
       # Trusted publishing: the NuGet policy for this repository and workflow file exchanges the GitHub OIDC token for a short-lived key.
       - uses: NuGet/login@v1
         id: nuget-login
         with:
           user: ${{ vars.NUGET_USER }}
-      - name: Publish NuGet packages
+      - name: Publish and verify NuGet packages
         shell: pwsh
-        run: |
-          foreach ($package in Get-ChildItem artifacts -Filter *.nupkg) {
-            dotnet nuget push $package.FullName --api-key '${{ steps.nuget-login.outputs.NUGET_API_KEY }}' --source https://api.nuget.org/v3/index.json --skip-duplicate
-            if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push failed for $($package.Name) with exit code $LASTEXITCODE" }
-          }
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: ./tools/publish-nuget.ps1
       # A release left by an earlier run of the same tag is updated, so a re-run does not fail on creating it.
       - name: Create or update release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $files = @(Get-ChildItem artifacts -File | ForEach-Object { $_.FullName })
-          $tagName = $env:GITHUB_REF_NAME
-          # A version with a hyphen is a prerelease.
-          $flags = @()
-          if ($tagName.Contains('-')) { $flags += '--prerelease' }
-
-          # Only a missing release goes on to create one; any other failure of the lookup (auth, network) stops here.
-          $view = gh release view $tagName 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 0 -and $view -notmatch 'release not found') {
-            throw "gh release view failed with exit code ${LASTEXITCODE}: $view"
-          }
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "Updating existing release $tagName..."
-            gh release edit $tagName --notes-file release-notes.md @flags
-            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed with exit code $LASTEXITCODE" }
-            gh release upload $tagName @files --clobber
-            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
-          } else {
-            Write-Host "Creating release $tagName..."
-            gh release create $tagName --verify-tag --title $tagName --notes-file release-notes.md @flags @files
-            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
-          }
+        run: ./tools/publish-github-release.ps1

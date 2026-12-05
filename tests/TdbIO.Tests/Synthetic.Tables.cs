@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 
 namespace TdbIO.Tests;
@@ -48,6 +49,158 @@ internal static partial class Synthetic
         Concat(Ascii("Xsteel"), [0x85], Ascii(" 1.23 01234567-89ab-cdef-0123-456789abcdef"),
             Le32(1), Le32(0xDBCEC0BCu), Le32(0), Le32(1), Le32(0x0D), Le32(1), Le32(1), Le32(5), Le32(0),
             FirstSectionLead(), Concat(sections));
+
+    public static byte[] StraightReinforcementDb1(bool withHook = false, double bendRadius = 12,
+        double hookAngle = -90, int hookComponents = 6) =>
+        ReinforcementDb1(withHook ? [hookAngle, 15, 28, 0, 0, 0] : null, bendRadius, hookComponents, web: null);
+
+    public static byte[] BentReinforcementDb1(double web = 100, double endHookAngle = -180) =>
+        ReinforcementDb1([-180, 20, 45, endHookAngle, 20, 45], 15, 6, web);
+
+    public static byte[] StraightReinforcementGroupDb1(int mode, double[] spacing, double extraPlacement = 0,
+        double? lastPlacement = null, double uniformSpan = 600, double axialShift = 0, bool omitFirst = false) =>
+        ReinforcementDb1(null, 12, 6, null, (mode, spacing, extraPlacement, lastPlacement, null),
+            uniformSpan: uniformSpan, axialShift: axialShift, omitFirst: omitFirst);
+
+    public static byte[] ElbowReinforcementDb1(bool isGroup = false, double armLength = 170, bool withHook = false,
+        int groupMode = 1) =>
+        ReinforcementDb1(withHook ? [-90, 18, 30, 0, 0, 0] : null, 15, 6, null,
+            isGroup ? (groupMode, groupMode == 2 ? [2d] : [100d, 250, 150], groupMode == 1 ? 75d : 0d, null, null) : null,
+            armLength);
+
+    public static byte[] CountedUReinforcementGroupDb1(int count, bool inline, double web = 100, double lastLegShift = 0) =>
+        ReinforcementDb1(null, 15, 6, web, (2, inline ? [] : [count], 0, null, inline ? count : null),
+            lastLegShift: lastLegShift);
+
+    public static byte[] CoveredElbowReinforcementGroupDb1(double sideCover, double[]? exactIntervals = null) =>
+        ReinforcementDb1(null, 15, 6, null, (exactIntervals is null ? 3 : 1, exactIntervals ?? [125], 0, null, null),
+            elbow: 170, elbowSideCover: sideCover);
+
+    public static byte[] CoveredSingleElbowReinforcementDb1() =>
+        ReinforcementDb1(null, 15, 6, null, elbow: 170, elbowSideCover: 20);
+
+    public static byte[] BentMeshReinforcementDb1(bool crossBarsBelow) =>
+        ReinforcementDb1(null, 15, 6, null, elbow: 170, meshCrossBarsBelow: crossBarsBelow);
+
+    private static byte[] ReinforcementDb1(double[]? hooks, double bendRadius, int hookComponents, double? web,
+        (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement, int? DefinitionCount)? group = null,
+        double? elbow = null, double uniformSpan = 600, double axialShift = 0, double? elbowSideCover = null,
+        bool omitFirst = false, double lastLegShift = 0, bool? meshCrossBarsBelow = null)
+    {
+        byte[] axes = Body(52, (48, 60));
+        byte[] place = Body(120, (0, 52), (8, 12));
+        byte[] spacing = Body(120, (0, 55), (8, group?.Spacing.Length ?? 0));
+        if (group is { } layout)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(24), -1);
+            if (layout.Mode == 1 || elbow.HasValue || web.HasValue)
+                WriteDoubles(place, -5, 30, 5, -5, layout.Mode == 1 ? 30 + 1e-8 : 30, -595, 0, 0, layout.ExtraPlacement,
+                    0, 0, layout.LastPlacement ?? layout.ExtraPlacement);
+            else
+                WriteDoubles(place, -5, 30, 0, -5 + axialShift, 30 + uniformSpan, 0, 0, 0, layout.ExtraPlacement, 0, 0, 0);
+            WriteDoubles(spacing, layout.Spacing);
+        }
+        else
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
+        }
+        int components = web.HasValue ? 12 : elbow.HasValue ? 9 : 6;
+        byte[] points = Body(120, (0, 50), (8, components));
+        byte[] definition = Body(56, (0, 20), (4, 70), (16, 50), (20, 54),
+            (24, group is null || group.Value.DefinitionCount is not null ? 0 : 55), (28, 52),
+            (32, group?.DefinitionCount ?? 0));
+        if (web is double width)
+        {
+            WriteDoubles(points, 0, 0, 0, 0, 240, 0, width, 240, 0, width + lastLegShift, 0, 0);
+            if (hooks is not null)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(32), 1);
+                BinaryPrimitives.WriteDoubleLittleEndian(definition.AsSpan(40), 2);
+                BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(52), 3);
+            }
+        }
+        else if (elbow is double arm)
+        {
+            WriteDoubles(points, 0, 0, 0, 240, 0, 0, 240, arm, 0);
+        }
+        else
+        {
+            WriteDoubles(points, 0, 0, 0, 2000, 0, 0);
+        }
+        byte[] hook = Body(120, (0, 53), (8, hookComponents));
+        if (hooks is not null) WriteDoubles(hook, hooks);
+        byte[] bend = Body(120, (0, 54), (8, 1));
+        BinaryPrimitives.WriteDoubleLittleEndian(bend.AsSpan(24), bendRadius);
+        byte[] grade = Body(45, (0, 90));
+        Ascii("GRADE").CopyTo(grade, 16);
+        byte[] size = Body(45, (0, 91));
+        Ascii("SIZE").CopyTo(size, 16);
+        (byte Marker, byte[] Body, int A, int B)[] values =
+            [(4, points, 1, 2), (4, place, 1, 2), (4, hook, 1, 2), (4, bend, 1, 2), (4, spacing, 1, 2)];
+        if (elbowSideCover is { } side)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(place.AsSpan(4), 56);
+            if (group is null)
+                WriteDoubles(place, 0, 0, 0, 0, 0, 0, 25, 25, side, 35, 35, side);
+            else
+                WriteDoubles(place, -5, 30, 5, -5, 30, -595, 25, 25, side, 35, 35, side);
+            var endCover = Body(120, (0, 56), (8, 3));
+            WriteDoubles(endCover, 10, 15, group is null ? 0 : side);
+            values = [.. values, (4, endCover, 1, 2)];
+        }
+
+        (byte Marker, byte[] Body, int A, int B)[] strings = [(4, grade, 1, 2), (4, size, 1, 2)];
+        byte[][] meshSections = [];
+        if (meshCrossBarsBelow is bool below)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(8), 92);
+            WriteDoubles(place, 1, 2, 0, 1, 2, 600);
+            byte[] sizes = Body(45, (0, 93));
+            Ascii("SECOND\tSIZE").CopyTo(sizes, 16);
+            byte[] pitches = Body(45, (0, 94));
+            Ascii("150\t100").CopyTo(pitches, 16);
+            strings = [.. strings, (4, sizes, 1, 2), (4, pitches, 1, 2)];
+            var mesh = Body(108, (0, 92), (40, 93), (44, 94), (64, 2), (104, below ? 1 : 0));
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(48), 410 - (2 - Math.PI / 2) * 25);
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(56), 600);
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(72), 100);
+            BinaryPrimitives.WriteDoubleLittleEndian(mesh.AsSpan(88), 40);
+            meshSections = [Db1Section(81, 108, [1], (4, mesh, 1, 2))];
+        }
+
+        return Gzip(Db1TablesPayload([
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1], (4, Body(72, (0, 10), (28, 2)), 1, 2),
+                (4, Body(72, (0, 20), (28, 47), (32, meshCrossBarsBelow.HasValue ? 8 : group is null ? 0 : 1)), 1, 2)),
+            Db1Section(3, 40, [1], (4, Body(40, (0, 20), (4, 60)), 1, 2)),
+            Db1Section(10, 64, [1], (4, Body(64, (0, 10)), 1, 2)),
+            Db1Section(16, 60, [1], (4, Body(60, (0, 30), (4, 47), (8, 10), (12, 20)), 1, 2)),
+            Db1Section(47, 52, [1], (4, axes, 1, 2)),
+            Db1Section(50, 45, [1], strings),
+            Db1Section(51, 60, [1],
+                (4, Body(60, (0, 80), (8, 7), (20, group?.Mode ?? 0), (24, group?.Mode ?? 0),
+                    (28, omitFirst ? 2 : 1), (44, 1)), 1, 2)),
+            Db1Section(52, 120, [1], values),
+            Db1Section(53, 56, [1], (4, definition, 1, 2)),
+            Db1Section(54, 32, [1], (4, Body(32, (0, 70), (4, 80), (16, 90), (20, 91), (24, 53)), 1, 2)),
+            .. meshSections]));
+
+        static void WriteDoubles(byte[] body, params double[] values)
+        {
+            for (int i = 0; i < values.Length; i++)
+                BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(24 + i * sizeof(double)), values[i]);
+        }
+
+        static byte[] Body(int size, params (int Offset, int Value)[] words)
+        {
+            var body = new byte[size];
+            foreach (var (offset, value) in words)
+                BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(offset), value);
+            return body;
+        }
+    }
 
     /// <summary>The parts of a DBV@ file. Defaults give a valid file with no warnings; tests change one part.</summary>
     public sealed class DbvParts

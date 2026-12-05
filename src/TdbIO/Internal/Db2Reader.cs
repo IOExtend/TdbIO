@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TdbIO.Internal;
 
 /// <summary>Reads the records of a <c>.db2</c> payload: from the end of the header to the end of the data, each record is
@@ -31,5 +33,34 @@ internal static class Db2Reader
             p = end + 4;
         }
         return records;
+    }
+
+    public static IReadOnlyList<Db2NumberingSeries> ReadNumberingSeries(ReadOnlySpan<byte> payload, IReadOnlyList<Db2Record> records)
+    {
+        const int rowSize = 80;
+        const int firstWord = 52;
+        var series = new List<Db2NumberingSeries>();
+        foreach (var record in records)
+        {
+            if (record.Key != 22 || record.RowSize != rowSize) continue;
+            int start = (int)record.Offset + RecordHeaderLength;
+            int end = start + record.Rows.Length;
+            for (int offset = start; offset < end; offset += 1 + rowSize)
+            {
+                if (payload[offset] != 4) continue;
+                int body = offset + 1;
+                int length = payload.Slice(body, firstWord).IndexOf((byte)0);
+                if (length < 0) continue;
+                string label = Bytes.LengthDelimitedText(payload, body, length, null);
+                int slash = label.LastIndexOf('/');
+                if (slash < 0 || !int.TryParse(label.AsSpan(slash + 1), NumberStyles.AllowLeadingSign,
+                        CultureInfo.InvariantCulture, out int startNumber))
+                    continue;
+
+                series.Add(new Db2NumberingSeries(offset, label, label[..slash], startNumber,
+                    Bytes.U32(payload, body + firstWord), Bytes.U32(payload, body + 56), Bytes.U32(payload, body + 72)));
+            }
+        }
+        return series.AsReadOnly();
     }
 }

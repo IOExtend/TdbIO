@@ -4,7 +4,9 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html); versions before 1.0 may change the
 API between minor releases.
 
-## [0.2.0] - 2026-11-29
+## [Unreleased]
+
+## [0.2.0] - 2026-12-05
 
 ### Added
 
@@ -36,6 +38,215 @@ API between minor releases.
   the findings. The warnings are not part of the exported data.
 - `DbvDocument.DomainId`, `Generation`, `BaseOffset`, `CurrentOffset` and `LastEventOffset`: names for `Prologue[1]`,
   `ListHeader[3]` and the byte offsets of the domain events.
+
+- DSTV NC headers expose typed geometry and cut-angle fields, four piece text slots and an optional second length.
+- DSTV NC exterior contours and basic hole blocks expose typed entries with face and dimension references.
+- DSTV NC can decode interior contours on request and read contour entries with omitted preparation pairs or compact coordinates.
+- DSTV NC hole rows support optional operation codes, depths, dimensions and angles, including compact encodings.
+- DSTV NC reads additional plane definitions and keeps each numbered geometry block bound to the definition in effect.
+- DSTV NC exposes powder and punch marking contours on standard faces and additional planes.
+- DSTV NC reads text marks with positioning, angle, height, mode and the original text.
+- DSTV NC decodes the exterior and interior cross-section contours of user-defined profiles.
+- DSTV NC reads bending axes, signed angles and optional bend radii from `KA` blocks.
+- DSTV NC reads section cut planes, length tolerance ranges and camber points from `SC`, `TO` and `UE`.
+- DSTV NC reads `IN` information entries and preserves comments before, inside and after blocks.
+
+- `Db1Document.ReadTransactionIndex()` reads model TimeId counter steps and their id-map sequence references.
+- The model transaction index replays advances and rollbacks into surviving ranges and supports lookup by TimeId.
+- `DbvDocument.ReadTransactionSteps()` reads TimeId counter steps and their GUID record indices in DBV@ files.
+- `DbvDocument.ReadOptions()` reads the two stored values of recognized Boolean, integer, real and text options.
+- `DbvDocument.ReadAttributeSchema()` reads stored attribute definitions, object type assignments and option lists from the environment database.
+- `Db1Document.ReadAttributeChoices()` matches stored model attributes to choice labels in a supplied environment schema.
+- `Db1Document.ReadAttributeReferences()` reads active attribute associations and recovers names by their stored name code.
+- `TeklaModel.GetAttributeReferences(objectId)` looks up the original attribute associations, including repeated names and links without a value row.
+- `Db1Document.ReadOwnerRecords()` reads both saved layouts of the owner table.
+- `Db1Document.ReadProjectInfo()` reads the saved project information from both supported table 34 layouts.
+- `Db1Document.ReadBasePoints()` reads saved model base points and resolves the project base point.
+  Each base point converts between global model XYZ and base point coordinates in millimetres.
+- The `--project-metadata` option adds saved project information, active phases, base points, reference models and their revisions to native model JSON.
+- `Db1Document.ReadReferenceModels()` reads saved external model references with their source paths and model-space placements.
+  Saved phase assignments are available from the reader and project metadata JSON.
+  `ReadReferenceModelObjectIdentities()` reads saved Tekla GUIDs and IFC GlobalIds of imported reference objects.
+- `TrimBimDocument` reads source object GUIDs from TRB8 caches. Saved revisions expose the expected TrimBIM cache path in the API and project metadata JSON.
+  The native reader also exposes source object placements and the stored hierarchy.
+  `ReadPolygonMeshes()` enumerates mesh-local vertices and polygon contours.
+  Hole contours identify their outer contours by index.
+  `ReadPolygonMeshInstances()` links polygon meshes to objects and reads their local placements.
+  Polygon mesh instances also expose their RGBA color from the saved appearance palette.
+  `TrimBimSceneReader` and `tdbio export` convert polygon meshes to IOScene JSON and HTML, preserving holes and shared instances.
+  `ReadCurveSets()` and `ReadCurveSetInstances()` expose saved line segments and analytic arcs. Scene and HTML export display them as lines and points.
+  Meshes with saved UV coordinates or vertex normals are available in the native reader and scene export. Textured instances retain their embedded images.
+  Reference model revisions and the current revision hash are available through the native API.
+  Revision metadata includes the saved file name, UTC times, owner identifier and the relative cache path for recognized formats.
+  `ReferenceModelVisibility.ReadVisibleGuids()` reads saved per-user reference visibility from `xs_user.*`.
+- DB1 scene JSON and HTML can include the current external references from local TrimBIM caches.
+- TrimBIM exposes stored object names, class names and descriptions through the native reader and in standalone and linked scenes.
+- TrimBIM reads saved property sets, including sets shared across objects, through the native reader and scene adapter.
+- TrimBIM scene export uses numeric SI values for measurements with a saved project unit declaration.
+- TrimBIM scenes retain assembly hierarchy and group and system membership in direct and linked exports.
+- TrimBIM reads saved coordinate references and exposes map conversion metadata in direct and linked scenes.
+- TrimBIM scenes expose IFC building storeys as levels and retain spatial assignments in standalone and linked scenes.
+- TrimBIM exposes stored importer and converter metadata through the native reader, `tdbio info` and scene exports.
+  Repeated placements share converted geometry and visibility can be selected from an explicit user settings file.
+  Saved DXF and OBJ revisions also expose their verified cache paths.
+- `Db1Document.ReadPhaseDefinitions()` reads the saved phase IDs, numbers, names and comments from the model database.
+  Modification events can expose a time reference to one of these phase definitions.
+  An edited phase definition can also be linked to its latest saved modification event.
+- The native model and JSON expose pour object classes, type names and saved relationship identifiers.
+- Pour units expose their reciprocal saved association with pour objects and the linked membership.
+- Generated reinforcement members have ID and GUID lookups and expose saved pour assignments in the native model and JSON.
+- RebarSet associations expose linked sets and parts in the native model and preserve their saved identifier lists in JSON.
+- RebarSet attributes expose the stored name, grade, size and inner bend radius in the native model and JSON.
+- The native bolt model exposes the saved point list referenced by the bolt row.
+- Parts and bolt groups expose their saved table 119 values through the shared `PositioningRow` decoder.
+- The native bolt model exposes the saved standard, nominal diameter and point count from table 108.
+- Bolt attributes preserve the raw table 108 values at body offsets 264, 276 and 284.
+- Read JSON bolt assembly catalogs (`.bass`) and look up the available screw sizes for a model bolt group.
+- Expose bolt penetration spans and pair the saved boundaries of each pass through a part.
+- Resolve both boundaries of each part penetration on the bolt group's stored local reference axis.
+- Match complete bolt center patterns between model databases and their drawing snapshots.
+- Read saved round hole tolerances, report drawn diameters and match supported shifted bolt patterns.
+- Resolve a bolt group's model-space frame when its stored penetration boundaries select one orientation.
+
+- The native model and JSON expose reinforcement objects with their stored numbering, host relationships and reference paths.
+- Reinforcement groups expose their stored distribution mode, input values and local placement points.
+- Reinforcement exposes catalog grade and size. Scene JSON and HTML can draw verified straight single bars from an explicitly supplied `rebar_database.inp`.
+- The native reinforcement model and JSON expose stored internal bend radii and hook dimensions.
+- The native model reconstructs the centerline of supported U-shaped bars with identical outward semicircular hooks. Scene JSON and HTML draw them when supplied with a reinforcement catalog.
+- The native model resolves supported uniform straight reinforcement groups. Scene JSON and HTML instance a shared circular mesh at each bar position when supplied with a reinforcement catalog.
+- The native model resolves bar offsets for supported groups with explicit spacing. The scene and HTML exports draw the supported straight groups.
+- The native model and the scene adapter support hook-free single-bend reinforcement, including supported groups with explicit spacing.
+- A common placement API covers supported reinforcement groups. The scene and HTML exports draw supported single-bend groups with an explicit count of two.
+- Bar-count mode also reads the count stored directly in supported group definitions. The native model and scene adapter support hook-free U-shaped reinforcement and its confirmed groups.
+- The native reinforcing bar geometry exposes the actual catalog diameter, centerline and group translations together.
+- The native model, scene JSON and HTML resolve supported straight bar groups between a wall step and a split end face.
+- The native model, scene JSON and HTML resolve supported circular bar groups between a curved wall fitting and a staggered splitter.
+- The native model, scene JSON and HTML resolve supported straight groups between a staggered split and the end of a wall.
+- The native model, scene JSON and HTML resolve supported split bars where a circular leg joins a straight leg ending at a wall face or sloped cut.
+- The native model, scene JSON and HTML resolve supported long circular bars whose straight leg ends at a staggered lap or a sloped cut.
+- The native model, scene JSON and HTML resolve the paired short straight axes ending at a sloped wall cut.
+- The native model, scene JSON and HTML resolve supported U-shaped bar groups at split wall ends.
+- The native model, scene JSON and HTML resolve supported radial stirrups with end hooks along a circular guide.
+
+- The native API exposes saved numbering relationships with both transaction bounds and their unique active entries.
+  A numbering reference can resolve its source row and GUID from table 1 or 131 using the saved identifier and marker.
+- The native API exposes saved modification events with object, event and attribute references.
+  Weld updates can resolve a table 20 time reference alongside their journal dependency.
+- `Db2Document.ReadNumberingSeries()` reads known numbering series labels and raw fields from `.db2`.
+
+- Native readers and JSON export for shape definitions and polygon geometry (`.xml`, `.tez`). Model parts expose the catalog shape GUID for supported items.
+- Scene JSON and HTML can draw catalog items from a supplied shape catalog, including polygon faces with holes and open surfaces.
+- Scene JSON and HTML extrude the confirmed parametric L135×85×10 angle with a rounded root and square toes.
+- The native angle profile supplies the same root and toe arcs to the scene adapter and bolt passage solver.
+- The model reads supported round type-38 operands. Scene JSON and HTML join a confirmed coaxial operand to its round host as one stepped solid.
+- The model reads supported triangular type-39 bevel cutters. Scene JSON and HTML subtract their finite prisms.
+- The model and scene reconstruct straight-edged form-2 `PL` plates when the stored contour origin confirms a signed depth-1 offset.
+- The model and scene support the signed centered depth offset of solid form-50 `D` sections when confirmed by the stored part origin.
+- Numeric form-82 slab contours tolerate additional normal-coordinate roundoff when the saved reference point confirms the positive face.
+- The profile catalogue reads supported fixed outer contours with circular holes. Scene and HTML extrude these outlines for form-60 `P` members with a confirmed placement.
+- Straight four-corner form-2 `PL` plates support plane code 1 and depth code 2 when both reference points confirm the placed face edge.
+- Scene and HTML resolve depth-2 catalogue item placement when the saved origin agrees with the shape bounds and stored reference point.
+- `HistoryDocument.ReadChanges()` and `tdbio history` read revisions and linked object actions from the main `history.db` file.
+  Actions expose the stored GUIDs, numeric code and known kind (added, modified or removed).
+- `Db1Document.ReadPoolSaveStamps()` and `tdbio text --pool-save-stamps` expose save dates and times from the model string pool.
+- `DrawingDocument` reads the header and identifier list of a version 9.52 drawing file (`.dg`) and exposes the
+  remaining content as raw bytes. `ReadSections()` walks the sections in file order and exposes their rows.
+  `ReadTextSection()` joins drawing text chains, including embedded XML.
+  `ReadViews()` and `ReadMarkTextLinks()` expose view numbers and stored links to these text chains.
+  `ReadViewGeometry()` exposes the two stored view coordinate systems, their planar bounds and the scale value.
+  It also exposes the view's optional model object GUID and stored position pairs.
+  `PaperOrigin` and `ToPaperPoint()` expose the view's paper placement.
+  `ReadViewShorteningIntervals()` exposes the stored X-axis cut bounds, and view geometry exposes the paper gap.
+  `ReadViewPlacementLinks()` exposes the stored relative directions between views on the sheet.
+  `TransformPlanePoint()` maps local XY points through a stored coordinate system.
+  `ReadViewLabelLinks()` exposes the links from views to their label XML.
+  `ReadModelObjectReferences()` reads stored links from drawing records to model objects.
+  `ReadViewObjectLinks()` and `ReadViewObjectDetails()` expose the model object and assembly links in sections 43 and 44.
+  `ReadObjectIndex()` reads the drawing's stored object IDs, types, view numbers and related object IDs.
+  `ReadPluginReferences()` exposes the stored links to plug-in names.
+  `ReadModelObjectAssociations()` and `ReadPluginObjectLinks()` expose direct drawing-to-model links and plug-in associations.
+  `ReadDimensions()`, `ReadDimensionSets()` and `ReadDimensionModelObjectLinks()` expose drawing dimensions, sets and model links.
+  `ReadDimensionObjectReferences()` exposes the dimension references from sections 29 and 30.
+  `ReadDimensionSetObjectReferences()` reads the dimension set references from section 35.
+  `ReadNextObjectId()` reads the stored drawing object counter.
+  `ReadPlaneLabelReferences()` exposes stored plane label references and their coordinate pairs.
+  Dimensions expose the set reference point and paper line offset, and compute a line point in view coordinates.
+  `ReadSectionMarks()` reads straight section marks with their two stored points, text chain links and section view number.
+  `ReadSectionViewLinks()` reads the stored links between section views and section marks from section 34.
+  `ReadDetailMarks()` reads circular detail marks, their view links and label references.
+  `ReadTextAnnotations()` and `ReadAnnotationPlaneLinks()` expose text annotations and their model plane links.
+  `ReadType278Objects()` reads local coordinate systems. `ReadGeometryGroups()` and `ReadGeometryGroupLinks()`
+  read the geometry group records and their associations with those objects.
+  `ReadGeometryPointRecords()` reads XYZ points from the stored geometry records.
+  `ReadGeometryChain()` follows an object's stored geometry links.
+  `ReadGrids()` and `ReadGridLines()` expose drawing grids, their grid lines and model GUIDs.
+  Grid lines also expose their stored color and line type codes.
+- `ProfileCatalogDocument` reads version 10 `profdb.bin` name indexes, numeric properties and raw sections. The CLI reports catalog counts and exports the index and properties as native JSON. Scene and HTML export can use an explicitly supplied catalog to extrude supported I-sections or size proxy boxes. The native model exposes the center shift for supported I-section positioning.
+- `Db1Document.ReadGridPlaneLabels()` reads the labels of model grid planes from table 139.
+- `ModelPart.LocalFrame` pairs the part origin in table 10 with the stored directions in table 47. Native model JSON includes the resolved frame.
+- `ModelPart.StoredGeometry` resolves part nodes in table 127 and their stored point lists in table 36. Native model JSON includes the resolved geometry records.
+  Each point exposes its stored parameters and the corner radius for rounding and arc codes.
+- `ModelPart.CenteredPlateGeometry` and native JSON expose both face contours of supported base plates in model coordinates, including depth-positioned plates, symmetric line chamfers and circular corner arcs.
+- The native model reads supported parametric D and PD sections. Scene and HTML extrude centered circular profiles, including fixed circular hollow sections from a supplied catalog.
+- The native model exposes supported polybeam paths with tangent rounds or three-point arcs.
+  `ResolveRoundPolybeamGeometry()` returns the circular sweep and tangent legs for centered hollow round sections used by Scene JSON and HTML.
+- The native model reads the height and radial placement of supported rectangular sections on horizontal arcs. Scene JSON and HTML sweep those sections and apply vertical end fittings at reference endpoints.
+- The native model exposes both circular boundaries of a horizontal rectangular polybeam, including supported end fittings.
+- Scene JSON and HTML subtract horizontal plate tools from supported straight and curved rectangular prisms, including partial cuts within the height. A supplied catalog can resolve numeric plate thicknesses for these tools.
+- The native model reads positioned BL polygonal cutters. Scene JSON and HTML apply supported horizontal cutters to slabs and handle overlapping cuts at different heights.
+- The native model resolves how supported straight-edged cutters intersect both face planes of a plate, including the offset across inclined cuts.
+- The native model exposes outward boundary planes for supported convex contour tools, straight rectangular cuts and triangular bevels.
+- Scene JSON and HTML apply convex vertical BL and PL through cuts to straight rectangular sections after end fittings and horizontal cuts.
+- The native model and JSON expose the start and end dimensions of supported tapered rectangular PRMD cutting tools.
+- The native PRMD geometry supplies outward boundary planes and can align its end contour to a nearby contact plane.
+- The native model reads supported straight PL cutting tools. Scene JSON and HTML apply their finite rectangular cuts.
+- The native model reads tapered PHI I-sections with equal flanges. Scene JSON and HTML extrude them using the thickness normal to the sloping flange.
+- Scene JSON and HTML render supported independent PRMD pockets opening on one planar face of a straight rectangular part.
+- Scene JSON and HTML apply supported numeric form 2 contour cutters with an unambiguous profile catalog.
+- Scene and HTML extrude centered rectangular hollow profiles when the supplied catalog confirms their dimensions and corner radius.
+- The native model reads straight L section dimensions and supported placement offsets. A matching fixed profile in the supplied catalog adds root and toe radii for scene and HTML export.
+- Straight PL sections expose native dimensions and supported positioning. Scene and HTML export place the flat bar using its saved axes and end offsets.
+- The native model reads supported UPE positioning. Scene and HTML export extrude parallel channels with radii from a matching profile in the supplied catalog.
+- Straight parts with supported numeric rectangular profiles expose native dimensions and placement. Scene and HTML reconstruct them without a catalog.
+- Scene and HTML reconstruct supported contour slabs with numeric thickness when the supplied model catalog has no profile with that name.
+- The native model links solid geometry operands to their target parts. Scene, HTML and IFC omit the linked cutting tools as separate solids.
+- The native API and JSON resolve fitting and plane-cut relationships, with the stored origin, plane directions and unit normal.
+- Scene and HTML apply resolved end fittings to reconstructed straight sections, including skew ends and extensions.
+- Scene and HTML apply plane cuts to reconstructed solids, closing each cut face around the section boundaries and holes.
+- Scene and HTML apply supported straight-edged PL through cuts to centered plates, including internal openings, edge notches, cuts that split the plate and inclined cuts with matching boundary topology.
+- Scene JSON and HTML use reconstructed meshes for centered plates with simple convex or concave contours and report the remaining proxy boxes.
+- `Db1Document.ReadModelPlanes()` reads the stored names and second spans of model planes from
+  table 138, including planes without grid labels.
+- `Db1Document.ReadGridDefinitions()` reads rectangular grid definitions and expands their coordinate expressions.
+- `Db1Document.ReadGridPlaneGeometry()` resolves the saved origin and direction vectors of model grid planes.
+  `GridPlaneGeometry.IntersectView()` computes a clipped segment in a supplied drawing view frame.
+  `GridPlaneGeometry.IntersectFiniteView()` additionally clips to the saved grid plane spans.
+  `ReadMarkPositionLinks()` and `ReadMarkPositions()` expose mark position links and coordinate pairs.
+  `ReadModelObjectLabelLinks()` exposes the stored model object GUIDs and links to drawing label text chains.
+  `ReadNumericProperties()` and `ReadTextProperties()` decode the two named property sections.
+  Their link readers expose the stored scopes, and `ReadViewPropertyPresets()` resolves the names assigned to views.
+  `ReadSize()` reads the saved drawing width and height in millimetres and verifies the duplicate values.
+  `tdbio info` reports the header entry count and the location and length of the content.
+- `DrawingLayoutDocument` opens uncompressed drawing layouts (`.lay`) of versions 7.98 and 9.52.
+  It reads layout sections, named sizes, table sets, table references and placement. `tdbio info` reports the layout header.
+  Version 9.52 also exposes stored layout options and frame records.
+- `DrawingSnapshotDocument` reads the size, title and first view ID of an uncompressed `.dg.dpm` drawing snapshot.
+  The graphic data is available as raw bytes. `tdbio info` reports the snapshot header.
+  `ReadLeadingViewHeaders()` reads view metadata through the first view with graphic objects.
+  View headers expose their stored coordinate systems and read legacy paper origins at single precision.
+  View headers also map view-relative graphic points to the sheet and to the model view plane.
+  `ReadLeadingViewObjects()` reads graphic object boundaries and straight segments of the first populated view.
+  `ReadGraphicViews()` also walks subsequent views, retaining repeated graphic records and reading straight
+  contour segments. Both readers support layouts 0x71, 0x74, 0x76 and 0x78 and preserve counted hatch families.
+  `DrawingSnapshotGraphicObject.Arcs` provides circular segments with their stored sagitta ratio and signed sweep.
+  `Circles` and `Points` expose circles and standalone positions in view coordinates.
+  `Texts` exposes text and font names with their stored positions, rotations and heights.
+  `Symbols` and `Images` expose symbol and image references and their stored placement.
+  `ContourGroups` exposes ordered contour segments and attached hatch line families.
+  `Commands` preserves mixed graphic command order, byte ranges and references to the decoded entries.
+  Run styles expose stored color and line type codes. Hatch headers expose both stored color codes.
+  Hatch placement exposes the stored scale, origin and rotation, with projection for uniform scales.
+  Native snapshot JSON is available through `ToJson()`, `WriteJson()` and `tdbio export sheet.dg.dpm`.
 
 ### Breaking
 
@@ -72,6 +283,16 @@ API between minor releases.
   a whole when one text section of a model database is broken.
 - A template reports the offset of an error as a character offset of its text, and tuple nesting is limited like block
   nesting.
+
+- Part marks now apply the series start number in native JSON, scene and IFC. The stored position remains available, and native JSON includes the resolved fabrication position when available.
+
+- The object model follows the numbering entry ID at offset 8 of table 105 to resolve part and assembly marks.
+
+- Finite straight PL cuts can rebuild thin cut-wall caps and use the stored tool axis when the reference end is slightly displaced.
+- Finite rectangular cuts can close when a thin facet collapses into paired edges during mesh welding.
+- Scene JSON and HTML preserve horizontal contour cuts when rounding between nested layers shifts their shared edges.
+- Centered plate contours preserve a shared tangent point where two adjacent circular rounds consume their connecting edge.
+- Scene and IFC exports no longer use digits in a catalog shape GUID as proxy dimensions.
 
 ## [0.1.0] - 2026-11-14
 

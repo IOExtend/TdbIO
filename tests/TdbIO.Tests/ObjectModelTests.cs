@@ -503,6 +503,152 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void PourObjectsReadActiveDetailsAndSavedMemberIds()
+    {
+        var guid = Guid.NewGuid();
+        var section = MakeSection(72, 1, MakeRow(72, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 31);
+            guid.TryWriteBytes(body[12..], bigEndian: true, out _);
+            BinaryPrimitives.WriteInt32LittleEndian(body[28..], 90);
+        }));
+        var details = MakeSection(90, 100,
+            MakeRowWithMarker(90, 0x0C, body => BinaryPrimitives.WriteInt32LittleEndian(body, 31)),
+            MakeRow(90, body =>
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(body, 31);
+                BinaryPrimitives.WriteInt32LittleEndian(body[4..], 42);
+                Encoding.UTF8.GetBytes("Опора\0unused").CopyTo(body[46..]);
+            }));
+        var links = MakeSection(60, 16,
+            Link(4, 99, 42, 31),
+            Link(4, 99, 14, 31),
+            Link(4, 99, 42, 31),
+            Link(4, 99, 0, 31),
+            Link(0x0C, 99, 43, 31),
+            Link(4, 99, 44, 32),
+            Link(4, 99, 31, 45),
+            Link(4, 98, 46, 31));
+
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [section, details, links]);
+
+        var pour = Assert.Single(model.PourObjects);
+        Assert.Same(pour, model.FindPourObject(31));
+        Assert.Same(pour, model.FindObject(guid));
+        Assert.Equal(42, pour.Class);
+        Assert.Equal("Опора", pour.PourType);
+        Assert.Equal<int>([42, 14], pour.RelatedObjectIds);
+
+        using var json = System.Text.Json.JsonDocument.Parse(model.ToJson());
+        Assert.Equal(1, json.RootElement.GetProperty("counts").GetProperty("pourObjects").GetInt32());
+        var exported = json.RootElement.GetProperty("pourObjects")[0];
+        Assert.Equal(42, exported.GetProperty("class").GetInt32());
+        Assert.Equal("Опора", exported.GetProperty("pourType").GetString());
+        Assert.Equal<int>([42, 14], exported.GetProperty("relatedObjectIds").EnumerateArray().Select(id => id.GetInt32()));
+
+        static TableRow Link(byte marker, int type, int member, int owner) => MakeRowWithMarker(60, marker, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], type);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], member);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], owner);
+        });
+    }
+
+    [Fact]
+    public void PourUnitsResolveReciprocalLinksAndExposeStoredMembers()
+    {
+        byte[] payload = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1],
+                (4, Body(72, (0, 31), (28, 90)), 1, 1),
+                (4, Body(72, (0, 32), (28, 90)), 1, 1),
+                (4, Body(72, (0, 33), (28, 90)), 1, 1),
+                (4, Body(72, (0, 41), (28, 101)), 1, 1),
+                (4, Body(72, (0, 42), (28, 101)), 1, 1)),
+            Synthetic.Db1Section(16, 60, [1],
+                (4, Body(60, (4, 99), (8, 71), (12, 31)), 1, 1),
+                (4, Body(60, (4, 99), (8, 72), (12, 31)), 1, 1)),
+            Synthetic.Db1Section(100, 90, [1],
+                (4, Body(90, (0, 31), (20, 41)), 1, 1),
+                (4, Body(90, (0, 32), (20, 42)), 1, 1),
+                (4, Body(90, (0, 33), (20, 43)), 1, 1)),
+            Synthetic.Db1Section(135, 70, [1],
+                (12, Body(70, (0, 41), (4, 32)), 1, 2),
+                (4, Body(70, (0, 41), (4, 31)), 2, 2),
+                (4, Body(70, (0, 42), (4, 31)), 1, 1)));
+        using var stream = new MemoryStream(Synthetic.Gzip(payload));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+
+        Assert.Equal(2, model.PourUnits.Count);
+        var unit = model.FindPourUnit(41)!;
+        var pour = model.FindPourObject(31)!;
+        Assert.Same(model.FindObject(41), unit);
+        Assert.Equal(41, pour.PourUnitId);
+        Assert.Same(unit, pour.PourUnit);
+        Assert.Equal(31, unit.PourObjectId);
+        Assert.Same(pour, unit.PourObject);
+        Assert.Equal<int>([71, 72], unit.RelatedObjectIds);
+        Assert.Null(model.FindObject(71));
+        Assert.Equal(new ModelObject(41, Guid.Empty, 101, 0, 0, null, null).IfcGuid, unit.IfcGuid);
+
+        Assert.Equal(42, model.FindPourObject(32)!.PourUnitId);
+        Assert.Null(model.FindPourObject(32)!.PourUnit);
+        Assert.Equal(43, model.FindPourObject(33)!.PourUnitId);
+        Assert.Null(model.FindPourObject(33)!.PourUnit);
+        Assert.Equal(31, model.FindPourUnit(42)!.PourObjectId);
+        Assert.Null(model.FindPourUnit(42)!.PourObject);
+        Assert.Empty(model.FindPourUnit(42)!.RelatedObjectIds);
+
+        using var json = System.Text.Json.JsonDocument.Parse(model.ToJson());
+        var root = json.RootElement;
+        Assert.Equal(2, root.GetProperty("counts").GetProperty("pourUnits").GetInt32());
+        Assert.Equal(41, root.GetProperty("pourObjects")[0].GetProperty("pourUnitId").GetInt32());
+        Assert.Equal(31, root.GetProperty("pourUnits")[0].GetProperty("pourObjectId").GetInt32());
+
+        static byte[] Body(int length, params (int Offset, int Value)[] fields)
+        {
+            var body = new byte[length];
+            foreach (var (offset, value) in fields)
+                BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(offset), value);
+            return body;
+        }
+    }
+
+    [Fact]
+    public void PourDetailsRequireAUniqueRecordAndATerminatedType()
+    {
+        var section = MakeSection(72, 1, Object(31, 0), Object(32, 0), Object(33, 0), Object(34, 1));
+        var details = MakeSection(90, 100, Details(31), Details(31), Details(32), Details(34));
+
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [section, details]);
+
+        Assert.Equal(3, model.PourObjects.Count);
+        Assert.Null(model.FindPourObject(31)!.Class);
+        Assert.Null(model.FindPourObject(31)!.PourType);
+        Assert.Equal(0, model.FindPourObject(32)!.Class);
+        Assert.Null(model.FindPourObject(32)!.PourType);
+        Assert.Null(model.FindPourObject(33)!.Class);
+        Assert.Empty(model.FindPourObject(33)!.RelatedObjectIds);
+        Assert.IsType<ModelObject>(model.FindObject(34));
+        Assert.Equal(new ModelObject(33, Guid.Empty, 90, 0, 0, null, null).IfcGuid, model.FindPourObject(33)!.IfcGuid);
+
+        static TableRow Object(int id, int subtype) => MakeRow(72, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[28..], 90);
+            BinaryPrimitives.WriteInt32LittleEndian(body[32..], subtype);
+        });
+
+        static TableRow Details(int id) => MakeRow(90, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            body[46..].Fill((byte)'A');
+        });
+    }
+
+    [Fact]
     public void DeletedRowsAreExcludedFromModelWhileRetainedInLowLevelApi()
     {
         var activeGuid = Guid.NewGuid();
@@ -707,8 +853,10 @@ public class ObjectModelTests
         Assert.Throws<InvalidDataException>(() => ModelBuilder.BuildFromSections(doc, [spSec]));
     }
 
-    [Fact]
-    public void ObjectNumberingRowMapsObjectIdToNumberId()
+    [Theory]
+    [InlineData("BM/")]
+    [InlineData("")]
+    public void ModelUsesTheNumberingEntryLinkForPartsAndAssemblies(string storedPrefix)
     {
         // ObjectRow for Part (Id = 200)
         var objRow = MakeRow(ObjectRow.ExpectedRowSize, span =>
@@ -721,24 +869,19 @@ public class ObjectModelTests
         var partRow = MakeRow(PartRow.ExpectedRowSize, span =>
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 200);
-            BinaryPrimitives.WriteInt32LittleEndian(span[20..], 20); // PartAttrId = 20
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 20); // PartAttrId = 20
         });
         var partSec = MakeSection(PartRow.ExpectedRowSize, PartRow.TableKey, partRow);
 
         var paRow = MakeRow(PartAttrRow.ExpectedRowSize, span =>
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 20);
-            Encoding.UTF8.GetBytes("BEAM\0").CopyTo(span[32..]);
+            "CONFIGURED"u8.CopyTo(span[32..]);
         });
         var paSec = MakeSection(PartAttrRow.ExpectedRowSize, PartAttrRow.TableKey, paRow);
 
-        // Table 105: ObjectNumberingRow maps Object Id 200 -> NumberId 777
-        var objNumRow = MakeRow(ObjectNumberingRow.ExpectedRowSize, span =>
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(span[0..], 200); // Id = 200
-            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 777); // NumberId = 777
-        });
-        var objNumSec = MakeSection(ObjectNumberingRow.ExpectedRowSize, ObjectNumberingRow.TableKey, objNumRow);
+        var objNumSec = MakeSection(ObjectNumberingRow.ExpectedRowSize, ObjectNumberingRow.TableKey,
+            NumberingLink(200, 777), NumberingLink(300, 888));
 
         // Table 94: PartNumberingRow with Id = 777
         var partNumRow = MakeRow(PartNumberingRow.ExpectedRowSize, span =>
@@ -746,19 +889,45 @@ public class ObjectModelTests
             BinaryPrimitives.WriteInt32LittleEndian(span[0..], 777); // Id = 777
             BinaryPrimitives.WriteInt32LittleEndian(span[8..], 50);  // StartNumber = 50
             BinaryPrimitives.WriteInt32LittleEndian(span[12..], 12); // FPos = 12
-            Encoding.UTF8.GetBytes("BM/\0").CopyTo(span[20..]);     // Prefix = BM/
+            Encoding.UTF8.GetBytes(storedPrefix).CopyTo(span[20..]);
         });
         var partNumSec = MakeSection(PartNumberingRow.ExpectedRowSize, PartNumberingRow.TableKey, partNumRow);
 
-        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
-        var model = ModelBuilder.BuildFromSections(doc, [objSec, partSec, paSec, objNumSec, partNumSec]);
+        var assemblyRow = MakeRow(AssemblyRow.ExpectedRowSize, span =>
+            BinaryPrimitives.WriteInt32LittleEndian(span, 300));
+        var assSec = MakeSection(AssemblyRow.ExpectedRowSize, AssemblyRow.TableKey, assemblyRow);
+        var assemblyNumRow = MakeRow(AssemblyNumberingRow.ExpectedRowSize, span =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(span, 888);
+            BinaryPrimitives.WriteInt32LittleEndian(span[8..], 40);
+            BinaryPrimitives.WriteInt32LittleEndian(span[12..], 41);
+            Encoding.UTF8.GetBytes("AS").CopyTo(span[28..]);
+        });
+        var assNumSec = MakeSection(AssemblyNumberingRow.ExpectedRowSize, AssemblyNumberingRow.TableKey, assemblyNumRow);
 
-        Assert.Single(model.Parts);
-        var part = model.Parts[0];
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [objSec, partSec, paSec, objNumSec, partNumSec, assSec, assNumSec]);
+
+        var part = Assert.Single(model.Parts);
         Assert.Equal(200, part.Id);
-        Assert.Equal("BM/", part.Prefix);
+        Assert.Equal(storedPrefix, part.Prefix);
         Assert.Equal(50, part.StartNumber);
         Assert.Equal(12, part.PositionNumber);
+        Assert.Equal(61, part.FabricationPositionNumber);
+        Assert.Equal(storedPrefix + "61", part.Mark);
+
+        var assembly = Assert.Single(model.Assemblies);
+        Assert.Equal(300, assembly.Id);
+        Assert.Equal("AS", assembly.Prefix);
+        Assert.Equal(40, assembly.StartNumber);
+        Assert.Equal(41, assembly.PositionNumber);
+
+        static TableRow NumberingLink(int obj, int entry) => MakeRow(ObjectNumberingRow.ExpectedRowSize, span =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(span, obj);
+            BinaryPrimitives.WriteInt32LittleEndian(span[4..], 900);
+            BinaryPrimitives.WriteInt32LittleEndian(span[8..], entry);
+        });
     }
 
     [Fact]

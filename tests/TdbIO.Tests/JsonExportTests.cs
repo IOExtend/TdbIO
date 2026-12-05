@@ -1,10 +1,38 @@
 using System.Text.Json;
+using TdbIO.Scene;
 using Xunit;
 
 namespace TdbIO.Tests;
 
 public class JsonExportTests
 {
+    [Theory]
+    [InlineData(250, 7, 256L, "B256")]
+    [InlineData(1, 7, 7L, "B7")]
+    [InlineData(250, 0, null, "B0")]
+    [InlineData(0, 7, null, "B7")]
+    [InlineData(int.MaxValue, int.MaxValue, 4294967293L, "B4294967293")]
+    public void PartMarkUsesTheSeriesStartAndKeepsTheStoredPosition(
+        int startNumber, int storedPosition, long? expectedPosition, string expectedMark)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var part = new ModelPart(1, Guid.Empty, 2, 0, 1, null, null, "BEAM", "HEA300", "S355", "B",
+            startNumber, storedPosition, 1, "", new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 1000, 0, 0), 1000, null);
+        var model = new TeklaModel(doc, doc.ModelGuid, [], [part], [], [], [part]);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var record = Assert.Single(json.RootElement.GetProperty("parts").EnumerateArray());
+        Assert.Equal(expectedMark, record.GetProperty("mark").GetString());
+        Assert.Equal(storedPosition, record.GetProperty("positionNumber").GetInt32());
+        long? actualPosition = record.TryGetProperty("fabricationPositionNumber", out var number) ? number.GetInt64() : null;
+        Assert.Equal(expectedPosition, actualPosition);
+
+        var scene = TdbSceneReader.Read(model).Document;
+        var properties = Assert.Single(scene.PropertySets, set => set.Key == "tekla:part").Properties;
+        Assert.Equal(expectedMark, Assert.Single(properties, property => property.Key == "tekla:part:mark").Value.Text);
+        Assert.Contains($"'Tekla_PartMark',$,IFCLABEL('{expectedMark}'),$", model.ToIfc(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WriteJsonThrowsOnNull()
     {
@@ -77,6 +105,23 @@ public class JsonExportTests
         var ex = Assert.Throws<InvalidDataException>(() => model.ToJson());
         Assert.Equal(0x12A, (long)ex.Data["Offset"]!);
         Assert.Contains("0x12A", ex.Message);
+    }
+
+    [Fact]
+    public void ValidatesBasePointCoordinatesOnlyWhenWritingProjectMetadata()
+    {
+        var body = new byte[928];
+        Synthetic.Ascii("a53d5834-e7e1-4a2a-9be9-b52245ec9b6a").CopyTo(body, 4);
+        System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(896), double.PositiveInfinity);
+        var doc = Db1Document.Create(Synthetic.Db1TablesPayload(Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(130, 928, [1], (4, body, 1, 1))));
+        var model = doc.ReadModel();
+        long rowOffset = Assert.Single(model.BasePoints).Row.Offset;
+
+        using var ordinary = JsonDocument.Parse(model.ToJson());
+        Assert.False(ordinary.RootElement.TryGetProperty("basePoints", out _));
+        var error = Assert.Throws<InvalidDataException>(() => model.ToJson(indented: false, includeProjectMetadata: true));
+        Assert.Equal(rowOffset + 897, error.Data["Offset"]);
     }
 
     [Fact]

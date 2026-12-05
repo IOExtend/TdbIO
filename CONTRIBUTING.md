@@ -79,12 +79,16 @@ public API of `TdbIO`. No engine project references an IOScene type or
 another IOExtend package, and the engine grants the adapter no access to its
 internals.
 
-CI also compiles the native engine and its scene adapter without the IFC
-sources. Use a separate artifact path for this compile check. It keeps the
-regular build available for testing and produces no NuGet package.
+The scene adapter and the legacy IFC exporter compile the same proxy profile
+dimension estimate from `src/Export`. Each exporter applies its own units.
+The native engine build excludes this presentation code.
+
+CI also runs the scene adapter tests against the native engine. This mode
+uses a separate artifact path to preserve the regular build. Tests of the
+CLI, HTML viewer and legacy IFC export run in the regular test suite.
 
 ```sh
-dotnet build src/TdbIO.Scene/TdbIO.Scene.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path ./artifacts/native-core-check
+dotnet test tests/TdbIO.Scene.Tests/TdbIO.Scene.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path ./artifacts/native-core-check
 ```
 
 `dotnet pack` compares the public API of both target frameworks with the
@@ -150,8 +154,13 @@ Write commit messages in the imperative mood, for example,
 ## Releases
 
 Push a tag matching the package version, such as `v0.1.0`, to run `release.yml`.
-The workflow builds and tests the solution, attaches packages, symbols, source and checksums to a GitHub release published at once (not a draft),
-and publishes the NuGet packages through Trusted Publishing. The release notes are the section of `CHANGELOG.md` for the version, so add that section before the tag.
+The workflow builds and tests the solution, publishes the NuGet packages through Trusted Publishing,
+and checks that all three packages are downloadable before publishing the GitHub release with packages,
+symbols, source and checksums. The release notes are the section of `CHANGELOG.md` for the version, so add that section before the tag.
+If publication fails partway through, rerun the failed workflow for the same tag.
+The workflow skips package versions that NuGet.org already accepted and resumes the GitHub release if it exists.
+Run `pwsh -NoProfile -File tests/ReleaseWorkflow.Tests.ps1` to check the publication order and retry
+paths with local stand-ins for NuGet and GitHub. The Windows CI job runs the same check.
 The NuGet policy must name this repository (`IOExtend/TdbIO`), `release.yml`, the configured NuGet profile and the `TdbIO*` package pattern.
 The repository variable `NUGET_USER` must hold the name of that NuGet profile; the workflow reads it for the Trusted Publishing login.
 

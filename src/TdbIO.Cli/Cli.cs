@@ -19,16 +19,23 @@ internal static class Cli
     internal const string UsageText = """
         Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
                tdbio tables <file> [--json]
-               tdbio text <file> [--json]
-               tdbio export <file> [output] [--indent] [--scene-json] [--ifc] [--html]
-                      [--encoding ascii|utf-8|cp1251|cp1252]
+               tdbio text <file> [--json] [--pool-save-stamps]
+               tdbio history <file> [--json]
+               tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
+                      [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
+                      [--shape-catalog <model-folder>] [--rebar-catalog <file>]
+                      [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                tdbio --help | -h | --version
 
         Commands:
           info      The kind of the file and its main values.
           tables    The table sections of a model database (.db1) or a DBV@ file, one line each.
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
-          export    Decodes the object model of a model database (.db1) and writes it as JSON, IFC, or 3D HTML viewer.
+          history   Revisions and object actions in a main history.db file.
+          export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
+                    TrimBIM caches (.trb) export as scene JSON or a 3D HTML viewer.
+                    Drawing snapshots (.dg.dpm), profile catalogs (profdb.bin) and shape files (.xml, .tez)
+                    export as native JSON.
 
         Arguments:
           <file>    Path to input file (.db1, .db2, DBV@, etc.).
@@ -36,13 +43,21 @@ internal static class Cli
                     If omitted, JSON is written to stdout.
 
         Options:
-          --json        Write one JSON object instead of text (info, tables, text).
+          --json        Write one JSON object instead of text (info, tables, text, history).
+          --pool-save-stamps  List save times from the model's string pool instead of text sections (text only).
           --indent      Format the JSON output with indentation (export only).
+          --project-metadata  Include saved project information, phases, base points and reference models in native model JSON.
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
-          --encoding    The encoding of a template or report, or of the text values of a model database (.db1)
-                        or DBV@ file, instead of detecting it (info, export).
+          --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
+          --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
+          --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
+          --shape-catalog <model-folder>  Use Shapes and ShapeGeometries to draw items in scene JSON or HTML.
+          --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
+          --rebar-model-options <file>    Use the model's options_model.db for supported plane-cut bars.
+          --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
+                        drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
 
         Warnings go to stderr and do not change the exit code.
         Exit codes: 0 done, 1 usage error, 2 input error (missing, malformed or unsupported file).
@@ -51,6 +66,7 @@ internal static class Cli
     private static readonly string[] TableColumns = ["ordinal", "offset", "key", "rowSize", "descriptors", "rows", "end"];
     private static readonly string[] TextColumns = ["section", "headId", "rows", "length", "stamp", "savedAt", "text"];
     private static readonly string[] OrphanColumns = ["section", "id"];
+    private static readonly string[] PoolSaveStampColumns = ["headId", "offset", "savedAt"];
 
     private sealed record Command(
         string Name,
@@ -58,10 +74,18 @@ internal static class Cli
         string? OutputPath,
         bool Json,
         bool Indent,
+        bool ProjectMetadata,
         bool SceneJson,
         bool Ifc,
         bool Html,
-        Encoding? Encoding);
+        Encoding? Encoding,
+        string? ProfileCatalogPath,
+        string? ShapeCatalogPath,
+        string? ReinforcementCatalogPath,
+        string? ReinforcementModelOptionsPath,
+        bool PoolSaveStamps,
+        bool IncludeReferenceModels,
+        string? ReferenceVisibilityPath);
 
     // A usage error found while parsing or after the kind is known.
     private sealed class UsageException(string message) : Exception(message);
@@ -85,11 +109,18 @@ internal static class Cli
         try
         {
             Command command = Parse(args);
+            if (command.Name == "history")
+            {
+                WriteHistory(stdout, HistoryDocument.ReadChanges(command.Path), command.Json);
+                return ExitOk;
+            }
+
             if (command.Encoding != null)
             {
                 TdbFileKind kind = TdbFile.DetectKind(command.Path);
-                if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv))
-                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1) and DBV@ files only.");
+                if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv
+                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog))
+                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots and profile catalogs only.");
             }
 
             TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions { TextEncoding = command.Encoding });
@@ -103,7 +134,7 @@ internal static class Cli
                 case "info": error = Info(output, doc, command.Json, commandWarnings); break;
                 case "tables": Tables(output, doc, command.Json); break;
                 case "export": commandWarnings.AddRange(Export(output, doc, command)); break;
-                default: Text(output, doc, command.Json); break;
+                default: Text(output, doc, command.Json, command.PoolSaveStamps); break;
             }
             stdout.Write(output.ToString());
             foreach (string warning in doc.Warnings) stderr.WriteLine($"tdbio: warning: {warning}");
@@ -133,16 +164,24 @@ internal static class Cli
     {
         if (args.Length == 0) throw new UsageException("No command given.");
         string name = args[0];
-        if (name is not ("info" or "tables" or "text" or "export")) throw new UsageException($"Unknown command '{name}'.");
+        if (name is not ("info" or "tables" or "text" or "history" or "export")) throw new UsageException($"Unknown command '{name}'.");
 
         string? path = null;
         string? outputPath = null;
         string? encodingName = null;
+        string? profileCatalogPath = null;
+        string? shapeCatalogPath = null;
+        string? reinforcementCatalogPath = null;
+        string? reinforcementModelOptionsPath = null;
+        string? referenceVisibilityPath = null;
         bool json = false;
         bool indent = false;
+        bool projectMetadata = false;
         bool sceneJson = false;
         bool ifc = false;
         bool html = false;
+        bool poolSaveStamps = false;
+        bool referenceModels = false;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -152,10 +191,20 @@ internal static class Cli
                 if (json) throw new UsageException("Option '--json' is repeated.");
                 json = true;
             }
+            else if (arg == "--pool-save-stamps" && name == "text")
+            {
+                if (poolSaveStamps) throw new UsageException("Option '--pool-save-stamps' is repeated.");
+                poolSaveStamps = true;
+            }
             else if (arg == "--indent" && name == "export")
             {
                 if (indent) throw new UsageException("Option '--indent' is repeated.");
                 indent = true;
+            }
+            else if (arg == "--project-metadata" && name == "export")
+            {
+                if (projectMetadata) throw new UsageException("Option '--project-metadata' is repeated.");
+                projectMetadata = true;
             }
             else if (arg == "--scene-json" && name == "export")
             {
@@ -171,6 +220,46 @@ internal static class Cli
             {
                 if (html) throw new UsageException("Option '--html' is repeated.");
                 html = true;
+            }
+            else if (arg == "--reference-models" && name == "export")
+            {
+                if (referenceModels) throw new UsageException("Option '--reference-models' is repeated.");
+                referenceModels = true;
+            }
+            else if (arg == "--reference-visibility" && name == "export")
+            {
+                if (referenceVisibilityPath != null) throw new UsageException("Option '--reference-visibility' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--reference-visibility' needs an xs_user.* file path.");
+                referenceVisibilityPath = args[++i];
+            }
+            else if (arg == "--profile-catalog" && name == "export")
+            {
+                if (profileCatalogPath != null) throw new UsageException("Option '--profile-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+                    throw new UsageException("Option '--profile-catalog' needs a file path.");
+                profileCatalogPath = args[++i];
+            }
+            else if (arg == "--shape-catalog" && name == "export")
+            {
+                if (shapeCatalogPath != null) throw new UsageException("Option '--shape-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--shape-catalog' needs a model folder.");
+                shapeCatalogPath = args[++i];
+            }
+            else if (arg == "--rebar-catalog" && name == "export")
+            {
+                if (reinforcementCatalogPath != null) throw new UsageException("Option '--rebar-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--rebar-catalog' needs a file path.");
+                reinforcementCatalogPath = args[++i];
+            }
+            else if (arg == "--rebar-model-options" && name == "export")
+            {
+                if (reinforcementModelOptionsPath != null) throw new UsageException("Option '--rebar-model-options' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--rebar-model-options' needs a file path.");
+                reinforcementModelOptionsPath = args[++i];
             }
             else if (arg == "--encoding" && name is ("info" or "export"))
             {
@@ -217,7 +306,32 @@ internal static class Cli
             }
         }
 
-        return new Command(name, path, outputPath, json, indent, sceneJson, ifc, html, encodingName == null ? null : EncodingOf(encodingName));
+        if (projectMetadata && (sceneJson || ifc || html))
+            throw new UsageException("Option '--project-metadata' applies to native model JSON.");
+        if (profileCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--profile-catalog' applies to scene JSON and HTML exports.");
+        if (profileCatalogPath != null && outputPath != null && AreSameFile(profileCatalogPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the profile catalog.");
+        if (shapeCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
+
+        if (reinforcementCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--rebar-catalog' applies to scene JSON and HTML exports.");
+        if (reinforcementCatalogPath != null && outputPath != null && AreSameFile(reinforcementCatalogPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
+        if (reinforcementModelOptionsPath != null && (!sceneJson && !html || reinforcementCatalogPath == null))
+            throw new UsageException("Option '--rebar-model-options' applies to scene JSON and HTML exports with '--rebar-catalog'.");
+        if (reinforcementModelOptionsPath != null && outputPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the reinforcement model options.");
+        bool includeReferenceModels = referenceModels || referenceVisibilityPath != null;
+        if (includeReferenceModels && !sceneJson && !html)
+            throw new UsageException("Reference model options apply to DB1 scene JSON and HTML exports.");
+        if (referenceVisibilityPath != null && outputPath != null && AreSameFile(referenceVisibilityPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the reference visibility file.");
+
+        return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
+            reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, includeReferenceModels, referenceVisibilityPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -234,6 +348,7 @@ internal static class Cli
     private static string? Info(TextWriter w, TdbDocument doc, bool json, List<string> infoWarnings)
     {
         var fields = new List<KeyValuePair<string, object?>>();
+        TrimBimImportAttribute[] importMetadata = [];
         void Add(string key, object? value) => fields.Add(new(key, value));
 
         string? error = null;
@@ -275,8 +390,58 @@ internal static class Cli
                 Add("records", db2.Records.Count);
                 Add("rows", db2.Records.Sum(r => (long)r.Count));
                 break;
+            case DrawingDocument drawing:
+                Add("version", drawing.Version);
+                Add("headerEntries", drawing.HeaderEntryCount);
+                Add("contentOffset", drawing.ContentOffset);
+                Add("contentLength", drawing.Content.Length);
+                break;
+            case DrawingLayoutDocument layout:
+                Add("version", layout.Version);
+                Add("headerEntries", layout.HeaderEntryCount);
+                Add("contentOffset", layout.ContentOffset);
+                Add("contentLength", layout.Content.Length);
+                break;
+            case DrawingSnapshotDocument snapshot:
+                Add("title", snapshot.Title);
+                Add("width", snapshot.Size.Width);
+                Add("height", snapshot.Size.Height);
+                Add("firstViewId", snapshot.FirstViewId);
+                Add("contentOffset", snapshot.ContentOffset);
+                Add("contentLength", snapshot.Content.Length);
+                break;
+            case ProfileCatalogDocument profiles:
+                Add("version", profiles.Version);
+                Add("sections", profiles.Sections.Count);
+                Add("profiles", profiles.Profiles.Count);
+                Add("properties", profiles.Properties.Count);
+                Add("definitions", profiles.Definitions.Count);
+                break;
+            case ShapeDefinitionDocument shape:
+                Add("version", shape.Version);
+                Add("name", shape.Name);
+                Add("shapeId", shape.ShapeId.ToString("D"));
+                Add("geometryId", shape.GeometryId.ToString("D"));
+                break;
+            case ShapeGeometryDocument geometry:
+                Add("geometryId", geometry.GeometryId?.ToString("D"));
+                Add("points", geometry.Points.Count);
+                Add("faces", geometry.Faces.Count);
+                Add("edges", geometry.Edges.Count);
+                break;
             case GuidMapperDocument mapper:
                 Add("pairs", mapper.Pairs.Count);
+                break;
+            case TrimBimDocument trimBim:
+                Add("objectGuids", trimBim.ObjectGuidCount);
+                try
+                {
+                    importMetadata = trimBim.ReadImportMetadata().ToArray();
+                }
+                catch (InvalidDataException e)
+                {
+                    error = e.Message;
+                }
                 break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
@@ -300,6 +465,7 @@ internal static class Cli
                 Add("quantity", nc1.Quantity);
                 Add("profile", nc1.Profile);
                 Add("length", nc1.Length);
+                if (nc1.SecondaryLength is { } secondaryLength) Add("secondaryLength", secondaryLength);
                 break;
             case TemplateDocument template:
                 var (blocks, depth) = Measure(template.Root);
@@ -324,11 +490,15 @@ internal static class Cli
             Output.WriteJson(w, j =>
             {
                 Output.WriteProperties(j, fields);
+                if (importMetadata.Length > 0)
+                    Output.WriteObjects(j, "importMetadata", ["name", "value"], importMetadata.Select(a => new object?[] { a.Name, a.Value }));
                 Output.WriteProperties(j, [new("warnings", (string[])[.. doc.Warnings, .. infoWarnings])]);
             });
         }
         else
         {
+            if (importMetadata.Length > 0)
+                Add("importMetadata", importMetadata.Select(attribute => $"{attribute.Name}={attribute.Value}"));
             Add("warnings", doc.Warnings.Count + infoWarnings.Count);
             Output.WriteFields(w, fields);
         }
@@ -358,9 +528,14 @@ internal static class Cli
         else Output.WriteTsv(w, TableColumns, rows);
     }
 
-    private static void Text(TextWriter w, TdbDocument doc, bool json)
+    private static void Text(TextWriter w, TdbDocument doc, bool json, bool poolSaveStamps)
     {
         if (doc is not Db1Document db1) throw new WrongKindException($"'text' needs a model database (.db1), not {doc.Kind}.");
+        if (poolSaveStamps)
+        {
+            WritePoolSaveStamps(w, db1, json);
+            return;
+        }
         var sections = db1.ReadTextSections();
 
         // A save stamp may name people or machines, so only its date is shown, never its text.
@@ -388,17 +563,75 @@ internal static class Cli
         }
     }
 
+    private static void WriteHistory(TextWriter w, HistoryChanges history, bool json)
+    {
+        string[] revisionColumns = ["id", "storedTime", "isCommitted"];
+        string[] actionColumns = ["revisionId", "itemId", "objectGuid", "objectType", "actionCode",
+            "creationTimeGuid", "actionTimeGuid", "actionKind"];
+        var revisions = history.Revisions.Select(r => new object?[] { r.Id, r.StoredTime, r.IsCommitted });
+        var actions = history.ObjectActions.Select(a =>
+            new object?[] { a.RevisionId, a.ItemId, a.ObjectGuid, a.ObjectType, a.ActionCode,
+                a.CreationTimeGuid, a.ActionTimeGuid, a.Kind.ToString().ToLowerInvariant() });
+        if (json)
+        {
+            Output.WriteJson(w, writer =>
+            {
+                Output.WriteObjects(writer, "revisions", revisionColumns, revisions);
+                Output.WriteObjects(writer, "objectActions", actionColumns, actions);
+            });
+        }
+        else
+        {
+            Output.WriteTsv(w, revisionColumns, revisions);
+            w.WriteLine();
+            Output.WriteTsv(w, actionColumns, actions);
+        }
+    }
+
+    private static void WritePoolSaveStamps(TextWriter w, Db1Document doc, bool json)
+    {
+        var rows = doc.ReadPoolSaveStamps().Select(stamp => new object?[]
+            { stamp.HeadId, new Hex(stamp.HeadOffset), stamp.SavedAt }).ToList();
+        if (json)
+        {
+            Output.WriteJson(w, j =>
+            {
+                Output.WriteProperties(j, [new("kind", doc.Kind.ToString())]);
+                Output.WriteObjects(j, "poolSaveStamps", PoolSaveStampColumns, rows);
+                Output.WriteProperties(j, [new("warnings", doc.Warnings)]);
+            });
+        }
+        else Output.WriteTsv(w, PoolSaveStampColumns, rows);
+    }
+
     private static IReadOnlyList<string> Export(TextWriter w, TdbDocument doc, Command cmd)
     {
+        if (cmd.ProjectMetadata && doc is not Db1Document)
+            throw new UsageException("Option '--project-metadata' applies to native model JSON.");
+        if (cmd.IncludeReferenceModels && doc is not Db1Document)
+            throw new UsageException("Reference model options apply to model databases (.db1).");
+        if (doc is DrawingSnapshotDocument snapshot)
+            return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
+        if (doc is ProfileCatalogDocument catalog)
+            return ExportNativeJson(w, cmd, catalog.ToJson, catalog.WriteJson, "Profile catalog");
+        if (doc is ShapeDefinitionDocument shape)
+            return ExportNativeJson(w, cmd, shape.ToJson, shape.WriteJson, "Shape definition");
+        if (doc is ShapeGeometryDocument geometry)
+            return ExportNativeJson(w, cmd, geometry.ToJson, geometry.WriteJson, "Shape geometry");
+        if (doc is TrimBimDocument trimBim)
+            return ExportTrimBim(w, trimBim, cmd);
+
         var geometryWarnings = new List<string>();
-        if (doc is not Db1Document db1) throw new WrongKindException($"'export' needs a model database (.db1), not {doc.Kind}.");
+        if (doc is not Db1Document db1)
+            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm), profile catalog (profdb.bin) or shape file, not {doc.Kind}.");
         var model = db1.ReadModel();
         model.ValidateFiniteNumbers();
 
         if (cmd.Ifc)
         {
             int boxes = model.Parts.Count(HasIfcBody);
-            if (boxes > 0) geometryWarnings.Add(ProxyBoxWarning(boxes, model.Parts.Count));
+            if (boxes > 0)
+                geometryWarnings.Add(ProxyBoxWarning(boxes, model.Parts.Count(part => !part.IsCuttingOperand)));
             if (cmd.OutputPath != null)
             {
                 WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => model.WriteIfc(tmp));
@@ -408,63 +641,14 @@ internal static class Cli
                 w.Write(model.ToIfc());
             }
         }
-        else if (cmd.Html)
+        else if (cmd.Html || cmd.SceneJson)
         {
-            if (cmd.OutputPath == null)
-            {
-                throw new UsageException("HTML viewer export requires an output file path (e.g. 'tdbio export model.db1 viewer.html').");
-            }
-            var sceneResult = TdbSceneReader.Read(model, new TdbSceneOptions
-            {
-                ModelKey = Path.GetFileNameWithoutExtension(cmd.Path)
-            });
-            var errors = sceneResult.Document.Validate().Where(d => d.Severity == SceneSeverity.Error).ToList();
-            if (errors.Count > 0)
-            {
-                throw new InvalidDataException(errors[0].Message);
-            }
+            RequireSceneOutputPath(cmd);
+            var sceneResult = TdbSceneReader.Read(model, SceneOptions(cmd));
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
-            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp => HtmlViewerExporter.Save(sceneResult.Document, tmp));
-        }
-        else if (cmd.SceneJson)
-        {
-            var sceneResult = TdbSceneReader.Read(model, new TdbSceneOptions
-            {
-                ModelKey = Path.GetFileNameWithoutExtension(cmd.Path)
-            });
-            var errors = sceneResult.Document.Validate().Where(d => d.Severity == SceneSeverity.Error).ToList();
-            if (errors.Count > 0)
-            {
-                throw new InvalidDataException(errors[0].Message);
-            }
-            geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
-            if (cmd.OutputPath != null)
-            {
-                WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
-                {
-                    if (cmd.Indent)
-                    {
-                        using var fs = File.Create(tmp);
-                        var options = SceneJson.CreateOptions();
-                        options.WriteIndented = true;
-                        System.Text.Json.JsonSerializer.Serialize(fs, sceneResult.Document, options);
-                    }
-                    else
-                    {
-                        SceneJson.Save(sceneResult.Document, tmp);
-                    }
-                });
-            }
-            else if (cmd.Indent)
-            {
-                var options = SceneJson.CreateOptions();
-                options.WriteIndented = true;
-                w.WriteLine(System.Text.Json.JsonSerializer.Serialize(sceneResult.Document, options));
-            }
-            else
-            {
-                w.WriteLine(SceneJson.Write(sceneResult.Document));
-            }
+            geometryWarnings.AddRange(sceneResult.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning &&
+                d.Code.StartsWith("reference-", StringComparison.Ordinal)).Select(d => d.Message));
+            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd));
         }
         else
         {
@@ -473,21 +657,130 @@ internal static class Cli
                 WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
                 {
                     using var fs = File.Create(tmp);
-                    model.WriteJson(fs, cmd.Indent);
+                    model.WriteJson(fs, cmd.Indent, cmd.ProjectMetadata);
                 });
             }
             else
             {
-                w.WriteLine(model.ToJson(cmd.Indent));
+                w.WriteLine(model.ToJson(cmd.Indent, cmd.ProjectMetadata));
             }
         }
         return geometryWarnings;
     }
 
+    private static IReadOnlyList<string> ExportTrimBim(TextWriter w, TrimBimDocument document, Command cmd)
+    {
+        if (!cmd.SceneJson && !cmd.Html)
+            throw new WrongKindException("TrimBIM export supports scene JSON and HTML.");
+        if (cmd.ProfileCatalogPath != null || cmd.ShapeCatalogPath != null || cmd.ReinforcementCatalogPath != null ||
+            cmd.ReinforcementModelOptionsPath != null)
+            throw new UsageException("Model catalogs and reinforcement options apply to model databases (.db1).");
+        RequireSceneOutputPath(cmd);
+        var result = TrimBimSceneReader.Read(document, Path.GetFileName(cmd.Path));
+        WriteScene(w, result.Document, result.Diagnostics, cmd);
+        return result.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning).Select(d => d.Message).ToArray();
+    }
+
+    private static void RequireSceneOutputPath(Command cmd)
+    {
+        if (cmd.Html && cmd.OutputPath == null)
+            throw new UsageException("HTML viewer export requires an output file path (e.g. 'tdbio export model.db1 viewer.html').");
+    }
+
+    private static void WriteScene(TextWriter w, SceneDocument scene, IReadOnlyList<SceneDiagnostic> diagnostics, Command cmd,
+        IReadOnlyList<string>? referenceInputs = null)
+    {
+        if (diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
+            throw new InvalidDataException(error.Message);
+
+        if (cmd.OutputPath != null)
+        {
+            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
+            {
+                if (cmd.Html) HtmlViewerExporter.Save(scene, tmp);
+                else if (cmd.Indent)
+                {
+                    using var fs = File.Create(tmp);
+                    var options = SceneJson.CreateOptions();
+                    options.WriteIndented = true;
+                    System.Text.Json.JsonSerializer.Serialize(fs, scene, options);
+                }
+                else SceneJson.Save(scene, tmp);
+            }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath,
+                cmd.ReinforcementModelOptionsPath, referenceInputs);
+        }
+        else if (cmd.Indent)
+        {
+            var options = SceneJson.CreateOptions();
+            options.WriteIndented = true;
+            w.WriteLine(System.Text.Json.JsonSerializer.Serialize(scene, options));
+        }
+        else
+        {
+            w.WriteLine(SceneJson.Write(scene));
+        }
+    }
+
+    private static TdbSceneOptions SceneOptions(Command cmd)
+    {
+        var options = new TdbSceneOptions { ModelKey = Path.GetFileNameWithoutExtension(cmd.Path) };
+        if (cmd.IncludeReferenceModels)
+        {
+            options.IncludeReferenceModels = true;
+            options.ReferenceModelDirectory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path));
+            if (cmd.ReferenceVisibilityPath is { } visibility)
+                options.VisibleReferenceModelGuids = ReferenceModelVisibility.ReadVisibleGuids(File.ReadAllBytes(visibility));
+        }
+        if (cmd.ProfileCatalogPath is { } path)
+            options.ProfileCatalog = TdbFile.Open(path) as ProfileCatalogDocument
+                ?? throw new WrongKindException("Option '--profile-catalog' needs a supported profile catalog.");
+        if (cmd.ShapeCatalogPath is { } modelFolder)
+            options.ShapeCatalog = ShapeCatalog.Open(modelFolder);
+        if (cmd.ReinforcementCatalogPath is { } rebarCatalog)
+            options.ReinforcementCatalog = ReinforcementCatalog.Read(rebarCatalog);
+        if (cmd.ReinforcementModelOptionsPath is { } rebarOptions)
+            options.ReinforcementModelOptions = TdbFile.Open(rebarOptions) is DbvDocument { Name: "EnvModelOptions", DomainId: 2 } modelOptions
+                ? modelOptions
+                : throw new WrongKindException("Option '--rebar-model-options' needs an EnvModelOptions database.");
+        return options;
+    }
+
+    private static IReadOnlyList<string>? ReferenceInputs(TeklaModel model, Command cmd)
+    {
+        if (!cmd.IncludeReferenceModels || cmd.OutputPath == null) return null;
+        string directory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path))!;
+        var inputs = model.ReferenceModels.SelectMany(reference => model.GetReferenceModelRevisions(reference.Id))
+            .Where(revision => revision.IsCurrentRevision)
+            .Select(revision => revision.CachedTrimBimRelativePath)
+            .OfType<string>().Select(path => Path.Combine(directory, path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (cmd.ReferenceVisibilityPath is { } visibility) inputs.Add(visibility);
+        return inputs;
+    }
+
+    private static IReadOnlyList<string> ExportNativeJson(TextWriter w, Command cmd,
+        Func<bool, string> toJson, Action<Stream, bool> writeJson, string format)
+    {
+        if (cmd.Ifc || cmd.SceneJson || cmd.Html)
+            throw new WrongKindException($"{format} export supports native JSON.");
+        if (cmd.OutputPath != null)
+        {
+            WriteFileAtomically(cmd.Path, cmd.OutputPath, tmp =>
+            {
+                using var stream = File.Create(tmp);
+                writeJson(stream, cmd.Indent);
+            });
+        }
+        else
+        {
+            w.WriteLine(toJson(cmd.Indent));
+        }
+        return [];
+    }
+
     // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.
     private static bool HasIfcBody(ModelPart part)
     {
-        if (part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
+        if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
         double dx = end.X - start.X, dy = end.Y - start.Y, dz = end.Z - start.Z;
         return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= 0.001;
     }
@@ -514,8 +807,7 @@ internal static class Cli
                 case TdbGeometryDiagnosticKind.NoGeometry: none.Add(d); break;
             }
         }
-        // Only parts have meshes, and each mesh is a proxy box.
-        if (result.ElementsWithGeometry > 0) lines.Add(ProxyBoxWarning(result.ElementsWithGeometry, result.PartCount));
+        if (result.ProxyBoxCount > 0) lines.Add(ProxyBoxWarning(result.ProxyBoxCount, result.PartCount));
         AddDetails(lines, fallback, Noun(fallback.Count, "part uses", "parts use") + " the default dimensions of 150x150 mm because none were read from the profile name:");
         AddDetails(lines, none, Noun(none.Count, "part has", "parts have") + " no usable geometry:");
         return lines;
@@ -538,12 +830,11 @@ internal static class Cli
 
     private static string Noun(int count, string singular, string plural) => count == 1 ? singular : plural;
 
-    private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction)
+    private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
+        string? catalogPath = null, string? shapeCatalogPath = null, string? reinforcementCatalogPath = null,
+        string? reinforcementModelOptionsPath = null, IReadOnlyList<string>? referenceInputs = null)
     {
-        if (AreSameFile(inputPath, outputPath))
-        {
-            throw new UsageException("The output file path must not be the same as the input file.");
-        }
+        CheckInputPaths();
 
         string fullPath = Path.GetFullPath(outputPath);
         string? dir = Path.GetDirectoryName(fullPath);
@@ -570,16 +861,33 @@ internal static class Cli
                 if ((mode & ownerRights) != ownerRights) File.SetUnixFileMode(tempFolder, mode | ownerRights);
             }
             writeAction(tempPath);
-            if (AreSameFile(inputPath, outputPath))
-            {
-                throw new UsageException("The output file path must not be the same as the input file.");
-            }
+            CheckInputPaths();
             File.Move(tempPath, fullPath, overwrite: true);
         }
         finally
         {
             try { Directory.Delete(tempFolder, recursive: true); } catch { /* ignore temp cleanup error */ }
         }
+
+        void CheckInputPaths()
+        {
+            if (AreSameFile(inputPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the input file.");
+            if (catalogPath != null && AreSameFile(catalogPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the profile catalog.");
+            if (reinforcementCatalogPath != null && AreSameFile(reinforcementCatalogPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
+            if (reinforcementModelOptionsPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the reinforcement model options.");
+            if (referenceInputs?.Any(path => AreSameFile(path, outputPath)) == true)
+                throw new UsageException("The output file path must not be the same as a reference cache or visibility file.");
+            if (shapeCatalogPath is { } root && File.Exists(outputPath) &&
+                (OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")))
+                throw new UsageException("The output file path must not be the same as a shape catalog file.");
+        }
+
+        bool OverwritesShapeFile(string root, string folder) =>
+            Directory.EnumerateFiles(Path.Combine(root, folder)).Any(path => AreSameFile(path, outputPath));
     }
 
     internal static string ResolveCanonicalPath(string path)

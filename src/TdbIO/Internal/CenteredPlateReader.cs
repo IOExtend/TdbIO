@@ -1,0 +1,335 @@
+using System.Globalization;
+
+namespace TdbIO.Internal;
+
+internal static class CenteredPlateReader
+{
+    private const int DepthModeOffset = 44;
+    private const int DepthShiftOffset = 48;
+    private const int PlaneModeOffset = 28;
+
+    internal static bool TryReadPlateProfile(string profile, out double thickness)
+    {
+        thickness = 0;
+        return profile.StartsWith("PL", StringComparison.OrdinalIgnoreCase) &&
+            TryReadThickness(profile.AsSpan(2), out thickness);
+    }
+
+    internal static bool TryReadThickness(ReadOnlySpan<char> value, out double thickness) =>
+        double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out thickness) &&
+        double.IsFinite(thickness) && thickness > 0;
+
+    internal static bool HasSupportedPositioning(ReadOnlySpan<byte> body, bool allowCenteredOffset = false)
+    {
+        if (!HasOnlyDepthPositioning(body))
+            return false;
+
+        int mode = Bytes.I32(body, DepthModeOffset);
+        float depthOffset = Bytes.F32(body, DepthShiftOffset);
+        // In these variants the saved contour is already on the positioned midplane.
+        return mode switch
+        {
+            0 => allowCenteredOffset ? float.IsFinite(depthOffset) : depthOffset == 0,
+            1 => depthOffset == 0,
+            2 => float.IsFinite(depthOffset),
+            _ => false,
+        };
+    }
+
+    private static bool HasOnlyDepthPositioning(ReadOnlySpan<byte> body) =>
+        body[sizeof(int)..DepthModeOffset].IndexOfAnyExcept((byte)0) < 0;
+
+    internal static ModelPlateGeometry? ReadShiftedDepthPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    {
+        float depthOffset = Bytes.F32(positioning, DepthShiftOffset);
+        if (Bytes.I32(positioning, DepthModeOffset) != 1 || !HasOnlyDepthPositioning(positioning) ||
+            !float.IsFinite(depthOffset) || start is not { } anchor || contour.Any(point => point.Code != 0) ||
+            Read(thickness, frame, contour) is not { } plate)
+            return null;
+
+        // K10 already places the midplane half a thickness plus the signed depth offset from K13.
+        return MatchesAnchor(frame.Origin, plate.Normal, anchor, thickness / 2 + depthOffset) ? plate : null;
+    }
+
+    internal static ModelPlateGeometry? ReadEdgeReferencedPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start, ModelPoint? end)
+    {
+        if (Bytes.I32(positioning, PlaneModeOffset) != 1 || Bytes.I32(positioning, DepthModeOffset) != 2 ||
+            positioning[sizeof(int)..PlaneModeOffset].IndexOfAnyExcept((byte)0) >= 0 ||
+            positioning[(PlaneModeOffset + sizeof(int))..DepthModeOffset].IndexOfAnyExcept((byte)0) >= 0 ||
+            Bytes.F32(positioning, DepthShiftOffset) != 0 || start is not { } startAnchor || end is not { } endAnchor ||
+            contour.Count != 4 || contour.Any(point => point.Code != 0 || point.Parameters != default) ||
+            Read(thickness, frame, contour) is not { PositiveFace.Count: 4 } plate)
+            return null;
+
+        // Both K13 points must anchor the first edge on the positive face of the contour placed at K10.
+        return MatchesAnchor(plate.PositiveFace[0], plate.Normal, startAnchor, 0) &&
+            MatchesAnchor(plate.PositiveFace[1], plate.Normal, endAnchor, 0) ? plate : null;
+    }
+
+    internal static ModelPlateGeometry? ReadPolygonalCut(ReadOnlySpan<char> parameters, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    {
+        if (Bytes.I32(positioning, DepthModeOffset) != 0 || !HasSupportedPositioning(positioning, allowCenteredOffset: true) ||
+            start is not { } anchor || !TryReadThickness(parameters, out double thickness) ||
+            Read(thickness, frame, contour) is not { } cutter)
+            return null;
+
+        // K10 stores the positioned contour origin. K13 retains its reference point before the depth offset.
+        double offset = Bytes.F32(positioning, DepthShiftOffset);
+        return MatchesAnchor(frame.Origin, cutter.Normal, anchor, offset) ? cutter : null;
+    }
+
+    private static bool MatchesAnchor(ModelVector3D origin, ModelVector3D normal, ModelPoint anchor, double offset)
+    {
+        const double anchorTolerance = 0.001;
+        double x = origin.X - anchor.X - normal.X * offset;
+        double y = origin.Y - anchor.Y - normal.Y * offset;
+        double z = origin.Z - anchor.Z - normal.Z * offset;
+        return double.Hypot(double.Hypot(x, y), z) <= anchorTolerance;
+    }
+
+    internal static ModelPlateGeometry? ReadNumericSlab(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    {
+        var plate = Read(thickness, frame, contour);
+        if (plate is not null || start is not { } anchor || !HasOnlyDepthPositioning(positioning) ||
+            Bytes.I32(positioning, DepthModeOffset) != 2 || Bytes.F32(positioning, DepthShiftOffset) != 0 ||
+            contour.Any(point => point.Code != 0 || point.Parameters != default))
+            return plate;
+
+        // The signed offset puts K13 on the positive face even when the contour has local Z roundoff.
+        const double slabPlaneToleranceMm = 1e-7;
+        return Read(thickness, frame, contour, slabPlaneToleranceMm) is { } projected &&
+            MatchesAnchor(frame.Origin, projected.Normal, anchor, -thickness / 2) ? projected : null;
+    }
+
+    internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour) => Read(thickness, frame, contour, planeToleranceMm: 1e-8);
+
+    private static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, double planeToleranceMm)
+    {
+        if (ReadPlanarBoundary(contour, planeToleranceMm, out var arcs) is not { } boundary)
+            return null;
+        int count = boundary.Count;
+
+        ModelVector3D a = frame.Axes.FirstDirection;
+        ModelVector3D b = frame.Axes.SecondDirection;
+        var cross = new ModelVector3D(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+        double length = double.Hypot(double.Hypot(cross.X, cross.Y), cross.Z);
+        if (!double.IsFinite(length) || length == 0)
+            return null;
+
+        if (arcs is not null && !IsOrthonormal(a, b))
+            return null;
+
+        var normal = new ModelVector3D(cross.X / length, cross.Y / length, cross.Z / length);
+        double half = thickness / 2;
+        if (half == 0)
+            return null;
+
+        var negativeFace = new ModelVector3D[count];
+        var positiveFace = new ModelVector3D[count];
+        var first = boundary[0];
+        double twiceArea = 0;
+        for (int i = 0; i < count; i++)
+        {
+            ModelVector3D point = boundary[i];
+            ModelVector3D next = boundary[(i + 1) % count];
+            if (point == next) return null;
+
+            twiceArea += (point.X - first.X) * (next.Y - first.Y) - (point.Y - first.Y) * (next.X - first.X);
+            ModelVector3D center = ToModelPoint(point);
+            negativeFace[i] = Offset(center, normal, -half);
+            positiveFace[i] = Offset(center, normal, half);
+            if (!IsFinite(negativeFace[i]) || !IsFinite(positiveFace[i]) || negativeFace[i] == positiveFace[i])
+                return null;
+        }
+
+        if (arcs is not null)
+        {
+            for (int i = 0; i < arcs.Count; i++)
+            {
+                ModelVector3D center = ToModelPoint(arcs[i].Center);
+                if (!IsFinite(center)) return null;
+                ModelPlateArc arc = arcs[i];
+                twiceArea += arc.Radius * arc.Radius * (arc.SweepRadians - Math.Sin(arc.SweepRadians));
+                arcs[i] = arc with { Center = center };
+            }
+        }
+        return double.IsFinite(twiceArea) && twiceArea != 0
+            ? new ModelPlateGeometry(thickness, normal, negativeFace, positiveFace, arcs?.ToArray())
+            : null;
+
+        ModelVector3D ToModelPoint(ModelVector3D point) => new(
+            frame.Origin.X + point.X * a.X + point.Y * b.X,
+            frame.Origin.Y + point.X * a.Y + point.Y * b.Y,
+            frame.Origin.Z + point.X * a.Z + point.Y * b.Z);
+    }
+
+    private static List<ModelVector3D>? ReadPlanarBoundary(IReadOnlyList<GeometryListPoint> points,
+        double planeToleranceMm, out List<ModelPlateArc>? arcs)
+    {
+        arcs = null;
+        int count = points.Count;
+        var first = points[0];
+        var last = points[^1];
+        // Treat roundoff in the stored normal coordinates as zero for the reconstructed contour.
+        if (first.Position.X == last.Position.X && first.Position.Y == last.Position.Y)
+        {
+            if (first.Code != last.Code || first.Parameters != last.Parameters) return null;
+            count--;
+        }
+        if (count < 3 || points.Any(point => Math.Abs(point.Position.Z) > planeToleranceMm))
+            return null;
+
+        var trims = new CornerTrim[count];
+        for (int i = 0; i < count; i++)
+        {
+            var point = points[i];
+            var parameters = point.Parameters;
+            if (point.Code == 0 && parameters == default) continue;
+            if (parameters.Field376 != 0 || parameters.Field416 != 0 || parameters.Field256 <= 0)
+                return null;
+            if (point.Code == 10 && parameters.Field256 == parameters.Field296)
+            {
+                trims[i] = new(parameters.Field256, default, 0);
+                continue;
+            }
+            if (point.Code is not (20 or 30) || parameters.Field296 != 0 ||
+                !TryReadArc(point, points[i == 0 ? count - 1 : i - 1].Position,
+                    points[(i + 1) % count].Position, out trims[i]))
+                return null;
+        }
+
+        if (ResolveSharedTangencies(points, trims) is not { } shared)
+            return null;
+        var boundary = new List<ModelVector3D>(count);
+        if (shared[^1] is { } closing)
+            boundary.Add(closing);
+        for (int i = 0; i < count; i++)
+        {
+            ModelVector3D point = points[i].Position;
+            CornerTrim trim = trims[i];
+            if (trim.Distance == 0)
+            {
+                boundary.Add(point with { Z = 0 });
+                continue;
+            }
+            int previousIndex = (i + count - 1) % count;
+            if (!shared[previousIndex].HasValue)
+            {
+                ModelVector3D previous = points[previousIndex].Position;
+                boundary.Add(TrimPoint(point, previous, trim.Distance / EdgeLength(point, previous)));
+            }
+            if (trim.Sweep != 0)
+                (arcs ??= []).Add(new(boundary.Count - 1, trim.Center, trim.Radius, trim.Sweep));
+            if (i == count - 1 && shared[i].HasValue)
+                continue;
+            ModelVector3D next = points[(i + 1) % count].Position;
+            boundary.Add(shared[i] ?? TrimPoint(point, next, trim.Distance / EdgeLength(point, next)));
+        }
+        return boundary;
+    }
+
+    private static ModelVector3D?[]? ResolveSharedTangencies(IReadOnlyList<GeometryListPoint> points, CornerTrim[] trims)
+    {
+        int count = trims.Length;
+        var shared = new ModelVector3D?[count];
+        for (int i = 0; i < count; i++)
+        {
+            int next = (i + 1) % count;
+            ModelVector3D a = points[i].Position, b = points[next].Position;
+            double length = EdgeLength(a, b);
+            if (!(length > 0) || !double.IsFinite(length)) return null;
+
+            CornerTrim first = trims[i], second = trims[next];
+            double used = first.Distance + second.Distance;
+            if (length > used) continue;
+            if (points[i].Code != 20 || points[next].Code != 20 ||
+                shared[(i + count - 1) % count].HasValue || shared[next].HasValue)
+                return null;
+
+            // Radius is stored as a single. The apparent overlap can be smaller than its rounding uncertainty.
+            double firstUncertainty = RadiusUncertainty(first), secondUncertainty = RadiusUncertainty(second);
+            double scale = length / used;
+            if (!double.IsFinite(firstUncertainty + secondUncertainty) ||
+                (1 - scale) * first.Distance > firstUncertainty ||
+                (1 - scale) * second.Distance > secondUncertainty)
+                return null;
+
+            trims[i] = Scale(first, a, scale);
+            trims[next] = Scale(second, b, scale);
+            shared[i] = TrimPoint(a, b, first.Distance / used);
+        }
+        return shared;
+
+        static double RadiusUncertainty(CornerTrim trim) =>
+            ((double)(float)trim.Radius - MathF.BitDecrement((float)trim.Radius)) / 2 * (trim.Distance / trim.Radius);
+
+        static CornerTrim Scale(CornerTrim trim, ModelVector3D corner, double scale) => trim with
+        {
+            Distance = trim.Distance * scale,
+            Radius = trim.Radius * scale,
+            Center = TrimPoint(corner, trim.Center, scale),
+        };
+    }
+
+    private static bool TryReadArc(GeometryListPoint corner, ModelVector3D previous, ModelVector3D next,
+        out CornerTrim trim)
+    {
+        trim = default;
+        var point = corner.Position;
+        double before = EdgeLength(point, previous), after = EdgeLength(point, next);
+        if (!(before > 0 && after > 0) || !double.IsFinite(before) || !double.IsFinite(after))
+            return false;
+
+        double ax = (previous.X - point.X) / before, ay = (previous.Y - point.Y) / before;
+        double bx = (next.X - point.X) / after, by = (next.Y - point.Y) / after;
+        double cross = ax * by - ay * bx;
+        double dot = ax * bx + ay * by;
+        if (cross == 0) return false;
+
+        double radius = corner.Parameters.Field256;
+        if (corner.Code == 30)
+        {
+            trim = new(radius, point with { Z = 0 }, Math.Atan2(cross, dot), radius);
+            return true;
+        }
+
+        // A tangent round uses the interior angle bisector. Half-angle norms avoid cancellation near 0 or pi.
+        double sum = double.Hypot(ax + bx, ay + by), difference = double.Hypot(ax - bx, ay - by);
+        double distance = radius * sum / difference;
+        double centerScale = 2 * radius / (sum * difference);
+        var center = new ModelVector3D(point.X + (ax + bx) * centerScale, point.Y + (ay + by) * centerScale, 0);
+        if (!IsFinite(center) || !double.IsFinite(distance) || distance <= 0)
+            return false;
+        trim = new(distance, center, Math.Atan2(-cross, -dot), radius);
+        return true;
+    }
+
+    private static bool IsOrthonormal(ModelVector3D a, ModelVector3D b)
+    {
+        const double tolerance = 1e-8;
+        return Math.Abs(Dot(a, a) - 1) <= tolerance && Math.Abs(Dot(b, b) - 1) <= tolerance &&
+            Math.Abs(Dot(a, b)) <= tolerance;
+    }
+
+    private static double Dot(ModelVector3D a, ModelVector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    private readonly record struct CornerTrim(double Distance, ModelVector3D Center, double Sweep, double Radius = 0);
+
+    private static double EdgeLength(ModelVector3D a, ModelVector3D b) =>
+        double.Hypot(b.X - a.X, b.Y - a.Y);
+
+    private static ModelVector3D TrimPoint(ModelVector3D from, ModelVector3D to, double ratio) =>
+        new(from.X + (to.X - from.X) * ratio, from.Y + (to.Y - from.Y) * ratio, 0);
+
+    private static ModelVector3D Offset(ModelVector3D point, ModelVector3D direction, double distance) =>
+        new(point.X + direction.X * distance, point.Y + direction.Y * distance, point.Z + direction.Z * distance);
+
+    private static bool IsFinite(ModelVector3D point) =>
+        double.IsFinite(point.X) && double.IsFinite(point.Y) && double.IsFinite(point.Z);
+}

@@ -59,8 +59,17 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="PartRow"/> (table 10, size 64).</summary>
     public PartRow AsPart() => PartRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="PartGeometryNodeRow"/> (table 127, size 24).</summary>
+    public PartGeometryNodeRow AsPartGeometryNode() => PartGeometryNodeRow.Decode(this);
+
+    /// <summary>Decodes the row body as a <see cref="GeometryPointListRow"/> (table 36, size 456).</summary>
+    public GeometryPointListRow AsGeometryPointList() => GeometryPointListRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="PointRow"/> (table 13, size 32).</summary>
     public PointRow AsPoint() => PointRow.Decode(this);
+
+    /// <summary>Decodes the row body as a <see cref="GridDefinitionRow"/> (table 14, size 6288).</summary>
+    public GridDefinitionRow AsGridDefinition() => GridDefinitionRow.Decode(this);
 
     /// <summary>Decodes the row body as a <see cref="RelationRow"/> (table 16, size 60).</summary>
     public RelationRow AsRelation() => RelationRow.Decode(this);
@@ -80,6 +89,9 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="PartAttrRow"/> (table 44, size 372).</summary>
     public PartAttrRow AsPartAttr() => PartAttrRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="CoordsysAxesRow"/> (table 47, size 52).</summary>
+    public CoordsysAxesRow AsCoordsysAxes() => CoordsysAxesRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="NumAttrAttrRow"/> (table 48, size 44).</summary>
     public NumAttrAttrRow AsNumAttrAttr() => NumAttrAttrRow.Decode(this);
 
@@ -95,17 +107,42 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as an <see cref="AssemblyNumberingRow"/> (table 95, size 76).</summary>
     public AssemblyNumberingRow AsAssemblyNumbering() => AssemblyNumberingRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="ReinforcementNumberingRow"/> (table 96, size 44).</summary>
+    public ReinforcementNumberingRow AsReinforcementNumbering() => ReinforcementNumberingRow.Decode(this);
+
+    /// <summary>Decodes the row body as a <see cref="ReinforcementSpliceRow"/> (table 78, size 52).</summary>
+    public ReinforcementSpliceRow AsReinforcementSplice() => ReinforcementSpliceRow.Decode(Body.Span);
+
     /// <summary>Decodes the row body as an <see cref="ObjectNumberingRow"/> (table 105, size 12).</summary>
     public ObjectNumberingRow AsObjectNumbering() => ObjectNumberingRow.Decode(this);
+
+    /// <summary>Decodes a generated reinforcement member identity (table 131, size 20).</summary>
+    public GeneratedReinforcementMemberIdentityRow AsGeneratedReinforcementMemberIdentity() =>
+        GeneratedReinforcementMemberIdentityRow.Decode(Body.Span);
 
     /// <summary>Decodes the row body as a <see cref="BoltRow"/> (table 107, size 24).</summary>
     public BoltRow AsBolt() => BoltRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="BoltAttrRow"/> (table 108, size 316).</summary>
+    public BoltAttrRow AsBoltAttr() => BoltAttrRow.Decode(this);
+
     /// <summary>Decodes the row body as an <see cref="ObjectModificationRow"/> (table 132, size 20).</summary>
     public ObjectModificationRow AsObjectModification() => ObjectModificationRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="PositioningRow"/> (table 119, size 52).</summary>
+    public PositioningRow AsPositioning() => PositioningRow.Decode(this);
+
+    /// <summary>Decodes the row body as a <see cref="ModelPlaneRow"/> (table 138, size 276).</summary>
+    public ModelPlaneRow AsModelPlane() => ModelPlaneRow.Decode(this);
+
+    /// <summary>Decodes the row body as a <see cref="GridPlaneLabelRow"/> (table 139, size 100).</summary>
+    public GridPlaneLabelRow AsGridPlaneLabel() => GridPlaneLabelRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="BoltHoleRow"/> (table 140, size 48).</summary>
     public BoltHoleRow AsBoltHole() => BoltHoleRow.Decode(this);
+
+    /// <summary>Decodes the row body as a <see cref="BoltHoleSnapshotRow"/> (table 10000212, size 32).</summary>
+    public BoltHoleSnapshotRow AsBoltHoleSnapshot() => BoltHoleSnapshotRow.Decode(this);
 
     /// <summary>Decodes the row body as an <see cref="ObjectPhaseRow"/> (table 141, size 8).</summary>
     public ObjectPhaseRow AsObjectPhase() => ObjectPhaseRow.Decode(this);

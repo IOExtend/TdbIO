@@ -1,6 +1,6 @@
 namespace TdbIO;
 
-/// <summary>One parsed body line of an <c>AK</c> or <c>BO</c> block of a DSTV NC file.</summary>
+/// <summary>One parsed contour or hole line of a DSTV NC file.</summary>
 public sealed class Nc1Line
 {
     internal Nc1Line(char? label, IReadOnlyList<Nc1Token> values)
@@ -9,10 +9,10 @@ public sealed class Nc1Line
         Values = values;
     }
 
-    /// <summary>The single lower-case letter that starts the line; its meaning is not known. It is set on the first line
-    /// of an <c>AK</c> block and on every <c>BO</c> line, and is null on the other <c>AK</c> lines.</summary>
+    /// <summary>The stored face code. A later contour line may omit it and use the first line's face.</summary>
     public char? Label { get; }
 
-    /// <summary>The numbers of the line in order: 7 for <c>AK</c>, 3 for <c>BO</c>.</summary>
+    /// <summary>The numbers of the line in order. A contour entry holds three numbers and up to two preparation pairs.
+    /// A hole row holds XY and diameter, followed by any stored depth and dimension group.</summary>
     public IReadOnlyList<Nc1Token> Values { get; }
 }
