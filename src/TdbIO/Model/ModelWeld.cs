@@ -50,6 +50,10 @@ public sealed class ModelWeld : ModelObject
     /// <summary>The saved straight reference segment in model millimetres, when resolved.</summary>
     public ModelWeldSegment? ReferenceSegment { get; internal set; }
 
+    /// <summary>The straight span resolved from the saved weld coordinate system in model millimetres.</summary>
+    /// <remarks>Available for supported welds that have no active seam or reference polygon relation.</remarks>
+    public ModelWeldSegment? CoordinateSegment { get; internal set; }
+
     /// <summary>The stored straight seam spans in relationship order.</summary>
     public IReadOnlyList<ModelWeldSeamSegment> SeamSegments { get; internal set; } = [];
 
@@ -57,7 +61,7 @@ public sealed class ModelWeld : ModelObject
     public override string ToString() => $"Weld #{Id} ({Guid}) AttrId={CommonAttrId}";
 }
 
-/// <summary>The endpoints of a stored straight weld reference.</summary>
+/// <summary>The endpoints of a straight weld span.</summary>
 /// <param name="Start">The first point in model millimetres.</param>
 /// <param name="End">The second point in model millimetres.</param>
 public readonly record struct ModelWeldSegment(ModelVector3D Start, ModelVector3D End);

@@ -137,13 +137,17 @@ public sealed partial class TdbSceneReaderTests
         Assert.False(result.ViewpointHiddenElements.ContainsKey("30"));
     }
 
-    [Fact]
-    public void DrawsTheWeldReferenceInMetresAndHonorsSavedVisibility()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DrawsTheWeldReferenceInMetresAndHonorsSavedVisibility(bool fromCoordinates)
     {
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var segment = new ModelWeldSegment(new(100, 200, 300), new(300, 400, 500));
         var weld = new ModelWeld(1, Guid.Empty, 13, 0, 1, null, null, 0)
         {
-            ReferenceSegment = new(new(100, 200, 300), new(300, 400, 500)),
+            ReferenceSegment = fromCoordinates ? null : segment,
+            CoordinateSegment = fromCoordinates ? segment : null,
         };
         var model = new TeklaModel(doc, Guid.Empty, [], [], [], [weld], [weld]);
         var hidden = new ModelViewRow(27, "Welds hidden", 2000, 500, new(1, 0, 0), new(0, 0, 1),

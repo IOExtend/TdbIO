@@ -804,6 +804,11 @@ same tables. It retains each span separately with the table-43 identifier and sa
 them in `seamSegments`. The scene draws the stored spans where available and uses the straight reference
 when no spans are available.
 
+For supported two-part welds with no active seam or reference polygon relation, `ModelWeld.CoordinateSegment`
+uses the saved coordinate-system origin as the midpoint and places the endpoints half the stored length in either
+direction along the first axis. Native JSON writes these endpoints in `coordinateSegment`, and the scene draws
+the span when it has no polygon-based weld geometry.
+
 `ModelPourObject.RelatedObjectIds` lists the distinct saved identifiers in relationship row order.
 The list can include generated reinforcement members without a corresponding `FindObject(id)` result.
 When table 100 and table 135 reference each other's objects, `ModelPourObject.PourUnit`

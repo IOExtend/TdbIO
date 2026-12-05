@@ -387,12 +387,9 @@ internal static partial class ModelJsonWriter
             writer.WriteEndArray();
 
             if (w.ReferenceSegment is { } segment)
-            {
-                writer.WriteStartObject("referenceSegment");
-                WriteVector(writer, "start", segment.Start);
-                WriteVector(writer, "end", segment.End);
-                writer.WriteEndObject();
-            }
+                WriteWeldSegment(writer, "referenceSegment", segment);
+            if (w.CoordinateSegment is { } coordinateSegment)
+                WriteWeldSegment(writer, "coordinateSegment", coordinateSegment);
             if (w.SeamSegments.Count > 0)
             {
                 writer.WriteStartArray("seamSegments");
@@ -431,6 +428,14 @@ internal static partial class ModelJsonWriter
         writer.WriteStartObject(propertyName);
         writer.WriteNumber("size", seam.Size);
         writer.WriteNumber("typeCode", seam.TypeCode);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteWeldSegment(Utf8JsonWriter writer, string name, ModelWeldSegment segment)
+    {
+        writer.WriteStartObject(name);
+        WriteVector(writer, "start", segment.Start);
+        WriteVector(writer, "end", segment.End);
         writer.WriteEndObject();
     }
 

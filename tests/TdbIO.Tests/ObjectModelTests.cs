@@ -532,6 +532,61 @@ public class ObjectModelTests
         Assert.Null(Assert.Single(model.Welds).ReferenceSegment);
     }
 
+    [Theory]
+    [InlineData(0, 18, 2, true, false, true)]
+    [InlineData(1, 18, 2, true, false, true)]
+    [InlineData(2, 18, 2, true, false, false)]
+    [InlineData(0, 0, 2, true, false, false)]
+    [InlineData(0, 18, double.PositiveInfinity, true, false, false)]
+    [InlineData(0, 18, 2, false, false, false)]
+    [InlineData(0, 18, 2, true, true, false)]
+    public void ResolvesACoordinateWeldOnlyWithoutAPolygonLink(int subtype, double length, double axisY,
+        bool twoParts, bool activePolygonLink, bool resolves)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var baseline = WeldSegmentSections(3, 40003, false, 2, length, axisY);
+        var sections = baseline.Where(section => section.Key != RelationRow.TableKey || activePolygonLink).ToList();
+        sections.Add(MakeSection(ObjectRow.ExpectedRowSize, ObjectRow.TableKey,
+            Object(100, 13, subtype), Object(110, 2, 0), Object(111, 2, 0)));
+        sections.Add(MakeSection(PartRow.ExpectedRowSize, PartRow.TableKey, Part(110), Part(111)));
+        sections.Add(MakeSection(RelationRow.ExpectedRowSize, RelationRow.ObjectLinkTableKey,
+            Link(301, 110, 4), Link(302, 111, twoParts ? (byte)4 : (byte)0x0C)));
+
+        var model = ModelBuilder.BuildFromSections(doc, sections);
+        var weld = Assert.Single(model.Welds);
+        Assert.Null(weld.ReferenceSegment);
+        using var json = JsonDocument.Parse(model.ToJson());
+        var record = Assert.Single(json.RootElement.GetProperty("welds").EnumerateArray());
+        Assert.False(record.TryGetProperty("referenceSegment", out _));
+        if (resolves)
+        {
+            Assert.Equal(new ModelWeldSegment(new(100, 191, 300), new(100, 209, 300)), weld.CoordinateSegment);
+            var stored = record.GetProperty("coordinateSegment");
+            Assert.Equal(191, stored.GetProperty("start").GetProperty("y").GetDouble());
+            Assert.Equal(209, stored.GetProperty("end").GetProperty("y").GetDouble());
+        }
+        else
+        {
+            Assert.Null(weld.CoordinateSegment);
+            Assert.False(record.TryGetProperty("coordinateSegment", out _));
+        }
+
+        static TableRow Object(int id, int type, int subtype) => MakeRow(ObjectRow.ExpectedRowSize, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[28..], type);
+            BinaryPrimitives.WriteInt32LittleEndian(body[32..], subtype);
+        });
+        static TableRow Part(int id) => MakeRow(PartRow.ExpectedRowSize, body => BinaryPrimitives.WriteInt32LittleEndian(body, id));
+        static TableRow Link(int id, int partId, byte marker) => MakeRowWithMarker(RelationRow.ExpectedRowSize, marker, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], 13);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 100);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], partId);
+        });
+    }
+
     [Fact]
     public void ReadsSeparateStraightSeamSpansInRelationOrder()
     {
@@ -588,7 +643,8 @@ public class ObjectModelTests
         Assert.Equal(117L, error.Data[FormatError.OffsetKey]);
     }
 
-    private static IReadOnlyList<TableSection> WeldSegmentSections(int count, int relationType, bool duplicate, double firstX)
+    private static IReadOnlyList<TableSection> WeldSegmentSections(int count, int relationType, bool duplicate, double firstX,
+        double coordinateLength = 0, double axisY = 1)
     {
         var weld = MakeRow(24, body => BinaryPrimitives.WriteInt32LittleEndian(body, 100));
         var origin = MakeRow(40, body =>
@@ -598,10 +654,11 @@ public class ObjectModelTests
             BinaryPrimitives.WriteDoubleLittleEndian(body[8..], 100);
             BinaryPrimitives.WriteDoubleLittleEndian(body[16..], 200);
             BinaryPrimitives.WriteDoubleLittleEndian(body[24..], 300);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[32..], coordinateLength);
         });
         var axes = MakeRow(52, body =>
         {
-            BinaryPrimitives.WriteDoubleLittleEndian(body[8..], 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[8..], axisY);
             BinaryPrimitives.WriteDoubleLittleEndian(body[40..], 1);
             BinaryPrimitives.WriteInt32LittleEndian(body[48..], 101);
         });

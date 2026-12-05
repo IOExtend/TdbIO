@@ -137,6 +137,7 @@ public static partial class TdbSceneReader
         int boltPassageGroupCount = 0;
         var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
         var weldElements = new List<(long ElementId, ModelWeld Weld)>();
+        var coordinateWeldElements = new List<(long ElementId, ModelWeld Weld, ModelWeldSegment Segment)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? model.ResolveRoundExtensions() : null;
         var joinedOperands = roundExtensions?.Values.Select(extension => extension.OperandId).ToHashSet();
@@ -638,8 +639,13 @@ public static partial class TdbSceneReader
 
                 scene.Elements.Add(weldElement);
                 viewObjects?.Add(weldId, weld);
-                if (options.GenerateGeometry && (weld.SeamSegments.Count > 0 || weld.ReferenceSegment.HasValue))
-                    weldElements.Add((weldId, weld));
+                if (options.GenerateGeometry)
+                {
+                    if (weld.SeamSegments.Count > 0 || weld.ReferenceSegment.HasValue)
+                        weldElements.Add((weldId, weld));
+                    else if (weld.CoordinateSegment is { } segment)
+                        coordinateWeldElements.Add((weldId, weld, segment));
+                }
 
                 void AddSeamProperties(WeldSeamAttrRow? attributes, int index)
                 {
@@ -1063,6 +1069,13 @@ public static partial class TdbSceneReader
                 vertices.Add(ToMetres(seam.Segment.End));
             }
             AddLineGeometry(elementId, vertices, color);
+        }
+
+        foreach (var (elementId, weld, segment) in coordinateWeldElements)
+        {
+            var color = ResolveColor(weld, null);
+            if (color is { A: 0 }) continue;
+            AddLineGeometry(elementId, [ToMetres(segment.Start), ToMetres(segment.End)], color);
         }
 
         void AddLineGeometry(long elementId, List<Vector3d> vertices, RgbaColor? color = null)

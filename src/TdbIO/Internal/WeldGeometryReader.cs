@@ -20,20 +20,47 @@ internal static class WeldGeometryReader
             .SelectMany(section => section.Rows)
             .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is SeamRelationType or ReferenceRelationType)
             .ToLookup(row => Bytes.I32(row.Body.Span, 8));
-        if (relations.Count == 0) return;
 
         var polygons = TableRowIndex.Create(sections, PolygonTableKey, PolygonRowSize);
         foreach (var weld in welds)
         {
-            if (!relations.Contains(weld.Id) || TableRowIndex.FindUnique(coordinateRows.Origins, weld.Id) is not { } origin)
+            bool hasPolygons = relations.Contains(weld.Id);
+            if (!hasPolygons && weld is not { Type: 13, Subtype: 0 or 1, ConnectedParts.Count: 2 })
+                continue;
+            if (TableRowIndex.FindUnique(coordinateRows.Origins, weld.Id) is not { } origin)
                 continue;
 
             CoordsysRow coords = origin.AsCoordsys();
             if (TableRowIndex.FindUnique(coordinateRows.Directions, coords.AttrId) is not { } basis)
                 continue;
 
-            ReadGeometry(weld, relations[weld.Id], polygons, origin, coords, basis);
+            if (hasPolygons)
+                ReadGeometry(weld, relations[weld.Id], polygons, origin, coords, basis);
+            else
+                weld.CoordinateSegment = ReadCoordinateSegment(coords, basis);
         }
+    }
+
+    private static ModelWeldSegment? ReadCoordinateSegment(CoordsysRow coordinateSystem, TableRow basis)
+    {
+        double halfLength = coordinateSystem.Length / 2;
+        if (!(halfLength > 0 && double.IsFinite(halfLength)))
+            return null;
+
+        var body = basis.Body.Span;
+        var direction = new ModelVector3D(Bytes.F64(body, 0), Bytes.F64(body, 8), Bytes.F64(body, 16));
+        if (direction.Unit() is not { } axis)
+            return null;
+
+        var start = At(-halfLength);
+        var end = At(halfLength);
+        return IsFinite(start) && IsFinite(end) && start != end ? new(start, end) : null;
+
+        ModelVector3D At(double distance) => new(coordinateSystem.X + distance * axis.X,
+            coordinateSystem.Y + distance * axis.Y, coordinateSystem.Z + distance * axis.Z);
+
+        static bool IsFinite(ModelVector3D point) =>
+            double.IsFinite(point.X) && double.IsFinite(point.Y) && double.IsFinite(point.Z);
     }
 
     private static void ReadGeometry(ModelWeld weld, IEnumerable<TableRow> relations, ILookup<int, TableRow> polygons,
