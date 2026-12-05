@@ -956,8 +956,15 @@ public sealed class CliTests : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(808), 0x22);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(32), 750);
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 250);
+        var part = new byte[PartRow.ExpectedRowSize];
+        Le32(101).CopyTo(part, 0);
+        var shown = (byte[])body.Clone();
+        Le32(46).CopyTo(shown, 4);
+        Ascii("Level with parts").CopyTo(shown, 640);
+        shown[600] = 1 << 1;
         string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
-            Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1)))));
+            Db1Section(PartRow.TableKey, part.Length, [1], (0x04, part, 1, 1)),
+            Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1), (0x04, shown, 1, 1)))));
 
         var scene = Run("export", input, "--scene-json", "--model-views");
         Assert.Equal(Cli.ExitOk, scene.Exit);
@@ -978,6 +985,8 @@ public sealed class CliTests : IDisposable
         var box = saved.GetProperty("sections").GetProperty("box");
         Assert.Equal(1.75, box.GetProperty("min")[2].GetDouble());
         Assert.Equal(2.75, box.GetProperty("max")[2].GetDouble());
+        Assert.Single(saved.GetProperty("hiddenElements").EnumerateArray());
+        Assert.Empty(meta.RootElement.GetProperty("viewpoints")[1].GetProperty("hiddenElements").EnumerateArray());
     }
 
     [Theory]

@@ -73,6 +73,41 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void RestoresPartAndBoltHoleVisibilityFromEachSavedView()
+    {
+        const ModelViewObjectTypes parts = ModelViewObjectTypes.Parts;
+        const ModelViewObjectTypes holes = ModelViewObjectTypes.BoltHoles;
+        const ModelViewObjectTypes bolts = ModelViewObjectTypes.Bolts;
+        var model = CreateModelWithBoltPassages();
+        var view = new ModelViewRow(27, "Parts only", 2000, 500, new(1, 0, 0), new(0, 0, 1),
+            new(1, 0, 0), new(0, 1, 1), new(0, 0, 0), new(10000, 6000, 8000))
+        {
+            Visibility = new(parts | bolts, bolts),
+        };
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions
+        {
+            ModelViews =
+            [
+                view,
+                view with { Id = 28, Name = "Holes only", Visibility = new(holes, default) },
+                view with { Id = 29, Name = "Component holes", Visibility = new(parts, holes) },
+                view with { Id = 30, Name = "Unknown switches", Visibility = null },
+            ],
+        });
+        var elements = result.Document.Elements;
+        long[] partIds = elements.Where(element => element.Category == "Part").Select(element => element.Id).ToArray();
+        long[] boltIds = elements.Where(element => element.Category == "Bolt").Select(element => element.Id).ToArray();
+
+        Assert.Equal(3, partIds.Length);
+        Assert.Equal(2, boltIds.Length);
+        Assert.Equal(1, result.BoltPassageGroupCount);
+        Assert.Equal(boltIds, result.ViewpointHiddenElements["27"]);
+        Assert.Equal(partIds, result.ViewpointHiddenElements["28"]);
+        Assert.Empty(result.ViewpointHiddenElements["29"]);
+        Assert.False(result.ViewpointHiddenElements.ContainsKey("30"));
+    }
+
+    [Fact]
     public void OnlyHidesReinforcementWhenBothSavedSwitchesAreOff()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(withHook: false));
@@ -87,7 +122,8 @@ public sealed partial class TdbSceneReaderTests
         {
             Id = 28,
             Name = "Both on",
-            Visibility = new(ModelViewObjectTypes.Reinforcement, ModelViewObjectTypes.Reinforcement),
+            Visibility = new(ModelViewObjectTypes.Parts | ModelViewObjectTypes.Reinforcement,
+                ModelViewObjectTypes.Reinforcement),
         };
         var mixed = hidden with
         {

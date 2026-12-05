@@ -16,7 +16,7 @@ public static partial class TdbSceneReader
 
         var workAreas = new Dictionary<string, BoundingBox3d>(StringComparer.Ordinal);
         var hiddenElements = new Dictionary<string, IReadOnlyList<long>>(StringComparer.Ordinal);
-        IReadOnlyList<long>? reinforcementIds = null;
+        var hiddenByType = new Dictionary<ModelViewObjectTypes, IReadOnlyList<long>>();
         foreach (var view in views)
         {
             if (string.IsNullOrWhiteSpace(view.Name)) continue;
@@ -40,13 +40,17 @@ public static partial class TdbSceneReader
             if (!workAreas.TryAdd(id, bounds)) continue;
             if (view.Visibility is { } visibility)
             {
-                const ModelViewObjectTypes reinforcement = ModelViewObjectTypes.Reinforcement;
-                bool hideReinforcement = ((visibility.ModelObjects | visibility.InsideComponents) & reinforcement) == 0;
-                hiddenElements.Add(id, hideReinforcement
-                    ? reinforcementIds ??= Array.AsReadOnly(scene.Elements
-                        .Where(element => element.ModelId == ModelId && element.Category == "Reinforcement")
-                        .Select(element => element.Id).ToArray())
-                    : []);
+                const ModelViewObjectTypes supported = ModelViewObjectTypes.Parts | ModelViewObjectTypes.BoltHoles |
+                    ModelViewObjectTypes.Reinforcement;
+                var hidden = supported & ~(visibility.ModelObjects | visibility.InsideComponents);
+                if (!hiddenByType.TryGetValue(hidden, out var elementIds))
+                {
+                    elementIds = hidden == ModelViewObjectTypes.None ? [] : Array.AsReadOnly(scene.Elements
+                        .Where(element => element.ModelId == ModelId && (hidden & GetVisibilityType(element)) != 0)
+                        .Select(element => element.Id).ToArray());
+                    hiddenByType.Add(hidden, elementIds);
+                }
+                hiddenElements.Add(id, elementIds);
             }
 
             scene.Viewpoints.Add(new SceneViewpoint
@@ -68,6 +72,14 @@ public static partial class TdbSceneReader
         return (new ReadOnlyDictionary<string, BoundingBox3d>(workAreas),
             new ReadOnlyDictionary<string, IReadOnlyList<long>>(hiddenElements));
     }
+
+    private static ModelViewObjectTypes GetVisibilityType(SceneElement element) => element.Category switch
+    {
+        "Part" => ModelViewObjectTypes.Parts,
+        "Bolt" => ModelViewObjectTypes.BoltHoles, // Bolt groups are displayed as passages through parts.
+        "Reinforcement" => ModelViewObjectTypes.Reinforcement,
+        _ => ModelViewObjectTypes.None,
+    };
 
     private static BoundingBox3d ViewBounds(ModelViewRow view)
     {

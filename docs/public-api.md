@@ -112,7 +112,9 @@ and representation. Depths and work area coordinates are in millimetres.
 contains the general view settings. `InsideComponents` contains the decoded switches for
 points, parts, components, bolts, cuts, welds, fittings, bolt holes, construction planes and
 reinforcement within components. These settings are independent of the named object filter
-and representation. The pour visibility switch has not been decoded.
+and representation. The saved pour view mode remains unresolved. In a controlled Tekla Structures 2026 model,
+the `PoursVisible` API setting returned to false after saving with pour management enabled, while
+the separate pour-break setting persisted.
 
 `Db1Document.ReadNumberingReferences()` returns the saved table 105 rows in file order,
 including superseded associations. Each result exposes the original `TableRow` (marker,
@@ -1355,10 +1357,10 @@ orthographic framing. The adapter
 does not apply the named Tekla filter or representation.
 `TdbSceneResult.ViewpointBounds` gives their clipping bounds in metres. For axis-aligned view planes
 the bounds also apply the saved view depth. The viewer framing is calculated from the bounds.
-`TdbSceneResult.ViewpointHiddenElements` supplies native reinforcement element IDs when both
-saved reinforcement switches are off. An empty list clears that restriction when the user selects
-another saved view with available visibility settings. When the two switches differ, the
-export keeps reinforcement visible.
+`TdbSceneResult.ViewpointHiddenElements` supplies native part, bolt passage and reinforcement element IDs
+when both saved switches for that object type are off. Bolt passages use the bolt hole switches.
+An empty list clears that restriction when the user selects another saved view with available visibility
+settings. A category remains visible when either of its switches is on.
 
 Pass the result of `Db1Document.ReadGridPlaneGeometry()` as `TdbSceneOptions.GridPlanes` to include
 labeled straight grid axes in the scene. IOViewer displays them in its grid overlay.

@@ -47,7 +47,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
 | `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity and keeps supported reinforcement opaque. |
 | `--grid-axes` | DB1 scene JSON and HTML export | Includes labeled straight grid axes at their saved base elevations. |
-| `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and hides native reinforcement when both saved reinforcement switches are off. |
+| `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and hides native parts, bolt passages and reinforcement when both saved switches for that type are off. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 
