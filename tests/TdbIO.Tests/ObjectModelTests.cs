@@ -1341,6 +1341,29 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void ReadsTheMainReinforcementAndItsAssemblyWithoutAHostPart()
+    {
+        using var stream = new MemoryStream(Synthetic.StraightReinforcementDb1(inAssembly: true));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var assembly = Assert.Single(model.Assemblies);
+        var reinforcement = Assert.Single(model.Reinforcements);
+
+        Assert.Same(reinforcement, Assert.Single(assembly.Reinforcements));
+        Assert.Same(reinforcement, assembly.MainObject);
+        Assert.Equal(reinforcement.Id, assembly.MainObjectId);
+        Assert.Same(assembly, reinforcement.Assembly);
+        Assert.Null(assembly.MainPart);
+        Assert.Null(reinforcement.Host);
+        Assert.Null(reinforcement.HostId);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var savedAssembly = Assert.Single(json.RootElement.GetProperty("assemblies").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, savedAssembly.GetProperty("mainPartId").ValueKind);
+        Assert.Equal(reinforcement.Id, savedAssembly.GetProperty("mainObjectId").GetInt32());
+        Assert.Equal(reinforcement.Id, Assert.Single(savedAssembly.GetProperty("reinforcementIds").EnumerateArray()).GetInt32());
+    }
+
+    [Fact]
     public void AssemblyWithUnresolvedMainPartLeavesMainPartNull()
     {
         var assGuid = Guid.NewGuid();
@@ -1384,6 +1407,8 @@ public class ObjectModelTests
         Assert.Single(model.Assemblies);
         var ass = model.Assemblies[0];
         Assert.Null(ass.MainPart);
+        Assert.Null(ass.MainObject);
+        Assert.Equal(999, ass.MainObjectId);
         Assert.Single(ass.Parts);
         Assert.Single(ass.Secondaries);
         Assert.Equal(101, ass.Secondaries[0].Id);

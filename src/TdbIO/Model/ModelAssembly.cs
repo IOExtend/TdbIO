@@ -1,6 +1,6 @@
 namespace TdbIO;
 
-/// <summary>Represents a fabricated assembly or precast unit composed of a main part and optional secondary parts.</summary>
+/// <summary>Represents a fabricated assembly, precast unit or reinforcement assembly.</summary>
 public sealed class ModelAssembly : ModelObject
 {
     internal ModelAssembly(
@@ -61,6 +61,17 @@ public sealed class ModelAssembly : ModelObject
 
     /// <summary>The main part of the assembly, or <c>null</c> if not yet resolved.</summary>
     public ModelPart? MainPart { get; internal set; }
+
+    /// <summary>The saved identifier of the assembly's main object, when present.</summary>
+    public int? MainObjectId { get; internal init; }
+
+    /// <summary>The resolved main part or main reinforcement object of the assembly.</summary>
+    public ModelObject? MainObject => (ModelObject?)MainPart ?? MainReinforcement;
+
+    internal ModelReinforcement? MainReinforcement { get; set; }
+
+    /// <summary>The reinforcement objects with a saved membership in this assembly, in file order.</summary>
+    public IReadOnlyList<ModelReinforcement> Reinforcements { get; internal set; } = [];
 
     /// <summary>The secondary parts attached to the assembly.</summary>
     public IReadOnlyList<ModelPart> Secondaries { get; internal set; }

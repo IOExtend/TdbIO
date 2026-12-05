@@ -44,6 +44,7 @@ internal static class AssemblyModelReader
             {
                 NumericAttributeOffsets = numericOffsets,
                 ParentAssemblyId = obj.AssemblyId > 0 && obj.AssemblyId != a.Id ? obj.AssemblyId : null,
+                MainObjectId = a.MainPartId > 0 ? a.MainPartId : null,
             };
 
             assemblies.Add(assembly);

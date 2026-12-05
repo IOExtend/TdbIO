@@ -140,6 +140,23 @@ internal static class AssemblyMembershipLinker
             assembly.Welds = weldsByAssembly.TryGetValue(assembly.Id, out var members) ? members : [];
     }
 
+    internal static void LinkReinforcement(IReadOnlyDictionary<int, ModelAssembly> assemblies,
+        IReadOnlyList<ModelReinforcement> reinforcements)
+    {
+        var byAssembly = new Dictionary<ModelAssembly, List<ModelReinforcement>>();
+        foreach (var reinforcement in reinforcements)
+        {
+            if (FindAssembly(assemblies, reinforcement.AssemblyId) is not { } assembly) continue;
+            reinforcement.Assembly = assembly;
+            AddMember(byAssembly, assembly, reinforcement);
+            if (assembly.MainObjectId == reinforcement.Id)
+                assembly.MainReinforcement = reinforcement;
+        }
+
+        foreach (var (assembly, members) in byAssembly)
+            assembly.Reinforcements = members.AsReadOnly();
+    }
+
     private static ModelAssembly? FindAssembly(IReadOnlyDictionary<int, ModelAssembly> assemblies, int? id) =>
         id is int assemblyId ? assemblies.GetValueOrDefault(assemblyId) : null;
 

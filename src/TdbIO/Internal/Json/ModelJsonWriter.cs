@@ -77,6 +77,14 @@ internal static partial class ModelJsonWriter
 
             if (a.MainPart != null) writer.WriteNumber("mainPartId", a.MainPart.Id);
             else writer.WriteNull("mainPartId");
+            if (a.MainObjectId is int mainObjectId && a.MainPart is null)
+                writer.WriteNumber("mainObjectId", mainObjectId);
+            if (a.Reinforcements.Count > 0)
+            {
+                writer.WriteStartArray("reinforcementIds");
+                foreach (var reinforcement in a.Reinforcements) writer.WriteNumberValue(reinforcement.Id);
+                writer.WriteEndArray();
+            }
 
             writer.WriteStartArray("secondaryPartIds");
             foreach (var s in a.Secondaries) writer.WriteNumberValue(s.Id);

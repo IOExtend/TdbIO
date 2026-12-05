@@ -80,7 +80,7 @@ offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved pene
 `WeldModelReader` reads weld objects, seam attributes and their shared reference text.
 `AssemblyModelReader` reads assembly records and resolves their saved numbering.
 `Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
-`AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
+`AssemblyMembershipLinker` sets assembly, part, bolt, weld and reinforcement memberships.
 `ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
 `ModelObjectReader` resolves remaining native objects and stored reinforcement numbering.
 `ComponentModelReader` recognizes table 6 connections and supported table 37 macro records.

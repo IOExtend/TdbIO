@@ -51,8 +51,9 @@ internal static partial class Synthetic
             FirstSectionLead(), Concat(sections));
 
     public static byte[] StraightReinforcementDb1(bool withHook = false, double bendRadius = 12,
-        double hookAngle = -90, int hookComponents = 6) =>
-        ReinforcementDb1(withHook ? [hookAngle, 15, 28, 0, 0, 0] : null, bendRadius, hookComponents, web: null);
+        double hookAngle = -90, int hookComponents = 6, bool inAssembly = false) =>
+        ReinforcementDb1(withHook ? [hookAngle, 15, 28, 0, 0, 0] : null, bendRadius, hookComponents, web: null,
+            inAssembly: inAssembly);
 
     public static byte[] BentReinforcementDb1(double web = 100, double endHookAngle = -180) =>
         ReinforcementDb1([-180, 20, 45, endHookAngle, 20, 45], 15, 6, web);
@@ -87,7 +88,7 @@ internal static partial class Synthetic
         (int Mode, double[] Spacing, double ExtraPlacement, double? LastPlacement, int? DefinitionCount)? group = null,
         double? elbow = null, double uniformSpan = 600, double axialShift = 0, double? elbowSideCover = null,
         bool omitFirst = false, double lastLegShift = 0, bool? meshCrossBarsBelow = null,
-        (double First, double Last)? localZStations = null)
+        (double First, double Last)? localZStations = null, bool inAssembly = false)
     {
         byte[] axes = Body(52, (48, 60));
         byte[] place = Body(120, (0, 52), (8, 12));
@@ -174,13 +175,31 @@ internal static partial class Synthetic
             meshSections = [Db1Section(81, 108, [1], (4, mesh, 1, 2))];
         }
 
+        (byte Marker, byte[] Body, int A, int B)[] objects =
+        [
+            (4, Body(72, (0, 10), (28, 2)), 1, 2),
+            (4, Body(72, (0, 20), (8, inAssembly ? 40 : 0), (28, 47),
+                (32, meshCrossBarsBelow.HasValue ? 8 : group is null ? 0 : 1)), 1, 2),
+        ];
+        byte[][] assemblies = [];
+        byte[][] hostRelations = [];
+        if (inAssembly)
+        {
+            objects = [.. objects, (4, Body(72, (0, 40), (8, 40), (28, 15)), 1, 2)];
+            assemblies = [Db1Section(2, 92, [1], (4, Body(92, (0, 40), (4, 15), (12, 20), (84, 2)), 1, 2))];
+        }
+        else
+        {
+            hostRelations = [Db1Section(16, 60, [1], (4, Body(60, (0, 30), (4, 47), (8, 10), (12, 20)), 1, 2))];
+        }
+
         return Gzip(Db1TablesPayload([
             Db1Section(null, 4, [1]),
-            Db1Section(1, 72, [1], (4, Body(72, (0, 10), (28, 2)), 1, 2),
-                (4, Body(72, (0, 20), (28, 47), (32, meshCrossBarsBelow.HasValue ? 8 : group is null ? 0 : 1)), 1, 2)),
+            Db1Section(1, 72, [1], objects),
+            .. assemblies,
             Db1Section(3, 40, [1], (4, Body(40, (0, 20), (4, 60)), 1, 2)),
             Db1Section(10, 64, [1], (4, Body(64, (0, 10)), 1, 2)),
-            Db1Section(16, 60, [1], (4, Body(60, (0, 30), (4, 47), (8, 10), (12, 20)), 1, 2)),
+            .. hostRelations,
             Db1Section(47, 52, [1], (4, axes, 1, 2)),
             Db1Section(50, 45, [1], strings),
             Db1Section(51, 60, [1],

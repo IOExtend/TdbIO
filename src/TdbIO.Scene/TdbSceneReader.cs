@@ -886,9 +886,17 @@ public static partial class TdbSceneReader
                 ModelGeneratedReinforcementGroup group => group.Class,
                 _ => null,
             };
-            long parentId = hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId)
-                ? partElementId
-                : rootElemId;
+            var assembly = item switch
+            {
+                ModelReinforcement reinforcement => reinforcement.Assembly,
+                ModelGeneratedReinforcementGroup group => group.Source?.Assembly,
+                _ => null,
+            };
+            long parentId = rootElemId;
+            if (hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId))
+                parentId = partElementId;
+            else if (assembly is not null && asmElementMap.TryGetValue(assembly.Id, out long assemblyElementId))
+                parentId = assemblyElementId;
             var properties = new ScenePropertySet
             {
                 Id = nextPsetId++,

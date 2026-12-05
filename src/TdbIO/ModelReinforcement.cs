@@ -143,6 +143,9 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The host object resolved from <see cref="HostId"/>, when it is in the model.</summary>
     public ModelObject? Host { get; internal set; }
 
+    /// <summary>The assembly resolved from the saved assembly identifier, when it is in the model.</summary>
+    public ModelAssembly? Assembly { get; internal set; }
+
     /// <summary>The active splices that reference this reinforcement as either operand.</summary>
     public IReadOnlyList<ModelReinforcementSplice> Splices { get; internal set; } = [];
 

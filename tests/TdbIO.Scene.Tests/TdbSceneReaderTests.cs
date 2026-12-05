@@ -795,6 +795,20 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void NestsReinforcementUnderItsSavedAssemblyWhenItHasNoHost()
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(inAssembly: true));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(db1)).ReadModel();
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ReinforcementCatalog = ReinforcementCatalog.Read(catalog) });
+
+        var assembly = Assert.Single(result.Document.Elements, element => element.Category == "Assembly");
+        var bar = Assert.Single(result.Document.Elements, element => element.Category == "Reinforcement");
+        Assert.Equal(assembly.Id, bar.ParentId);
+        Assert.Equal(bar.Id, Assert.Single(result.Document.Instances).ElementId);
+    }
+
+    [Fact]
     public void SharesOneMeshAcrossTheNativeStraightReinforcementGroupPositions()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(3, [250, 0, 0]));

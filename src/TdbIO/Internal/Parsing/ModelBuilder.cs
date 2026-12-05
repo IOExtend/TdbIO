@@ -73,6 +73,7 @@ internal static class ModelBuilder
         AssemblyMembershipLinker.LinkWelds(assemblies, assembliesById, welds, FindObject);
 
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
+        AssemblyMembershipLinker.LinkReinforcement(assembliesById, reinforcements);
         ReinforcementRelationshipReader.LinkHosts(sections, reinforcements, FindObject);
         var reinforcementSplices = remainingObjectsById.Values.OfType<ModelReinforcementSplice>().ToList();
         ReinforcementRelationshipReader.LinkSplices(sections, reinforcementSplices, FindObject);

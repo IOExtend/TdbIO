@@ -65,7 +65,7 @@ public readonly record struct ObjectRow(
 /// <param name="Id">The assembly identifier (primary key).</param>
 /// <param name="Type">The assembly type code.</param>
 /// <param name="Class">The assembly class code.</param>
-/// <param name="MainPartId">The identifier of the main part (<c>dum</c>).</param>
+/// <param name="MainPartId">The identifier of the main part or main reinforcement object (<c>dum</c>).</param>
 /// <param name="Lot">The lot/tracking number.</param>
 /// <param name="Name">The assembly name (e.g. "BEAM", "COLUMN", "SLAB").</param>
 /// <param name="Flags">Assembly flags.</param>

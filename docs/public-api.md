@@ -729,11 +729,11 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelConnection` | A type-3, subtype-0 object with a unique active 104-byte table 6 record. `Number` is the stored component number. Access connections through `TeklaModel.Connections` or `FindConnection(id)`. |
 | `ModelMacroComponent` | A type-4, subtype-0 object with a unique active 36-byte table 37 record, a positive component code at byte 16 and the value 896 or 897 at byte 20. Access macro components through `TeklaModel.MacroComponents` or `FindMacroComponent(id)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
-| `ModelAssembly` | Assembly / cast unit: `ParentAssemblyId`, `ParentAssembly`, `Subassemblies`, `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
+| `ModelAssembly` | Assembly, cast unit or reinforcement assembly. Includes `ParentAssemblyId`, `ParentAssembly`, `Subassemblies`, `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainObjectId`, `MainObject`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds` and `Reinforcements`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`, `ReferenceSegment`, `SeamSegments`. |
-| `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
+| `ModelReinforcement` | An active type-47 object with identity, hierarchy, optional `Numbering`, `Assembly` resolved from its saved assembly identifier, and optional `HostId` and `Host` from its explicit relationship. |
 | `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class`, `PourType` and `PourUnitId` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
 | `ModelPourUnit` | An active type-101, subtype-0 object from `TeklaModel.PourUnits` or `FindPourUnit(id)`. Exposes `PourObjectId` from table 135, when present. |
 | `ModelPoint` | 3D coordinate point in millimeters: `Id`, `X`, `Y`, `Z`. |
@@ -747,6 +747,14 @@ assembly when it holds a positive ID different from the assembly's own ID.
 resolved links in file order. A missing parent or a cycle leaves the affected links unresolved.
 Native JSON exposes `parentAssemblyId` and `subassemblyIds` when present.
 IOScene uses the resolved hierarchy. The HTML viewer shows the enclosing assembly in the element properties and groups the list by category.
+
+Reinforcement uses the same table-1 assembly word for membership. A reinforcement object can be
+the assembly's main object when its ID matches the reference in table 2 and its saved membership
+points to that assembly. `MainObjectId` preserves the reference when it cannot be resolved.
+Native JSON retains `mainPartId` and emits `mainObjectId` for a saved main reference without a resolved
+part. It adds `reinforcementIds` for assemblies with reinforcement members.
+IOScene uses the assembly as the reinforcement parent when the scene has no resolved host part.
+Generated reinforcement geometry uses the membership of its resolved source RebarSet.
 
 Weld connections are resolved from active type-13 rows in table 32. The first endpoint is the weld
 and the second is the part. Each resolved part is listed once in the weld's connected parts in row order.
