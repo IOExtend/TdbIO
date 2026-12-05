@@ -1462,6 +1462,50 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void ClosesARoundNotchAcrossAnObliqueFittedEnd()
+    {
+        var (pitchSin, pitchCos) = Math.SinCos(0.0324);
+        var (yawSin, yawCos) = Math.SinCos(0.262);
+        var (rollSin, rollCos) = Math.SinCos(0.357343);
+        ModelVector3D start = Point(0, 0, 0);
+        ModelVector3D end = Point(0, 0, 1800);
+        var axis = Rotate(0, 0, 1);
+        var model = SinglePartModel("D30", Coordinate(1, start), Coordinate(2, end),
+            type: 2, frame: new ModelPartFrame(start, new(3, axis, Rotate(1, 0, 0))),
+            placement: new(0, 0), roundSection: new(30, 0));
+        double normalLength = double.Hypot(1, 0.35942);
+        SetPlaneOperations(model, (9, end, Rotate(0, 0.35942 / normalLength, 1 / normalLength)));
+        var capNormal = new Vector3d(-axis.X, -axis.Y, -axis.Z);
+        double stockVolume = ClosedVolume(Assert.Single(TdbSceneReader.Read(model).Document.Geometries), capNormal);
+
+        var toolStart = Point(-54, 8.98108, 1879.9658);
+        var toolEnd = Point(54, 8.98108, 1879.9658);
+        var tool = Assert.Single(SinglePartModel("D160", Coordinate(4, toolStart), Coordinate(5, toolEnd), type: 11, id: 102,
+            frame: new ModelPartFrame(toolStart, new(6, Rotate(1, 0, 0), Rotate(0, -rollCos, rollSin))),
+            roundSection: new(160, 0), defaultPosition: true).Parts);
+        var part = Assert.Single(model.Parts);
+        part.GeometryOperations = [new(new(7, 11, part.Id, tool.Id, "", 0), tool)];
+        var cut = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        AssertClosedAndMeasureCap(cut, capNormal);
+        Assert.Equal(110.684, (stockVolume - MeasureVolume(cut)) * 1e9, 2);
+
+        ModelVector3D Rotate(double x, double y, double z)
+        {
+            double across = y * pitchCos - z * pitchSin;
+            return new(x * yawCos - across * yawSin, x * yawSin + across * yawCos, y * pitchSin + z * pitchCos);
+        }
+
+        ModelVector3D Point(double x, double y, double z)
+        {
+            var rotated = Rotate(x, y, z);
+            return new(rotated.X + 1200, rotated.Y - 900, rotated.Z + 8300);
+        }
+
+        static ModelPoint Coordinate(int id, ModelVector3D position) => new(id, position.X, position.Y, position.Z);
+    }
+
+    [Fact]
     public void RejectsRoundFittingsThatCrossBetweenMeshSamples()
     {
         var model = RoundPartWithEndFittings(60);
@@ -2477,6 +2521,11 @@ public sealed partial class TdbSceneReaderTests
     private static double ClosedVolume(SceneGeometry mesh, Vector3d? capNormal = null)
     {
         Assert.True(AssertClosedAndMeasureCap(mesh, capNormal ?? Vector3d.UnitZ) > 0);
+        return MeasureVolume(mesh);
+    }
+
+    private static double MeasureVolume(SceneGeometry mesh)
+    {
         double volume = 0;
         Vector3d origin = mesh.Vertices[0];
         for (int i = 0; i < mesh.Indices.Count; i += 3)

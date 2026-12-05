@@ -34,6 +34,7 @@ internal static partial class ConvexPrismCuts
     {
         if (operations.Count == 0) return mesh;
         var cutters = new List<CutPlane[]>();
+        bool hasRoundTool = false;
         foreach (var operation in operations)
         {
             var tool = operation.ResolveFiniteCutPrismGeometry();
@@ -42,14 +43,15 @@ internal static partial class ConvexPrismCuts
             if (tool is { } prism)
                 AddCandidate([.. prism.SidePlanes.Select(ToCutPlane), ToCutPlane(prism.StartPlane), ToCutPlane(prism.EndPlane)]);
             else if (operation.ResolveRoundCutGeometry() is { } round)
-                AddCandidate(RoundPlanes(round));
+                hasRoundTool |= AddCandidate(RoundPlanes(round));
         }
-        return Apply(mesh, cutters, bounded: true);
+        return Apply(mesh, cutters, bounded: true, repairRoundBoundary: hasRoundTool && cutters.Count == 1);
 
-        void AddCandidate(CutPlane[] planes)
+        bool AddCandidate(CutPlane[] planes)
         {
-            if (!planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0)))
-                cutters.Add(planes);
+            if (planes.Any(plane => mesh.Vertices.All(p => plane.Distance(p) >= 0))) return false;
+            cutters.Add(planes);
+            return true;
         }
     }
 
@@ -98,10 +100,11 @@ internal static partial class ConvexPrismCuts
         return planes;
     }
 
-    private static SceneGeometry? Apply(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded)
+    private static SceneGeometry? Apply(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded,
+        bool repairRoundBoundary = false)
     {
         if (cutters.Count == 0) return mesh;
-        if (TrySubtract(mesh, cutters, bounded, out var result)) return result;
+        if (TrySubtract(mesh, cutters, bounded, out var result, repairRoundBoundary)) return result;
         if (cutters.Count == 1) return mesh;
 
         // An unresolvable combined boundary can still have independently applicable cuts.
@@ -117,7 +120,8 @@ internal static partial class ConvexPrismCuts
     private static CutPlane ToCutPlane(ModelCutBoundaryPlane plane) =>
         new(ToMetres(plane.Origin), new(plane.Normal.X, plane.Normal.Y, plane.Normal.Z));
 
-    private static bool TrySubtract(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded, out SceneGeometry? result)
+    private static bool TrySubtract(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded,
+        out SceneGeometry? result, bool repairRoundBoundary = false)
     {
         result = mesh;
         var facets = new List<Facet>();
@@ -155,7 +159,9 @@ internal static partial class ConvexPrismCuts
         }
         if (!removed && !hasWalls) return true;
         return TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result) ||
-            TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result, weldAdjacentPoints: true);
+            TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result, weldAdjacentPoints: true) ||
+            (repairRoundBoundary && TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result,
+                weldAdjacentPoints: true, removeRetracedSpikes: true));
     }
 
     private static bool SubtractFacet(Facet facet, CutPlane[] planes, List<Facet> outside, bool removeSharedWall,
@@ -231,7 +237,7 @@ internal static partial class ConvexPrismCuts
     }
 
     private static bool TryAssemble(int id, Vector3d origin, IReadOnlyList<Facet> facets, out SceneGeometry? mesh,
-        bool weldAdjacentPoints = false)
+        bool weldAdjacentPoints = false, bool removeRetracedSpikes = false)
     {
         const double grid = 1_000_000_000;
         const double maximum = 1e14;
@@ -256,7 +262,7 @@ internal static partial class ConvexPrismCuts
         if (weldAdjacentPoints)
         {
             var replacements = FindAdjacentPoints(nodes);
-            if (replacements.Count == 0) return false;
+            if (replacements.Count == 0 && !removeRetracedSpikes) return false;
             nodes = nodes.Where(point => !replacements.ContainsKey(point)).ToArray();
             for (int i = 0; i < rings.Count; i++)
             {
@@ -288,8 +294,12 @@ internal static partial class ConvexPrismCuts
                     boundary.Add(Lift(point));
             }
             // An almost collinear facet can collapse into a path traversed in both directions after snapping.
-            if (boundary.Count > 3 && boundary.Distinct().Count() < boundary.Count && IsRetraced(boundary))
-                continue;
+            if (boundary.Count > 3 && boundary.Distinct().Count() < boundary.Count)
+            {
+                if (IsRetraced(boundary)) continue;
+                if (removeRetracedSpikes) RemoveRetracedSpikes(boundary);
+                if (boundary.Count < 3) continue;
+            }
             if (boundary.Count == 3)
             {
                 if (!AddTriangle(boundary[0], boundary[1], boundary[2], normal)) return false;
@@ -380,6 +390,26 @@ internal static partial class ConvexPrismCuts
                 return false;
         }
         return unmatched.Count == 0;
+    }
+
+    private static void RemoveRetracedSpikes(List<Vector3d> boundary)
+    {
+        // A point shared by two nearly collinear edges can appear on both sides of a corner.
+        // Remove the two opposite walks while retaining the shared vertex and all unmatched edges.
+        int i = 0;
+        while (boundary.Count >= 3 && i < boundary.Count)
+        {
+            int next = (i + 1) % boundary.Count;
+            int previous = (i + boundary.Count - 1) % boundary.Count;
+            if (boundary[previous] != boundary[next])
+            {
+                i++;
+                continue;
+            }
+            boundary.RemoveAt(Math.Max(i, next));
+            boundary.RemoveAt(Math.Min(i, next));
+            i = 0;
+        }
     }
 
     private static IEnumerable<GridPoint> Between(GridPoint a, GridPoint b, IReadOnlyList<GridPoint> nodes)
