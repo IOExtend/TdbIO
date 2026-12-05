@@ -67,6 +67,8 @@ internal static class ObjectGroupFilter
             ("co_part", "proPROFILE") => obj => (obj as ModelPart)?.Profile,
             ("co_part", "proMATERIAL") => obj => (obj as ModelPart)?.Material,
             ("co_part", "proSERIE") => obj => (obj as ModelPart)?.Prefix,
+            ("co_part", "TSD_STATUS" or "TEDDS_DOCUMENT") => obj => obj is ModelPart part
+                ? part.GetStringAttribute(rule.Property) ?? string.Empty : null,
             ("co_assembly", "proNUMBERING_SERIE") => obj => (obj as ModelAssembly)?.Prefix,
             ("TemplateCategory", "MAINPART.NAME") => obj => (obj as ModelAssembly)?.MainPart?.Name,
             ("TemplateCategory", "NAME") => obj => obj switch { ModelPart p => p.Name, ModelAssembly a => a.Name, _ => null },

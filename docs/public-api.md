@@ -1680,9 +1680,11 @@ stored control separators. `TdbFile.Open` reads the rules for inspection.
 `ObjectGroupDocument.CreateModelFilter()` builds a predicate for native model
 objects. Supported properties include part and assembly object type, part name,
 profile, material, class, phase and numbering, the assembly numbering fields, and
-template `NAME` and `MAINPART.NAME`. The supported comparisons include numeric
-bounds, equality, inequality and string containment. String patterns are case
-sensitive and accept quoted values, multiple values, `*`, `?`, and square
+template `NAME` and `MAINPART.NAME`. Part rules for the string attributes `TSD_STATUS`
+and `TEDDS_DOCUMENT` use the stored value and treat a missing value as empty.
+Supported comparisons include numeric bounds, equality, inequality and string
+containment. String patterns are case sensitive and accept quoted values,
+multiple values, `*`, `?`, and square
 bracket alternatives. Disabled rows are ignored. Mixed AND and OR at the same
 level require explicit brackets. An unsupported rule or unbalanced expression
 returns null so the caller can keep the view's type visibility.

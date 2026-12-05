@@ -134,6 +134,23 @@ public class ObjectGroupTests
         Assert.False(predicate(Part("SLAB", "box", 1)));
     }
 
+    [Theory]
+    [InlineData("TSD_STATUS", "New", "==", "New", true)]
+    [InlineData("TSD_STATUS", "Updated", "==", "New", false)]
+    [InlineData("TSD_STATUS", null, "!=", "New Updated Unchanged", true)]
+    [InlineData("TSD_STATUS", "Unchanged", "!=", "New Updated Unchanged", false)]
+    [InlineData("TEDDS_DOCUMENT", "Yes", "!=", "Yes", false)]
+    [InlineData("TEDDS_DOCUMENT", null, "!=", "Yes", true)]
+    public void MatchesStoredStringAttributesInIntegrationGroups(string property, string? stored, string operation,
+        string value, bool expected)
+    {
+        var rule = Rule("co_part", property, operation, value);
+        var predicate = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([rule]));
+        var attributes = stored is null ? null : new Dictionary<string, string> { [property] = stored };
+        Assert.Equal(expected, predicate(Part("BEAM", "box", 1, attributes)));
+        Assert.False(predicate(new ModelObject(2, Guid.Empty, 5, 0, 1, null, null, attributes)));
+    }
+
     [Fact]
     public void RejectsUnsupportedRulesAndUnbalancedExpressionsAsAWhole()
     {
@@ -147,8 +164,9 @@ public class ObjectGroupTests
         int opening = 0, int closing = 0, string connector = "&&") =>
         new(opening, true, category, property, property, comparison, comparison, value, closing, connector);
 
-    private static ModelPart Part(string name, string profile, int classNumber) =>
+    private static ModelPart Part(string name, string profile, int classNumber,
+        IReadOnlyDictionary<string, string>? attributes = null) =>
         new(1, Guid.Empty, 2, 0, 1, null, null, name, profile, "Concrete", "P", 1, 1, classNumber, "",
-            null, null, 100, null);
+            null, null, 100, null, stringAttributes: attributes);
 
 }
