@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Text;
 using IOScene;
-using TdbIO.Scene;
+using TdbIO.Tests;
 using Xunit;
 
-namespace TdbIO.Tests;
+namespace TdbIO.Scene.Tests;
 
 public sealed class GeneratedReinforcementAxesTests
 {

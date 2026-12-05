@@ -1,5 +1,4 @@
 using System.Text.Json;
-using TdbIO.Scene;
 using Xunit;
 
 namespace TdbIO.Tests;
@@ -26,11 +25,6 @@ public class JsonExportTests
         Assert.Equal(storedPosition, record.GetProperty("positionNumber").GetInt32());
         long? actualPosition = record.TryGetProperty("fabricationPositionNumber", out var number) ? number.GetInt64() : null;
         Assert.Equal(expectedPosition, actualPosition);
-
-        var scene = TdbSceneReader.Read(model).Document;
-        var properties = Assert.Single(scene.PropertySets, set => set.Key == "tekla:part").Properties;
-        Assert.Equal(expectedMark, Assert.Single(properties, property => property.Key == "tekla:part:mark").Value.Text);
-        Assert.Contains($"'Tekla_PartMark',$,IFCLABEL('{expectedMark}'),$", model.ToIfc(), StringComparison.Ordinal);
     }
 
     [Fact]

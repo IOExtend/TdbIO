@@ -1,9 +1,9 @@
 using System.Text.Json;
 using TdbIO.Internal;
-using TdbIO.Scene;
+using TdbIO.Tests;
 using Xunit;
 
-namespace TdbIO.Tests;
+namespace TdbIO.Scene.Tests;
 
 public sealed class FlexibleReinforcementTests
 {

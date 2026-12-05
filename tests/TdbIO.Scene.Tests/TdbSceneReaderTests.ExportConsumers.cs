@@ -7,6 +7,25 @@ namespace TdbIO.Scene.Tests;
 
 public sealed partial class TdbSceneReaderTests
 {
+    [Theory]
+    [InlineData(250, 7, "B256")]
+    [InlineData(1, 7, "B7")]
+    [InlineData(250, 0, "B0")]
+    [InlineData(0, 7, "B7")]
+    [InlineData(int.MaxValue, int.MaxValue, "B4294967293")]
+    public void PartMarkAgreesInTheSceneAndIfc(int startNumber, int storedPosition, string expectedMark)
+    {
+        var doc = Db1Document.Create(TdbIO.Tests.Synthetic.Db1Payload([]));
+        var part = new ModelPart(1, Guid.Empty, 2, 0, 1, null, null, "BEAM", "HEA300", "S355", "B",
+            startNumber, storedPosition, 1, "", new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 1000, 0, 0), 1000, null);
+        var model = new TeklaModel(doc, doc.ModelGuid, [], [part], [], [], [part]);
+
+        var scene = TdbSceneReader.Read(model).Document;
+        var properties = Assert.Single(scene.PropertySets, set => set.Key == "tekla:part").Properties;
+        Assert.Equal(expectedMark, Assert.Single(properties, property => property.Key == "tekla:part:mark").Value.Text);
+        Assert.Contains($"'Tekla_PartMark',$,IFCLABEL('{expectedMark}'),$", model.ToIfc(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void IfcOmitsLinkedCutOperands()
     {

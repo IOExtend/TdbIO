@@ -42,8 +42,9 @@ They use the following .NET runtime libraries:
 ## Test packages
 
 Pinned to exact versions: Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3 and xunit.runner.visualstudio 4.0.1. Besides
-these, the test projects reference `IOViewer` `0.4.3`: the command line is compiled into the tests and writes the HTML
-viewer with it, and the scene tests check that viewer. `TestVectors` reads its manifests with `System.Text.Json`.
+these, the regular tests run the built CLI and check HTML produced by `IOViewer` `0.4.3`. The engine and scene
+test suites also run in native mode without the CLI, the HTML viewer or the IFC exporter. `TestVectors` reads
+its manifests with `System.Text.Json`.
 
 ## Tools
 
@@ -77,4 +78,4 @@ The release script checks that the engine package has no runtime package depende
 framework shipped by the adapter depends on the exact engine version and a stable IOScene lower bound.
 
 With `BuildNativeCoreOnly=true` the library is compiled without the IFC output (`src/TdbIO/Ifc`) and produces no
-package. CI compiles it this way together with `TdbIO.Scene`, which must build on the native engine alone.
+package. CI tests it this way on its own and with `TdbIO.Scene`, which must build on the native engine alone.
