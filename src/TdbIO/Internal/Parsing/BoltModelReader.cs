@@ -20,6 +20,7 @@ internal static class BoltModelReader
             r => (Row: r.AsBoltHolePoints(), Offset: r.Offset + 1));
 
         var boltAttributes = TableRowIndex.Create(sections, BoltAttrRow.TableKey, BoltAttrRow.ExpectedRowSize);
+        var holeSettings = TableRowIndex.Create(sections, BoltHoleSettingsRow.TableKey, BoltHoleSettingsRow.ExpectedRowSize);
         var holesByBolt = new Dictionary<int, (List<ModelBoltHole> Holes, long EarliestTimeId, long LatestTimeId)>();
         foreach (var (h, offset, timeId) in holeRows)
         {
@@ -73,6 +74,7 @@ internal static class BoltModelReader
             ModelBoltPointList? pointList = b.PolygonId > 0
                 ? new ModelBoltPointList(b.PolygonId, GeometryPointListReader.Read(geometryPoints[b.PolygonId], bodyOffset + 20))
                 : null;
+            var storedAttributes = TableRowIndex.FindUnique(boltAttributes, b.BoltAttrId)?.AsBoltAttr();
 
             var bolt = new ModelBolt(
                 b.Id,
@@ -93,7 +95,8 @@ internal static class BoltModelReader
                 HoleSpans = spans,
                 HoleCreationTimeIds = (holeGroup.EarliestTimeId, holeGroup.LatestTimeId),
                 Penetrations = BoltPenetrationReader.Read(holes, spans, pointList),
-                StoredAttributes = TableRowIndex.FindUnique(boltAttributes, b.BoltAttrId)?.AsBoltAttr(),
+                StoredAttributes = storedAttributes,
+                HoleSettings = ReadHoleSettings(storedAttributes, holeSettings),
                 StoredPositioning = TableRowIndex.FindUnique(positioning, b.PositioningAttrId)?.AsPositioning(),
                 StoredPointList = pointList
             };
@@ -103,5 +106,23 @@ internal static class BoltModelReader
         }
 
         return (bolts, boltsById);
+    }
+
+    private static IReadOnlyList<ModelBoltHoleSetting> ReadHoleSettings(BoltAttrRow? attributes,
+        ILookup<int, TableRow> definitions)
+    {
+        if (attributes is not { } row || (row.SpecialHoleSelection == 0 && row.HoleSettingsIds == default))
+            return [];
+
+        var (first, second, third, fourth, fifth) = row.HoleSettingsIds;
+        ReadOnlySpan<int> ids = [first, second, third, fourth, fifth];
+        var settings = new ModelBoltHoleSetting[ids.Length];
+        for (int i = 0; i < settings.Length; i++)
+        {
+            var definition = TableRowIndex.FindUnique(definitions, ids[i]);
+            settings[i] = new((row.SpecialHoleSelection & (1U << i)) != 0, ids[i],
+                definition.HasValue ? BoltHoleSettingsRow.Decode(definition.Value.Body.Span) : null);
+        }
+        return Array.AsReadOnly(settings);
     }
 }

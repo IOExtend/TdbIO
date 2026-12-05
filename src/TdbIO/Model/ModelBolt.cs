@@ -58,6 +58,9 @@ public sealed class ModelBolt : ModelObject
     /// <summary>The unique active table 108 attribute record referenced by the bolt group, or null when unavailable.</summary>
     public BoltAttrRow? StoredAttributes { get; internal init; }
 
+    /// <summary>The saved special hole settings in table 108 order, or an empty list when the record has no settings.</summary>
+    public IReadOnlyList<ModelBoltHoleSetting> HoleSettings { get; internal init; } = [];
+
     /// <summary>Resolves the stored local frame when reference passages through supported part sections select one orientation.</summary>
     /// <returns>A model-space transform including the saved shifts, or null when the frame is unresolved.</returns>
     public ModelBoltFrame? ResolveLocalFrame() => Internal.BoltReferenceFrameReader.Resolve(this);

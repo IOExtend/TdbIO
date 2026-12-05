@@ -705,6 +705,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `ObjectNumberingRow` | 105 | 12 | `Id`, `Field4` (raw), `NumberingEntryId` (offset 8). `NumberId` and `NumberingGroup` retain their positional values. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
 | `BoltAttrRow` | 108 | 316 | `Id`, `PointCount`, `Text50`, `Text94`, `Standard` and nominal `Diameter` in millimetres. |
+| `BoltHoleSettingsRow` | 152 | 28 | Definition ID, stored type code and X/Y hole allowances in millimetres. |
 | `PositioningRow` | 119 | 52 | `Id`, plane and depth codes and offsets, and the remaining stored fields by body offset. |
 | `PartGeometryNodeRow` | 127 | 24 | `Id`, `KindCode` and `Field16`. For codes 1 and 3, `PointListId` resolves the field as a table 36 reference. |
 | `ObjectModificationRow` | 132 | 20 | `ModificationId`, `Id`, `ModType`, `DependencyId`, `ModTime`. |
@@ -731,7 +732,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
 | `ModelAssembly` | Assembly, cast unit or reinforcement assembly. Includes `ParentAssemblyId`, `ParentAssembly`, `Subassemblies`, `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainObjectId`, `MainObject`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds` and `Reinforcements`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
-| `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
+| `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `HoleSettings`, `Positions`, `StoredPointList`, `Assembly`. |
 | `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`, `ReferenceSegment`, `SeamSegments`. |
 | `ModelReinforcement` | An active type-47 object with identity, hierarchy, optional `Numbering`, `Assembly` resolved from its saved assembly identifier, and optional `HostId` and `Host` from its explicit relationship. |
 | `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class`, `PourType` and `PourUnitId` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
@@ -740,6 +741,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelCoordsys` | Local coordinate system origin and scale: `Id`, `X`, `Y`, `Z`, `Length`. |
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
+| `ModelBoltHoleSetting` | One stored group setting: selection bit, definition ID and optional resolved definition. |
 
 For an assembly, the assembly word at offset 8 of its table-1 object row identifies the enclosing
 assembly when it holds a positive ID different from the assembly's own ID.
@@ -832,6 +834,11 @@ ID with no active blocks has a null `Points` collection.
 hole tolerance and point count when the bolt attribute ID resolves to a
 unique active row. `RoundHoleDiameter` adds the stored tolerance to the
 nominal bolt diameter.
+`ModelBolt.HoleSettings` gives the five references at table 108 offsets
+296 through 312 in file order, with the corresponding low five selection bits
+from offset 12. Each reference resolves to the unique active table 152 row
+when available. The settings describe the saved group options and their
+X/Y allowances. They do not identify a particular penetration or rim.
 `ModelBolt.HoleSpans` preserves the endpoints and the boundary record count from
 table 142. `Penetrations` pairs the table 140 entries in hole-number order when
 one span accounts for all the records and each pair has a matching part and
