@@ -1,0 +1,294 @@
+using IOScene;
+
+namespace TdbIO.Scene;
+
+internal static partial class ConvexPrismCuts
+{
+    private const int SweepRingSize = 16;
+    // A saved tool end can sit slightly off the mesh face because the two placements
+    // are decoded independently. Align such an end by sliding its straight generators.
+    private const double EndPlaneTolerance = 0.00002;
+
+    internal static SceneGeometry ApplyRoundPolybeamCuts(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations)
+    {
+        foreach (var operation in operations)
+            if (operation.ResolveRoundPolybeamCutGeometry() is { } cut &&
+                SubtractOpenRoundSweep(mesh, cut) is { } clipped)
+                mesh = clipped;
+        return mesh;
+    }
+
+    private static SceneGeometry? SubtractOpenRoundSweep(SceneGeometry mesh, ModelRoundPolybeamCutGeometry tool)
+    {
+        if (mesh.Normals is not { } normals || ReadSweepRings(tool) is not { } sweep)
+            return null;
+
+        var (rings, startDirection, endDirection) = sweep;
+        var start = FindOpeningPatch(mesh, rings[0], startDirection);
+        var end = FindOpeningPatch(mesh, rings[^1], endDirection);
+        if (start is null && end is null) return null;
+        if (start is not null) rings[0] = start.Ring;
+        if (end is not null) rings[^1] = end.Ring;
+
+        // Once an opening is verified, the connected sweep lies inside the host
+        // unless it crosses another face. Check just the triangles near the sweep.
+        var removed = new HashSet<int>();
+        if (start is not null) removed.UnionWith(start.Triangles);
+        if (end is not null)
+        {
+            if (end.Triangles.Any(removed.Contains)) return null;
+            removed.UnionWith(end.Triangles);
+        }
+        if (SweepCrossesRemainingFaces(mesh, rings, removed)) return null;
+
+        var vertices = mesh.Vertices.ToList();
+        var vertexNormals = normals.ToList();
+        var indices = new List<int>(mesh.Indices.Count);
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+            if (!removed.Contains(i))
+                indices.AddRange([mesh.Indices[i], mesh.Indices[i + 1], mesh.Indices[i + 2]]);
+
+        if (!AppendPatch(start) || !AppendPatch(end)) return null;
+        for (int i = 1; i < rings.Length; i++)
+        {
+            var a = rings[i - 1];
+            var b = rings[i];
+            for (int j = 0; j < SweepRingSize; j++)
+            {
+                int next = (j + 1) % SweepRingSize;
+                AppendTriangle(a[j], b[next], a[next]);
+                AppendTriangle(a[j], b[j], b[next]);
+            }
+        }
+        if (start is null) AppendBlindEnd(rings[0], reverse: false);
+        if (end is null) AppendBlindEnd(rings[^1], reverse: true);
+        if (!MeshTopology.HasPairedEdges(vertices, indices)) return null;
+
+        return new SceneGeometry
+        {
+            Id = mesh.Id, Topology = SceneTopology.Triangles,
+            Vertices = vertices, Normals = vertexNormals, Indices = indices,
+        };
+
+        bool AppendPatch(OpeningPatch? patch) => patch is null || PlaneCutCap.AppendOpeningPatch(patch.Points,
+            patch.Normal, patch.Boundary, vertices, vertexNormals, indices);
+
+        void AppendBlindEnd(Vector3d[] ring, bool reverse)
+        {
+            for (int i = 1; i + 1 < ring.Length; i++)
+                AppendTriangle(ring[0], ring[reverse ? i + 1 : i], ring[reverse ? i : i + 1]);
+        }
+
+        void AppendTriangle(Vector3d a, Vector3d b, Vector3d c)
+        {
+            Vector3d normal = Vector3d.Cross(b - a, c - a).Normalized();
+            int first = vertices.Count;
+            vertices.AddRange([a, b, c]);
+            vertexNormals.AddRange([normal, normal, normal]);
+            indices.AddRange([first, first + 1, first + 2]);
+        }
+    }
+
+    private static (Vector3d[][] Rings, Vector3d StartDirection, Vector3d EndDirection)? ReadSweepRings(
+        ModelRoundPolybeamCutGeometry tool)
+    {
+        var sweep = tool.Sweep;
+        if (sweep.LegStart is not { } legStart || sweep.LegEnd is not { } legEnd ||
+            tool.TrimmingPlanes is not [var trim])
+            return null;
+
+        Vector3d first = ToMetres(legStart), start = ToMetres(sweep.ArcStart), end = ToMetres(sweep.ArcEnd),
+            last = ToMetres(legEnd), center = ToMetres(sweep.Arc.Center);
+        var normal = new Vector3d(sweep.Arc.Normal.X, sweep.Arc.Normal.Y, sweep.Arc.Normal.Z);
+        Vector3d radial = (start - center).Normalized(), endRadial = (end - center).Normalized();
+        Vector3d advance = Vector3d.Cross(normal, radial), endAdvance = Vector3d.Cross(normal, endRadial);
+        double radius = sweep.Section.OuterDiameter * (Metres / 2);
+        double arcRadius = sweep.Arc.Radius * Metres;
+        double maxStep = CircularArcSampling.MaxStep(arcRadius, Math.PI / 6);
+        int steps = (int)Math.Clamp(Math.Ceiling(sweep.Arc.SweepRadians / maxStep), 1, 1024);
+        var rings = new Vector3d[steps + 3][];
+        rings[0] = Ring(first, radial);
+        rings[1] = Ring(start, radial);
+        for (int i = 1; i < steps; i++)
+        {
+            var (sin, cos) = Math.SinCos(i * sweep.Arc.SweepRadians / steps);
+            var direction = radial * cos + advance * sin;
+            rings[i + 1] = Ring(center + direction * arcRadius, direction);
+        }
+        rings[^2] = Ring(end, endRadial);
+        var lastRing = Ring(last, endRadial);
+        var plane = ToCutPlane(trim);
+        if (rings.Take(rings.Length - 1).Any(ring => ring.Any(point => plane.Distance(point) >= 0)) ||
+            lastRing.Any(point => plane.Distance(point) <= 0))
+            return null;
+
+        double projection = Vector3d.Dot(endAdvance, plane.Normal);
+        if (!(projection > 0)) return null;
+        rings[^1] = lastRing.Select(point => point - endAdvance * (plane.Distance(point) / projection)).ToArray();
+        return (rings, -advance, endAdvance);
+
+        Vector3d[] Ring(Vector3d point, Vector3d direction)
+        {
+            var ring = new Vector3d[SweepRingSize];
+            for (int j = 0; j < ring.Length; j++)
+            {
+                var (sin, cos) = Math.SinCos(j * Math.Tau / ring.Length);
+                ring[j] = point + (direction * cos - normal * sin) * radius;
+            }
+            return ring;
+        }
+    }
+
+    private static OpeningPatch? FindOpeningPatch(SceneGeometry mesh, Vector3d[] ring, Vector3d outward)
+    {
+        Vector3d center = CenterOf(ring);
+        Vector3d capNormal = Vector3d.Cross(ring[1] - ring[0], ring[2] - ring[0]).Normalized();
+        if (Vector3d.Dot(capNormal, outward) < 0) capNormal = -capNormal;
+
+        CutPlane? face = null;
+        double nearest = EndPlaneTolerance;
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            var (a, b, c) = VerticesOf(mesh, i);
+            var normal = Vector3d.Cross(b - a, c - a).Normalized();
+            if (Vector3d.Dot(normal, capNormal) < 1 - 1e-8) continue;
+            double distance = Vector3d.Dot(center - a, normal);
+            if (Math.Abs(distance) > nearest || !ContainsTriangle(center - normal * distance, a, b, c, normal))
+                continue;
+            face = new(a, normal);
+            nearest = Math.Abs(distance);
+        }
+        if (face is not { } plane) return null;
+
+        double alignment = Vector3d.Dot(outward, plane.Normal);
+        if (!(alignment > 0)) return null;
+        ring = ring.Select(point => point - outward * (Vector3d.Dot(point - plane.Origin, plane.Normal) / alignment)).ToArray();
+        Vector3d rd = Vector3d.Cross(ring[1] - ring[0], ring[2] - ring[0]);
+        var footprint = Vector3d.Dot(rd, plane.Normal) > 0 ? ring : Enumerable.Reverse(ring).ToArray();
+        var points = new List<Vector3d>();
+        var pointIds = new Dictionary<Vector3d, int>();
+        var boundary = new HashSet<(int Start, int End)>();
+        var triangles = new List<int>();
+        var bounds = SweepBounds.Read(ring);
+        for (int i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            var (a, b, c) = VerticesOf(mesh, i);
+            if (!bounds.Overlaps(a, b, c) || plane.Distance(a) != 0 || plane.Distance(b) != 0 || plane.Distance(c) != 0 ||
+                Vector3d.Dot(Vector3d.Cross(b - a, c - a), plane.Normal) <= 0)
+                continue;
+            triangles.Add(i);
+            if (!AppendEdge(b, a) || !AppendEdge(c, b) || !AppendEdge(a, c))
+                return null;
+        }
+
+        if (triangles.Count == 0 || boundary.Any(edge =>
+                MeetsConvexFootprint(points[edge.Start], points[edge.End], footprint, plane.Normal)))
+            return null;
+        for (int j = 0; j < footprint.Length; j++)
+            if (!AppendEdge(footprint[j], footprint[(j + 1) % footprint.Length]))
+                return null;
+        return new OpeningPatch(triangles, points, boundary, ring, plane.Normal);
+
+        bool AppendEdge(Vector3d a, Vector3d b)
+        {
+            int i = Id(a), j = Id(b);
+            return boundary.Remove((j, i)) || boundary.Add((i, j));
+        }
+
+        int Id(Vector3d point)
+        {
+            if (pointIds.TryGetValue(point, out int found)) return found;
+            int id = points.Count;
+            pointIds.Add(point, id);
+            points.Add(point);
+            return id;
+        }
+    }
+
+    private static bool MeetsConvexFootprint(Vector3d a, Vector3d b, Vector3d[] ring, Vector3d normal)
+    {
+        for (int i = 0; i < ring.Length; i++)
+        {
+            Vector3d edge = ring[(i + 1) % ring.Length] - ring[i];
+            var side = new CutPlane(ring[i], Vector3d.Cross(edge, normal).Normalized());
+            double da = side.Distance(a), db = side.Distance(b);
+            if (da > 0 && db > 0) return false;
+            if (da > 0) a += (b - a) * (da / (da - db));
+            if (db > 0) b += (a - b) * (db / (db - da));
+        }
+        return true;
+    }
+
+    private static bool SweepCrossesRemainingFaces(SceneGeometry mesh, Vector3d[][] rings, HashSet<int> removed)
+    {
+        for (int band = 1; band < rings.Length; band++)
+        {
+            var a = rings[band - 1];
+            var b = rings[band];
+            Vector3d center = (CenterOf(a) + CenterOf(b)) * 0.5;
+            var planes = new CutPlane[SweepRingSize + 2];
+            planes[^2] = BandPlane(a[0], a[1], a[2]);
+            planes[^1] = BandPlane(b[0], b[1], b[2]);
+            for (int i = 0; i < SweepRingSize; i++)
+                planes[i] = BandPlane(a[i], a[(i + 1) % SweepRingSize], b[i]);
+            if (planes.Any(plane => plane.Normal == Vector3d.Zero ||
+                a.Any(point => plane.Distance(point) > 0) || b.Any(point => plane.Distance(point) > 0)))
+                return true;
+
+            var bounds = SweepBounds.Read(a.Concat(b));
+            for (int i = 0; i < mesh.Indices.Count; i += 3)
+            {
+                if (removed.Contains(i)) continue;
+                var (u, v, w) = VerticesOf(mesh, i);
+                if (!bounds.Overlaps(u, v, w) ||
+                    planes.Any(plane => plane.Distance(u) > 0 && plane.Distance(v) > 0 && plane.Distance(w) > 0))
+                    continue;
+                Vector3d[]? contact = [u, v, w];
+                foreach (var plane in planes)
+                {
+                    contact = Clip(contact, plane, keepInside: true);
+                    if (contact is null) break;
+                }
+                if (contact is not null) return true;
+            }
+
+            CutPlane BandPlane(Vector3d p, Vector3d q, Vector3d r)
+            {
+                var normal = Vector3d.Cross(q - p, r - p).Normalized();
+                return new(p, Vector3d.Dot(center - p, normal) > 0 ? -normal : normal);
+            }
+        }
+        return false;
+    }
+
+    private static bool ContainsTriangle(Vector3d p, Vector3d a, Vector3d b, Vector3d c, Vector3d normal) =>
+        Vector3d.Dot(Vector3d.Cross(b - a, p - a), normal) >= 0 &&
+        Vector3d.Dot(Vector3d.Cross(c - b, p - b), normal) >= 0 &&
+        Vector3d.Dot(Vector3d.Cross(a - c, p - c), normal) >= 0;
+
+    private static (Vector3d A, Vector3d B, Vector3d C) VerticesOf(SceneGeometry mesh, int index) =>
+        (mesh.Vertices[mesh.Indices[index]], mesh.Vertices[mesh.Indices[index + 1]], mesh.Vertices[mesh.Indices[index + 2]]);
+
+    private static Vector3d CenterOf(Vector3d[] ring) =>
+        ring[0] + ring.Aggregate(Vector3d.Zero, (sum, vertex) => sum + (vertex - ring[0])) * (1d / ring.Length);
+
+    private sealed record OpeningPatch(List<int> Triangles, List<Vector3d> Points, HashSet<(int Start, int End)> Boundary,
+        Vector3d[] Ring, Vector3d Normal);
+
+    private readonly record struct SweepBounds(Vector3d Min, Vector3d Max)
+    {
+        internal static SweepBounds Read(IEnumerable<Vector3d> points)
+        {
+            var vertices = points.ToArray();
+            return new(new(vertices.Min(p => p.X) - PlaneTolerance, vertices.Min(p => p.Y) - PlaneTolerance,
+                    vertices.Min(p => p.Z) - PlaneTolerance),
+                new(vertices.Max(p => p.X) + PlaneTolerance, vertices.Max(p => p.Y) + PlaneTolerance,
+                    vertices.Max(p => p.Z) + PlaneTolerance));
+        }
+
+        internal bool Overlaps(Vector3d a, Vector3d b, Vector3d c) =>
+            Math.Min(a.X, Math.Min(b.X, c.X)) <= Max.X && Math.Max(a.X, Math.Max(b.X, c.X)) >= Min.X &&
+            Math.Min(a.Y, Math.Min(b.Y, c.Y)) <= Max.Y && Math.Max(a.Y, Math.Max(b.Y, c.Y)) >= Min.Y &&
+            Math.Min(a.Z, Math.Min(b.Z, c.Z)) <= Max.Z && Math.Max(a.Z, Math.Max(b.Z, c.Z)) >= Min.Z;
+    }
+}

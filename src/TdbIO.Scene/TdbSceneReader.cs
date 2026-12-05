@@ -489,6 +489,7 @@ public static partial class TdbSceneReader
                 cut = clipped;
                 if (applyTaperedCuts)
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
+                cut = ConvexPrismCuts.ApplyRoundPolybeamCuts(cut, part.GeometryOperations);
                 AddGeometry(cut);
                 return true;
             }

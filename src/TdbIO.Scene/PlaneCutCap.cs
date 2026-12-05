@@ -51,9 +51,16 @@ internal static class PlaneCutCap
         List<Vector3d> vertices, List<Vector3d> normals, List<int> indices) =>
         AppendOnGrid(points, normal, loops, vertices, normals, indices, forShapeFace: true);
 
+    internal static bool AppendOpeningPatch(IReadOnlyList<Vector3d> points, Vector3d normal,
+        IReadOnlyCollection<(int Start, int End)> boundary,
+        List<Vector3d> vertices, List<Vector3d> normals, List<int> indices) =>
+        TraceLoops(boundary) is { Count: > 0 } loops &&
+        // Quantize the triangulation on the plate-cut grid and keep the original vertices for stitching.
+        AppendOnGrid(points, normal, loops, vertices, normals, indices, gridUnitsPerMetre: 100_000_000, preferDelaunay: true);
+
     private static bool AppendOnGrid(IReadOnlyList<Vector3d> points, Vector3d normal, List<int[]> loops,
         List<Vector3d> vertices, List<Vector3d> normals, List<int> indices, bool preserveSubdivisions = true,
-        bool forShapeFace = false)
+        bool forShapeFace = false, double gridUnitsPerMetre = GridUnitsPerMetre, bool preferDelaunay = false)
     {
         Vector3d origin = points[loops[0][0]];
         Vector3d basis = Math.Abs(normal.X) < 0.9 ? Vector3d.UnitX : Vector3d.UnitY;
@@ -70,8 +77,8 @@ internal static class PlaneCutCap
             foreach (int id in source)
             {
                 Vector3d p = points[id] - origin;
-                double u = Vector3d.Dot(p, x) * GridUnitsPerMetre;
-                double v = Vector3d.Dot(p, y) * GridUnitsPerMetre;
+                double u = Vector3d.Dot(p, x) * gridUnitsPerMetre;
+                double v = Vector3d.Dot(p, y) * gridUnitsPerMetre;
                 if (!(Math.Abs(u) <= MaxGridCoordinate && Math.Abs(v) <= MaxGridCoordinate))
                     return false;
                 var point = new Point64((long)Math.Round(u), (long)Math.Round(v));
@@ -114,7 +121,7 @@ internal static class PlaneCutCap
         }
 
         Int128 area = TwiceArea(rings);
-        bool useDelaunay = !preserveSubdivisions || (forShapeFace && (hasSharedVertices || rings.Count > 1));
+        bool useDelaunay = preferDelaunay || !preserveSubdivisions || (forShapeFace && (hasSharedVertices || rings.Count > 1));
         if (area <= 0 || TriangulateCap(rings, area, useDelaunay, hasSharedVertices) is not { } triangles)
             return false;
         for (int i = 0; i < triangles.Length; i += 3)

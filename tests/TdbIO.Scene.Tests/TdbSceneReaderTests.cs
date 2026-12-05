@@ -2066,6 +2066,34 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(40, 0, true)]
+    [InlineData(0, 140, false)]
+    public void CutsABentRoundChannelThroughTheSideAndRespectsTheOtherEnd(double bottom, double offset, bool applies)
+    {
+        ModelVector3D[] outline = [new(-150, -150, 0), new(150, -150, 0), new(150, 150, 0), new(-150, 150, 0)];
+        var panel = new ModelPlateGeometry(600, new(0, 0, 1), outline,
+            outline.Select(point => point with { Z = 600 }).ToArray());
+        var model = SinglePartModel("PL600", null, null, type: 2, plate: panel);
+        var part = Assert.Single(model.Parts);
+        var path = new ModelPolybeamPath([new(-100, offset, bottom), new(-100, offset, 200),
+            new(0, offset, 300), new(250, offset, 300)], new(1, new(0, offset, 200), new(0, 1, 0), 100, Math.PI / 2));
+        var cutter = SinglePartModel("O40-3", null, null, type: 11, roundSection: new(40, 34), polybeamPath: path,
+            id: 102).Parts[0];
+        var plane = new ModelObject(107, Guid.Empty, 12, 0, 1, null, null);
+        cutter.PlaneOperations = [new(new(2, 12, cutter.Id, plane.Id, "", 0), cutter, plane,
+            new(107, 1, 150, 0, 0, 0), default, new(1, 0, 0))];
+        cutter.StoredPlaneOperationCount = 1;
+        part.GeometryOperations = [new(new(1, 11, part.Id, cutter.Id, "", 0), cutter)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double area = 8 * 20 * 20 * Math.Sin(Math.Tau / 16);
+        double cutVolume = area * (200 - bottom + 150 + 8 * 100 * Math.Sin(Math.PI / 16)) / 1e9;
+
+        Assert.Equal(0.054 - (applies ? cutVolume : 0), ClosedVolume(mesh), 10);
+    }
+
+    [Theory]
     [InlineData(200, 50, 20, 650, true, 2)]
     [InlineData(-200, 50, 20, 650, true, 2)]
     [InlineData(200.00005, 50, 20, 650, true, 2)]

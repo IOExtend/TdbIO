@@ -2,7 +2,7 @@ using IOScene;
 
 namespace TdbIO.Scene;
 
-internal static class ConvexPrismCuts
+internal static partial class ConvexPrismCuts
 {
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
     private const double PlaneTolerance = 1e-9;
