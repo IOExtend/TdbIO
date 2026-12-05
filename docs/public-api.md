@@ -1088,8 +1088,9 @@ lap length on the corresponding side direction below the curved wall cutoff.
 `ResolveCurvedHookedStirrupGeometry(reinforcementCatalog, profileCatalog)`
 sections supported circular layouts through the picked inner and outer facets.
 Each contour receives its face-normal cover and two end hooks. The method
-returns the supported paths in guide order. A station on the closing facet
-at the transition to the straight continuation is omitted.
+returns the supported paths in guide order, including the final station on
+the closing facet. The closing hook at the transition to the straight
+continuation uses the radial construction as an approximation.
 
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves

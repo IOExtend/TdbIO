@@ -30,6 +30,7 @@ API between minor releases.
 ### Fixed
 
 - Straight two-bar reinforcement groups with a centered reference path use both stored lateral stations.
+- Radial hooked reinforcement groups include the final station next to the straight continuation.
 
 - DB1 resolves the parts joined by each weld from the saved relationship rows. Parts and native JSON include the corresponding weld links.
 - DB1 table and text section readers skip the validated id map before looking for section markers.

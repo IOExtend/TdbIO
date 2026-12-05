@@ -57,6 +57,21 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
                 { AngleDegrees: 135, InnerRadius: > 0 and var hookRadius, StraightLength: > 0 and var hookLength, Field48: null })
             return null;
 
+        return BuildCurvedStirrupPaths((guide, count, pitch, inset), a, b, bounds, frame,
+            (diameter, bend + diameter / 2, hookRadius + diameter / 2, hookLength)) is { } paths
+            ? new(grade, size, diameter, paths)
+            : null;
+
+        bool IsJoinPoint(ModelVector3D point) => Near(Subtract(point, join.Position).Dot(joinNormal), 0) &&
+            double.Hypot(point.X - join.Position.X, point.Z - join.Position.Z) <= inset + Tolerance;
+    }
+
+    internal static IReadOnlyList<ModelReinforcementPath>? BuildCurvedStirrupPaths(
+        (GeneratedReinforcementFacetedGuideReader.ArcGuide Arc, int Count, double Pitch, double Inset) layout,
+        StirrupFacet[] firstSide, StirrupFacet[] secondSide, ReinforcementGroupBounds bounds, ModelReinforcementFrame frame,
+        (double Diameter, double BendRadius, double HookRadius, double HookLength) section)
+    {
+        var (guide, count, pitch, inset) = layout;
         var paths = new List<ModelReinforcementPath>(count);
         var body = new List<ModelVector3D>();
         for (int i = 0; i < count; i++)
@@ -64,29 +79,25 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
             var (sin, cos) = Math.SinCos(i * pitch / guide.Radius);
             var radial = Add(Scale(guide.Start, cos), Scale(guide.Tangent, sin));
             var advance = Add(Scale(guide.Start, -sin), Scale(guide.Tangent, cos));
-            if (FindStirrupFacet(a, guide.Center, radial, inset) is not { } left ||
-                FindStirrupFacet(b, guide.Center, radial, inset) is not { } right ||
-                Near(left.Radius, right.Radius))
+            if (FindStirrupRadius(firstSide, guide.Center, radial, inset) is not double left ||
+                FindStirrupRadius(secondSide, guide.Center, radial, inset) is not double right ||
+                Near(left, right))
                 return null;
 
-            var (near, far) = left.Radius < right.Radius ? (left, right) : (right, left);
-            var inside = Along(guide.Center, radial, near.Radius);
-            var outside = Along(guide.Center, radial, far.Radius);
+            var inside = Along(guide.Center, radial, Math.Min(left, right));
+            var outside = Along(guide.Center, radial, Math.Max(left, right));
             var p0 = inside with { Y = bounds.Min.Y };
             var p1 = inside with { Y = bounds.Max.Y };
             var p2 = outside with { Y = bounds.Max.Y };
             var p3 = outside with { Y = bounds.Min.Y };
             body.AddRange([p0, p1, p2, p3]);
 
-            // A closing corner on the face that joins the straight run can have an additional radial shift.
-            if (IsJoinPoint(near.Facet.A) || IsJoinPoint(near.Facet.B))
-                continue;
-
-            var p4 = Along(p0, advance, -(diameter + 1));
+            // shortcut: The join uses the radial closing corner until the transition correction is decoded.
+            var p4 = Along(p0, advance, -(section.Diameter + 1));
             var corners = new[] { p0, p1, p2, p3, p4 }.Select(frame.ToModelPoint).ToArray();
             var axis = (frame with { Origin = default }).ToModelPoint(advance);
-            if (ReinforcementBendPath.CreateHookedStirrup(corners, axis, bend + diameter / 2,
-                hookRadius + diameter / 2, hookLength, hasStartHook: true) is not { } path)
+            if (ReinforcementBendPath.CreateHookedStirrup(corners, axis, section.BendRadius,
+                section.HookRadius, section.HookLength, hasStartHook: true) is not { } path)
                 return null;
 
             paths.Add(path);
@@ -95,10 +106,7 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
         if (paths.Count == 0 || !FitsBounds(body.ToArray(), bounds) ||
             !Near(body.Min(point => point.Z), bounds.Min.Z) || !Near(body.Max(point => point.Z), bounds.Max.Z))
             return null;
-        return new(grade, size, diameter, paths.AsReadOnly());
-
-        bool IsJoinPoint(ModelVector3D point) => Near(Subtract(point, join.Position).Dot(joinNormal), 0) &&
-            double.Hypot(point.X - join.Position.X, point.Z - join.Position.Z) <= inset + Tolerance;
+        return paths.AsReadOnly();
     }
 
     private static StirrupFacet[]? ReadStirrupFacets(IReadOnlyList<ModelRebarLegSurfaceContour> contours,
@@ -176,10 +184,10 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
         return result;
     }
 
-    internal static (StirrupFacet Facet, double Radius)? FindStirrupFacet(StirrupFacet[] facets,
+    internal static double? FindStirrupRadius(StirrupFacet[] facets,
         ModelVector3D center, ModelVector3D radial, double inset)
     {
-        (StirrupFacet Facet, double Radius)? result = null;
+        double? result = null;
         foreach (var facet in facets)
         {
             double alignment = radial.Dot(facet.Normal);
@@ -192,7 +200,7 @@ internal static partial class GeneratedReinforcementLegSurfaceReader
                 continue;
             if (result is not null)
                 return null;
-            result = (facet, radius - inset / alignment);
+            result = radius - inset / alignment;
         }
         return result;
     }

@@ -116,7 +116,7 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
         Internal.GeneratedReinforcementLegSurfaceReader.ReadSplitEndLoops(this, catalog, profileCatalog);
 
     /// <summary>Resolves supported hooked stirrups at radial stations along a circular guide.</summary>
-    /// <remarks>Paths omit stations where the closing side meets the transition to the straight continuation.</remarks>
+    /// <remarks>The closing hook at the transition to the straight continuation uses the radial construction as an approximation.</remarks>
     /// <param name="catalog">The catalog that supplies the actual bar diameter in millimetres.</param>
     /// <param name="profileCatalog">The optional profile catalog for numeric cutter profiles.</param>
     /// <returns>The supported centerlines in guide order and model millimetres, or null for an unsupported group.</returns>
