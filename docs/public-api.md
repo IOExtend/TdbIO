@@ -908,12 +908,15 @@ the available `ModelBoltRoundHoleRim` values. `RoundHoleRims` describes the
 first endpoints and `RoundHoleExitRims` describes the second endpoints.
 `ModelBoltRoundHoleRim.Center` gives the corresponding endpoint in model
 millimetres. The two radial vectors lie in its planar face
-and use the stored round hole diameter, including tolerance. An oblique bore
+and use the stored round hole diameter, including tolerance. This includes
+legacy oversized groups where every table 140 boundary carries the same
+oversized tag (direction 0, type 1, shortening 0). An oblique bore
 produces an ellipse. For base passages the rim uses the face before cuts. For
 split-plate passages it uses the confirmed stock, cutter or adjacent plate face
-at the ordered endpoint. Rims are not clipped against face boundaries. Slot and
-ambiguous face cases retain their confirmed passages and omit rims at unsupported
-endpoints.
+at the ordered endpoint. Rims are not clipped against face boundaries. Unsupported
+boundary tags and ambiguous faces retain their confirmed passages and omit rims
+at unsupported endpoints. The table 140 boundary words alone cannot distinguish
+every slotted hole from a round one.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.

@@ -560,6 +560,44 @@ public class ModelBoltFrameTests
     }
 
     [Theory]
+    [InlineData(0, 1, 0, true)]
+    [InlineData(1, 1, 0, false)]
+    [InlineData(0, 2, 0, false)]
+    [InlineData(0, 1, 2, false)]
+    public void DrawsCircularOversizedRimsOnlyForAUniformLegacyGroup(int direction, int type,
+        double shortening, bool drawsRims)
+    {
+        var template = SplitPlateBolt(2, 0, 25,
+            attributes: new BoltAttrRow(20, 1, "", "", "", 3) { HoleTolerance = 2 });
+        var penetrations = template.Penetrations.Select((passage, index) => passage with
+        {
+            First = passage.First with { LongHoleDir = direction, LongHoleType = type, ShorteningLength = shortening },
+            Second = passage.Second with { LongHoleType = index == 0 ? 1 : type }
+        }).ToArray();
+        var holes = penetrations.SelectMany(p => new[] { p.First, p.Second }).ToArray();
+        var bolt = new ModelBolt(template.Id, template.Guid, 10, 1, 0, null, null, template.FirstPoint,
+            template.SecondPoint, holes, [])
+        {
+            StoredAttributes = template.StoredAttributes,
+            StoredPositioning = template.StoredPositioning,
+            HoleCreationTimeIds = template.HoleCreationTimeIds,
+            StoredPointList = template.StoredPointList,
+            Penetrations = penetrations
+        };
+
+        var geometry = bolt.ResolveHoleGeometry();
+
+        Assert.Equal(3, geometry.Passages.Count);
+        Assert.Equal(drawsRims ? 3 : 0, geometry.RoundHoleRims.Count);
+        Assert.Equal(drawsRims ? 3 : 0, geometry.RoundHoleExitRims.Count);
+        Assert.All(geometry.RoundHoleRims.Concat(geometry.RoundHoleExitRims), rim =>
+        {
+            Assert.Equal(new ModelVector3D(2.5, 0, 0), rim.RadiusX);
+            Assert.Equal(new ModelVector3D(0, 2.5, 0), rim.RadiusY);
+        });
+    }
+
+    [Theory]
     [InlineData(41, 42, 10, 7, 25, true)]
     [InlineData(40, 42, 10, 7, 25, false)]
     [InlineData(41, 40, 10, 7, 25, false)]
