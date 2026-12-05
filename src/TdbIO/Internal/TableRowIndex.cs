@@ -17,4 +17,31 @@ internal static class TableRowIndex
             .SelectMany(section => section.Rows)
             .Where(row => row.IsActive)
             .ToLookup(row => Bytes.I32(row.Body.Span, idOffset));
+
+    internal static List<T> ReadFirstNonDeletedRows<T>(IReadOnlyList<TableSection> sections, int key, int rowSize,
+        Func<TableRow, T> decode)
+    {
+        var section = FindFirstSection(sections, key, rowSize);
+        if (section is null)
+            return [];
+        var list = new List<T>(section.Rows.Count);
+        for (int i = 0; i < section.Rows.Count; i++)
+        {
+            var row = section.Rows[i];
+            if (row.IsDeleted) continue;
+            list.Add(decode(row));
+        }
+        return list;
+    }
+
+    internal static TableSection? FindFirstSection(IReadOnlyList<TableSection> sections, int key, int rowSize)
+    {
+        for (int i = 0; i < sections.Count; i++)
+        {
+            var s = sections[i];
+            if (s.Key == key && s.RowSize == rowSize)
+                return s;
+        }
+        return null;
+    }
 }

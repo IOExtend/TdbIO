@@ -16,26 +16,34 @@ internal static class ModelBuilder
         ArgumentNullException.ThrowIfNull(sections);
 
         // 1. Decoded active row collections (Marker == 0x0C excluded)
-        var objRows = GetActiveRows(FindSection(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize), ObjectRow.ExpectedRowSize, r => r.AsObject());
-        var assRows = GetActiveRows(FindSection(sections, AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize), AssemblyRow.ExpectedRowSize, r => r.AsAssembly());
-        var partRows = GetActiveRows(FindSection(sections, PartRow.TableKey, PartRow.ExpectedRowSize), PartRow.ExpectedRowSize,
+        var objRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize,
+            r => r.AsObject());
+        var assRows = TableRowIndex.ReadFirstNonDeletedRows(sections, AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize,
+            r => r.AsAssembly());
+        var partRows = TableRowIndex.ReadFirstNonDeletedRows(sections, PartRow.TableKey, PartRow.ExpectedRowSize,
             r => (Row: r.AsPart(), Offset: r.Offset + 1, TimeId: r.DeletionTimeId));
-        var boltRows = GetActiveRows(FindSection(sections, BoltRow.TableKey, BoltRow.ExpectedRowSize), BoltRow.ExpectedRowSize, r => (Row: r.AsBolt(), Offset: r.Offset + 1));
-        var weldRows = GetActiveRows(FindSection(sections, WeldingRow.TableKey, WeldingRow.ExpectedRowSize), WeldingRow.ExpectedRowSize, r => r.AsWelding());
-        var ptRows = GetActiveRows(FindSection(sections, PointRow.TableKey, PointRow.ExpectedRowSize), PointRow.ExpectedRowSize, r => (Row: r.AsPoint(), Offset: r.Offset + 1));
-        var csysRows = GetActiveRows(FindSection(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize), CoordsysRow.ExpectedRowSize, r => (Row: r.AsCoordsys(), Offset: r.Offset + 1));
-        var paRows = GetActiveRows(FindSection(sections, PartAttrRow.TableKey, PartAttrRow.ExpectedRowSize), PartAttrRow.ExpectedRowSize, r => r.AsPartAttr());
-        var numAttrRows = GetActiveRows(FindSection(sections, NumAttrRow.TableKey, NumAttrRow.ExpectedRowSize), NumAttrRow.ExpectedRowSize, r => r.AsNumAttr());
-        var strAttrRows = GetActiveRows(FindSection(sections, StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize), StrAttrRow.ExpectedRowSize, r => r.AsStrAttr());
-        var numDefRows = GetActiveRows(FindSection(sections, NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize), NumAttrAttrRow.ExpectedRowSize, r => (Row: r.AsNumAttrAttr(), Offset: r.Offset + 1));
-        var strDefRows = GetActiveRows(FindSection(sections, StrAttrAttrRow.TableKey, StrAttrAttrRow.ExpectedRowSize), StrAttrAttrRow.ExpectedRowSize, r => r.AsStrAttrAttr());
-        var phaseRows = GetActiveRows(FindSection(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize), ObjectPhaseRow.ExpectedRowSize, r => r.AsObjectPhase());
-        var partNumRows = GetActiveRows(FindSection(sections, PartNumberingRow.TableKey, PartNumberingRow.ExpectedRowSize), PartNumberingRow.ExpectedRowSize, r => r.AsPartNumbering());
-        var assNumRows = GetActiveRows(FindSection(sections, AssemblyNumberingRow.TableKey, AssemblyNumberingRow.ExpectedRowSize), AssemblyNumberingRow.ExpectedRowSize, r => r.AsAssemblyNumbering());
-        var objNumRows = GetActiveRows(FindSection(sections, ObjectNumberingRow.TableKey, ObjectNumberingRow.ExpectedRowSize), ObjectNumberingRow.ExpectedRowSize, r => r.AsObjectNumbering());
-        var holeRows = GetActiveRows(FindSection(sections, BoltHoleRow.TableKey, BoltHoleRow.ExpectedRowSize), BoltHoleRow.ExpectedRowSize,
+        var boltRows = TableRowIndex.ReadFirstNonDeletedRows(sections, BoltRow.TableKey, BoltRow.ExpectedRowSize,
+            r => (Row: r.AsBolt(), Offset: r.Offset + 1));
+        var weldRows = TableRowIndex.ReadFirstNonDeletedRows(sections, WeldingRow.TableKey, WeldingRow.ExpectedRowSize,
+            r => r.AsWelding());
+        var ptRows = TableRowIndex.ReadFirstNonDeletedRows(sections, PointRow.TableKey, PointRow.ExpectedRowSize,
+            r => (Row: r.AsPoint(), Offset: r.Offset + 1));
+        var csysRows = TableRowIndex.ReadFirstNonDeletedRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize,
+            r => (Row: r.AsCoordsys(), Offset: r.Offset + 1));
+        var paRows = TableRowIndex.ReadFirstNonDeletedRows(sections, PartAttrRow.TableKey, PartAttrRow.ExpectedRowSize,
+            r => r.AsPartAttr());
+        var phaseRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize,
+            r => r.AsObjectPhase());
+        var partNumRows = TableRowIndex.ReadFirstNonDeletedRows(sections, PartNumberingRow.TableKey, PartNumberingRow.ExpectedRowSize,
+            r => r.AsPartNumbering());
+        var assNumRows = TableRowIndex.ReadFirstNonDeletedRows(sections, AssemblyNumberingRow.TableKey, AssemblyNumberingRow.ExpectedRowSize,
+            r => r.AsAssemblyNumbering());
+        var objNumRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectNumberingRow.TableKey, ObjectNumberingRow.ExpectedRowSize,
+            r => r.AsObjectNumbering());
+        var holeRows = TableRowIndex.ReadFirstNonDeletedRows(sections, BoltHoleRow.TableKey, BoltHoleRow.ExpectedRowSize,
             r => (Row: r.AsBoltHole(), Offset: r.Offset + 1, TimeId: r.CreationTimeId));
-        var boltPtRows = GetActiveRows(FindSection(sections, BoltHolePointsRow.TableKey, BoltHolePointsRow.ExpectedRowSize), BoltHolePointsRow.ExpectedRowSize, r => (Row: r.AsBoltHolePoints(), Offset: r.Offset + 1));
+        var boltPtRows = TableRowIndex.ReadFirstNonDeletedRows(sections, BoltHolePointsRow.TableKey, BoltHolePointsRow.ExpectedRowSize,
+            r => (Row: r.AsBoltHolePoints(), Offset: r.Offset + 1));
 
         // 2. Primary lookups
         var objects = new Dictionary<int, ObjectRow>(objRows.Count);
@@ -69,48 +77,7 @@ internal static class ModelBuilder
         var objNumberIds = new Dictionary<int, int>(objNumRows.Count);
         foreach (var on in objNumRows) objNumberIds[on.Id] = on.NumberingEntryId;
 
-        // 3. User & System Attributes
-        var numDefs = new Dictionary<int, (string Name, double Value, long Offset)>(numDefRows.Count);
-        foreach (var (nd, offset) in numDefRows)
-            if (!string.IsNullOrEmpty(nd.Name))
-                numDefs[nd.Id] = (nd.Name, nd.Value, offset + 8);
-
-        var strDefs = new Dictionary<int, (string Name, string Value)>(strDefRows.Count);
-        foreach (var sd in strDefRows)
-        {
-            if (string.IsNullOrEmpty(sd.Name)) continue;
-            string val = !string.IsNullOrEmpty(sd.Value)
-                ? sd.Value
-                : (sd.ValueId > 0 && stringPool.TryGetValue(sd.ValueId, out var spVal) ? spVal : string.Empty);
-            strDefs[sd.Id] = (sd.Name, val);
-        }
-
-        var numAttrsByObj = new Dictionary<int, Dictionary<string, double>>();
-        var numAttrOffsetsByObj = new Dictionary<int, Dictionary<string, long>>();
-        foreach (var na in numAttrRows)
-        {
-            if (numDefs.TryGetValue(na.AttrId, out var def))
-            {
-                if (!numAttrsByObj.TryGetValue(na.FatherId, out var dict))
-                    numAttrsByObj[na.FatherId] = dict = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-                dict[def.Name] = def.Value;
-
-                if (!numAttrOffsetsByObj.TryGetValue(na.FatherId, out var offDict))
-                    numAttrOffsetsByObj[na.FatherId] = offDict = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-                offDict[def.Name] = def.Offset;
-            }
-        }
-
-        var strAttrsByObj = new Dictionary<int, Dictionary<string, string>>();
-        foreach (var sa in strAttrRows)
-        {
-            if (strDefs.TryGetValue(sa.AttrId, out var def))
-            {
-                if (!strAttrsByObj.TryGetValue(sa.FatherId, out var dict))
-                    strAttrsByObj[sa.FatherId] = dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                dict[def.Name] = def.Value;
-            }
-        }
+        var attributes = new ObjectAttributeReader(sections, stringPool);
 
         // 4. Build Assemblies
         var assemblies = new List<ModelAssembly>(assRows.Count);
@@ -121,8 +88,7 @@ internal static class ModelBuilder
             int phase = phases.GetValueOrDefault(a.Id);
             int anId = objNumberIds.TryGetValue(a.Id, out int mappedAnId) ? mappedAnId : a.Id;
             assNumbering.TryGetValue(anId, out var an);
-            var numAttrs = numAttrsByObj.GetValueOrDefault(a.Id);
-            var strAttrs = strAttrsByObj.GetValueOrDefault(a.Id);
+            var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(a.Id);
 
             var assembly = new ModelAssembly(
                 a.Id,
@@ -140,7 +106,7 @@ internal static class ModelBuilder
                 strAttrs,
                 numAttrs)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(a.Id),
+                NumericAttributeOffsets = numericOffsets,
                 ParentAssemblyId = obj.AssemblyId > 0 && obj.AssemblyId != a.Id ? obj.AssemblyId : null,
             };
 
@@ -174,8 +140,7 @@ internal static class ModelBuilder
             var endPt = points.TryGetValue(p.EndPointId, out var pt2) ? pt2 : (ModelPoint?)null;
             var csys = coords.TryGetValue(p.CoordsysAttrId, out var cs) ? cs : (ModelCoordsys?)null;
 
-            var numAttrs = numAttrsByObj.GetValueOrDefault(p.Id);
-            var strAttrs = strAttrsByObj.GetValueOrDefault(p.Id);
+            var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(p.Id);
 
             int? assId = obj.AssemblyId > 0 ? obj.AssemblyId : null;
             var savedAxes = FindLinkedRow(partAxes, p.CoordsysAttrId, pBodyOffset + 24, "coordinate system direction");
@@ -222,7 +187,7 @@ internal static class ModelBuilder
                 numAttrs,
                 lengthOffset: pBodyOffset + 56)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(p.Id),
+                NumericAttributeOffsets = numericOffsets,
                 LocalFrame = localFrame,
                 LocalAxesCreationTimeId = savedAxes?.CreationTimeId,
                 PartRecordTimeId = partTimeId,
@@ -309,8 +274,7 @@ internal static class ModelBuilder
                 positions[2 * i] = spans[i].First;
                 positions[2 * i + 1] = spans[i].Second;
             }
-            var numAttrs = numAttrsByObj.GetValueOrDefault(b.Id);
-            var strAttrs = strAttrsByObj.GetValueOrDefault(b.Id);
+            var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(b.Id);
             ModelBoltPointList? pointList = b.PolygonId > 0
                 ? new ModelBoltPointList(b.PolygonId, GeometryPointListReader.Read(geometryPoints[b.PolygonId], bodyOffset + 20))
                 : null;
@@ -330,7 +294,7 @@ internal static class ModelBuilder
                 strAttrs,
                 numAttrs)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(b.Id),
+                NumericAttributeOffsets = numericOffsets,
                 HoleSpans = spans,
                 HoleCreationTimeIds = (holeGroup.EarliestTimeId, holeGroup.LatestTimeId),
                 Penetrations = BoltPenetrationReader.Read(holes, spans, pointList),
@@ -352,8 +316,7 @@ internal static class ModelBuilder
         {
             var obj = objects.GetValueOrDefault(w.Id);
             int phase = phases.GetValueOrDefault(w.Id);
-            var numAttrs = numAttrsByObj.GetValueOrDefault(w.Id);
-            var strAttrs = strAttrsByObj.GetValueOrDefault(w.Id);
+            var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(w.Id);
 
             WeldCommonAttrRow? common = TableRowIndex.FindUnique(weldCommonAttributes, w.CommonAttrId)?.AsWeldCommonAttr();
 
@@ -369,7 +332,7 @@ internal static class ModelBuilder
                 strAttrs,
                 numAttrs)
             {
-                NumericAttributeOffsets = numAttrOffsetsByObj.GetValueOrDefault(w.Id),
+                NumericAttributeOffsets = numericOffsets,
                 StoredWelding = w,
                 StoredSeam1Attributes = TableRowIndex.FindUnique(weldSeamAttributes, w.Seam1Id)?.AsWeldSeamAttr(),
                 StoredSeam2Attributes = TableRowIndex.FindUnique(weldSeamAttributes, w.Seam2Id)?.AsWeldSeamAttr(),
@@ -386,8 +349,7 @@ internal static class ModelBuilder
         AssemblyMembershipLinker.LinkBolts(assemblies, assembliesById, parts, bolts);
 
         var reinforcementNumbering = new Dictionary<int, ReinforcementNumberingRow>();
-        foreach (var row in GetActiveRows(FindSection(sections, ReinforcementNumberingRow.TableKey,
-                     ReinforcementNumberingRow.ExpectedRowSize), ReinforcementNumberingRow.ExpectedRowSize,
+        foreach (var row in TableRowIndex.ReadFirstNonDeletedRows(sections, ReinforcementNumberingRow.TableKey, ReinforcementNumberingRow.ExpectedRowSize,
                      r => r.AsReinforcementNumbering()))
         {
             reinforcementNumbering[row.Id] = row;
@@ -402,9 +364,7 @@ internal static class ModelBuilder
                 !weldsById.ContainsKey(o.Id))
             {
                 int phase = phases.GetValueOrDefault(o.Id);
-                var numAttrs = numAttrsByObj.GetValueOrDefault(o.Id);
-                var strAttrs = strAttrsByObj.GetValueOrDefault(o.Id);
-                var numericOffsets = numAttrOffsetsByObj.GetValueOrDefault(o.Id);
+                var (strAttrs, numAttrs, numericOffsets) = attributes.ForObject(o.Id);
                 if (o.Type == ModelReinforcement.TypeCode)
                 {
                     ReinforcementNumberingRow? numbering = objNumberIds.TryGetValue(o.Id, out int entry)
@@ -560,7 +520,7 @@ internal static class ModelBuilder
         List<ModelReinforcement> reinforcements, Func<int, ModelObject?> findObject)
     {
         if (reinforcements.Count == 0 ||
-            FindSection(sections, RelationRow.TableKey, RelationRow.ExpectedRowSize) is not { } section)
+            TableRowIndex.FindFirstSection(sections, RelationRow.TableKey, RelationRow.ExpectedRowSize) is not { } section)
             return;
 
         var hostIds = new Dictionary<int, int?>();
@@ -730,30 +690,5 @@ internal static class ModelBuilder
         if (matches.MoveNext())
             throw FormatError.At($"part has ambiguous {name} rows", offset);
         return row;
-    }
-
-    private static List<T> GetActiveRows<T>(TableSection? section, int expectedSize, Func<TableRow, T> decode)
-    {
-        if (section == null || section.RowSize != expectedSize)
-            return [];
-        var list = new List<T>(section.Rows.Count);
-        for (int i = 0; i < section.Rows.Count; i++)
-        {
-            var row = section.Rows[i];
-            if (row.Marker == 0x0C) continue;
-            list.Add(decode(row));
-        }
-        return list;
-    }
-
-    private static TableSection? FindSection(IReadOnlyList<TableSection> sections, int key, int rowSize)
-    {
-        for (int i = 0; i < sections.Count; i++)
-        {
-            var s = sections[i];
-            if (s.Key == key && s.RowSize == rowSize)
-                return s;
-        }
-        return null;
     }
 }
