@@ -1010,7 +1010,10 @@ internal static class ModelBuilder
                 throw FormatError.At("plane operation directions must define a plane", basis.Offset + 1);
 
             var normal = new ModelVector3D(cross.X / length, cross.Y / length, cross.Z / length);
-            var operation = new ModelPlaneOperation(relation, target, operand, coordinates, axes, normal);
+            var operation = new ModelPlaneOperation(relation, target, operand, coordinates, axes, normal)
+            {
+                RelationCreationTimeId = row.CreationTimeId,
+            };
             operations.Add(operation);
             if (!byTarget.TryGetValue(target, out var list))
                 byTarget.Add(target, list = []);

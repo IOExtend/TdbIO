@@ -56,6 +56,28 @@ public sealed class ModelPlaneOperationTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvesStraightPartFittingsByRelationshipCreationTime(bool newestStoredFirst)
+    {
+        var earlier = ((byte)4, Relation(92, 9, 1, 2), 100, 300);
+        var later = ((byte)4, Relation(91, 9, 1, 3), 200, 200);
+        var end = ((byte)4, Relation(93, 9, 1, 4), 150, 150);
+        var doc = Open(
+            Section(1, Identity(1, 2), Identity(2, 9), Identity(3, 9), Identity(4, 9)),
+            Section(10, Concat(Le32(1), new byte[8], Le32(10), Le32(11), Le32(0), Le32(71), new byte[28], Double(1000))),
+            Section(13, Concat(Le32(10), new byte[28]), Concat(Le32(11), Le32(0), Double(1000), new byte[16])),
+            Section(3, CoordinateSystem(2, 72, 30), CoordinateSystem(3, 72, -60), CoordinateSystem(4, 72, 940)),
+            Section(47, Axes(71, new(1, 0, 0), new(0, 1, 0)), Axes(72, new(0, 1, 0), new(0, 0, 1))),
+            Db1Section(16, 60, [1], newestStoredFirst ? later : earlier, end, newestStoredFirst ? earlier : later));
+
+        var part = Assert.Single(doc.ReadModel().Parts);
+        var fittings = Assert.IsType<ModelEndFittings>(part.ResolveEndFittings());
+        Assert.Equal(-60, fittings.Start!.Origin.X);
+        Assert.Equal(940, fittings.End!.Origin.X);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void RejectsMalformedLinkedGeometryAtItsRow(bool nonFinite)

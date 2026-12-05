@@ -161,8 +161,9 @@ The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
 On reconstructed straight sections, Scene and HTML fit the nearer end of the stored axis to a resolved fitting
-plane. The new end can be skew or extend the section. Conflicting planes for one end leave that end at its
-base position. The fitted faces must leave positive axial separation across the section.
+plane. The new end can be skew or extend the section. The most recently created fitting relationship
+on each end takes precedence. Conflicting planes with indistinguishable creation times leave that end
+at its base position. The fitted faces must leave positive axial separation across the section.
 On supported rectangular arcs, a vertical fitting plane through one reference endpoint sets the angles where the inner
 and outer curved faces meet that plane.
 Scene, HTML and IFC omit linked cutting tools as separate elements. Scene and HTML subtract supported straight-edged

@@ -1316,9 +1316,10 @@ top-level `planeOperations` array with these links and their geometry. The store
 `coordinateLength` independently of the target's length.
 
 `ModelPart.ResolveEndFittings()` assigns type-9 fitting planes to the nearer end of the stored straight reference
-axis in model millimetres. Coincident planes at one end share the first stored operation, and conflicting planes
-leave that end unassigned. A fitting through the midpoint makes the assignment unresolved. Projection onto the
-section and verification of the separation between end faces depend on the section geometry.
+axis in model millimetres. The fitting with the latest relationship creation TimeId takes precedence
+on each end. Fittings with tied or unavailable creation times must describe the same plane to resolve
+that end. A fitting through the midpoint makes the assignment unresolved. Projection onto the section
+and verification of the separation between end faces depend on the section geometry.
 `ModelPart.ResolveStraightSectionFit(endVertices)` accepts the placed boundary vertices of both base
 ends of a straight polygonal extrusion in model millimetres. It returns signed axial displacements in
 input order and outward normals for the fitted caps. Include the vertices of all contours. The method

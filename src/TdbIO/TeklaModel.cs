@@ -693,7 +693,8 @@ public sealed class ModelPart : ModelObject
         Internal.SectionEndFittingReader.ReadRound(this, profileCatalog);
 
     /// <summary>Assigns unambiguous fitting planes to the ends of the saved straight reference axis.</summary>
-    /// <remarks>Coincident planes at an end are represented by the first operation in file order.
+    /// <remarks>The newest saved fitting relationship takes precedence at each end.
+    /// Fittings with indistinguishable creation times must describe the same plane.
     /// The assignment precedes the section geometry checks needed to apply the fittings.</remarks>
     /// <returns>The start and end operations, or null when the reference axis or assignment is unresolved.</returns>
     public ModelEndFittings? ResolveEndFittings() => Internal.SectionEndFittingReader.Read(this);
