@@ -107,8 +107,9 @@ counter value before the first step. Use `FindRange(timeId)` with a row's `Creat
 
 `Db1Document.ReadModelViews()` reads the active saved view records in table 251, including rows
 with no name. The supported 1376- and 1416-byte layouts expose the local view ID, name, depths,
-view and display X/Y axes, work area corners, projection, display orientation, and the names of the object group filter
-and representation. Depths and work area coordinates are in millimetres.
+the three basis axes and origins of the view and display coordinate systems, work area corners,
+projection, display orientation and the names of the object group filter and representation.
+Depths, origins and work area coordinates are in millimetres.
 
 `ModelViewRow.Visibility` exposes the saved object-type switches as two flag sets. `ModelObjects`
 contains the general view settings. `InsideComponents` contains the decoded switches for
@@ -1404,8 +1405,7 @@ of axial separation at any vertex.
 Pass saved DB1 views through `TdbSceneOptions.ModelViews` to generate named viewpoints with the
 saved projection. The saved orientation selects the view plane axes or the 3D display axes.
 An unknown orientation uses the display axes. Missing or unknown projection codes use
-orthographic framing. The adapter
-does not apply the named Tekla filter or representation.
+orthographic framing. The scene options accept object group filters and an object representation.
 `TdbSceneResult.ViewpointBounds` gives their clipping bounds in metres. For axis-aligned view planes
 the bounds also apply the saved view depth. The viewer framing is calculated from the bounds.
 `TdbSceneResult.ViewpointHiddenElements` supplies native part, bolt passage, weld and reinforcement element IDs

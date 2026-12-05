@@ -41,8 +41,11 @@ public class ModelViewTests
         Assert.Equal(651.125, views[0].DepthDown);
         Assert.Equal(new ModelVector3D(.36, .48, .8), views[0].ViewAxisX);
         Assert.Equal(new ModelVector3D(-.8, .6, 0), views[0].ViewAxisY);
+        Assert.Equal(new ModelVector3D(-.48, -.64, .6), views[0].ViewAxisZ);
         Assert.Equal(new ModelVector3D(.6, .8, 0), views[0].DisplayAxisX);
         Assert.Equal(new ModelVector3D(-.48, .36, .8), views[0].DisplayAxisY);
+        Assert.Equal(new ModelVector3D(.64, -.48, .6), views[0].DisplayAxisZ);
+        Assert.Equal(new ModelVector3D(1730.25, -854.5, 62.25), views[0].DisplayOrigin);
         Assert.Equal(new ModelVector3D(225.5, -140.75, 1800), views[0].ViewOrigin);
         Assert.Equal(new ModelVector3D(-1000.25, -2200.75, -4420.25), views[0].WorkAreaMin);
         Assert.Equal(new ModelVector3D(9036.75, 1721.5, 256.875), views[0].WorkAreaMax);
@@ -75,18 +78,22 @@ public class ModelViewTests
         Assert.Equal(default(ModelViewVisibility), views[1].Visibility);
     }
 
-    [Fact]
-    public void InvalidWorkAreaCoordinateReportsItsFileOffset()
+    [Theory]
+    [InlineData(112)]
+    [InlineData(320)]
+    [InlineData(344)]
+    [InlineData(568)]
+    public void InvalidCoordinateReportsItsFileOffset(int coordinateOffset)
     {
         byte[] body = ViewRow(1416, 85, "Plan");
-        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(568), double.NaN);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(coordinateOffset), double.NaN);
         var document = Db1Document.Create(Db1TablesPayload(
             Db1Section(null, 4, [1]), Db1Section(ModelViewRow.TableKey, 1416, [1], (0x04, body, 1, 1))));
         var row = Assert.Single(Assert.Single(document.ReadTables(), section => section.Key == ModelViewRow.TableKey).Rows);
 
         var error = Assert.Throws<InvalidDataException>(() => document.ReadModelViews());
 
-        Assert.Equal(row.Offset + 1 + 568, error.Offset);
+        Assert.Equal(row.Offset + 1 + coordinateOffset, error.Offset);
     }
 
     [Fact]
@@ -108,9 +115,12 @@ public class ModelViewTests
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 651.125);
         WriteVector(64, .36, .48, .8);
         WriteVector(88, -.8, .6, 0);
+        WriteVector(112, -.48, -.64, .6);
         WriteVector(136, 225.5, -140.75, 1800);
         WriteVector(264, .6, .8, 0);
         WriteVector(288, -.48, .36, .8);
+        WriteVector(312, .64, -.48, .6);
+        WriteVector(336, 1730.25, -854.5, 62.25);
         WriteVector(552, -1000.25, -2200.75, -4420.25);
         WriteVector(576, 9036.75, 1721.5, 256.875);
         return body;

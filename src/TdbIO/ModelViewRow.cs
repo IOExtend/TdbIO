@@ -42,8 +42,17 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
     /// <summary>The keyed section of saved model views.</summary>
     public const int TableKey = 251;
 
+    /// <summary>The stored Z axis of the view coordinate system.</summary>
+    public ModelVector3D? ViewAxisZ { get; init; }
+
     /// <summary>The origin of the saved view plane, in model millimetres.</summary>
     public ModelVector3D? ViewOrigin { get; init; }
+
+    /// <summary>The stored Z axis of the display coordinate system.</summary>
+    public ModelVector3D? DisplayAxisZ { get; init; }
+
+    /// <summary>The stored origin of the display coordinate system, in model millimetres.</summary>
+    public ModelVector3D? DisplayOrigin { get; init; }
 
     /// <summary>The saved projection of the view.</summary>
     public ModelViewProjection Projection { get; init; }
@@ -85,7 +94,10 @@ public readonly record struct ModelViewRow(int Id, string Name, double DepthUp, 
                 ReadVector(body, 64), ReadVector(body, 88), ReadVector(body, 264), ReadVector(body, 288),
                 ReadVector(body, 552), ReadVector(body, 576))
             {
+                ViewAxisZ = ReadVector(body, 112),
                 ViewOrigin = ReadVector(body, 136),
+                DisplayAxisZ = ReadVector(body, 312),
+                DisplayOrigin = ReadVector(body, 336),
                 DisplayOrientation = Bytes.I32(body, 20) switch
                 {
                     0 or 2 => ModelViewDisplayOrientation.ViewPlane,
