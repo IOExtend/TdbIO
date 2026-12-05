@@ -8,9 +8,13 @@ internal static partial class BoltReferenceFrameReader
         var rims = new List<ModelBoltRoundHoleRim>();
         var exitRims = new List<ModelBoltRoundHoleRim>();
         double radius = bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
+        // In the validated legacy layout, a group with this tag on every stored boundary is oversized and circular.
+        bool oversizedGroup = bolt.Holes.Count != 0 && bolt.Holes.All(IsOversized);
         var roundParts = radius > 0
             ? bolt.Penetrations.GroupBy(penetration => penetration.First.PartId)
-                .Where(part => part.All(penetration => IsRound(penetration.First) && IsRound(penetration.Second)))
+                .Where(part => part.All(penetration => oversizedGroup
+                    ? IsOversized(penetration.First) && IsOversized(penetration.Second)
+                    : IsRound(penetration.First) && IsRound(penetration.Second)))
                 .Select(part => part.Key).ToHashSet()
             : null;
 
@@ -109,4 +113,7 @@ internal static partial class BoltReferenceFrameReader
 
     private static bool IsRound(ModelBoltHole hole) =>
         hole is { LongHoleDir: 0, LongHoleType: 0, ShorteningLength: 0 };
+
+    private static bool IsOversized(ModelBoltHole hole) =>
+        hole is { LongHoleDir: 0, LongHoleType: 1, ShorteningLength: 0 };
 }
