@@ -14,8 +14,8 @@ None for the core engine (`TdbIO`). The engine library references no external pa
 `TdbIO.Scene` references `IOScene` `[0.1.2, 0.2.0-0.0)` as the neutral scene contract and depends on exactly the
 version of `TdbIO` it ships with. It uses [Clipper2](https://www.nuget.org/packages/Clipper2/2.0.0) `2.0.0` internally
 for polygon difference and triangulation of cut plates.
-`TdbIO.Cli` references `TdbIO.Scene` and `IOViewer` `0.4.3`. This release adds line
-geometry to the standalone HTML viewer, which displays the exported bolt passages.
+`TdbIO.Cli` references `TdbIO.Scene` and `IOViewer` `0.4.4`. The standalone HTML
+viewer displays the exported bolt passages as line geometry.
 The tool is the only production project that combines the adapter with the viewer.
 
 They use the following .NET runtime libraries:
@@ -41,14 +41,14 @@ They use the following .NET runtime libraries:
 
 ## Test packages
 
-Pinned to exact versions: Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3 and xunit.runner.visualstudio 4.0.1. Besides
-these, the regular tests run the built CLI and check HTML produced by `IOViewer` `0.4.3`. The engine and scene
+Pinned to exact versions: Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3 and xunit.runner.visualstudio 4.0.2. Besides
+these, the regular tests run the built CLI and check HTML produced by `IOViewer` `0.4.4`. The engine and scene
 test suites also run in native mode without the CLI, the HTML viewer or the IFC exporter. `TestVectors` reads
 its manifests with `System.Text.Json`.
 
 ## Tools
 
-`.config/dotnet-tools.json` pins docfx 2.81.0 for the documentation site (`dotnet tool restore`, then
+`.config/dotnet-tools.json` pins docfx 2.82.0 for the documentation site (`dotnet tool restore`, then
 `dotnet docfx docfx.json`).
 
 ## Auditing
