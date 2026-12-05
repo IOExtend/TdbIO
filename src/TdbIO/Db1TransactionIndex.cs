@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using TdbIO.Internal;
 
 namespace TdbIO;
@@ -29,10 +30,11 @@ public sealed class Db1TransactionIndex
         TrailingEntries = Array.AsReadOnly(entries);
 
         if (steps.Count > 0 && FindIdMapEntry(steps[^1].IdMapSequence) is { } entry && entry.Value == firstTimeId)
-        {
             FirstTimeIdEntry = entry;
-            FinalAllocationTimeIdCount = ReadFinalAllocationTimeIdCount(entry);
-        }
+
+        Allocations = ReadAllocations();
+        if (Allocations.Count > 0 && Allocations[^1].Range == Ranges[^1])
+            FinalAllocationTimeIdCount = Allocations[^1].TimeIdCount;
     }
 
     /// <summary>The initial value of the counter.</summary>
@@ -48,6 +50,10 @@ public sealed class Db1TransactionIndex
     /// <summary>The stored size of the last allocation before rounding up to a multiple of 32.
     /// Null when the final three ranges do not use the recognized id-map layout.</summary>
     public int? FinalAllocationTimeIdCount { get; }
+
+    /// <summary>Surviving allocations with a decoded size before rounding, ordered by TimeId. The index only includes
+    /// ranges with the supported sequence and id-map layout.</summary>
+    public IReadOnlyList<Db1TransactionAllocation> Allocations { get; }
 
     /// <summary>The signed counter steps in file order, including stationary and backward steps.</summary>
     public IReadOnlyList<Db1TransactionStep> Steps { get; }
@@ -86,21 +92,50 @@ public sealed class Db1TransactionIndex
         return null;
     }
 
-    private int? ReadFinalAllocationTimeIdCount(IdMapEntry finalEntry)
+    private IReadOnlyList<Db1TransactionAllocation> ReadAllocations()
     {
         const int unit = TransactionStepReader.CounterUnit;
-        if (finalEntry.Sequence != _idMap.Count ||
-            Ranges is not [.., var countRange, var unitRange, var finalRange] ||
-            countRange.IdMapSequence + 2 != finalEntry.Sequence ||
-            unitRange.IdMapSequence + 1 != finalEntry.Sequence ||
-            finalRange.IdMapSequence != finalEntry.Sequence ||
-            unitRange.EndTimeIdExclusive - unitRange.StartTimeId != unit ||
-            FindIdMapEntry(unitRange.IdMapSequence) is not { Value: 1 } ||
-            FindIdMapEntry(countRange.IdMapSequence) is not { Value: > 0 } countEntry)
-            return null;
+        var allocations = new List<Db1TransactionAllocation>();
+        for (int i = 2; i < Ranges.Count; i++)
+        {
+            var range = Ranges[i];
+            var unitRange = Ranges[i - 1];
+            var countRange = Ranges[i - 2];
+            if (unitRange.IdMapSequence + 1 != range.IdMapSequence ||
+                countRange.IdMapSequence + 2 != range.IdMapSequence ||
+                unitRange.EndTimeIdExclusive - unitRange.StartTimeId != unit ||
+                FindIdMapEntry(unitRange.IdMapSequence) is not { Value: 1 } unitEntry ||
+                FindIdMapEntry(countRange.IdMapSequence) is not { Value: > 0 } countEntry ||
+                FindIdMapEntry(range.IdMapSequence) is not { } rangeEntry)
+                continue;
 
-        long roundedCount = (countEntry.Value + (unit - 1L)) / unit * unit;
-        return roundedCount == finalRange.EndTimeIdExclusive - finalRange.StartTimeId ? countEntry.Value : null;
+            long roundedCount = (countEntry.Value + (unit - 1L)) / unit * unit;
+            if (roundedCount != range.EndTimeIdExclusive - range.StartTimeId) continue;
+
+            bool recognized = i == Ranges.Count - 1
+                ? FirstTimeIdEntry == rangeEntry && rangeEntry.Sequence == _idMap.Count
+                : IsAllocationGuidSequence(countEntry.Id, unitEntry.Id, rangeEntry.Id);
+            if (recognized) allocations.Add(new(range, countEntry.Value));
+        }
+        return allocations.AsReadOnly();
+    }
+
+    private static bool IsAllocationGuidSequence(Guid first, Guid middle, Guid last)
+    {
+        Guid origin = AllocationGuidOrigin(first, out int start);
+        return AllocationGuidOrigin(middle, out int next) == origin && next - start is 2 or 4 &&
+            AllocationGuidOrigin(last, out int end) == origin && end - next == 2;
+    }
+
+    private static Guid AllocationGuidOrigin(Guid id, out int counter)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        id.TryWriteBytes(bytes);
+        // The three GUIDs differ in the big-endian word in bytes 10 and 11.
+        var word = bytes.Slice(10, 2);
+        counter = BinaryPrimitives.ReadUInt16BigEndian(word);
+        word.Clear();
+        return new Guid(bytes);
     }
 
     private static IReadOnlyList<Db1TransactionRange> BuildRanges(IReadOnlyList<Db1TransactionStep> steps)
@@ -136,3 +171,8 @@ public readonly record struct Db1TransactionStep(uint IdMapSequence, long StartT
 /// <param name="StartTimeId">The first TimeId in the interval.</param>
 /// <param name="EndTimeIdExclusive">The first TimeId after the interval.</param>
 public readonly record struct Db1TransactionRange(uint IdMapSequence, long StartTimeId, long EndTimeIdExclusive);
+
+/// <summary>A surviving range with a known allocation size before the file rounds it up to a multiple of 32.</summary>
+/// <param name="Range">The surviving rounded range.</param>
+/// <param name="TimeIdCount">The stored count before rounding.</param>
+public readonly record struct Db1TransactionAllocation(Db1TransactionRange Range, int TimeIdCount);

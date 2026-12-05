@@ -92,9 +92,10 @@ reconstructing the counter. The method returns null for a file without a readabl
 references an entry whose raw value equals `FirstTimeId`, `FirstTimeIdEntry` exposes that entry.
 `FinalAllocationTimeIdCount` returns the stored size of the final allocation before the file rounds it
 up to a multiple of 32. It requires the recognized final three ranges and their matching id-map
-entries, and returns null for other layouts. The value describes the allocation and does not measure
-how many TimeIds actually appear in table rows. Other id-map values have no established general
-TimeId interpretation.
+entries, and returns null for other layouts. `Allocations` contains this final range and earlier surviving ranges when the three consecutive id-map
+records also have the recognized GUID sequence. An allocation count measures the interval before
+rounding. The set of TimeIds in table rows can be much sparser. The meaning of the remaining raw
+id-map values is undetermined.
 
 `Ranges` contains the surviving half-open intervals after replaying the steps. Advances allocate
 intervals and backward steps trim them. The lowest surviving TimeId can precede `FirstTimeId`, the

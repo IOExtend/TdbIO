@@ -61,6 +61,29 @@ public class Db1TransactionIndexTests
         Assert.Equal(1024, index.EndTimeIdExclusive);
     }
 
+    [Theory]
+    [InlineData("00112233-4455-6677-8899-00fc01020304", true)]
+    [InlineData("00112233-4455-6677-8899-00fa01020304", true)]
+    [InlineData("00112233-4455-6677-8899-00f801020304", false)]
+    [InlineData("00112233-4455-6677-8899-00fc55550304", false)]
+    public void EarlierAllocationRequiresTheGuidSequence(string countGuid, bool hasEarlierAllocation)
+    {
+        int[] words = [8, 1, 2, 2, 3, 4, 5, 5, 6, 0, 0, 32, -32, 0, 0, 32, -32, 7, 1024, 0, 0, 992, 2];
+        var document = Db1Document.Create(Db1Payload(
+            [(3, Guid.Parse("00112233-4455-6677-8899-010001020304"), 1),
+             (1, Guid.Parse(countGuid), 43),
+             (2, Guid.Parse("00112233-4455-6677-8899-00fe01020304"), 1),
+             (4, Guid.NewGuid(), 62), (6, Guid.NewGuid(), 768), (5, Guid.NewGuid(), 1)],
+            Concat(words.Select(Le32).ToArray()), FirstSectionLead(), Db1Section(null, 4, [1])));
+        var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
+
+        var final = new Db1TransactionAllocation(new(6, 960, 1024), 62);
+        var earlier = new Db1TransactionAllocation(new(3, 832, 896), 43);
+        Db1TransactionAllocation[] expected = hasEarlierAllocation ? [earlier, final] : [final];
+        Assert.Equal(expected, index.Allocations);
+        Assert.Equal(62, index.FinalAllocationTimeIdCount);
+    }
+
     [Fact]
     public void RollbackCanRemoveSeveralRangesAndAllocateBelowTheInitialCounter()
     {
