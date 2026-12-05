@@ -924,6 +924,15 @@ public static partial class TdbSceneReader
                     Value = SceneValue.FromInteger(@class, @class.ToString(CultureInfo.InvariantCulture)),
                 });
             }
+            if (assembly is not null)
+            {
+                properties.Properties.Add(new()
+                {
+                    Name = "Assembly",
+                    Key = "tekla:reinforcement:assembly",
+                    Value = SceneValue.FromText(AssemblyDisplayName(assembly)),
+                });
+            }
             if (barCount is int count)
             {
                 properties.Properties.Add(new SceneProperty

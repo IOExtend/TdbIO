@@ -806,6 +806,9 @@ public sealed partial class TdbSceneReaderTests
         var bar = Assert.Single(result.Document.Elements, element => element.Category == "Reinforcement");
         Assert.Equal(assembly.Id, bar.ParentId);
         Assert.Equal(bar.Id, Assert.Single(result.Document.Instances).ElementId);
+        var properties = Assert.Single(result.Document.PropertySets, set => set.Id == Assert.Single(bar.PropertySetIds));
+        var membership = Assert.Single(properties.Properties, property => property.Key == "tekla:reinforcement:assembly");
+        Assert.Equal(SceneValue.FromText(assembly.Name), membership.Value);
     }
 
     [Fact]

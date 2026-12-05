@@ -755,6 +755,7 @@ Native JSON retains `mainPartId` and emits `mainObjectId` for a saved main refer
 part. It adds `reinforcementIds` for assemblies with reinforcement members.
 IOScene uses the assembly as the reinforcement parent when the scene has no resolved host part.
 Generated reinforcement geometry uses the membership of its resolved source RebarSet.
+The HTML viewer shows the assembly name in the reinforcement element's properties.
 
 Weld connections are resolved from active type-13 rows in table 32. The first endpoint is the weld
 and the second is the part. Each resolved part is listed once in the weld's connected parts in row order.
