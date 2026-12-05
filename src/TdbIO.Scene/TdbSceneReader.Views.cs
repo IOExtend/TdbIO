@@ -8,7 +8,7 @@ public static partial class TdbSceneReader
 {
     private static (IReadOnlyDictionary<string, BoundingBox3d> Bounds,
         IReadOnlyDictionary<string, IReadOnlyList<long>> HiddenElements) AddModelViews(SceneDocument scene,
-        TdbSceneOptions options, IReadOnlyDictionary<long, ModelObject>? filterObjects, List<SceneDiagnostic> diagnostics)
+        TdbSceneOptions options, IReadOnlyDictionary<long, ModelObject>? viewObjects, List<SceneDiagnostic> diagnostics)
     {
         if (options.ModelViews is not { Count: > 0 } views)
             return (ReadOnlyDictionary<string, BoundingBox3d>.Empty,
@@ -18,13 +18,13 @@ public static partial class TdbSceneReader
         var hiddenElements = new Dictionary<string, IReadOnlyList<long>>(StringComparer.Ordinal);
         var hiddenByType = new Dictionary<ModelViewObjectTypes, IReadOnlyList<long>>();
         var hiddenByFilter = new Dictionary<string, IReadOnlyList<long>?>(StringComparer.Ordinal);
-        if (filterObjects is not null && options.ModelViewFilters is { } filters)
+        if (viewObjects is not null && options.ModelViewFilters is { } filters)
         {
             foreach (string name in views.Select(view => view.FilterName).Distinct(StringComparer.Ordinal))
             {
                 if (!filters.TryGetValue(name, out var group)) continue;
                 var filter = group.CreateModelFilter();
-                hiddenByFilter.Add(name, filter is null ? null : Array.AsReadOnly(filterObjects
+                hiddenByFilter.Add(name, filter is null ? null : Array.AsReadOnly(viewObjects
                     .Where(entry => !filter(entry.Value)).Select(entry => entry.Key).ToArray()));
             }
         }
@@ -51,16 +51,16 @@ public static partial class TdbSceneReader
             string id = view.Id.ToString(CultureInfo.InvariantCulture);
             if (!workAreas.TryAdd(id, bounds)) continue;
             IReadOnlyList<long>? typeHidden = null;
-            if (view.Visibility is { } visibility)
+            if (view.Visibility is { } visibility && viewObjects is not null)
             {
                 const ModelViewObjectTypes supported = ModelViewObjectTypes.Parts | ModelViewObjectTypes.BoltHoles |
                     ModelViewObjectTypes.Welds | ModelViewObjectTypes.Reinforcement;
                 var hidden = supported & ~(visibility.ModelObjects | visibility.InsideComponents);
                 if (!hiddenByType.TryGetValue(hidden, out var elementIds))
                 {
-                    elementIds = hidden == ModelViewObjectTypes.None ? [] : Array.AsReadOnly(scene.Elements
-                        .Where(element => element.ModelId == ModelId && (hidden & GetVisibilityType(element)) != 0)
-                        .Select(element => element.Id).ToArray());
+                    elementIds = hidden == ModelViewObjectTypes.None ? [] : Array.AsReadOnly(viewObjects
+                        .Where(entry => (hidden & GetVisibilityType(entry.Value)) != 0)
+                        .Select(entry => entry.Key).ToArray());
                     hiddenByType.Add(hidden, elementIds);
                 }
                 typeHidden = elementIds;
@@ -95,12 +95,12 @@ public static partial class TdbSceneReader
             new ReadOnlyDictionary<string, IReadOnlyList<long>>(hiddenElements));
     }
 
-    private static ModelViewObjectTypes GetVisibilityType(SceneElement element) => element.Category switch
+    private static ModelViewObjectTypes GetVisibilityType(ModelObject item) => item switch
     {
-        "Part" => ModelViewObjectTypes.Parts,
-        "Bolt" => ModelViewObjectTypes.BoltHoles, // Bolt groups are displayed as passages through parts.
-        "Weld" => ModelViewObjectTypes.Welds,
-        "Reinforcement" => ModelViewObjectTypes.Reinforcement,
+        ModelPart => ModelViewObjectTypes.Parts,
+        ModelBolt => ModelViewObjectTypes.BoltHoles, // Bolt groups are displayed as passages through parts.
+        ModelWeld => ModelViewObjectTypes.Welds,
+        ModelReinforcement or ModelGeneratedReinforcementGroup => ModelViewObjectTypes.Reinforcement,
         _ => ModelViewObjectTypes.None,
     };
 

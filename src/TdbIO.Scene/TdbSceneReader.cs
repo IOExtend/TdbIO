@@ -109,7 +109,7 @@ public static partial class TdbSceneReader
         int nextMatId = 1;
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var filterObjects = options.ModelViewFilters is { Count: > 0 } && options.ModelViews is { Count: > 0 }
+        var viewObjects = options.ModelViews is { Count: > 0 }
             ? new Dictionary<long, ModelObject>()
             : null;
         var asmElementMap = new Dictionary<int, long>(model.Assemblies.Count);
@@ -288,7 +288,7 @@ public static partial class TdbSceneReader
             partElement.PropertySetIds.Add(partPset.Id);
 
             scene.Elements.Add(partElement);
-            filterObjects?.Add(partId, part);
+            viewObjects?.Add(partId, part);
 
             // Material
             string matKey = $"{part.Class}_{part.Material}";
@@ -570,7 +570,7 @@ public static partial class TdbSceneReader
                 boltElement.PropertySetIds.Add(boltPset.Id);
 
                 scene.Elements.Add(boltElement);
-                filterObjects?.Add(boltId, bolt);
+                viewObjects?.Add(boltId, bolt);
                 if (options.GenerateGeometry)
                     boltElements.Add((boltId, bolt));
             }
@@ -631,7 +631,7 @@ public static partial class TdbSceneReader
                 weldElement.PropertySetIds.Add(weldPset.Id);
 
                 scene.Elements.Add(weldElement);
-                filterObjects?.Add(weldId, weld);
+                viewObjects?.Add(weldId, weld);
                 if (options.GenerateGeometry && (weld.SeamSegments.Count > 0 || weld.ReferenceSegment.HasValue))
                     weldElements.Add((weldId, weld));
 
@@ -956,7 +956,7 @@ public static partial class TdbSceneReader
                 PropertySetIds = [properties.Id],
             });
             convertedElements++;
-            filterObjects?.Add(elementId, item);
+            viewObjects?.Add(elementId, item);
             var color = ResolveColor(item, reinforcementClass is int colorClass ? ColorForClass(colorClass) : null);
             if (color is not { A: 0 }) elementsWithGeometry++;
             return (elementId, color);
@@ -1020,7 +1020,7 @@ public static partial class TdbSceneReader
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
-        var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, options, filterObjects, diagnostics);
+        var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, options, viewObjects, diagnostics);
         diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, proxyBoxCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,

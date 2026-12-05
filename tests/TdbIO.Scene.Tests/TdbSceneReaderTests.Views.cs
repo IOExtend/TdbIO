@@ -215,6 +215,51 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void AppliesTheReinforcementObjectTypeFilterToSavedViewVisibility()
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1());
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(db1)).ReadModel();
+        var group = ObjectGroupDocument.Create("""
+            TITLE_OBJECT_GROUP
+            {
+            Version= 1.05
+            Count= 1
+            SECTION_OBJECT_GROUP
+            {
+            0
+            1
+            co_object
+            proOBJECT_TYPE
+            albl_ObjectType
+            ==
+            albl_Equals
+            albl_Reinforcement_bar
+            0
+            Empty
+            }
+            }
+            """u8.ToArray(), null);
+        var view = new ModelViewRow(27, "Reinforcement only", 0, 0, new(1, 0, 0), new(0, 1, 0),
+            new(1, 0, 0), new(0, 1, 0), new(0, 0, 0), new(10000, 6000, 8000))
+        {
+            FilterName = "reinforcement",
+        };
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+            ModelViews = [view, view with { Id = 28, Name = "Unfiltered", FilterName = "" }],
+            ModelViewFilters = new Dictionary<string, ObjectGroupDocument> { ["reinforcement"] = group },
+        });
+
+        var part = Assert.Single(result.Document.Elements, element => element.Category == "Part");
+        Assert.Single(result.Document.Elements, element => element.Category == "Reinforcement");
+        Assert.Equal([part.Id], result.ViewpointHiddenElements["27"]);
+        Assert.Empty(result.ViewpointHiddenElements["28"]);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == "view-filter-unsupported");
+    }
+
+    [Fact]
     public void OnlyHidesReinforcementWhenBothSavedSwitchesAreOff()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(withHook: false));
