@@ -6,7 +6,6 @@ internal static class RoundReinforcementMesh
 {
     private const int Segments = RoundSectionMesh.Segments;
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
-    private const double CircularBarSagitta = 0.0005;
 
     internal static SceneGeometry Create(int id, ModelReinforcementPath path, double diameter)
     {
@@ -120,8 +119,7 @@ internal static class RoundReinforcementMesh
     private static int CircularBarSubdivisions(ModelReinforcementArc arc, double tubeRadius)
     {
         double outerRadius = arc.Radius * Metres + tubeRadius;
-        double maxStep = Math.Min(Math.Tau / Segments,
-            4 * Math.Asin(Math.Sqrt(Math.Min(1, CircularBarSagitta / (2 * outerRadius)))));
+        double maxStep = CircularArcSampling.MaxStep(outerRadius, Math.Tau / Segments);
         return (int)Math.Clamp(Math.Ceiling(arc.SweepRadians / maxStep), 1, 1024);
     }
 }

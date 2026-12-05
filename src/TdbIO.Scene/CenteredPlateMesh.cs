@@ -33,7 +33,7 @@ internal static class CenteredPlateMesh
         if (arcs.Count == 0)
             return face.Select(point => Scale(point, metres)).ToArray();
 
-        const double maxStep = Math.PI / 36;
+        const double angleLimit = Math.PI / 36;
         var boundary = new List<Vector3d>(face.Count);
         int arcIndex = 0;
         for (int i = 0; i < face.Count; i++)
@@ -46,7 +46,8 @@ internal static class CenteredPlateMesh
             Vector3d center = Scale(arc.Center, metres) + normal * (depth * metres);
             Vector3d radial = start - center;
             Vector3d tangent = Vector3d.Cross(normal, radial);
-            int steps = (int)Math.Ceiling(Math.Abs(arc.SweepRadians) / maxStep);
+            double maxStep = CircularArcSampling.MaxStep(arc.Radius * metres, angleLimit);
+            int steps = (int)Math.Clamp(Math.Ceiling(Math.Abs(arc.SweepRadians) / maxStep), 1, 1024);
             for (int step = 1; step < steps; step++)
             {
                 var (sin, cos) = Math.SinCos(step * arc.SweepRadians / steps);

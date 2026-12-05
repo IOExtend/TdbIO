@@ -2323,6 +2323,31 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(25)]
+    [InlineData(10000)]
+    public void BoundsTheChordErrorOfACircularPlateBoundary(double radius)
+    {
+        ModelVector3D[] lower = [default, new(radius, 0, 0), new(0, radius, 0)];
+        var plate = new ModelPlateGeometry(200, new(0, 0, 1), lower,
+            lower.Select(p => p with { Z = 200 }).ToArray(), [new(1, new(0, 0, 100), radius, Math.PI / 2)]);
+        var model = SinglePartModel("PL200", null, null, plate: plate);
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double radiusMetres = radius / 1000;
+        Vector3d[] arc = mesh.Vertices.Where(p => p.Z == 0 && p != Vector3d.Zero)
+            .Distinct().OrderBy(p => Math.Atan2(p.Y, p.X)).ToArray();
+        Assert.True(arc.Length >= 19);
+        Assert.All(arc, point => Assert.Equal(radiusMetres, double.Hypot(point.X, point.Y), 11));
+        for (int i = 1; i < arc.Length; i++)
+        {
+            var midpoint = (arc[i - 1] + arc[i]) / 2;
+            Assert.InRange(radiusMetres - double.Hypot(midpoint.X, midpoint.Y), 0, 0.0005);
+        }
+        double step = Math.PI / (2 * (arc.Length - 1));
+        Assert.Equal(0.1 * radiusMetres * radiusMetres * (arc.Length - 1) * Math.Sin(step), ClosedVolume(mesh), 10);
+    }
+
+    [Theory]
     [InlineData(1e-8)]
     [InlineData(0.002)]
     public void CutsAPlateWithANearlyCollinearCapCorner(double deviation)

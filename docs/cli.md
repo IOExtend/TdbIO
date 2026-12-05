@@ -99,6 +99,9 @@ cut mesh fails, the adapter can join intersection vertices within two nanometres
 triangulate narrow concave facets. It accepts the result only if every directed edge has a matching
 reverse edge.
 
+Circular plate edges use a 0.5 mm target for the deviation between an arc and its chords, with
+an angular step of at most five degrees and a limit of 1,024 subdivisions per arc.
+
 The parametric `L135×85×10` section with a supported placement uses a 15 mm root radius and straight toes.
 A matching catalog definition supplies its own radii.
 
