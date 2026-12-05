@@ -174,6 +174,14 @@ public sealed partial class Db1Document
         return section?.Rows.Where(r => !r.IsDeleted).Select(r => r.AsDrawing()).ToArray() ?? [];
     }
 
+    /// <summary>Reads active saved model view rows from table 251 in file order.</summary>
+    /// <returns>The model view records, including rows with no saved name.</returns>
+    /// <exception cref="InvalidDataException">The tables are malformed or an active view row cannot be decoded.</exception>
+    public IReadOnlyList<ModelViewRow> ReadModelViews() => HoldsOnlyTextSections()
+        ? []
+        : ReadTables().Where(table => table.Key == ModelViewRow.TableKey).SelectMany(table => table.Rows)
+            .Where(row => row.IsActive).Select(ModelViewRow.Decode).ToArray();
+
     /// <summary>Reads active grid plane labels from table 139, in file order.</summary>
     /// <returns>The active labels, or an empty list when the file has no label rows.</returns>
     /// <exception cref="InvalidDataException">The tables are malformed, the label table has rows of an unexpected size,

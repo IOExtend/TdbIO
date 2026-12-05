@@ -103,6 +103,11 @@ counter value before the first step. Use `FindRange(timeId)` with a row's `Creat
 `DeletionTimeId`. The method returns null outside the surviving ranges. A range can exist with
 `IdMapSequence` equal to zero when it has no associated entry in `IdMap`.
 
+`Db1Document.ReadModelViews()` reads the active saved view records in table 251, including rows
+with no name. The supported 1376- and 1416-byte layouts expose the local view ID, name, depths,
+view and display X/Y axes, and saved work area corners. Depths and work area coordinates are in
+millimetres.
+
 `Db1Document.ReadNumberingReferences()` returns the saved table 105 rows in file order,
 including superseded associations. Each result exposes the original `TableRow` (marker,
 offset and both TimeIds), the decoded association, and the referenced active entry if its

@@ -15,6 +15,8 @@ API between minor releases.
 - The DB1 transaction index resolves its id-map references, including the ordered tail and the final step entry when it records the initial TimeId.
 - The DB1 transaction index exposes the size before rounding for the final TimeId allocation and supported earlier allocations.
 
+- The native API reads saved DB1 model views with their names, view and display axes, depths and work areas.
+
 ### Fixed
 
 - DB1 table and text section readers skip the validated id map before looking for section markers.

@@ -1,0 +1,82 @@
+using System.Buffers.Binary;
+using System.Text;
+using Xunit;
+using static TdbIO.Tests.Synthetic;
+
+namespace TdbIO.Tests;
+
+public class ModelViewTests
+{
+    [Theory]
+    [InlineData(1376)]
+    [InlineData(1416)]
+    public void ReadsActiveSavedModelViews(int size)
+    {
+        byte[] named = ViewRow(size, 85, "Étage\0stale");
+        byte[] unnamed = ViewRow(size, 86, "");
+        byte[] removed = ViewRow(size, 87, "Removed");
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(ModelViewRow.TableKey, size, [1], (0x04, named, 1, 3), (0x0C, removed, 2, 4),
+                (0x04, unnamed, 5, 5))), Encoding.Latin1);
+
+        var views = document.ReadModelViews();
+        Assert.Equal([85, 86], views.Select(view => view.Id));
+        Assert.Equal("Étage", views[0].Name);
+        Assert.Empty(views[1].Name);
+        Assert.Equal(8122.625, views[0].DepthUp);
+        Assert.Equal(651.125, views[0].DepthDown);
+        Assert.Equal(new ModelVector3D(.36, .48, .8), views[0].ViewAxisX);
+        Assert.Equal(new ModelVector3D(-.8, .6, 0), views[0].ViewAxisY);
+        Assert.Equal(new ModelVector3D(.6, .8, 0), views[0].DisplayAxisX);
+        Assert.Equal(new ModelVector3D(-.48, .36, .8), views[0].DisplayAxisY);
+        Assert.Equal(new ModelVector3D(-1000.25, -2200.75, -4420.25), views[0].WorkAreaMin);
+        Assert.Equal(new ModelVector3D(9036.75, 1721.5, 256.875), views[0].WorkAreaMax);
+    }
+
+    [Fact]
+    public void InvalidWorkAreaCoordinateReportsItsFileOffset()
+    {
+        byte[] body = ViewRow(1416, 85, "Plan");
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(568), double.NaN);
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(ModelViewRow.TableKey, 1416, [1], (0x04, body, 1, 1))));
+        var row = Assert.Single(Assert.Single(document.ReadTables(), section => section.Key == ModelViewRow.TableKey).Rows);
+
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModelViews());
+
+        Assert.Equal(row.Offset + 1 + 568, error.Offset);
+    }
+
+    [Fact]
+    public void RejectsUnexpectedActiveViewLayout()
+    {
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]), Db1Section(ModelViewRow.TableKey, 32, [1], (0x04, new byte[32], 1, 1))));
+
+        Assert.Contains("unsupported size", Assert.Throws<InvalidDataException>(() => document.ReadModelViews()).Message);
+    }
+
+    private static byte[] ViewRow(int size, int id, string name)
+    {
+        var body = new byte[size];
+        BinaryPrimitives.WriteInt32LittleEndian(body, 251);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), id);
+        Encoding.Latin1.GetBytes(name).CopyTo(body, 640);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(32), 8122.625);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 651.125);
+        WriteVector(64, .36, .48, .8);
+        WriteVector(88, -.8, .6, 0);
+        WriteVector(264, .6, .8, 0);
+        WriteVector(288, -.48, .36, .8);
+        WriteVector(552, -1000.25, -2200.75, -4420.25);
+        WriteVector(576, 9036.75, 1721.5, 256.875);
+        return body;
+
+        void WriteVector(int offset, double x, double y, double z)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), x);
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset + 8), y);
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset + 16), z);
+        }
+    }
+}
