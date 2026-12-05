@@ -2043,6 +2043,26 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(0.035199952, ClosedVolume(mesh), 10);
     }
 
+    [Theory]
+    [InlineData(0.00012, 0.4)]
+    [InlineData(0.002, 1.0)]
+    public void ClipsDetachedNearCoincidentPlateEdgesWithoutDiscardingWiderPieces(double edgeShift, double maxX)
+    {
+        var host = TestPlate([new(0, 0, 0), new(1000, 0, 0), new(1000, 100, 0), new(0, 100, 0)]);
+        var model = SinglePartModel("PL5", null, null, plate: host);
+        ModelVector3D[] bottom =
+        [
+            new(400, -edgeShift, -2), new(1200, edgeShift, -2), new(1200, 120, -2), new(400, 120, -2),
+        ];
+        var tool = new ModelPlateGeometry(10, new(0, 0, 1), bottom, bottom.Select(p => p with { Z = 8 }).ToArray());
+        var operand = SinglePartModel("BL10", null, null, type: 11, plate: tool).Parts[0];
+        model.Parts[0].GeometryOperations = [new(new(1, 11, 0, 0, "", 0), operand)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(maxX, mesh.Vertices.Max(p => p.X), 10);
+        Assert.True(AssertClosedAndMeasureCap(mesh, Vector3d.UnitZ) >= 0.04);
+    }
+
     private static ModelPartGeometryOperation VerticalCut(int id, double left, double right, double low, double high,
         double depth)
     {

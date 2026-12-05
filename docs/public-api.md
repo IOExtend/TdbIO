@@ -1408,7 +1408,9 @@ native model. For the other reconstructed straight profiles it uses `ModelPart.R
 to position the end rings and set cap normals. The longitudinal wall normals follow the base section.
 Other parts with usable axes get rectangular proxies. The adapter subtracts supported straight-edged PL tools
 that span both faces of a straight-edged centered plate. Parallel cuts use a plate-local grid with a spacing of
-0.00001 mm. Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding
+0.00001 mm. When a cut detaches a fragment with no holes and its entire outline lies within 0.0001 mm of
+one cutter edge, the adapter omits that fragment from the mesh if another component survives.
+Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding
 wall edges when the inclined tools have disjoint swept bounds and the cut boundaries keep the same edge
 intersections through the thickness. If it cannot verify the correspondence, it applies the supported parallel cuts.
 The adapter uses the five planes of a supported triangular bevel tool to subtract its finite prism.
