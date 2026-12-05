@@ -12,6 +12,10 @@ API between minor releases.
 - Scene exports also cut confirmed round bolt openings through supported planar face pairs on straight section meshes, including separate flange passages.
 - Catalog I-section meshes include paired round openings that cross the flange root fillets and clear the web.
 
+### Fixed
+
+- Preserve planar round bolt openings when nearby holes have already changed the face triangulation.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

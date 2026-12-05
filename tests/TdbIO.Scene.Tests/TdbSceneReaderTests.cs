@@ -201,9 +201,11 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(-75, false)]
-    [InlineData(-71, true)]
-    public void CutsBothFlangesAlongTheSameBoltAxis(double lateralPosition, bool intersectsFillet)
+    [InlineData(-75, false, -25)]
+    [InlineData(-75, false, -75)]
+    [InlineData(-71, true, -25)]
+    public void CutsBothFlangesAlongTheSameBoltAxis(double lateralPosition, bool intersectsFillet,
+        double thirdLateralPosition)
     {
         const string name = "SECTION";
         using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
@@ -217,7 +219,7 @@ public sealed partial class TdbSceneReaderTests
         var part = Assert.Single(stock.Parts);
         var first = Bolt(201, 50, lateralPosition);
         var second = Bolt(202, 150, lateralPosition);
-        var third = Bolt(203, 250, -25);
+        var third = Bolt(203, 250, thirdLateralPosition);
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));
         var model = new TeklaModel(doc, Guid.Empty, [], [part], [first, second, third], [], [part, first, second, third]);
         Assert.Equal(2, first.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);

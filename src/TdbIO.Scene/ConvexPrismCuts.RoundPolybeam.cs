@@ -26,11 +26,11 @@ internal static partial class ConvexPrismCuts
     }
 
     private static SceneGeometry? SubtractRoundSweep(SceneGeometry mesh, Vector3d[][] rings,
-        Vector3d startDirection, Vector3d endDirection, bool requireThrough)
+        Vector3d startDirection, Vector3d endDirection, bool requireThrough, bool limitToFootprint = false)
     {
         if (mesh.Normals is not { } normals) return null;
-        var start = FindOpeningPatch(mesh, rings[0], startDirection);
-        var end = FindOpeningPatch(mesh, rings[^1], endDirection);
+        var start = FindOpeningPatch(mesh, rings[0], startDirection, limitToFootprint);
+        var end = FindOpeningPatch(mesh, rings[^1], endDirection, limitToFootprint);
         if ((start is null && end is null) || (requireThrough && (start is null || end is null))) return null;
         if (start is not null) rings[0] = start.Ring;
         if (end is not null) rings[^1] = end.Ring;
@@ -155,7 +155,8 @@ internal static partial class ConvexPrismCuts
         }
     }
 
-    private static OpeningPatch? FindOpeningPatch(SceneGeometry mesh, Vector3d[] ring, Vector3d outward)
+    private static OpeningPatch? FindOpeningPatch(SceneGeometry mesh, Vector3d[] ring, Vector3d outward,
+        bool limitToFootprint)
     {
         Vector3d center = CenterOf(ring);
         Vector3d capNormal = Vector3d.Cross(ring[1] - ring[0], ring[2] - ring[0]).Normalized();
@@ -184,6 +185,12 @@ internal static partial class ConvexPrismCuts
         ring = ring.Select(point => point - outward * (Vector3d.Dot(point - plane.Origin, plane.Normal) / alignment)).ToArray();
         Vector3d rd = Vector3d.Cross(ring[1] - ring[0], ring[2] - ring[0]);
         var footprint = Vector3d.Dot(rd, plane.Normal) > 0 ? ring : Enumerable.Reverse(ring).ToArray();
+        var sides = new CutPlane[footprint.Length];
+        for (int i = 0; i < footprint.Length; i++)
+        {
+            var edge = footprint[(i + 1) % footprint.Length] - footprint[i];
+            sides[i] = new(footprint[i], Vector3d.Cross(edge, plane.Normal).Normalized());
+        }
         var points = new List<Vector3d>();
         var pointIds = new Dictionary<Vector3d, int>();
         var boundary = new HashSet<(int Start, int End)>();
@@ -195,13 +202,18 @@ internal static partial class ConvexPrismCuts
             if (!bounds.Overlaps(a, b, c) || plane.Distance(a) != 0 || plane.Distance(b) != 0 || plane.Distance(c) != 0 ||
                 Vector3d.Dot(Vector3d.Cross(b - a, c - a), plane.Normal) <= 0)
                 continue;
+            // A triangle that only overlaps the bounding box can pinch the patch at a shared vertex.
+            if (limitToFootprint && !ContainsTriangle(center, a, b, c, plane.Normal) &&
+                !MeetsConvexFootprint(a, b, sides) && !MeetsConvexFootprint(b, c, sides) &&
+                !MeetsConvexFootprint(c, a, sides))
+                continue;
             triangles.Add(i);
             if (!AppendEdge(b, a) || !AppendEdge(c, b) || !AppendEdge(a, c))
                 return null;
         }
 
         if (triangles.Count == 0 || boundary.Any(edge =>
-                MeetsConvexFootprint(points[edge.Start], points[edge.End], footprint, plane.Normal)))
+                MeetsConvexFootprint(points[edge.Start], points[edge.End], sides)))
             return null;
         for (int j = 0; j < footprint.Length; j++)
             if (!AppendEdge(footprint[j], footprint[(j + 1) % footprint.Length]))
@@ -228,12 +240,10 @@ internal static partial class ConvexPrismCuts
             value <= Math.Max(a, Math.Max(b, c)) + EndPlaneTolerance;
     }
 
-    private static bool MeetsConvexFootprint(Vector3d a, Vector3d b, Vector3d[] ring, Vector3d normal)
+    private static bool MeetsConvexFootprint(Vector3d a, Vector3d b, CutPlane[] sides)
     {
-        for (int i = 0; i < ring.Length; i++)
+        foreach (var side in sides)
         {
-            Vector3d edge = ring[(i + 1) % ring.Length] - ring[i];
-            var side = new CutPlane(ring[i], Vector3d.Cross(edge, normal).Normalized());
             double da = side.Distance(a), db = side.Distance(b);
             if (da > 0 && db > 0) return false;
             if (da > 0) a += (b - a) * (da / (da - db));
