@@ -3,7 +3,7 @@ using System.Globalization;
 namespace TdbIO;
 
 /// <summary>Represents an in-memory, read-only object model decoded from a Tekla Structures model database (.db1).</summary>
-/// <remarks>The IFC output of the model is in <c>Ifc/TeklaModel.Ifc.cs</c>: it is not part of the native engine build
+/// <remarks>The IFC output of the model is in <c>Compatibility/Ifc/TeklaModel.Ifc.cs</c>: it is not part of the native engine build
 /// (<c>BuildNativeCoreOnly</c>), which the scene adapter is compiled against.</remarks>
 public sealed partial class TeklaModel
 {
@@ -521,7 +521,7 @@ public sealed class ModelAssembly : ModelObject
     /// <summary>All bolts belonging to or connecting parts of this assembly.</summary>
     public IReadOnlyList<ModelBolt> Bolts { get; internal set; }
 
-    /// <summary>All welds belonging to or connecting parts of this assembly.</summary>
+    /// <summary>All welds assigned to this assembly directly or through a saved parent.</summary>
     public IReadOnlyList<ModelWeld> Welds { get; internal set; }
 
     /// <inheritdoc/>

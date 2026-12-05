@@ -1229,6 +1229,73 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void PreservesAssemblyMembershipForCrossAssemblyBoltsAndWeldParents()
+    {
+        const int assembly1 = 100;
+        const int assembly2 = 200;
+        var objects = MakeSection(72, 1,
+            Object(assembly1, 1), Object(assembly2, 1),
+            Object(101, 2, assembly1), Object(102, 2, assembly1), Object(201, 2, assembly2),
+            Object(301, 9), Object(302, 9, assembly1), Object(303, 9, assembly1),
+            Object(401, 13, assembly2, 101), Object(402, 13, parentId: 101),
+            Object(403, 13, parentId: assembly2), Object(404, 13, 999, 999));
+        var assemblyRows = MakeSection(92, 2, Assembly(assembly1, 102), Assembly(assembly2, 201));
+        var partRows = MakeSection(64, 10, Id(64, 101), Id(64, 102), Id(64, 201));
+        var boltRows = MakeSection(24, 107, Id(24, 301), Id(24, 302), Id(24, 303));
+        var weldRows = MakeSection(24, 20, Id(24, 401), Id(24, 402), Id(24, 403), Id(24, 404));
+        var holes = MakeSection(48, 140, Hole(301, 1, 101), Hole(301, 2, 201), Hole(301, 3, 201),
+            Hole(302, 1, 102), Hole(302, 2, 201));
+
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, [objects, assemblyRows, partRows, boltRows, weldRows, holes]);
+        var first = model.FindAssembly(assembly1)!;
+        var second = model.FindAssembly(assembly2)!;
+
+        Assert.Equal([101, 102], first.Parts.Select(p => p.Id));
+        Assert.Same(model.FindPart(102), first.MainPart);
+        Assert.Equal([101], first.Secondaries.Select(p => p.Id));
+        Assert.Equal([301, 302, 303], first.Bolts.Select(b => b.Id));
+        Assert.Equal([301, 302], second.Bolts.Select(b => b.Id));
+        Assert.Equal([301, 302], model.FindPart(201)!.Bolts.Select(b => b.Id));
+        Assert.Null(model.FindBolt(301)!.Assembly);
+        Assert.Equal([101, 201], model.FindBolt(301)!.ConnectedParts.Select(p => p.Id));
+        Assert.Same(first, model.FindBolt(302)!.Assembly);
+
+        Assert.Equal([402], first.Welds.Select(w => w.Id));
+        Assert.Equal([401, 403], second.Welds.Select(w => w.Id));
+        Assert.Same(model.FindPart(101), model.FindWeld(401)!.Parent);
+        Assert.Same(second, model.FindWeld(401)!.Assembly);
+        Assert.Same(first, model.FindWeld(402)!.Assembly);
+        Assert.Same(second, model.FindWeld(403)!.Parent);
+        Assert.Null(model.FindWeld(404)!.Assembly);
+        Assert.Null(model.FindWeld(404)!.Parent);
+
+        static TableRow Id(int size, int id) =>
+            MakeRow(size, body => BinaryPrimitives.WriteInt32LittleEndian(body, id));
+
+        static TableRow Object(int id, int type, int assemblyId = 0, int parentId = 0) => MakeRow(72, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], parentId);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], assemblyId);
+            BinaryPrimitives.WriteInt32LittleEndian(body[28..], type);
+        });
+
+        static TableRow Assembly(int id, int mainPartId) => MakeRow(92, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], mainPartId);
+        });
+
+        static TableRow Hole(int boltId, int number, int partId) => MakeRow(48, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, boltId);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], number);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], partId);
+        });
+    }
+
+    [Fact]
     public void AssemblyWithUnresolvedMainPartLeavesMainPartNull()
     {
         var assGuid = Guid.NewGuid();

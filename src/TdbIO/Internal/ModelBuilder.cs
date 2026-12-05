@@ -338,14 +338,6 @@ internal static class ModelBuilder
                 StoredPointList = pointList
             };
 
-            var connectedParts = new List<ModelPart>();
-            foreach (var h in holes)
-            {
-                if (h.Part != null && !connectedParts.Contains(h.Part))
-                    connectedParts.Add(h.Part);
-            }
-            bolt.ConnectedParts = connectedParts;
-
             bolts.Add(bolt);
             boltsById[b.Id] = bolt;
         }
@@ -388,74 +380,8 @@ internal static class ModelBuilder
             weldsById[w.Id] = weld;
         }
 
-        // 8. Link Assemblies, Parts, Bolts and Welds
-        var partsByAssembly = new Dictionary<int, List<ModelPart>>();
-        foreach (var part in parts)
-        {
-            if (part.AssemblyId.HasValue && assembliesById.TryGetValue(part.AssemblyId.Value, out var ass))
-            {
-                part.Assembly = ass;
-                if (!partsByAssembly.TryGetValue(ass.Id, out var assParts))
-                    partsByAssembly[ass.Id] = assParts = new List<ModelPart>();
-                assParts.Add(part);
-            }
-        }
-
-        foreach (var assRow in assRows)
-        {
-            if (assembliesById.TryGetValue(assRow.Id, out var ass))
-            {
-                var assParts = partsByAssembly.GetValueOrDefault(ass.Id) ?? new List<ModelPart>();
-                ass.Parts = assParts;
-
-                ModelPart? main = null;
-                if (assRow.MainPartId > 0)
-                    main = partsById.GetValueOrDefault(assRow.MainPartId);
-                ass.MainPart = main;
-
-                var secondaries = new List<ModelPart>(assParts.Count);
-                foreach (var p in assParts)
-                {
-                    if (p != main) secondaries.Add(p);
-                }
-                ass.Secondaries = secondaries;
-            }
-        }
-
-        var boltsByPart = new Dictionary<int, List<ModelBolt>>();
-        var boltsByAssembly = new Dictionary<int, List<ModelBolt>>();
-        foreach (var bolt in bolts)
-        {
-            if (bolt.AssemblyId.HasValue && assembliesById.TryGetValue(bolt.AssemblyId.Value, out var ass))
-            {
-                bolt.Assembly = ass;
-                if (!boltsByAssembly.TryGetValue(ass.Id, out var assBolts))
-                    boltsByAssembly[ass.Id] = assBolts = new List<ModelBolt>();
-                assBolts.Add(bolt);
-            }
-
-            foreach (var cp in bolt.ConnectedParts)
-            {
-                if (!boltsByPart.TryGetValue(cp.Id, out var partBolts))
-                    boltsByPart[cp.Id] = partBolts = new List<ModelBolt>();
-                if (!partBolts.Contains(bolt))
-                    partBolts.Add(bolt);
-
-                if (cp.Assembly != null)
-                {
-                    if (!boltsByAssembly.TryGetValue(cp.Assembly.Id, out var assBolts))
-                        boltsByAssembly[cp.Assembly.Id] = assBolts = new List<ModelBolt>();
-                    if (!assBolts.Contains(bolt))
-                        assBolts.Add(bolt);
-                }
-            }
-        }
-
-        foreach (var part in parts)
-            part.Bolts = boltsByPart.GetValueOrDefault(part.Id) ?? (IReadOnlyList<ModelBolt>)Array.Empty<ModelBolt>();
-
-        foreach (var ass in assemblies)
-            ass.Bolts = boltsByAssembly.GetValueOrDefault(ass.Id) ?? (IReadOnlyList<ModelBolt>)Array.Empty<ModelBolt>();
+        AssemblyMembershipLinker.LinkParts(assRows, assembliesById, parts, partsById);
+        AssemblyMembershipLinker.LinkBolts(assemblies, assembliesById, parts, bolts);
 
         var reinforcementNumbering = new Dictionary<int, ReinforcementNumberingRow>();
         foreach (var row in GetActiveRows(FindSection(sections, ReinforcementNumberingRow.TableKey,
@@ -550,50 +476,9 @@ internal static class ModelBuilder
             return null;
         }
 
-        // Link welds
         WeldConnectionReader.Link(sections, weldsById, partsById);
         WeldGeometryReader.Link(sections, welds, partAxes);
-        var weldsByAssembly = new Dictionary<int, List<ModelWeld>>();
-        foreach (var weld in welds)
-        {
-            if (weld.AssemblyId.HasValue && assembliesById.TryGetValue(weld.AssemblyId.Value, out var ass))
-            {
-                weld.Assembly = ass;
-                if (!weldsByAssembly.TryGetValue(ass.Id, out var assWelds))
-                    weldsByAssembly[ass.Id] = assWelds = new List<ModelWeld>();
-                assWelds.Add(weld);
-            }
-
-            // Resolve weld parent from complete object index (including generic connections/components)
-            if (weld.ParentId.HasValue)
-            {
-                var parent = FindObject(weld.ParentId.Value);
-                if (parent != null)
-                {
-                    weld.Parent = parent;
-                    if (weld.Assembly == null)
-                    {
-                        if (parent is ModelAssembly parentAss)
-                            weld.Assembly = parentAss;
-                        else if (parent is ModelPart parentPart)
-                            weld.Assembly = parentPart.Assembly;
-                        else if (parent.AssemblyId.HasValue && assembliesById.TryGetValue(parent.AssemblyId.Value, out var objAss))
-                            weld.Assembly = objAss;
-                    }
-                }
-            }
-
-            if (weld.Assembly != null)
-            {
-                if (!weldsByAssembly.TryGetValue(weld.Assembly.Id, out var assWelds))
-                    weldsByAssembly[weld.Assembly.Id] = assWelds = new List<ModelWeld>();
-                if (!assWelds.Contains(weld))
-                    assWelds.Add(weld);
-            }
-        }
-
-        foreach (var ass in assemblies)
-            ass.Welds = weldsByAssembly.GetValueOrDefault(ass.Id) ?? (IReadOnlyList<ModelWeld>)Array.Empty<ModelWeld>();
+        AssemblyMembershipLinker.LinkWelds(assemblies, assembliesById, welds, FindObject);
 
         var reinforcements = remainingObjectsById.Values.OfType<ModelReinforcement>().ToList();
         LinkReinforcementHosts(sections, reinforcements, FindObject);

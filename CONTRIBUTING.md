@@ -73,9 +73,10 @@ exporter and its public entry points live in `src/TdbIO/Compatibility/Ifc`.
 The regular package carries those entry points in the same assembly and
 namespaces. Keep new native operations with the reader or the model.
 The unit declared in an IFC file belongs to the IFC exporter.
-The model builder links native records and delegates plate and reinforcement geometry to
-their readers. Table 119 is decoded through `PositioningRow` before placement rules
-interpret the stored fields.
+The model builder constructs native objects from decoded rows. `AssemblyMembershipLinker`
+sets assembly, part, bolt and weld memberships. The geometry readers interpret stored
+geometry and placement. Table 119 is decoded through `PositioningRow` before placement
+rules interpret the stored fields.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the
 public API of `TdbIO`. No engine project references an IOScene type or
