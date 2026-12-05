@@ -26,11 +26,14 @@ internal static partial class ConvexPrismCuts
     }
 
     private static SceneGeometry? SubtractRoundSweep(SceneGeometry mesh, Vector3d[][] rings,
-        Vector3d startDirection, Vector3d endDirection, bool requireThrough, bool limitToFootprint = false)
+        Vector3d startDirection, Vector3d endDirection, bool requireThrough, bool limitToFootprint = false,
+        IReadOnlyList<Vector3d[][]>? roundComponents = null)
     {
         if (mesh.Normals is not { } normals) return null;
-        var start = FindOpeningPatch(mesh, rings[0], startDirection, limitToFootprint);
-        var end = FindOpeningPatch(mesh, rings[^1], endDirection, limitToFootprint);
+        var start = FindOpeningPatch(mesh, rings[0], startDirection, limitToFootprint,
+            roundComponents?.Select(component => component[0]).ToArray());
+        var end = FindOpeningPatch(mesh, rings[^1], endDirection, limitToFootprint,
+            roundComponents?.Select(component => component[^1]).ToArray());
         if ((start is null && end is null) || (requireThrough && (start is null || end is null))) return null;
         if (start is not null) rings[0] = start.Ring;
         if (end is not null) rings[^1] = end.Ring;
@@ -44,7 +47,17 @@ internal static partial class ConvexPrismCuts
             if (end.Triangles.Any(removed.Contains)) return null;
             removed.UnionWith(end.Triangles);
         }
-        if (SweepCrossesRemainingFaces(mesh, rings, removed)) return null;
+        if (roundComponents is null)
+        {
+            if (SweepCrossesRemainingFaces(mesh, rings, removed)) return null;
+        }
+        else if (start is null || end is null || roundComponents.Any(component =>
+            SweepCrossesRemainingFaces(mesh,
+                [AlignOpeningRing(component[0], startDirection, start.Ring[0], start.Normal),
+                 AlignOpeningRing(component[^1], endDirection, end.Ring[0], end.Normal)], removed)))
+        {
+            return null;
+        }
 
         var vertices = mesh.Vertices.ToList();
         var vertexNormals = normals.ToList();
@@ -156,10 +169,11 @@ internal static partial class ConvexPrismCuts
     }
 
     private static OpeningPatch? FindOpeningPatch(SceneGeometry mesh, Vector3d[] ring, Vector3d outward,
-        bool limitToFootprint)
+        bool limitToFootprint, Vector3d[][]? components)
     {
-        Vector3d center = CenterOf(ring);
-        Vector3d capNormal = Vector3d.Cross(ring[1] - ring[0], ring[2] - ring[0]).Normalized();
+        Vector3d[] anchor = components?[0] ?? ring;
+        Vector3d center = CenterOf(anchor);
+        Vector3d capNormal = Vector3d.Cross(anchor[1] - anchor[0], anchor[2] - anchor[0]).Normalized();
         if (Vector3d.Dot(capNormal, outward) < 0) capNormal = -capNormal;
 
         CutPlane? face = null;
@@ -182,15 +196,20 @@ internal static partial class ConvexPrismCuts
 
         double alignment = Vector3d.Dot(outward, plane.Normal);
         if (!(alignment > 0)) return null;
-        ring = ring.Select(point => point - outward * (Vector3d.Dot(point - plane.Origin, plane.Normal) / alignment)).ToArray();
-        Vector3d rd = Vector3d.Cross(ring[1] - ring[0], ring[2] - ring[0]);
-        var footprint = Vector3d.Dot(rd, plane.Normal) > 0 ? ring : Enumerable.Reverse(ring).ToArray();
-        var sides = new CutPlane[footprint.Length];
-        for (int i = 0; i < footprint.Length; i++)
-        {
-            var edge = footprint[(i + 1) % footprint.Length] - footprint[i];
-            sides[i] = new(footprint[i], Vector3d.Cross(edge, plane.Normal).Normalized());
-        }
+        ring = AlignOpeningRing(ring, outward, plane.Origin, plane.Normal);
+        double winding = 0;
+        for (int i = 1; i + 1 < ring.Length; i++)
+            winding += Vector3d.Dot(Vector3d.Cross(ring[i] - ring[0], ring[i + 1] - ring[0]), plane.Normal);
+        var footprint = winding > 0 ? ring : Enumerable.Reverse(ring).ToArray();
+        (Vector3d Center, CutPlane[] Sides)[] regions = components is null
+            ? [(center, ReadOpeningSides(footprint, plane.Normal))]
+            : components.Select(component =>
+            {
+                var outline = AlignOpeningRing(component, outward, plane.Origin, plane.Normal);
+                if (Vector3d.Dot(Vector3d.Cross(outline[1] - outline[0], outline[2] - outline[0]), plane.Normal) < 0)
+                    Array.Reverse(outline);
+                return (CenterOf(outline), ReadOpeningSides(outline, plane.Normal));
+            }).ToArray();
         var points = new List<Vector3d>();
         var pointIds = new Dictionary<Vector3d, int>();
         var boundary = new HashSet<(int Start, int End)>();
@@ -203,17 +222,17 @@ internal static partial class ConvexPrismCuts
                 Vector3d.Dot(Vector3d.Cross(b - a, c - a), plane.Normal) <= 0)
                 continue;
             // A triangle that only overlaps the bounding box can pinch the patch at a shared vertex.
-            if (limitToFootprint && !ContainsTriangle(center, a, b, c, plane.Normal) &&
-                !MeetsConvexFootprint(a, b, sides) && !MeetsConvexFootprint(b, c, sides) &&
-                !MeetsConvexFootprint(c, a, sides))
+            if (limitToFootprint && !regions.Any(region => ContainsTriangle(region.Center, a, b, c, plane.Normal) ||
+                MeetsConvexFootprint(a, b, region.Sides) || MeetsConvexFootprint(b, c, region.Sides) ||
+                MeetsConvexFootprint(c, a, region.Sides)))
                 continue;
             triangles.Add(i);
             if (!AppendEdge(b, a) || !AppendEdge(c, b) || !AppendEdge(a, c))
                 return null;
         }
 
-        if (triangles.Count == 0 || boundary.Any(edge =>
-                MeetsConvexFootprint(points[edge.Start], points[edge.End], sides)))
+        if (triangles.Count == 0 || boundary.Any(edge => regions.Any(region =>
+                MeetsConvexFootprint(points[edge.Start], points[edge.End], region.Sides))))
             return null;
         for (int j = 0; j < footprint.Length; j++)
             if (!AppendEdge(footprint[j], footprint[(j + 1) % footprint.Length]))
@@ -238,6 +257,23 @@ internal static partial class ConvexPrismCuts
         static bool ContainsNear(double value, double a, double b, double c) =>
             value >= Math.Min(a, Math.Min(b, c)) - EndPlaneTolerance &&
             value <= Math.Max(a, Math.Max(b, c)) + EndPlaneTolerance;
+    }
+
+    private static Vector3d[] AlignOpeningRing(Vector3d[] ring, Vector3d outward, Vector3d origin, Vector3d normal)
+    {
+        double alignment = Vector3d.Dot(outward, normal);
+        return ring.Select(point => point - outward * (Vector3d.Dot(point - origin, normal) / alignment)).ToArray();
+    }
+
+    private static CutPlane[] ReadOpeningSides(Vector3d[] footprint, Vector3d normal)
+    {
+        var sides = new CutPlane[footprint.Length];
+        for (int i = 0; i < sides.Length; i++)
+        {
+            var edge = footprint[(i + 1) % footprint.Length] - footprint[i];
+            sides[i] = new(footprint[i], Vector3d.Cross(edge, normal).Normalized());
+        }
+        return sides;
     }
 
     private static bool MeetsConvexFootprint(Vector3d a, Vector3d b, CutPlane[] sides)

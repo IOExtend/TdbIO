@@ -20,6 +20,7 @@ internal static partial class ConvexPrismCuts
                 planarRims.AddRange(groupRims);
         }
 
+        var sweeps = new List<BoltSweep>();
         foreach (var rim in planarRims)
         {
             var start = ToMetres(rim.Passage.First);
@@ -30,12 +31,25 @@ internal static partial class ConvexPrismCuts
             double alignment = Vector3d.Dot(Vector3d.Cross(x, y), axis);
             if (!double.IsFinite(alignment) || alignment == 0) continue;
             if (alignment < 0) y = -y;
-            var entryRing = Ring(start, x, y);
-            var exitRing = Ring(end, x, y);
-            if (SubtractRoundSweep(mesh, [entryRing, exitRing], -axis, axis, requireThrough: true) is { } cut)
+            sweeps.Add(new(start, end, axis, x, y));
+        }
+
+        var joined = new HashSet<int>();
+        for (int i = 0; i < sweeps.Count; i++)
+        {
+            if (joined.Contains(i)) continue;
+            var sweep = sweeps[i];
+            if (TryJoinBores(mesh, sweeps, i, joined) is { } union)
+            {
+                mesh = union;
+                continue;
+            }
+            var entryRing = Ring(sweep.Start, sweep.X, sweep.Y);
+            var exitRing = Ring(sweep.End, sweep.X, sweep.Y);
+            if (SubtractRoundSweep(mesh, [entryRing, exitRing], -sweep.Axis, sweep.Axis, requireThrough: true) is { } cut)
                 mesh = cut;
             else
-                unresolved.Add((entryRing, exitRing, axis));
+                unresolved.Add((entryRing, exitRing, sweep.Axis));
         }
 
         if (filletCutters.Count > 0)

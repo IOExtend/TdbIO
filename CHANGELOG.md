@@ -11,6 +11,7 @@ API between minor releases.
 - Scene exports subtract supported round bolt holes from straight-edged centered plate meshes using the paired rims on both faces.
 - Scene exports also cut confirmed round bolt openings through supported planar face pairs on straight section meshes, including separate flange passages.
 - Catalog I-section meshes include paired round openings that cross the flange root fillets and clear the web.
+- Intersecting round bolt passages normal to the same planar face pair can share one opening boundary in section meshes.
 
 ### Fixed
 
