@@ -15,14 +15,10 @@ internal static class ModelBuilder
 
         var objRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize,
             r => r.AsObject());
-        var assRows = TableRowIndex.ReadFirstNonDeletedRows(sections, AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize,
-            r => r.AsAssembly());
         var ptRows = TableRowIndex.ReadFirstNonDeletedRows(sections, PointRow.TableKey, PointRow.ExpectedRowSize,
             r => (Row: r.AsPoint(), Offset: r.Offset + 1));
         var phaseRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize,
             r => r.AsObjectPhase());
-        var objNumRows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectNumberingRow.TableKey, ObjectNumberingRow.ExpectedRowSize,
-            r => r.AsObjectNumbering());
 
         var objects = new Dictionary<int, ObjectRow>(objRows.Count);
         foreach (var o in objRows) objects[o.Id] = o;
@@ -39,12 +35,10 @@ internal static class ModelBuilder
         var phases = new Dictionary<int, int>(phaseRows.Count);
         foreach (var ph in phaseRows) phases[ph.ObjectId] = ph.PhaseNumber;
 
-        var objNumberIds = new Dictionary<int, int>(objNumRows.Count);
-        foreach (var on in objNumRows) objNumberIds[on.Id] = on.NumberingEntryId;
-
+        var objNumberIds = Db1NumberingReferenceReader.ReadModelEntryIds(sections);
         var attributes = new ObjectAttributeReader(sections, stringPool);
 
-        var (assemblies, assembliesById) = AssemblyModelReader.Read(sections, assRows, objects, phases,
+        var (assemblies, assembliesById, assRows) = AssemblyModelReader.Read(sections, objects, phases,
             objNumberIds, attributes);
 
         var (parts, partsById) = PartModelReader.Read(sections, objects, phases, points, stringPool, objNumberIds,

@@ -78,7 +78,8 @@ In `Internal/Parsing`, the model builder assembles the native object graph.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
 offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved penetration spans.
 `WeldModelReader` reads weld objects, seam attributes and their shared reference text.
-`AssemblyModelReader` resolves assembly objects and their saved numbering.
+`AssemblyModelReader` reads assembly records and resolves their saved numbering.
+`Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
 `AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
 `ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
 `ModelObjectReader` resolves objects without a dedicated reader and reads stored reinforcement numbering.

@@ -2,14 +2,15 @@ namespace TdbIO.Internal;
 
 internal static class AssemblyModelReader
 {
-    internal static (List<ModelAssembly> Assemblies, Dictionary<int, ModelAssembly> ById) Read(
+    internal static (List<ModelAssembly> Assemblies, Dictionary<int, ModelAssembly> ById, List<AssemblyRow> Rows) Read(
         IReadOnlyList<TableSection> sections,
-        IReadOnlyList<AssemblyRow> assemblyRows,
         IReadOnlyDictionary<int, ObjectRow> objects,
         IReadOnlyDictionary<int, int> phases,
         IReadOnlyDictionary<int, int> objNumberIds,
         ObjectAttributeReader attributes)
     {
+        var assemblyRows = TableRowIndex.ReadFirstNonDeletedRows(sections, AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize,
+            r => r.AsAssembly());
         var assNumRows = TableRowIndex.ReadFirstNonDeletedRows(sections, AssemblyNumberingRow.TableKey, AssemblyNumberingRow.ExpectedRowSize,
             r => r.AsAssemblyNumbering());
         var assNumbering = new Dictionary<int, AssemblyNumberingRow>(assNumRows.Count);
@@ -49,6 +50,6 @@ internal static class AssemblyModelReader
             assembliesById[a.Id] = assembly;
         }
 
-        return (assemblies, assembliesById);
+        return (assemblies, assembliesById, assemblyRows);
     }
 }
