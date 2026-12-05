@@ -2207,6 +2207,26 @@ public sealed partial class TdbSceneReaderTests
     private static ModelPlateGeometry TestPlate(ModelVector3D[] boundary) =>
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(4, 30, 67, 131)]
+    [InlineData(6, 255, 229, 0)]
+    [InlineData(14, 61, 0, 163)]
+    [InlineData(15, 157, 157, 169)]
+    [InlineData(16, 231, 83, 92)]
+    [InlineData(28, 61, 0, 163)]
+    [InlineData(104, 255, 229, 0)]
+    public void Read_ColorsPartsByTeklaClass(int partClass, byte red, byte green, byte blue)
+    {
+        var model = SinglePartModel("IPE200", new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0),
+            partClass: partClass);
+        var document = TdbSceneReader.Read(model).Document;
+        var expected = new IOScene.RgbaColor(red, green, blue);
+
+        Assert.Equal(expected, Assert.Single(document.Materials).Color);
+        Assert.Equal(expected, Assert.Single(document.Instances).Color);
+    }
+
     private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",
         ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null,
         ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null,
@@ -2216,7 +2236,8 @@ public sealed partial class TdbSceneReaderTests
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
         ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null, int id = 101,
-        int? subtypeOverride = null, double? roundDepthOffset = null, int? catalogOutlineDepthMode = null)
+        int? subtypeOverride = null, double? roundDepthOffset = null, int? catalogOutlineDepthMode = null,
+        int partClass = 3)
     {
         var part = new ModelPart(
             id: id,
@@ -2232,7 +2253,7 @@ public sealed partial class TdbSceneReaderTests
             prefix: "B",
             startNumber: 1,
             positionNumber: 1,
-            @class: 3,
+            @class: partClass,
             finish: "",
             startPoint: p0,
             endPoint: p1,

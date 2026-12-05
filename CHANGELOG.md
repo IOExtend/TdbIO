@@ -6,6 +6,10 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- DB1 parts use the documented Tekla class colors in scene JSON and HTML, including the repeating palette for classes above 14.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

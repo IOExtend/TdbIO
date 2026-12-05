@@ -273,10 +273,10 @@ public static partial class TdbSceneReader
 
             // Material
             string matKey = $"{part.Class}_{part.Material}";
+            var color = ColorForClass(part.Class);
             if (!materialCache.TryGetValue(matKey, out int matId))
             {
                 matId = nextMatId++;
-                var color = ColorForClass(part.Class);
                 scene.Materials.Add(new SceneMaterial
                 {
                     Id = matId,
@@ -478,7 +478,7 @@ public static partial class TdbSceneReader
                     ElementId = partId,
                     GeometryId = geometry.Id,
                     MaterialId = matId,
-                    Color = ColorForClass(part.Class),
+                    Color = color,
                 });
                 nextGeomId++;
                 elementsWithGeometry++;
@@ -944,24 +944,33 @@ public static partial class TdbSceneReader
         return new(coordinate.X * metres, coordinate.Y * metres, coordinate.Z * metres);
     }
 
-    private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch
+    private static RgbaColor ColorForClass(int teklaClass)
     {
-        1 => new RgbaColor(178, 178, 178), // Grey
-        2 => new RgbaColor(217, 56, 58),   // Red
-        3 => new RgbaColor(92, 184, 92),   // Green
-        4 => new RgbaColor(51, 122, 183),  // Blue
-        5 => new RgbaColor(91, 192, 222),  // Cyan
-        6 => new RgbaColor(217, 83, 79),   // Magenta
-        7 => new RgbaColor(240, 173, 78),  // Orange / Yellow
-        8 => new RgbaColor(139, 69, 19),   // Brown
-        9 => new RgbaColor(46, 125, 50),   // Dark Green
-        10 => new RgbaColor(21, 101, 192), // Dark Blue
-        11 => new RgbaColor(123, 31, 162), // Purple
-        12 => new RgbaColor(0, 137, 123),  // Teal
-        13 => new RgbaColor(233, 30, 99),  // Pink
-        14 => new RgbaColor(84, 110, 122), // Dark Grey
-        _ => new RgbaColor(144, 202, 249), // Default Light Blue
-    };
+        // Tekla's model representation palette repeats classes 1 through 14 above class 14.
+        // https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings
+        if (teklaClass > 14)
+            teklaClass = (teklaClass - 1) % 14 + 1;
+
+        return teklaClass switch
+        {
+            0 => new RgbaColor(0, 0, 0),
+            1 => new RgbaColor(157, 157, 169),
+            2 => new RgbaColor(231, 83, 92),
+            3 => new RgbaColor(91, 151, 35),
+            4 => new RgbaColor(30, 67, 131),
+            5 => new RgbaColor(33, 202, 156),
+            6 => new RgbaColor(255, 229, 0),
+            7 => new RgbaColor(146, 56, 177),
+            8 => new RgbaColor(181, 103, 51),
+            9 => new RgbaColor(192, 41, 141),
+            10 => new RgbaColor(174, 199, 102),
+            11 => new RgbaColor(12, 138, 207),
+            12 => new RgbaColor(175, 129, 192),
+            13 => new RgbaColor(244, 177, 0),
+            14 => new RgbaColor(61, 0, 163),
+            _ => new RgbaColor(144, 202, 249), // Fallback for invalid classes.
+        };
+    }
 
     /// <summary>Builds the proxy box of one straight part.</summary>
     /// <returns>The mesh, whether the two points coincide, and whether the dimensions came from the catalog or name.</returns>
