@@ -726,7 +726,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | Type | Use |
 | --- | --- |
 | `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Reinforcements`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`, `FindReinforcement(id)`. `GetAttributeReferences(objectId)` returns the active associations by stored object ID. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
-| `ModelConnection` | A type-3, subtype-0 object with a unique active 104-byte table 6 record. `Number` is the stored component number. Access connections through `TeklaModel.Connections` or `FindConnection(id)`. |
+| `ModelConnection` | A type-3, subtype-0 object with a unique active 104-byte table 6 record. `Number` is the stored component number and `Name` is the saved label when available. Access connections through `TeklaModel.Connections` or `FindConnection(id)`. |
 | `ModelMacroComponent` | A type-4, subtype-0 object with a unique active 36-byte table 37 record, a positive component code at byte 16 and the value 896 or 897 at byte 20. Access macro components through `TeklaModel.MacroComponents` or `FindMacroComponent(id)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
 | `ModelAssembly` | Assembly, cast unit or reinforcement assembly. Includes `ParentAssemblyId`, `ParentAssembly`, `Subassemblies`, `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainObjectId`, `MainObject`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds` and `Reinforcements`. |
@@ -759,11 +759,17 @@ valid and distinct. If the list is missing or inconsistent, `SecondaryObjectIds`
 object ID. `SecondaryObjects` resolves the available objects in that order. JSON carries
 `storedSecondaryObjectCount` and the available `secondaryObjectIds`.
 
+Byte 12 of table 6 holds the connection's string-pool name reference. `NameStringId` preserves
+the positive ID and `Name` uses the complete resolved string value. JSON includes both when available.
+Component records also include the resolved `stringAttributes` and `numericAttributes` from the model.
+
 For recognized macros, the active type-4 rows in table 32 store the macro ID as the first endpoint
 and the input ID as the second.
 `InputObjectIds` contains distinct positive input IDs in file order, excluding self-references.
 `InputObjects` resolves the IDs present in the model. Native JSON includes these references in the
 optional `connections` and `macroComponents` arrays. Ownership still follows the saved object parent chain.
+IOScene elements for parts, bolts, welds and reinforcement with a decoded component owner
+share a `Component` property set with its ID, code and connection name when available.
 
 For a connection or macro component, `StoredCoordinateSystem` exposes the unique active table 3
 record keyed by the object ID. It retains the origin in model millimetres, the stored length and

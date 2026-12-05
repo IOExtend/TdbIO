@@ -18,6 +18,12 @@ public sealed class ModelConnection : ModelObject
     /// <summary>The stored component number. Negative values are preserved.</summary>
     public int Number { get; }
 
+    /// <summary>The positive string-pool identifier for the connection name, stored at byte 12 of table 6.</summary>
+    public int? NameStringId { get; internal init; }
+
+    /// <summary>The saved component name, when its string-pool entry resolves.</summary>
+    public string? Name { get; internal init; }
+
     /// <summary>The primary object identifier stored at byte 16 of the table 6 record, when positive.</summary>
     public int? PrimaryObjectId { get; internal init; }
 

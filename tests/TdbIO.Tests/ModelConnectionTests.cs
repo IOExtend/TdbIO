@@ -42,6 +42,65 @@ public sealed class ModelConnectionTests
     }
 
     [Fact]
+    public void ResolvesNamesFromTheStringPoolAndExportsSavedComponentAttributes()
+    {
+        var number = new byte[44];
+        BinaryPrimitives.WriteInt32LittleEndian(number, 70);
+        BinaryPrimitives.WriteDoubleLittleEndian(number.AsSpan(8), 18);
+        "thickness"u8.CopyTo(number.AsSpan(16));
+        var text = new byte[120];
+        BinaryPrimitives.WriteInt32LittleEndian(text, 71);
+        "label"u8.CopyTo(text.AsSpan(8));
+        "stored value"u8.CopyTo(text.AsSpan(29));
+
+        var document = Db1Document.Create(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1],
+                (4, Object(10, 3), 1, 2), (4, Object(11, 3), 1, 2),
+                (4, Object(12, 3), 1, 2), (4, Object(13, 3), 1, 2), (4, Object(20, 4), 1, 2)),
+            Db1Section(6, 104, [1],
+                (4, Connection(10, -1, nameId: 60), 1, 2), (4, Connection(11, -1, nameId: 62), 1, 2),
+                (4, Connection(12, 101, nameId: 999), 1, 2), (4, Connection(13, 101, nameId: -1), 1, 2)),
+            Db1Section(37, 36, [1], (4, Macro(20, 30_000_076, 897), 1, 2)),
+            Db1Section(38, 24, [1], (4, Attribute(110, 70, 10), 1, 2), (4, Attribute(111, 70, 20), 1, 2)),
+            Db1Section(39, 24, [1], (4, Attribute(112, 71, 10), 1, 2), (4, Attribute(113, 71, 20), 1, 2)),
+            Db1Section(48, 44, [1], (4, number, 1, 2)),
+            Db1Section(49, 120, [1], (4, text, 1, 2)),
+            Db1Section(50, 45, [1],
+                (4, StringPoolChunk(60, 61, "Custom example "u8), 1, 2),
+                (4, StringPoolChunk(61, 0, "with a chained name"u8), 1, 2),
+                (4, StringPoolChunk(62, 0, "Another custom example"u8), 1, 2))));
+
+        var model = document.ReadModel();
+        Assert.Equal("Custom example with a chained name", model.FindConnection(10)?.Name);
+        Assert.Equal("Another custom example", model.FindConnection(11)?.Name);
+        Assert.Equal(999, model.FindConnection(12)?.NameStringId);
+        Assert.Null(model.FindConnection(12)?.Name);
+        Assert.Null(model.FindConnection(13)?.NameStringId);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var connection = json.RootElement.GetProperty("connections")[0];
+        Assert.Equal(60, connection.GetProperty("nameStringId").GetInt32());
+        Assert.Equal(model.FindConnection(10)?.Name, connection.GetProperty("name").GetString());
+        Assert.False(json.RootElement.GetProperty("connections")[2].TryGetProperty("name", out _));
+        var macro = json.RootElement.GetProperty("macroComponents")[0];
+        foreach (var component in new[] { connection, macro })
+        {
+            Assert.Equal(18, component.GetProperty("numericAttributes").GetProperty("thickness").GetDouble());
+            Assert.Equal("stored value", component.GetProperty("stringAttributes").GetProperty("label").GetString());
+        }
+
+        static byte[] Attribute(int id, int definitionId, int objectId)
+        {
+            var body = new byte[24];
+            BinaryPrimitives.WriteInt32LittleEndian(body, id);
+            BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), definitionId);
+            BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(8), objectId);
+            return body;
+        }
+    }
+
+    [Fact]
     public void ReadsComponentCoordinateRecordsWithoutReconstructingMissingAxes()
     {
         var document = Db1Document.Create(Db1TablesPayload(
@@ -290,12 +349,13 @@ public sealed class ModelConnectionTests
     }
 
     private static byte[] Connection(int id, int number, int type = 3, int primary = 0, int secondary = 0,
-        int secondaryCount = 0)
+        int secondaryCount = 0, int nameId = 0)
     {
         var body = new byte[104];
         BinaryPrimitives.WriteInt32LittleEndian(body, id);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), type);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(8), number);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(12), nameId);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(16), primary);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(20), secondary);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(24), secondaryCount);

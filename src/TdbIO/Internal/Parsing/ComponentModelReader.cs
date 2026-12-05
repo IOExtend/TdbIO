@@ -1,6 +1,6 @@
 namespace TdbIO.Internal;
 
-internal sealed class ComponentModelReader(IReadOnlyList<TableSection> sections)
+internal sealed class ComponentModelReader(IReadOnlyList<TableSection> sections, IReadOnlyDictionary<int, string> stringPool)
 {
     private readonly ILookup<int, TableRow> connections =
         TableRowIndex.Create(sections, ModelConnection.TableKey, ModelConnection.RowSize);
@@ -15,11 +15,14 @@ internal sealed class ComponentModelReader(IReadOnlyList<TableSection> sections)
             Bytes.I32(connection.Body.Span, 4) == ModelConnection.TypeCode)
         {
             ReadOnlySpan<byte> joint = connection.Body.Span;
+            int nameId = Bytes.I32(joint, 12);
             int primaryId = Bytes.I32(joint, 16);
             int secondaryId = Bytes.I32(joint, 20);
             return new ModelConnection(item, phase, Bytes.I32(joint, 8), text, numbers)
             {
                 NumericAttributeOffsets = numberOffsets,
+                NameStringId = nameId > 0 ? nameId : null,
+                Name = nameId > 0 ? stringPool.GetValueOrDefault(nameId) : null,
                 PrimaryObjectId = primaryId > 0 ? primaryId : null,
                 FirstSecondaryObjectId = secondaryId > 0 ? secondaryId : null,
                 StoredSecondaryObjectCount = Bytes.I32(joint, 24),

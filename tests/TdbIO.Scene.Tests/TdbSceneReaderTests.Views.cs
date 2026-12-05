@@ -177,7 +177,7 @@ public sealed partial class TdbSceneReaderTests
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));
         var connection = new ModelConnection(new ObjectRow(Id: 9, ParentId: 9, AssemblyId: 0,
             Guid: Guid.Empty, Type: 3, Subtype: 0, ExternalType: Guid.Empty, Mask1: 0, Mask2: 0, ObjFlag: 0,
-            OwnerId: 0, PrivilegeId: 0), 1, 101, null, null);
+            OwnerId: 0, PrivilegeId: 0), 1, 101, null, null) { Name = "Example connection" };
         var group = new ModelObject(8, Guid.Empty, 4, 0, 1, 9, null);
         var macro = new ModelMacroComponent(new ObjectRow(Id: 10, ParentId: 0, AssemblyId: 0,
             Guid: Guid.Empty, Type: 4, Subtype: 0, ExternalType: Guid.Empty, Mask1: 0, Mask2: 0, ObjFlag: 0,
@@ -194,8 +194,12 @@ public sealed partial class TdbSceneReaderTests
         {
             ReferenceSegment = new(new(0, 200, 0), new(1000, 200, 0)),
         };
-        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [componentWeld, otherWeld, macroWeld],
-            [componentWeld, otherWeld, macroWeld, group, connection, macro]);
+        var directWeld = new ModelWeld(4, Guid.Empty, 13, 0, 1, 9, null, 0)
+        {
+            ReferenceSegment = new(new(0, 300, 0), new(1000, 300, 0)),
+        };
+        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [componentWeld, otherWeld, macroWeld, directWeld],
+            [componentWeld, otherWeld, macroWeld, directWeld, group, connection, macro]);
         var modelOnly = new ModelViewRow(27, "Model welds", 2000, 500, new(1, 0, 0), new(0, 0, 1),
             new(1, 0, 0), new(0, 1, 1), new(0, 0, 0), new(10000, 6000, 8000))
         {
@@ -206,8 +210,21 @@ public sealed partial class TdbSceneReaderTests
 
         var child = Assert.Single(result.Document.Elements, element => element.SourceId == "weld:1");
         var macroChild = Assert.Single(result.Document.Elements, element => element.SourceId == "weld:3");
-        Assert.Equal([child.Id, macroChild.Id], result.ViewpointHiddenElements["27"]);
+        var directChild = Assert.Single(result.Document.Elements, element => element.SourceId == "weld:4");
+        Assert.Equal([child.Id, macroChild.Id, directChild.Id], result.ViewpointHiddenElements["27"]);
         Assert.Empty(result.ViewpointHiddenElements["28"]);
+
+        var connectionProperties = Assert.Single(result.Document.PropertySets,
+            set => set.Key == "tekla:component" && child.PropertySetIds.Contains(set.Id));
+        Assert.Contains(connectionProperties.Id, directChild.PropertySetIds);
+        Assert.Equal(SceneValue.FromText("Example connection"),
+            Assert.Single(connectionProperties.Properties, property => property.Key == "tekla:component:name").Value);
+        var macroProperties = Assert.Single(result.Document.PropertySets,
+            set => set.Key == "tekla:component" && macroChild.PropertySetIds.Contains(set.Id));
+        Assert.Equal(SceneValue.FromInteger(30_000_076, "30000076"),
+            Assert.Single(macroProperties.Properties, property => property.Key == "tekla:component:code").Value);
+        var ordinary = Assert.Single(result.Document.Elements, element => element.SourceId == "weld:2");
+        Assert.DoesNotContain(result.Document.PropertySets, set => set.Key == "tekla:component" && ordinary.PropertySetIds.Contains(set.Id));
     }
 
     [Fact]

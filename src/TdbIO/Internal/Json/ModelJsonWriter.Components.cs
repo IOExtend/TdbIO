@@ -15,6 +15,8 @@ internal static partial class ModelJsonWriter
                 writer.WriteNumber("id", connection.Id);
                 writer.WriteString("guid", connection.Guid);
                 writer.WriteNumber("number", connection.Number);
+                if (connection.NameStringId is int nameId) writer.WriteNumber("nameStringId", nameId);
+                if (connection.Name is { } name) writer.WriteString("name", name);
                 if (connection.ParentId is int parentId) writer.WriteNumber("parentId", parentId);
                 if (connection.PrimaryObjectId is int primaryId) writer.WriteNumber("primaryObjectId", primaryId);
                 if (connection.FirstSecondaryObjectId is int secondaryId)
@@ -28,6 +30,7 @@ internal static partial class ModelJsonWriter
                     writer.WriteEndArray();
                 }
                 WriteComponentCoordinateSystem(writer, connection.StoredCoordinateSystem, connection.StoredCoordinateAxes);
+                WriteAttributes(writer, connection);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -48,6 +51,7 @@ internal static partial class ModelJsonWriter
                 foreach (int id in macro.InputObjectIds) writer.WriteNumberValue(id);
                 writer.WriteEndArray();
                 WriteComponentCoordinateSystem(writer, macro.StoredCoordinateSystem, macro.StoredCoordinateAxes);
+                WriteAttributes(writer, macro);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();

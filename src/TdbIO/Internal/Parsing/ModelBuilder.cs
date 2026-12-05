@@ -56,7 +56,7 @@ internal static class ModelBuilder
 
         var (remainingObjectsById, reinforcementNumbering) = ModelObjectReader.ReadRemaining(sections, objRows,
             id => assembliesById.ContainsKey(id) || partsById.ContainsKey(id) ||
-                boltsById.ContainsKey(id) || weldsById.ContainsKey(id), phases, objNumberIds, attributes);
+                boltsById.ContainsKey(id) || weldsById.ContainsKey(id), phases, objNumberIds, attributes, stringPool);
 
         ModelObject? FindObject(int id)
         {

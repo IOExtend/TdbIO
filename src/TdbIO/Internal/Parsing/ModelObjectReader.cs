@@ -5,7 +5,7 @@ internal static class ModelObjectReader
     internal static (Dictionary<int, ModelObject> Objects, Dictionary<int, ReinforcementNumberingRow> ReinforcementNumbering)
         ReadRemaining(IReadOnlyList<TableSection> sections, IReadOnlyList<ObjectRow> objectRows,
             Func<int, bool> hasSpecificObject, IReadOnlyDictionary<int, int> phases,
-            IReadOnlyDictionary<int, int> objNumberIds, ObjectAttributeReader attributes)
+            IReadOnlyDictionary<int, int> objNumberIds, ObjectAttributeReader attributes, IReadOnlyDictionary<int, string> stringPool)
     {
         var reinforcementNumbering = new Dictionary<int, ReinforcementNumberingRow>();
         foreach (var row in TableRowIndex.ReadFirstNonDeletedRows(sections, ReinforcementNumberingRow.TableKey, ReinforcementNumberingRow.ExpectedRowSize,
@@ -14,7 +14,7 @@ internal static class ModelObjectReader
             reinforcementNumbering[row.Id] = row;
         }
 
-        var components = new ComponentModelReader(sections);
+        var components = new ComponentModelReader(sections, stringPool);
         var remainingObjectsById = new Dictionary<int, ModelObject>();
         foreach (var o in objectRows)
         {

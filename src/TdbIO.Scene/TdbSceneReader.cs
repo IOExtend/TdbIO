@@ -109,6 +109,7 @@ public static partial class TdbSceneReader
         int nextMatId = 1;
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var componentPropertySets = new Dictionary<int, int>();
         var viewObjects = options.ModelViews is { Count: > 0 }
             ? new Dictionary<long, ModelObject>()
             : null;
@@ -286,6 +287,7 @@ public static partial class TdbSceneReader
             };
             scene.PropertySets.Add(partPset);
             partElement.PropertySetIds.Add(partPset.Id);
+            AddComponentProperties(partElement, part);
 
             scene.Elements.Add(partElement);
             viewObjects?.Add(partId, part);
@@ -568,6 +570,7 @@ public static partial class TdbSceneReader
                 };
                 scene.PropertySets.Add(boltPset);
                 boltElement.PropertySetIds.Add(boltPset.Id);
+                AddComponentProperties(boltElement, bolt);
 
                 scene.Elements.Add(boltElement);
                 viewObjects?.Add(boltId, bolt);
@@ -629,6 +632,7 @@ public static partial class TdbSceneReader
                 };
                 scene.PropertySets.Add(weldPset);
                 weldElement.PropertySetIds.Add(weldPset.Id);
+                AddComponentProperties(weldElement, weld);
 
                 scene.Elements.Add(weldElement);
                 viewObjects?.Add(weldId, weld);
@@ -959,7 +963,7 @@ public static partial class TdbSceneReader
                 });
             }
             scene.PropertySets.Add(properties);
-            scene.Elements.Add(new SceneElement
+            var reinforcementElement = new SceneElement
             {
                 Id = elementId,
                 ModelId = ModelId,
@@ -971,12 +975,48 @@ public static partial class TdbSceneReader
                 SourceId = item.Guid != Guid.Empty ? item.Guid.ToString("D") : $"rebar:{item.Id}",
                 IfcGuid = item.IfcGuid,
                 PropertySetIds = [properties.Id],
-            });
+            };
+            AddComponentProperties(reinforcementElement, item);
+            scene.Elements.Add(reinforcementElement);
             convertedElements++;
             viewObjects?.Add(elementId, item);
             var color = ResolveColor(item, reinforcementClass is int colorClass ? ColorForClass(colorClass) : null);
             if (color is not { A: 0 }) elementsWithGeometry++;
             return (elementId, color);
+        }
+
+        void AddComponentProperties(SceneElement element, ModelObject item)
+        {
+            if (model.FindOwningComponent(item.Id) is not { } owner) return;
+            if (!componentPropertySets.TryGetValue(owner.Id, out int propertySetId))
+            {
+                propertySetId = nextPsetId++;
+                var properties = new List<SceneProperty>
+                {
+                    new() { Name = "ID", Key = "tekla:component:id",
+                        Value = SceneValue.FromInteger(owner.Id, owner.Id.ToString(CultureInfo.InvariantCulture)) },
+                };
+                int? code = owner switch
+                {
+                    ModelConnection connection => connection.Number,
+                    ModelMacroComponent macro => macro.StoredComponentCode,
+                    _ => null,
+                };
+                if (code is int value)
+                    properties.Add(new() { Name = "Code", Key = "tekla:component:code",
+                        Value = SceneValue.FromInteger(value, value.ToString(CultureInfo.InvariantCulture)) });
+                if (owner is ModelConnection { Name: { Length: > 0 } name })
+                    properties.Add(new() { Name = "Name", Key = "tekla:component:name", Value = SceneValue.FromText(name) });
+                scene.PropertySets.Add(new ScenePropertySet
+                {
+                    Id = propertySetId,
+                    Name = "Component",
+                    Key = "tekla:component",
+                    Properties = properties,
+                });
+                componentPropertySets.Add(owner.Id, propertySetId);
+            }
+            element.PropertySetIds.Add(propertySetId);
         }
 
         void AddReinforcementMesh((long Id, RgbaColor? Color) element, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
