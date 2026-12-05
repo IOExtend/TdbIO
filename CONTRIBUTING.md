@@ -68,11 +68,42 @@ The repository ships no Tekla Structures files.
 ## Library boundaries
 
 The native reader, the decoded object model and the JSON output follow the
-Tekla Structures file model and live in the engine (`src/TdbIO`). The IFC
-output is target-format output: its sources are in `src/TdbIO/Ifc` and are
-kept apart from the native engine. The regular package keeps their
-signatures and namespaces. Keep new format operations with the reader or
-the model; the unit declared in an IFC file belongs to the IFC output.
+Tekla Structures file model and live in the engine (`src/TdbIO`). The existing IFC
+exporter and its public entry points live in `src/TdbIO/Compatibility/Ifc`.
+The regular package carries those entry points in the same assembly and
+namespaces. Keep new native operations with the reader or the model.
+The unit declared in an IFC file belongs to the IFC exporter.
+In `Internal/Parsing`, the model builder assembles the native object graph.
+`PartModelReader` resolves part records, source offsets, placement and stored section geometry.
+`ObjectAttributeReader` resolves text and numeric attribute definitions and their source
+offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved penetration spans.
+`BoltReferenceFrameReader` selects confirmed base or split-plate passages before opening geometry
+uses the corresponding endpoint faces.
+`WeldModelReader` reads weld objects, seam attributes and their shared reference text.
+`AssemblyModelReader` reads assembly records and resolves their saved numbering.
+`Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
+`AssemblyMembershipLinker` sets assembly, part, bolt, weld and reinforcement memberships.
+`ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
+`ModelObjectReader` resolves remaining native objects and stored reinforcement numbering.
+`ComponentModelReader` recognizes table 6 connections and supported table 37 macro records, and links their stored inputs.
+`ConnectionInputReader` resolves the connection objects, positioning point and secondary object list.
+`ModelCoordinateRows` shares the active origin and axis indexes across coordinate readers.
+`GridPlaneGeometryReader` resolves saved grid labels, coordinate systems and extents.
+The grid and attribute-choice readers use `TableRowIndex.ReadActiveRows` when the public
+read requires unexpected row sizes to produce a format error.
+`Db1OwnerRecordReader`, `Db1DrawingTableReader` and `Db1AttributeChoiceReader` handle the
+table layouts for the corresponding `Db1Document` methods.
+`ComponentOwnership` resolves the native parent chains used for component visibility.
+`GeometryOperationLinker` resolves the solid operands and plane operations from
+the active DB1 relationship rows.
+The model types for these entities live under `src/TdbIO/Model`. `TeklaModel`
+owns the object collections and lookup API.
+The geometry readers interpret stored geometry and placement. Table 119 is decoded
+through `PositioningRow` before placement rules interpret the stored fields.
+`Internal/Json` serializes the native model. Native object group rules evaluate against
+`ModelObject`. The scene adapter uses the native objects and their scene IDs to
+apply both saved type visibility and object group rules. The CLI locates local
+attribute files for export.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the
 public API of `TdbIO`. No engine project references an IOScene type or
@@ -83,18 +114,20 @@ The scene adapter and the legacy IFC exporter compile the same proxy profile
 dimension estimate from `src/Export`. Each exporter applies its own units.
 The native engine build excludes this presentation code.
 
-CI also runs the scene adapter tests against the native engine. This mode
-uses a separate artifact path to preserve the regular build. Tests of the
-CLI, HTML viewer and legacy IFC export run in the regular test suite.
+CI runs the engine tests and the scene adapter tests against the native
+engine. This mode uses a separate artifact path to preserve the regular
+build. Both test modes check the library API they receive. Tests of the CLI,
+HTML viewer and IFC export run in the regular suite. The CLI tests use the built tool assembly.
 
 ```sh
+dotnet test tests/TdbIO.Tests/TdbIO.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path ./artifacts/native-core-check
 dotnet test tests/TdbIO.Scene.Tests/TdbIO.Scene.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path ./artifacts/native-core-check
 ```
 
 `dotnet pack` compares the public API of both target frameworks with the
 last published release (`PackageValidationBaselineVersion`), so a change
-that breaks a consumer fails the pack. Record an intended removal in
-`src/TdbIO/CompatibilitySuppressions.xml` and name it under "Breaking" in
+that breaks a consumer fails the pack. Use a narrowly scoped APICompat
+suppression for an intended removal and document it under "Breaking" in
 `CHANGELOG.md`.
 
 ## Code conventions

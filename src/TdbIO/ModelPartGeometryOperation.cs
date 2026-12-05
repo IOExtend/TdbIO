@@ -29,14 +29,46 @@ public sealed record ModelPartGeometryOperation(RelationRow Relation, ModelPart 
         Relation.Type == 11 && Operand.ResolveRectangularCutGeometry() is { } rectangle
             ? Internal.CutPrismReader.Read(rectangle) : null;
 
+    /// <summary>Resolves a supported finite solid round tool in model millimetres.</summary>
+    /// <returns>The saved circular section and placed end centers, or null for an unsupported operation or placement.</returns>
+    public ModelRoundMemberGeometry? ResolveRoundCutGeometry() =>
+        Relation.Type == 11 ? Internal.StraightMemberFrameReader.ReadRoundCut(Operand) : null;
+
+    /// <summary>Resolves a centered catalog I-section tool with supported perpendicular end fittings.</summary>
+    /// <returns>The placed cutting section, in model millimetres, or null for an unsupported operation.</returns>
+    public ModelISectionMemberGeometry? ResolveISectionCutGeometry(ProfileCatalogDocument? profileCatalog) =>
+        Relation.Type == 11 ? Internal.StraightMemberFrameReader.ReadISectionCut(Operand, profileCatalog) : null;
+
+    /// <summary>Resolves the filled outer sweep of a supported hollow round polybeam used as a cut operand.</summary>
+    /// <returns>The sweep and its saved trimming planes in model millimetres, or null for an unsupported tool.</returns>
+    public ModelRoundPolybeamCutGeometry? ResolveRoundPolybeamCutGeometry()
+    {
+        if (Relation.Type != 11 || Operand is not { Type: 11, Subtype: 2, GeometryOperations.Count: 0 } ||
+            Operand.StoredPlaneOperationCount != Operand.PlaneOperations.Count ||
+            Operand.PlaneOperations.Any(operation => operation.IsFitting) ||
+            Operand.ResolveRoundPolybeamGeometry() is not { } sweep)
+            return null;
+        var planes = Operand.PlaneOperations.Select(operation =>
+            new ModelCutBoundaryPlane(operation.Origin, operation.Normal)).ToList().AsReadOnly();
+        return new(sweep with { Section = sweep.Section with { InnerDiameter = 0 } }, planes);
+    }
+
     /// <summary>Intersects a straight-edged contour tool with both face planes of the target plate.</summary>
     /// <param name="plate">The target plate whose face planes are intersected.</param>
     /// <returns>The tool contour and its shift before clipping to the plate perimeter, or null when the
     /// explicitly decoded tool does not cross both face planes.</returns>
-    public ModelPlateThroughCutGeometry? ResolvePlateThroughCutGeometry(ModelPlateGeometry plate)
+    public ModelPlateThroughCutGeometry? ResolvePlateThroughCutGeometry(ModelPlateGeometry plate) =>
+        ResolvePlateThroughCutGeometry(plate, null);
+
+    /// <summary>Intersects a straight-edged contour tool with both face planes of the target plate.</summary>
+    /// <param name="plate">The target plate whose face planes are intersected.</param>
+    /// <param name="profileCatalog">An optional catalog used to resolve an otherwise ambiguous numeric profile.</param>
+    /// <returns>The cut contour and its shift, or null when the tool does not cross both face planes.</returns>
+    public ModelPlateThroughCutGeometry? ResolvePlateThroughCutGeometry(ModelPlateGeometry plate,
+        ProfileCatalogDocument? profileCatalog)
     {
         ArgumentNullException.ThrowIfNull(plate);
-        return ResolveContourCutGeometry() is { Arcs.Count: 0 } cutter
+        return ResolveContourCutGeometry(profileCatalog) is { Arcs.Count: 0 } cutter
             ? Internal.PlateThroughCutReader.Read(plate, cutter)
             : null;
     }

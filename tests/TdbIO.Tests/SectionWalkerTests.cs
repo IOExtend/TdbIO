@@ -252,6 +252,33 @@ public class SectionWalkerTests
     }
 
     [Fact]
+    public void ModelTableAndIndexSearchSkipSeparatorBytesInsideAnIdMapGuid()
+    {
+        var id = Guid.Parse("dbcec066-2345-4678-9abc-def001234567");
+        int[] indexWords = [1, 1, 0, 2, 1024, 0, 0, 992, 2];
+        byte[] payload = Db1Payload([(1, id, 992)], Concat(indexWords.Select(Le32).ToArray()),
+            FirstSectionLead(), Db1Section(null, 4, [1]));
+        var document = Db1Document.Create(payload);
+
+        var table = Assert.Single(document.ReadTables());
+        Assert.Equal(payload.Length - 17, table.Offset);
+        var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
+        Assert.Equal(id, index.FirstTimeIdEntry?.Id);
+    }
+
+    [Fact]
+    public void TextOnlyModelSearchSkipsSeparatorBytesInsideAnIdMapGuid()
+    {
+        var id = Guid.Parse("dbcec066-2345-4678-9abc-def001234567");
+        byte[] payload = Db1Payload([(1, id, 0)], TextSectionBytes(ChainRows(1, 3, Ascii("One"))));
+        var document = Db1Document.Create(payload);
+
+        Assert.Single(document.ReadTextSections());
+        Assert.Empty(document.ReadDrawings());
+        Assert.Null(document.ReadTransactionIndex());
+    }
+
+    [Fact]
     public void Db1DocumentReadsItsTables()
     {
         byte[] payload = Db1TablesPayload(

@@ -13,6 +13,24 @@ public sealed class TdbSceneOptions
     /// </summary>
     public string? ModelKey { get; set; }
 
+    /// <summary>Optional saved DB1 model views to convert into named scene viewpoints.</summary>
+    public IReadOnlyList<ModelViewRow>? ModelViews { get; set; }
+
+    /// <summary>Optional object group documents keyed by their exact saved model view filter name.</summary>
+    public IReadOnlyDictionary<string, ObjectGroupDocument>? ModelViewFilters { get; set; }
+
+    /// <summary>Optional single object representation applied to the entire converted model.</summary>
+    public ObjectRepresentationDocument? ObjectRepresentation { get; set; }
+
+    /// <summary>Optional named object groups used by the model-wide object representation.</summary>
+    public IReadOnlyDictionary<string, ObjectGroupDocument>? RepresentationGroups { get; set; }
+
+    /// <summary>Optional saved DB1 grid planes whose plan axes are included in the scene.</summary>
+    public IReadOnlyList<GridPlaneGeometry>? GridPlanes { get; set; }
+
+    /// <summary>Displays visible model parts at 50% opacity so their reinforcement is visible. Default is false.</summary>
+    public bool TransparentParts { get; set; }
+
     /// <summary>
     /// Whether to include bolt groups in the scene hierarchy. Default is true.
     /// </summary>
@@ -24,7 +42,7 @@ public sealed class TdbSceneOptions
     public bool IncludeWelds { get; set; } = true;
 
     /// <summary>
-    /// Whether to generate supported scene geometry, including bolt passage lines. Default is true.
+    /// Whether to generate supported scene geometry, including bolt passage lines and weld reference segments. Default is true.
     /// </summary>
     public bool GenerateGeometry { get; set; } = true;
 

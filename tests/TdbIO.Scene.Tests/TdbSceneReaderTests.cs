@@ -22,12 +22,110 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(4, result.ElementsWithGeometry);
         Assert.DoesNotContain(result.Document.Instances, i => i.ElementId == unresolved.Id);
         Assert.Equal(SceneTopology.Lines, lines.Topology);
+        Assert.Equal(new RgbaColor(0, 0, 255), instance.Color);
         Assert.Empty(lines.Indices);
         Assert.Equal(
             [new(0.2, 0.04, -0.01), new(0.2, 0.04, -0.02), new(0.2, 0.04, -0.04), new(0.2, 0.04, -0.05),
                 new(0.3, 0.06, -0.01), new(0.3, 0.06, -0.02), new(0.3, 0.06, -0.04), new(0.3, 0.06, -0.05)],
             lines.Vertices);
         Assert.Empty(result.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(67890, -1, 224, 42, 77)]
+    [InlineData(-1, 5, -1, 42, 128)]
+    [InlineData(67890, 5, 224, 224, 128)]
+    public void AppliesSavedOpacityAndColorInTeklaRuleOrder(int colorCode, int visibility, int red,
+        byte expectedRed, byte expectedAlpha)
+    {
+        var representation = ReadRepresentation(colorCode, visibility, red, 3);
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(), new() { ObjectRepresentation = representation });
+
+        var partColor = new RgbaColor(expectedRed, 18, 128, expectedAlpha);
+        Assert.All(result.Document.Materials, material => Assert.Equal(partColor, material.Color));
+        var bolt = Assert.Single(result.Document.Elements, element => element.SourceId == "bolt:201");
+        var instance = Assert.Single(result.Document.Instances, instance => instance.ElementId == bolt.Id);
+        Assert.Equal(partColor, instance.Color);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(60, true)]
+    public void HiddenRepresentationKeepsElementsWithoutDrawableGeometryEvenWithTransparentParts(int color, bool warning)
+    {
+        var representation = ReadRepresentation(color, 0, -1, 10);
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(), new()
+        {
+            ObjectRepresentation = representation,
+            TransparentParts = true,
+        });
+
+        Assert.Contains(result.Document.Elements, element => element.Category == "Part");
+        Assert.Contains(result.Document.Elements, element => element.SourceId == "bolt:201");
+        Assert.Empty(result.Document.Instances);
+        Assert.Empty(result.Document.Geometries);
+        Assert.Equal(0, result.ElementsWithGeometry);
+        Assert.Equal(warning, result.Diagnostics.Any(d => d.Code == "representation-unsupported"));
+    }
+
+    [Theory]
+    [InlineData(60, -1, null)]
+    [InlineData(-1, 224, "PROPERTY")]
+    public void UnsupportedColorKeepsTheDefaultColorAndAppliesTheSavedOpacity(int colorCode, int red, string? attribute)
+    {
+        var model = CreateModelWithBoltPassages();
+        var baseline = TdbSceneReader.Read(model);
+        var representation = ReadRepresentation(colorCode, 3, red, 10, attribute);
+        var result = TdbSceneReader.Read(model, new() { ObjectRepresentation = representation });
+
+        Assert.Equal(baseline.Document.Materials.Select(material => material.Color with { A = 77 }),
+            result.Document.Materials.Select(material => material.Color));
+        var bolt = Assert.Single(result.Document.Elements, element => element.SourceId == "bolt:201");
+        var instance = Assert.Single(result.Document.Instances, item => item.ElementId == bolt.Id);
+        Assert.Equal(new RgbaColor(0, 0, 255, 77), instance.Color);
+        Assert.Equal("representation-unsupported", Assert.Single(result.Diagnostics).Code);
+    }
+
+    private static ObjectRepresentationDocument ReadRepresentation(int color, int visibility, int red, int lowerVisibility,
+        string? attribute = null)
+    {
+        string text = FormattableString.Invariant($$"""
+            REPRESENTATIONS
+            {
+            Version= 1.04
+            Count= 2
+            {{Row(color, visibility, red, attribute)}}
+            {{Row(12345, lowerVisibility, 42)}}
+            }
+            """);
+        return ObjectRepresentationDocument.Create(Encoding.ASCII.GetBytes(text), null);
+
+        static string Row(int color, int visibility, int red, string? attribute = null) => FormattableString.Invariant($$"""
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            All
+            {{color}}
+            {{visibility}}
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            {{attribute ?? "(SETTING NOT DEFINED)"}}
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            {{red}}
+            {{(red == -1 ? -1 : 18)}}
+            {{(red == -1 ? -1 : 128)}}
+            }
+            """);
     }
 
     [Theory]
@@ -46,20 +144,51 @@ public sealed partial class TdbSceneReaderTests
         Assert.DoesNotContain(result.Document.Geometries, g => g.Topology == SceneTopology.Lines);
     }
 
-    private static TeklaModel CreateModelWithBoltPassages()
+    [Theory]
+    [InlineData(false, 4)]
+    [InlineData(true, 2)]
+    public void DrawsBlueRoundHoleRimsAtBothConfirmedFaces(bool upperSlotted, int rimsPerEnd)
+    {
+        const int axisVertices = 8;
+        const int rimVertices = 48;
+        var result = TdbSceneReader.Read(CreateModelWithBoltPassages(includeRoundDiameter: true, upperSlotted));
+        var element = Assert.Single(result.Document.Elements, e => e.SourceId == "bolt:201");
+        var instance = Assert.Single(result.Document.Instances, i => i.ElementId == element.Id);
+        var geometry = Assert.Single(result.Document.Geometries, g => g.Id == instance.GeometryId);
+        int firstPassage = upperSlotted ? 2 : 0;
+
+        Assert.Equal(SceneTopology.Lines, geometry.Topology);
+        Assert.Equal(new RgbaColor(0, 0, 255), instance.Color);
+        Assert.Equal(axisVertices + 2 * rimsPerEnd * rimVertices, geometry.Vertices.Count);
+        CheckRim(firstPassage, axisVertices);
+        CheckRim(firstPassage + 1, axisVertices + rimsPerEnd * rimVertices);
+
+        void CheckRim(int endpoint, int firstVertex)
+        {
+            var center = geometry.Vertices[endpoint];
+            var first = geometry.Vertices[firstVertex];
+            Assert.Equal(center.X + 0.009, first.X, 12);
+            Assert.Equal(center.Y, first.Y, 12);
+            Assert.All(geometry.Vertices.Skip(firstVertex).Take(rimVertices), point => Assert.Equal(center.Z, point.Z, 12));
+            Assert.Equal(first, geometry.Vertices[firstVertex + rimVertices - 1]);
+        }
+    }
+
+    private static TeklaModel CreateModelWithBoltPassages(bool includeRoundDiameter = false, bool upperSlotted = false)
     {
         var upper = Plate(101, -20, -10);
         var lower = Plate(102, -50, -40);
         var proxy = Part(103);
         var holes = new[]
         {
-            new ModelBoltHole(1, upper.Id, upper, -10, 0, 0, 0, 0),
+            new ModelBoltHole(1, upper.Id, upper, -10, 0, 0, 0, 0) { LongHoleType = upperSlotted ? 1 : 0 },
             new ModelBoltHole(2, upper.Id, upper, -20, -10, 0, 0, 0),
             new ModelBoltHole(3, lower.Id, lower, -40, 0, 0, 0, 0),
             new ModelBoltHole(4, lower.Id, lower, -50, -10, 0, 0, 0),
         };
         var bolt = new ModelBolt(201, Guid.Empty, 9, 0, 1, null, null, new(1, 0, 0, 0), new(2, 1000, 0, 0), holes, [])
         {
+            StoredAttributes = includeRoundDiameter ? new BoltAttrRow(201, 3, "", "", "", 16) { HoleTolerance = 2 } : null,
             StoredPositioning = default(PositioningRow),
             StoredPointList = new ModelBoltPointList(31, [new(new(200, 40, 0), 0), new(new(300, 60, 0), 0), new(new(700, 0, 0), 0)]),
             Penetrations =
@@ -393,8 +522,60 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
-    [Fact]
-    public void AppliesAdjacentStraightPlCutsToACatalogISection()
+    [Theory]
+    [InlineData(0, null, false)]
+    [InlineData(10, null, false)]
+    [InlineData(10, 25d, false)]
+    [InlineData(10, -2d, false)]
+    [InlineData(10, 12d, false)]
+    [InlineData(10, 12d, true)]
+    public void RespectsTheCatalogISectionShapeAndItsFittedEnds(double rootRadius, double? endFitting, bool tilted)
+    {
+        const string name = "SECTION";
+        double flangeArea = 2 * 100 * 10;
+        double webArea = (200 - 2 * 10) * 6;
+        double nominalArea = flangeArea + webArea + 4 * rootRadius * rootRadius * (1 - Math.PI / 4);
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(name))],
+            [Synthetic.CatalogProperty(7, 2, 200), Synthetic.CatalogProperty(7, 3, 100), Synthetic.CatalogProperty(7, 4, 6),
+             Synthetic.CatalogProperty(7, 5, 10), Synthetic.CatalogProperty(7, 6, rootRadius),
+             Synthetic.CatalogProperty(7, 7, nominalArea)],
+            [Synthetic.CatalogDefinition(name)])));
+        var options = new TdbSceneOptions { ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) };
+        ModelVector3D[] lower = [new(0, 0, 0), new(400, 0, 0), new(400, 400, 0), new(0, 400, 0)];
+        var axis = Rotate(new(0, 0, 1));
+        var plate = new ModelPlateGeometry(20, axis, lower.Select(Rotate).ToArray(),
+            lower.Select(point => Rotate(point with { Z = 20 })).ToArray());
+        var model = SinglePartModel("PL20", null, null, type: 2, plate: plate);
+        var start = Rotate(new(200, 200, -40));
+        var end = Rotate(new(200, 200, 30));
+        var toolModel = SinglePartModel(name, new(1, start.X, start.Y, start.Z), new(2, end.X, end.Y, end.Z),
+            type: 11, frame: new(start, new(7, axis, new(1, 0, 0))), defaultPosition: true);
+        if (endFitting is double height) SetPlaneOperations(toolModel, (9, Rotate(new(200, 200, height)), axis));
+        var tool = Assert.Single(toolModel.Parts);
+        tool.StoredPlaneOperationCount = tool.PlaneOperations.Count;
+        var host = Assert.Single(model.Parts);
+        var operation = new ModelPartGeometryOperation(new(100, 11, host.Id, tool.Id, "", 0), tool);
+        host.GeometryOperations = [operation];
+
+        var placed = Assert.IsType<ModelISectionMemberGeometry>(operation.ResolveISectionCutGeometry(options.ProfileCatalog));
+        Assert.Equal(Rotate(new(200, 200, endFitting ?? 30)).Z, placed.EndCenter.Z, 10);
+        var mesh = Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries);
+        double renderedRootArea = 4 * rootRadius * rootRadius * (1 - 9 * Math.Sin(Math.PI / 36));
+        double cutVolume = (flangeArea + webArea + renderedRootArea) * Math.Clamp(endFitting ?? 30, 0, 20) / 1e9;
+        Assert.Equal(0.0032 - cutVolume, ClosedVolume(mesh, new(axis.X, axis.Y, axis.Z)), 10);
+        tool.StoredPlaneOperationCount++;
+        Assert.Null(operation.ResolveISectionCutGeometry(options.ProfileCatalog));
+
+        ModelVector3D Rotate(ModelVector3D point) => tilted
+            ? new(point.X, 0.8 * point.Y - 0.6 * point.Z, 0.6 * point.Y + 0.8 * point.Z)
+            : point;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AppliesAdjacentFinitePlCutsToACatalogISection(bool contour)
     {
         const string name = "SECTION";
         using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
@@ -408,13 +589,28 @@ public sealed partial class TdbSceneReaderTests
         double original = ClosedVolume(Assert.Single(TdbSceneReader.Read(model, options).Document.Geometries));
         Assert.Single(model.Parts).GeometryOperations =
         [
-            StraightPlCutter(1, 800, 95, 110, 0, new(65, 40), new(0, 0, -32.5, 20)),
-            StraightPlCutter(2, 800, 95, 110, 0, new(65, 40), new(0, 0, 32.5, 20)),
+            Tool(1, -32.5),
+            Tool(2, 32.5),
         ];
 
         var result = TdbSceneReader.Read(model, options);
         Assert.Equal(1, result.CatalogISectionCount);
         Assert.Equal(original - 40 * 5 * 100 / 1e9, ClosedVolume(Assert.Single(result.Document.Geometries)), 10);
+
+        ModelPartGeometryOperation Tool(int id, double z)
+        {
+            if (!contour)
+                return StraightPlCutter(id, 800, 95, 110, 0, new(65, 40), new(0, 0, z, 20));
+
+            ModelVector3D[] near =
+            [
+                new(800, 95, z - 32.5), new(840, 95, z - 32.5),
+                new(840, 95, z + 32.5), new(800, 95, z + 32.5),
+            ];
+            var plate = new ModelPlateGeometry(15, new(0, 1, 0), near, near.Select(p => p with { Y = 110 }).ToArray());
+            var tool = SinglePartModel("PL15", null, null, plate: plate, type: 11, subtypeOverride: 1);
+            return new(new(id, 11, 0, 0, "", 0), Assert.Single(tool.Parts));
+        }
     }
 
     [Theory]
@@ -644,11 +840,30 @@ public sealed partial class TdbSceneReaderTests
         var bar = Assert.Single(result.Document.Elements, element => element.Category == "Reinforcement");
         Assert.Contains(result.Document.Elements, element => element.Id == bar.ParentId && element.Category == "Part");
         var mesh = Assert.Single(result.Document.Geometries);
-        Assert.Equal(bar.Id, Assert.Single(result.Document.Instances).ElementId);
+        var instance = Assert.Single(result.Document.Instances);
+        Assert.Equal(bar.Id, instance.ElementId);
+        Assert.Equal(new IOScene.RgbaColor(231, 83, 92), instance.Color);
         Assert.Equal(0, mesh.Vertices.Min(v => v.X), 12);
         Assert.Equal(2, mesh.Vertices.Max(v => v.X), 12);
         Assert.Equal(36 * Math.Sin(Math.Tau / 72) * 0.01 * 0.01,
             AssertClosedAndMeasureCap(mesh, Vector3d.UnitX), 12);
+    }
+
+    [Fact]
+    public void NestsReinforcementUnderItsSavedAssemblyWhenItHasNoHost()
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(inAssembly: true));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(db1)).ReadModel();
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ReinforcementCatalog = ReinforcementCatalog.Read(catalog) });
+
+        var assembly = Assert.Single(result.Document.Elements, element => element.Category == "Assembly");
+        var bar = Assert.Single(result.Document.Elements, element => element.Category == "Reinforcement");
+        Assert.Equal(assembly.Id, bar.ParentId);
+        Assert.Equal(bar.Id, Assert.Single(result.Document.Instances).ElementId);
+        var properties = Assert.Single(result.Document.PropertySets, set => set.Id == Assert.Single(bar.PropertySetIds));
+        var membership = Assert.Single(properties.Properties, property => property.Key == "tekla:reinforcement:assembly");
+        Assert.Equal(SceneValue.FromText(assembly.Name), membership.Value);
     }
 
     [Fact]
@@ -670,10 +885,30 @@ public sealed partial class TdbSceneReaderTests
         {
             Assert.Equal(bar.Id, instance.ElementId);
             Assert.Equal(mesh.Id, instance.GeometryId);
+            Assert.Equal(new IOScene.RgbaColor(231, 83, 92), instance.Color);
         });
         var translations = result.Document.Instances.Select(i => Assert.IsType<Transform3d>(i.Transform).Translation).ToArray();
         Assert.Equal([0, -0.2, -0.4, -0.6], translations.Select(p => Math.Round(p.X, 12)));
         Assert.All(translations, p => Assert.Equal(new Vector3d(p.X, 0, 0), p));
+    }
+
+    [Fact]
+    public void PlacesBothBarsOfACenteredPairAtTheirSavedStations()
+    {
+        using var db1 = new MemoryStream(Synthetic.StraightReinforcementGroupDb1(2, [2],
+            localZStations: (37.5, -37.5)));
+        using var catalog = new MemoryStream("TEST GRADE SIZE U 16 20"u8.ToArray());
+        var file = Assert.IsType<Db1Document>(TdbFile.Open(db1));
+        var result = TdbSceneReader.Read(file.ReadModel(), new TdbSceneOptions
+        {
+            ReinforcementCatalog = ReinforcementCatalog.Read(catalog),
+        });
+
+        Assert.Equal(1, result.StraightReinforcementGroupCount);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.All(result.Document.Instances, instance => Assert.Equal(mesh.Id, instance.GeometryId));
+        Assert.Equal([new Vector3d(0, 0, 0.0375), new Vector3d(0, 0, -0.0375)],
+            result.Document.Instances.Select(i => Assert.IsType<Transform3d>(i.Transform).Translation));
     }
 
     [Fact]
@@ -1227,6 +1462,50 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void ClosesARoundNotchAcrossAnObliqueFittedEnd()
+    {
+        var (pitchSin, pitchCos) = Math.SinCos(0.0324);
+        var (yawSin, yawCos) = Math.SinCos(0.262);
+        var (rollSin, rollCos) = Math.SinCos(0.357343);
+        ModelVector3D start = Point(0, 0, 0);
+        ModelVector3D end = Point(0, 0, 1800);
+        var axis = Rotate(0, 0, 1);
+        var model = SinglePartModel("D30", Coordinate(1, start), Coordinate(2, end),
+            type: 2, frame: new ModelPartFrame(start, new(3, axis, Rotate(1, 0, 0))),
+            placement: new(0, 0), roundSection: new(30, 0));
+        double normalLength = double.Hypot(1, 0.35942);
+        SetPlaneOperations(model, (9, end, Rotate(0, 0.35942 / normalLength, 1 / normalLength)));
+        var capNormal = new Vector3d(-axis.X, -axis.Y, -axis.Z);
+        double stockVolume = ClosedVolume(Assert.Single(TdbSceneReader.Read(model).Document.Geometries), capNormal);
+
+        var toolStart = Point(-54, 8.98108, 1879.9658);
+        var toolEnd = Point(54, 8.98108, 1879.9658);
+        var tool = Assert.Single(SinglePartModel("D160", Coordinate(4, toolStart), Coordinate(5, toolEnd), type: 11, id: 102,
+            frame: new ModelPartFrame(toolStart, new(6, Rotate(1, 0, 0), Rotate(0, -rollCos, rollSin))),
+            roundSection: new(160, 0), defaultPosition: true).Parts);
+        var part = Assert.Single(model.Parts);
+        part.GeometryOperations = [new(new(7, 11, part.Id, tool.Id, "", 0), tool)];
+        var cut = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        AssertClosedAndMeasureCap(cut, capNormal);
+        Assert.Equal(110.684, (stockVolume - MeasureVolume(cut)) * 1e9, 2);
+
+        ModelVector3D Rotate(double x, double y, double z)
+        {
+            double across = y * pitchCos - z * pitchSin;
+            return new(x * yawCos - across * yawSin, x * yawSin + across * yawCos, y * pitchSin + z * pitchCos);
+        }
+
+        ModelVector3D Point(double x, double y, double z)
+        {
+            var rotated = Rotate(x, y, z);
+            return new(rotated.X + 1200, rotated.Y - 900, rotated.Z + 8300);
+        }
+
+        static ModelPoint Coordinate(int id, ModelVector3D position) => new(id, position.X, position.Y, position.Z);
+    }
+
+    [Fact]
     public void RejectsRoundFittingsThatCrossBetweenMeshSamples()
     {
         var model = RoundPartWithEndFittings(60);
@@ -1275,6 +1554,59 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(0.06, mesh.Vertices.Max(p => p.X), 12);
         Assert.Equal(0.08, mesh.Vertices.Max(p => p.Y), 12);
         Assert.Equal(0.0048, AssertClosedAndMeasureCap(mesh, new(0, 0, 1)), 12);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(-1, 0)]
+    [InlineData(1, 0.2)]
+    public void CutsTheCircularBoundaryAtTheStoredPlaneOnBothFaces(int sweepSign, double slope)
+    {
+        const double thickness = 100;
+        var model = SinglePartModel("PL100", null, null, plate: SectorPlate(thickness, sweepSign));
+        double length = double.Hypot(1, slope);
+        SetPlaneOperations(model, (12, new(600, 0, 0), new(1 / length, 0, slope / length)));
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        AssertClosedAndMeasureCap(mesh, new(0, 0, 1));
+        foreach (double z in new[] { 0d, thickness * 0.001 })
+        {
+            double x = 0.6 - slope * z, y = Math.Sqrt(1 - x * x);
+            Assert.Contains(mesh.Vertices, vertex => Math.Abs(vertex.Z - z) <= 1e-9 &&
+                Math.Abs(vertex.X - x) <= 1e-9 && Math.Abs(vertex.Y - y) <= 1e-9);
+        }
+        Assert.All(mesh.Vertices, vertex => Assert.True(vertex.X + slope * vertex.Z <= 0.6 + 1e-9));
+    }
+
+    [Fact]
+    public void ClipsAShortSecantBetweenTwoRegularArcSamples()
+    {
+        const double angle = Math.PI / 100, halfSpan = 0.004;
+        var (sin, cos) = Math.SinCos(angle);
+        double distance = 1000 * Math.Cos(halfSpan);
+        var model = SinglePartModel("PL100", null, null, plate: SectorPlate(100, 1));
+        SetPlaneOperations(model, (12, new(distance * cos, distance * sin, 0), new(cos, sin, 0)));
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+
+        AssertClosedAndMeasureCap(mesh, new(0, 0, 1));
+        foreach (double crossing in new[] { angle - halfSpan, angle + halfSpan })
+        {
+            var (entryY, entryX) = Math.SinCos(crossing);
+            Assert.Contains(mesh.Vertices, vertex => Math.Abs(vertex.Z - 0.1) <= 1e-9 &&
+                Math.Abs(vertex.X - entryX) <= 1e-9 && Math.Abs(vertex.Y - entryY) <= 1e-9);
+        }
+        Assert.All(mesh.Vertices, vertex => Assert.True(vertex.X * cos + vertex.Y * sin <= distance * 0.001 + 1e-9));
+    }
+
+    private static ModelPlateGeometry SectorPlate(double thickness, int sweepSign)
+    {
+        ModelVector3D[] boundary = [default, new(1000, 0, 0), new(0, 1000, 0)];
+        if (sweepSign < 0)
+            Array.Reverse(boundary, 1, 2);
+        return new(thickness, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = thickness }).ToArray(),
+            [new(1, new(0, 0, thickness / 2), 1000, sweepSign * Math.PI / 2)]);
     }
 
     [Theory]
@@ -1600,7 +1932,7 @@ public sealed partial class TdbSceneReaderTests
     [InlineData(0, 20, -4, 9, false, 2900)]
     [InlineData(-5, 10, -4, 9, false, 3050)]
     [InlineData(-15, 0, -4, 9, false, 3200)]
-    [InlineData(10, 20, -4, 4, false, 3200)]
+    [InlineData(10, 20, -4, 5, false, 3200)]
     [InlineData(10, 20, -4, 9, true, 2900)]
     public void ClipsEdgeNotchesAndUnionsOverlappingThroughCuts(int left, int right, int bottom, int top,
         bool overlap, int remainingArea)
@@ -1841,6 +2173,32 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(false, false, 40, 70, 0.04)]
+    [InlineData(true, true, 40, 70, 0.04)]
+    [InlineData(true, false, 40, 70, 0.03808)]
+    [InlineData(true, false, -10, 120, 0.0336)]
+    public void AppliesANumericOpeningToAContourSlab(bool useCatalog, bool collision, double bottom, double top,
+        double volume)
+    {
+        ModelVector3D[] lower = [new(0, -200, 0), new(1000, -200, 0), new(1000, 200, 0), new(0, 200, 0)];
+        var host = new ModelPlateGeometry(100, new(0, 0, 1), lower,
+            lower.Select(p => p with { Z = 100 }).ToArray());
+        var slab = SinglePartModel("PL100", null, null, plate: host);
+        var tool = RectangularPrismWithCut(200, 600, 80, bottom, top, numeric: true, back: -80);
+        string profile = tool.Parts[0].GeometryOperations[0].Operand.Profile;
+        slab.Parts[0].GeometryOperations = tool.Parts[0].GeometryOperations;
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            collision ? [Synthetic.CatalogName(7, Synthetic.Ascii(profile))] : [])));
+        var options = new TdbSceneOptions
+        {
+            ProfileCatalog = useCatalog ? Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) : null,
+        };
+
+        var mesh = Assert.Single(TdbSceneReader.Read(slab, options).Document.Geometries);
+        Assert.Equal(volume, ClosedVolume(mesh), 11);
+    }
+
+    [Theory]
     [InlineData(40, 70, 0.0352)]
     [InlineData(60, 90, 0.0344)]
     public void SubtractsTheUnionOfHorizontalToolsAtTheirOwnDepths(double secondBottom, double secondTop, double volume)
@@ -1921,6 +2279,34 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(40, 0, true)]
+    [InlineData(0, 140, false)]
+    public void CutsABentRoundChannelThroughTheSideAndRespectsTheOtherEnd(double bottom, double offset, bool applies)
+    {
+        ModelVector3D[] outline = [new(-150, -150, 0), new(150, -150, 0), new(150, 150, 0), new(-150, 150, 0)];
+        var panel = new ModelPlateGeometry(600, new(0, 0, 1), outline,
+            outline.Select(point => point with { Z = 600 }).ToArray());
+        var model = SinglePartModel("PL600", null, null, type: 2, plate: panel);
+        var part = Assert.Single(model.Parts);
+        var path = new ModelPolybeamPath([new(-100, offset, bottom), new(-100, offset, 200),
+            new(0, offset, 300), new(250, offset, 300)], new(1, new(0, offset, 200), new(0, 1, 0), 100, Math.PI / 2));
+        var cutter = SinglePartModel("O40-3", null, null, type: 11, roundSection: new(40, 34), polybeamPath: path,
+            id: 102).Parts[0];
+        var plane = new ModelObject(107, Guid.Empty, 12, 0, 1, null, null);
+        cutter.PlaneOperations = [new(new(2, 12, cutter.Id, plane.Id, "", 0), cutter, plane,
+            new(107, 1, 150, 0, 0, 0), default, new(1, 0, 0))];
+        cutter.StoredPlaneOperationCount = 1;
+        part.GeometryOperations = [new(new(1, 11, part.Id, cutter.Id, "", 0), cutter)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double area = 8 * 20 * 20 * Math.Sin(Math.Tau / 16);
+        double cutVolume = area * (200 - bottom + 150 + 8 * 100 * Math.Sin(Math.PI / 16)) / 1e9;
+
+        Assert.Equal(0.054 - (applies ? cutVolume : 0), ClosedVolume(mesh), 10);
+    }
+
+    [Theory]
     [InlineData(200, 50, 20, 650, true, 2)]
     [InlineData(-200, 50, 20, 650, true, 2)]
     [InlineData(200.00005, 50, 20, 650, true, 2)]
@@ -1966,23 +2352,57 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
-    public void AppliesAShallowLayerAfterAThroughCutOnAPlate()
+    public void PreservesDisjointTaperedPocketsOnAClippedFace()
+    {
+        var frame = new ModelPartFrame(default, new(9, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("120*300", new(1, 0, 0, 0), new(2, 3400, 0, 0),
+            type: 2, frame: frame, rectangularSection: new(120, 300), rectangularPlacement: new(0, 0, 60, 0));
+        SetPlaneOperations(model, (12, new(26, 0, 0), new(-0.8, 0, 0.6)),
+            (12, new(3290, 0, 0), new(0.6, 0, 0.8)));
+        double solidVolume = ClosedVolume(Assert.Single(TdbSceneReader.Read(model).Document.Geometries));
+        var part = Assert.Single(model.Parts);
+        const int pockets = 17;
+        part.GeometryOperations = Enumerable.Range(0, pockets).Select(index =>
+        {
+            double x = 200 + 160 * index;
+            var toolFrame = new ModelPartFrame(new(x, 130, 54), new(7, new(0, 1, 0), new(0, 0, 1)));
+            var tool = SinglePartModel("PRMD16*22-26*30", new(1, x, 130, 54), new(2, x, 150, 54),
+                type: 11, frame: toolFrame, taperedSection: new(new(16, 22), new(26, 30)),
+                defaultPosition: true).Parts[0];
+            return new ModelPartGeometryOperation(new(index + 1, 11, 0, 0, "", 0), tool);
+        }).ToArray();
+
+        double pocketVolume = 20d * (2 * 16 * 22 + 16 * 30 + 26 * 22 + 2 * 26 * 30) / 6 / 1e9;
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(solidVolume - pockets * pocketVolume, ClosedVolume(mesh), 12);
+    }
+
+    [Theory]
+    [InlineData(70, 120, false, false, 0.0364)]
+    [InlineData(-20, 30, false, false, 0.0364)]
+    [InlineData(70, 120, true, false, 0.0296)]
+    [InlineData(70, 120, true, true, 0.0296)]
+    public void AppliesAShallowContourCutOnAPlate(int bottom, int top, bool throughCut, bool polygonal, double volume)
     {
         ModelVector3D[] lower = [new(0, -200, 0), new(1000, -200, 0), new(1000, 200, 0), new(0, 200, 0)];
         var plate = new ModelPlateGeometry(100, new(0, 0, 1), lower,
             lower.Select(p => p with { Z = 100 }).ToArray());
         var first = RectangularPrismWithCut(200, 600, 0, -10, 110, numeric: false);
-        var second = RectangularPrismWithCut(400, 800, 100, 70, 120, numeric: false);
-        var model = PlateWithCuts(plate, first.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!,
-            second.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!);
+        var second = RectangularPrismWithCut(400, 800, 100, bottom, top, numeric: false);
+        var shallowGeometry = second.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!;
+        var model = throughCut
+            ? PlateWithCuts(plate, first.Parts[0].GeometryOperations[0].Operand.CenteredPlateGeometry!, shallowGeometry)
+            : PlateWithCuts(plate, shallowGeometry);
         var part = model.Parts[0];
-        var shallow = part.GeometryOperations[1];
-        var polygonalOperand = SinglePartModel("BL50", null, null, type: 11,
-            plate: shallow.Operand.CenteredPlateGeometry).Parts[0];
-        part.GeometryOperations = [part.GeometryOperations[0], shallow with { Operand = polygonalOperand }];
+        if (polygonal)
+        {
+            var shallow = part.GeometryOperations[1];
+            var operand = SinglePartModel("BL50", null, null, type: 11, plate: shallowGeometry).Parts[0];
+            part.GeometryOperations = [part.GeometryOperations[0], shallow with { Operand = operand }];
+        }
         var result = TdbSceneReader.Read(model);
         Assert.Equal(1, result.CenteredPlateCount);
-        Assert.Equal(0.0296, ClosedVolume(Assert.Single(result.Document.Geometries)), 12);
+        Assert.Equal(volume, ClosedVolume(Assert.Single(result.Document.Geometries)), 12);
     }
 
     [Fact]
@@ -2012,6 +2432,23 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void SubtractsOverlappingSideAndLayerCutsFromTheSamePanel()
+    {
+        var model = RectangularPrismWithCut(825, 1100, 75, 10, 80, numeric: false);
+        var part = model.Parts[0];
+        part.GeometryOperations = [.. part.GeometryOperations,
+            VerticalCut(2, 510, 980, -2, 52, 250),
+            VerticalCut(3, 510.004, 980.004, 0, 52, 250)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double verticalVolume = 470.004 * 52 * 400;
+        double horizontalVolume = 175 * 275 * 70;
+        double overlapVolume = 155.004 * 275 * 42;
+        Assert.Equal((1000 * 400 * 100 - verticalVolume - horizontalVolume + overlapVolume) / 1e9,
+            ClosedVolume(mesh), 10);
+    }
+
+    [Fact]
     public void IncludesTheNarrowRemainderOfAnOverlappingVerticalCut()
     {
         var model = RectangularPrismWithCut(300, 750, 0, 50, 80, numeric: false);
@@ -2021,6 +2458,26 @@ public sealed partial class TdbSceneReaderTests
         ];
         var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
         Assert.Equal(0.035199952, ClosedVolume(mesh), 10);
+    }
+
+    [Theory]
+    [InlineData(0.00012, 0.4)]
+    [InlineData(0.002, 1.0)]
+    public void ClipsDetachedNearCoincidentPlateEdgesWithoutDiscardingWiderPieces(double edgeShift, double maxX)
+    {
+        var host = TestPlate([new(0, 0, 0), new(1000, 0, 0), new(1000, 100, 0), new(0, 100, 0)]);
+        var model = SinglePartModel("PL5", null, null, plate: host);
+        ModelVector3D[] bottom =
+        [
+            new(400, -edgeShift, -2), new(1200, edgeShift, -2), new(1200, 120, -2), new(400, 120, -2),
+        ];
+        var tool = new ModelPlateGeometry(10, new(0, 0, 1), bottom, bottom.Select(p => p with { Z = 8 }).ToArray());
+        var operand = SinglePartModel("BL10", null, null, type: 11, plate: tool).Parts[0];
+        model.Parts[0].GeometryOperations = [new(new(1, 11, 0, 0, "", 0), operand)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.Equal(maxX, mesh.Vertices.Max(p => p.X), 10);
+        Assert.True(AssertClosedAndMeasureCap(mesh, Vector3d.UnitZ) >= 0.04);
     }
 
     private static ModelPartGeometryOperation VerticalCut(int id, double left, double right, double low, double high,
@@ -2052,9 +2509,31 @@ public sealed partial class TdbSceneReaderTests
         return model;
     }
 
+    [Fact]
+    public void SubtractsOnlyTheSavedDepthOfAFiniteRoundTool()
+    {
+        var frame = new ModelPartFrame(default, new(1, new(1, 0, 0), new(0, 0, 1)));
+        var model = SinglePartModel("100*400", new(1, 0, 0, 0), new(2, 1000, 0, 0),
+            type: 2, frame: frame, rectangularSection: new(100, 400), rectangularPlacement: new(0, 0, 50, 0));
+        double stockVolume = ClosedVolume(Assert.Single(TdbSceneReader.Read(model).Document.Geometries));
+        var toolFrame = new ModelPartFrame(new(500, 0, 30), new(2, new(0, 0, 1), new(0, 1, 0)));
+        var operand = SinglePartModel("D30", new(3, 500, 0, 30), new(4, 500, 0, 120),
+            type: 11, frame: toolFrame, roundSection: new(30, 0), defaultPosition: true).Parts[0];
+        model.Parts[0].GeometryOperations = [new(new(20, 11, 0, 0, "", 0), operand)];
+
+        var cut = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double removedVolume = 24 * 15 * 15 * Math.Sin(Math.Tau / 24) / 2 * 70 / 1e9;
+        Assert.Equal(stockVolume - removedVolume, ClosedVolume(cut), 10);
+    }
+
     private static double ClosedVolume(SceneGeometry mesh, Vector3d? capNormal = null)
     {
         Assert.True(AssertClosedAndMeasureCap(mesh, capNormal ?? Vector3d.UnitZ) > 0);
+        return MeasureVolume(mesh);
+    }
+
+    private static double MeasureVolume(SceneGeometry mesh)
+    {
         double volume = 0;
         Vector3d origin = mesh.Vertices[0];
         for (int i = 0; i < mesh.Indices.Count; i += 3)
@@ -2148,6 +2627,52 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0.139, 0.000005)]
+    [InlineData(0.139, -0.000005)]
+    [InlineData(0.140, 0.000006)]
+    [InlineData(0.14, -0.000004)]
+    [InlineData(0.18, 0.00001)]
+    [InlineData(0.18, -0.00001)]
+    [InlineData(0.358, 0.00001)]
+    [InlineData(0.358, -0.00001)]
+    [InlineData(0.0, 0.000006)]
+    [InlineData(0.0, -0.000006)]
+    public void KeepsANearParallelRectangularCutClosed(double angle, double tilt)
+    {
+        var (sin, cos) = Math.SinCos(angle);
+        var origin = new ModelVector3D(1000, 20000, 12000);
+        var direction = new ModelVector3D(cos, sin, 0);
+        var up = new ModelVector3D(0, 0, 1);
+        var frame = new ModelPartFrame(origin, new(3, direction, up));
+        var model = SinglePartModel("5700*200", Point(1, origin), Point(2, At(4300, 0, 0)), type: 2, frame: frame,
+            rectangularSection: new(5700, 200), rectangularPlacement: new(0, 0, 2850, 0));
+        const double length = 3900;
+        var toolOrigin = At(180, 90, 5600);
+        var (toolSin, toolCos) = Math.SinCos(angle + tilt);
+        var toolAxis = new ModelVector3D(toolCos, toolSin, 0);
+        var toolEnd = new ModelVector3D(toolOrigin.X + length * toolAxis.X, toolOrigin.Y + length * toolAxis.Y, toolOrigin.Z);
+        var toolFrame = new ModelPartFrame(toolOrigin, new(6, toolAxis, up));
+        var tool = SinglePartModel("75*20", Point(4, toolOrigin), Point(5, toolEnd), type: 11, frame: toolFrame,
+            rectangularSection: new(75, 20), rectangularPlacement: default(ModelRectangularSectionPlacement));
+        model.Parts[0].GeometryOperations = [new(new(1, 11, 0, 0, "", 0), tool.Parts[0])];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        // A positive tilt sends a triangular portion of the tool outside the panel's side.
+        double outsideArea = 0;
+        if (tilt > 0)
+        {
+            double outsideLength = length - 10 * (1 - Math.Cos(tilt)) / Math.Sin(tilt);
+            outsideArea = outsideLength * outsideLength * Math.Tan(tilt) / 2;
+        }
+        double expected = (4300d * 5700 * 200 - (length * 20 - outsideArea) * 75) / 1e9;
+        Assert.InRange(ClosedVolume(mesh), expected - 2e-8, expected + 2e-8);
+
+        ModelVector3D At(double x, double y, double z) =>
+            new(origin.X + x * cos - y * sin, origin.Y + x * sin + y * cos, origin.Z + z);
+        static ModelPoint Point(int id, ModelVector3D v) => new(id, v.X, v.Y, v.Z);
+    }
+
+    [Theory]
     [InlineData(30, 20)]
     [InlineData(10, 10)]
     public void SubtractsATriangularBevelAcrossTheStoredDepth(double endY, double removedLength)
@@ -2174,6 +2699,31 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(0, scene.ProxyBoxCount);
         var mesh = Assert.Single(scene.Document.Geometries);
         Assert.Equal((80 * 20 * 20 - 50 * removedLength) / 1e9, ClosedVolume(mesh), 12);
+    }
+
+    [Theory]
+    [InlineData(25)]
+    [InlineData(10000)]
+    public void BoundsTheChordErrorOfACircularPlateBoundary(double radius)
+    {
+        ModelVector3D[] lower = [default, new(radius, 0, 0), new(0, radius, 0)];
+        var plate = new ModelPlateGeometry(200, new(0, 0, 1), lower,
+            lower.Select(p => p with { Z = 200 }).ToArray(), [new(1, new(0, 0, 100), radius, Math.PI / 2)]);
+        var model = SinglePartModel("PL200", null, null, plate: plate);
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double radiusMetres = radius / 1000;
+        Vector3d[] arc = mesh.Vertices.Where(p => p.Z == 0 && p != Vector3d.Zero)
+            .Distinct().OrderBy(p => Math.Atan2(p.Y, p.X)).ToArray();
+        Assert.True(arc.Length >= 19);
+        Assert.All(arc, point => Assert.Equal(radiusMetres, double.Hypot(point.X, point.Y), 11));
+        for (int i = 1; i < arc.Length; i++)
+        {
+            var midpoint = (arc[i - 1] + arc[i]) / 2;
+            Assert.InRange(radiusMetres - double.Hypot(midpoint.X, midpoint.Y), 0, 0.0005);
+        }
+        double step = Math.PI / (2 * (arc.Length - 1));
+        Assert.Equal(0.1 * radiusMetres * radiusMetres * (arc.Length - 1) * Math.Sin(step), ClosedVolume(mesh), 10);
     }
 
     [Theory]
@@ -2207,6 +2757,31 @@ public sealed partial class TdbSceneReaderTests
     private static ModelPlateGeometry TestPlate(ModelVector3D[] boundary) =>
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(4, 30, 67, 131)]
+    [InlineData(5, 32, 202, 157)]
+    [InlineData(6, 255, 229, 0)]
+    [InlineData(14, 61, 0, 163)]
+    [InlineData(15, 157, 157, 169)]
+    [InlineData(16, 231, 83, 92)]
+    [InlineData(28, 61, 0, 163)]
+    [InlineData(104, 255, 229, 0)]
+    public void Read_ColorsPartsByTeklaClass(int partClass, byte red, byte green, byte blue)
+    {
+        var model = SinglePartModel("IPE200", new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0),
+            partClass: partClass);
+        var document = TdbSceneReader.Read(model).Document;
+        var expected = new IOScene.RgbaColor(red, green, blue);
+
+        Assert.Equal(expected, Assert.Single(document.Materials).Color);
+        Assert.Equal(expected, Assert.Single(document.Instances).Color);
+
+        var transparent = TdbSceneReader.Read(model, new TdbSceneOptions { TransparentParts = true }).Document;
+        Assert.Equal(expected with { A = 128 }, Assert.Single(transparent.Materials).Color);
+        Assert.Equal(expected with { A = 128 }, Assert.Single(transparent.Instances).Color);
+    }
+
     private static TeklaModel SinglePartModel(string profile, ModelPoint? p0, ModelPoint? p1, string name = "TEST_PART",
         ModelPlateGeometry? plate = null, int type = 1, ModelPartFrame? frame = null,
         ModelISectionPlacement? placement = null, ModelRoundSection? roundSection = null,
@@ -2216,7 +2791,8 @@ public sealed partial class TdbSceneReaderTests
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
         ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null, int id = 101,
-        int? subtypeOverride = null, double? roundDepthOffset = null, int? catalogOutlineDepthMode = null)
+        int? subtypeOverride = null, double? roundDepthOffset = null, int? catalogOutlineDepthMode = null,
+        int partClass = 3)
     {
         var part = new ModelPart(
             id: id,
@@ -2232,7 +2808,7 @@ public sealed partial class TdbSceneReaderTests
             prefix: "B",
             startNumber: 1,
             positionNumber: 1,
-            @class: 3,
+            @class: partClass,
             finish: "",
             startPoint: p0,
             endPoint: p1,

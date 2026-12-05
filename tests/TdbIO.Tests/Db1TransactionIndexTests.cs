@@ -23,13 +23,65 @@ public class Db1TransactionIndexTests
             ],
             index.Steps);
         Assert.Equal([2u, 2u, 1u], index.TrailingSequences);
+        var entry1 = new IdMapEntry(1, Guid.Parse("01234567-89ab-4222-8222-222222222222"), 896);
+        var entry2 = new IdMapEntry(2, Guid.Parse("76543210-ba98-4111-8111-111111111111"), -13);
+        Assert.Equal([entry2, entry2, entry1], index.TrailingEntries);
+        Assert.Equal(entry1, index.FirstTimeIdEntry);
+        Assert.Equal(entry2, index.FindIdMapEntry(2));
+        Assert.Null(index.FindIdMapEntry(0));
+        Assert.Null(index.FindIdMapEntry(3));
+        Assert.Null(index.FindIdMapEntry(uint.MaxValue));
         Assert.Equal(
             [new Db1TransactionRange(2, 896, 928), new Db1TransactionRange(1, 928, 1024)],
             index.Ranges);
         Assert.Equal(index.Ranges[0], index.FindRange(927));
         Assert.Equal(index.Ranges[1], index.FindRange(928));
+        Assert.Equal(entry1, index.FindIdMapEntry(index.FindRange(928)!.Value.IdMapSequence));
         Assert.Null(index.FindRange(1024));
         Assert.Single(document.ReadTables());
+    }
+
+    [Theory]
+    [InlineData(43, 1, 896, 43)]
+    [InlineData(64, 1, 896, 64)]
+    [InlineData(65, 1, 896, null)]
+    [InlineData(0, 1, 896, null)]
+    [InlineData(43, 2, 896, null)]
+    [InlineData(43, 1, 897, null)]
+    public void FinalAllocationCountRequiresMatchingRangesAndEntries(int count, int unit, int first, int? expected)
+    {
+        // The middle range has a stationary step before the final 64-slot allocation.
+        int[] words = [4, 1, 2, 2, 3, 0, 0, 32, -32, 4, 1024, 0, 0, 992, 2];
+        var document = Db1Document.Create(Db1Payload(
+            [(2, Guid.NewGuid(), unit), (3, Guid.NewGuid(), first), (1, Guid.NewGuid(), count)],
+            Concat(words.Select(Le32).ToArray()), FirstSectionLead(), Db1Section(null, 4, [1])));
+        var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
+
+        Assert.Equal(expected, index.FinalAllocationTimeIdCount);
+        Assert.Equal(1024, index.EndTimeIdExclusive);
+    }
+
+    [Theory]
+    [InlineData("00112233-4455-6677-8899-00fc01020304", true)]
+    [InlineData("00112233-4455-6677-8899-00fa01020304", true)]
+    [InlineData("00112233-4455-6677-8899-00f801020304", false)]
+    [InlineData("00112233-4455-6677-8899-00fc55550304", false)]
+    public void EarlierAllocationRequiresTheGuidSequence(string countGuid, bool hasEarlierAllocation)
+    {
+        int[] words = [8, 1, 2, 2, 3, 4, 5, 5, 6, 0, 0, 32, -32, 0, 0, 32, -32, 7, 1024, 0, 0, 992, 2];
+        var document = Db1Document.Create(Db1Payload(
+            [(3, Guid.Parse("00112233-4455-6677-8899-010001020304"), 1),
+             (1, Guid.Parse(countGuid), 43),
+             (2, Guid.Parse("00112233-4455-6677-8899-00fe01020304"), 1),
+             (4, Guid.NewGuid(), 62), (6, Guid.NewGuid(), 768), (5, Guid.NewGuid(), 1)],
+            Concat(words.Select(Le32).ToArray()), FirstSectionLead(), Db1Section(null, 4, [1])));
+        var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
+
+        var final = new Db1TransactionAllocation(new(6, 960, 1024), 62);
+        var earlier = new Db1TransactionAllocation(new(3, 832, 896), 43);
+        Db1TransactionAllocation[] expected = hasEarlierAllocation ? [earlier, final] : [final];
+        Assert.Equal(expected, index.Allocations);
+        Assert.Equal(62, index.FinalAllocationTimeIdCount);
     }
 
     [Fact]
@@ -40,6 +92,7 @@ public class Db1TransactionIndexTests
         var index = Assert.IsType<Db1TransactionIndex>(document.ReadTransactionIndex());
 
         Assert.Equal(832, index.FirstTimeId);
+        Assert.Null(index.FirstTimeIdEntry);
         Assert.Equal(
             [
                 new Db1TransactionRange(1, 800, 896),
@@ -64,6 +117,8 @@ public class Db1TransactionIndexTests
         Assert.Empty(index.Ranges);
         Assert.Null(index.FindRange(index.FirstTimeId));
         Assert.Empty(index.TrailingSequences);
+        Assert.Empty(index.TrailingEntries);
+        Assert.Null(index.FirstTimeIdEntry);
     }
 
     [Theory]
@@ -104,7 +159,7 @@ public class Db1TransactionIndexTests
 
     private static byte[] Payload(int[] words) =>
         Db1Payload(
-            [(2, Guid.Parse("11111111-1111-4111-8111-111111111111"), 0),
-             (1, Guid.Parse("22222222-2222-4222-8222-222222222222"), 0)],
+            [(2, Guid.Parse("76543210-ba98-4111-8111-111111111111"), -13),
+             (1, Guid.Parse("01234567-89ab-4222-8222-222222222222"), 896)],
             Concat(words.Select(Le32).ToArray()), FirstSectionLead(), Db1Section(null, 4, [1]));
 }

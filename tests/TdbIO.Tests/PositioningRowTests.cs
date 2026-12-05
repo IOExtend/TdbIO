@@ -30,6 +30,23 @@ public class PositioningRowTests
         Assert.Null(Assert.Single(ambiguous.Bolts).StoredPositioning);
     }
 
+    [Theory]
+    [InlineData(4, 0, true)]
+    [InlineData(4, int.MinValue, false)]
+    [InlineData(32, int.MinValue, false)]
+    [InlineData(36, 1, false)]
+    [InlineData(44, 2, false)]
+    [InlineData(48, int.MinValue, false)]
+    public void RecognizesOnlyAnAllZeroPositioningBodyAsDefault(int offset, int bits, bool isDefault)
+    {
+        byte[] body = Concat(Le32(34), new byte[48]);
+        Le32(bits).CopyTo(body, offset);
+        var part = Assert.Single(Open((4, body)).ReadModel().Parts);
+
+        Assert.NotNull(part.StoredPositioning);
+        Assert.Equal(isDefault, part.HasDefaultPositioning);
+    }
+
     private static Db1Document Open(params (byte Marker, byte[] Body)[] rows)
     {
         byte[] part = Concat(Le32(10), Le32(0), Le32(34), new byte[52]);

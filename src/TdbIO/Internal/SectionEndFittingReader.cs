@@ -13,7 +13,7 @@ internal static class SectionEndFittingReader
         return Assign(part, frame);
     }
 
-    private static ModelEndFittings? Assign(ModelPart part, StraightMemberFrameReader.PlacedFrame frame)
+    internal static ModelEndFittings? Assign(ModelPart part, StraightMemberFrameReader.PlacedFrame frame)
     {
         double middle = Difference(frame.End, frame.Start).Dot(frame.Axis) / 2;
         EndFitting first = default, last = default;
@@ -241,8 +241,14 @@ internal static class SectionEndFittingReader
     {
         internal ModelPlaneOperation? Resolved => Conflicts ? null : Plane;
 
-        internal EndFitting Add(ModelPlaneOperation plane) => Plane is { } previous
-            ? this with { Conflicts = Conflicts || !Coincides(previous, plane) }
-            : new(plane, false);
+        internal EndFitting Add(ModelPlaneOperation plane)
+        {
+            if (Plane is null) return new(plane, false);
+
+            // Table records can be stored out of creation order after a save.
+            if (plane.RelationCreationTimeId > Plane.RelationCreationTimeId) return new(plane, false);
+            if (plane.RelationCreationTimeId < Plane.RelationCreationTimeId) return this;
+            return this with { Conflicts = Conflicts || !Coincides(Plane, plane) };
+        }
     }
 }

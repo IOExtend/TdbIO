@@ -20,7 +20,7 @@ public static partial class TdbSceneReader
     private const int ModelId = 1;
 
     internal static readonly string Producer = "TdbIO.Scene "
-        + (typeof(TdbSceneReader).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.2.0");
+        + (typeof(TdbSceneReader).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown");
 
     /// <summary>Reads a Tekla model database file (.db1) and converts it into a scene.</summary>
     /// <param name="path">Path to the model database file (.db1).</param>
@@ -75,6 +75,10 @@ public static partial class TdbSceneReader
             referenceDirectory = Path.GetFullPath(referenceDirectory!);
         }
         var scene = new SceneDocument { Title = key };
+        var diagnostics = new List<SceneDiagnostic>();
+        var objectAppearance = ModelObjectAppearance.Read(options, diagnostics);
+        RgbaColor? ResolveColor(ModelObject item, RgbaColor? fallback) =>
+            objectAppearance?.Invoke(item)?.Apply(fallback) ?? fallback;
 
         scene.Models.Add(new SceneModel
         {
@@ -105,6 +109,10 @@ public static partial class TdbSceneReader
         int nextMatId = 1;
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var componentPropertySets = new Dictionary<int, int>();
+        var viewObjects = options.ModelViews is { Count: > 0 }
+            ? new Dictionary<long, ModelObject>()
+            : null;
         var asmElementMap = new Dictionary<int, long>(model.Assemblies.Count);
         ReinforcementCatalog? reinforcementCatalog = options.GenerateGeometry ? options.ReinforcementCatalog : null;
         var partElementMap = reinforcementCatalog is null ? null : new Dictionary<int, long>(model.Parts.Count);
@@ -128,33 +136,37 @@ public static partial class TdbSceneReader
         int bentReinforcementGroupCount = 0;
         int boltPassageGroupCount = 0;
         var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
+        var weldElements = new List<(long ElementId, ModelWeld Weld)>();
+        var coordinateWeldElements = new List<(long ElementId, ModelWeld Weld, ModelWeldSegment Segment)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? model.ResolveRoundExtensions() : null;
         var joinedOperands = roundExtensions?.Values.Select(extension => extension.OperandId).ToHashSet();
         int partCount = 0;
+        int proxyBoxCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
+
+        // Assign the IDs in file order before resolving parent links.
+        long assemblyElementId = nextElemId;
+        foreach (var assembly in model.Assemblies)
+            asmElementMap[assembly.Id] = nextElemId++;
 
         // 1. Assemblies
         foreach (var asm in model.Assemblies)
         {
-            long asmId = nextElemId++;
-            asmElementMap[asm.Id] = asmId;
+            long asmId = assemblyElementId++;
+            var parent = asm.ParentAssembly;
+            long parentId = parent is not null && asmElementMap.TryGetValue(parent.Id, out var parentIdValue)
+                ? parentIdValue
+                : rootElemId;
             convertedElements++;
-
-            string asmMark = $"{asm.Prefix}{asm.PositionNumber}".Trim();
-            string asmName = string.IsNullOrEmpty(asm.Name) ? "Assembly" : asm.Name;
-            if (!string.IsNullOrEmpty(asmMark))
-            {
-                asmName = $"{asmMark} {asmName}";
-            }
 
             var asmElement = new SceneElement
             {
                 Id = asmId,
                 ModelId = ModelId,
                 Kind = SceneNodeKind.Group,
-                ParentId = rootElemId,
-                Name = asmName,
+                ParentId = parentId,
+                Name = AssemblyDisplayName(asm),
                 Category = "Assembly",
                 TypeName = string.IsNullOrEmpty(asm.Prefix) ? "Assembly" : asm.Prefix,
                 SourceId = asm.Guid != Guid.Empty ? asm.Guid.ToString("D") : $"asm:{asm.Id}",
@@ -173,6 +185,14 @@ public static partial class TdbSceneReader
             AddProp("Class", "tekla:assembly:class", SceneValue.FromInteger(asm.Class, asm.Class.ToString(CultureInfo.InvariantCulture)));
             AddProp("Phase", "tekla:assembly:phase", SceneValue.FromInteger(asm.Phase, asm.Phase.ToString(CultureInfo.InvariantCulture)));
             AddProp("Assembly Type", "tekla:assembly:type", SceneValue.FromInteger(asm.AssemblyType, asm.AssemblyType.ToString(CultureInfo.InvariantCulture)));
+            if (asm.ParentAssemblyId is int savedParentId)
+                AddProp("Parent Assembly Id", "tekla:assembly:parent_id",
+                    SceneValue.FromInteger(savedParentId, savedParentId.ToString(CultureInfo.InvariantCulture)));
+            if (parent is not null)
+                AddProp("Parent Assembly", "tekla:assembly:parent_name", SceneValue.FromText(AssemblyDisplayName(parent)));
+            if (asm.Subassemblies.Count > 0)
+                AddProp("Subassembly Count", "tekla:assembly:subassembly_count",
+                    SceneValue.FromInteger(asm.Subassemblies.Count, asm.Subassemblies.Count.ToString(CultureInfo.InvariantCulture)));
 
             foreach (var (k, v) in asm.StringAttributes)
             {
@@ -268,15 +288,23 @@ public static partial class TdbSceneReader
             };
             scene.PropertySets.Add(partPset);
             partElement.PropertySetIds.Add(partPset.Id);
+            AddComponentProperties(partElement, part);
 
             scene.Elements.Add(partElement);
+            viewObjects?.Add(partId, part);
 
             // Material
             string matKey = $"{part.Class}_{part.Material}";
+            var classColor = ColorForClass(part.Class);
+            var color = ResolveColor(part, classColor) ?? classColor;
+            if (color.A == 0) continue;
+            if (color != classColor)
+                matKey = string.Create(CultureInfo.InvariantCulture,
+                    $"\0{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}{matKey}");
+            if (options.TransparentParts) color = color with { A = 128 };
             if (!materialCache.TryGetValue(matKey, out int matId))
             {
                 matId = nextMatId++;
-                var color = ColorForClass(part.Class);
                 scene.Materials.Add(new SceneMaterial
                 {
                     Id = matId,
@@ -316,7 +344,8 @@ public static partial class TdbSceneReader
                 }
             }
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
-                CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, options.ProfileCatalog, out var plateMesh))
+                CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, part.PlaneOperations,
+                    options.ProfileCatalog, out var plateMesh))
             {
                 if (plateMesh is not null && AddSolidGeometry(plateMesh))
                     centeredPlateCount++;
@@ -429,6 +458,7 @@ public static partial class TdbSceneReader
                 Indices = geomIndices,
             });
 
+            proxyBoxCount++;
             if (!hasDimensions)
             {
                 geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
@@ -438,11 +468,12 @@ public static partial class TdbSceneReader
             bool AddSectionGeometry(SceneGeometry geometry)
             {
                 SectionEndFittings.Apply(geometry, part);
-                return AddSolidGeometry(geometry);
+                return AddSolidGeometry(geometry, applyContourCuts: true);
             }
 
             bool AddRectangularGeometry(SceneGeometry geometry)
             {
+                var stock = geometry;
                 if (ParallelPrismCuts.TryApply(geometry, part.GeometryOperations, options.ProfileCatalog, out var cut))
                 {
                     if (cut is null) return false;
@@ -452,20 +483,31 @@ public static partial class TdbSceneReader
                 {
                     var trimmed = ConvexPrismCuts.ApplyThroughContours(geometry, part.GeometryOperations, options.ProfileCatalog);
                     if (trimmed is null) return false;
+                    // Layering can leave edges that the side cut cannot reassemble. Retry both cuts on the stock.
+                    if (ReferenceEquals(trimmed, geometry) && !ReferenceEquals(geometry, stock) &&
+                        ConvexPrismCuts.TryApplyMixedContours(stock, part.GeometryOperations, options.ProfileCatalog, out var mixed))
+                    {
+                        if (mixed is null) return false;
+                        trimmed = mixed;
+                    }
                     geometry = trimmed;
                 }
                 return AddSolidGeometry(geometry, applyTaperedCuts: part.Subtype == 0);
             }
 
-            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false)
+            bool AddSolidGeometry(SceneGeometry geometry, bool applyTaperedCuts = false, bool applyContourCuts = false)
             {
                 if (PlaneCutMesh.Apply(geometry, part.PlaneOperations) is not { } cut)
                     return false;
-                if (ConvexPrismCuts.ApplyFiniteTools(cut, part.GeometryOperations) is not { } clipped)
+                if (ConvexPrismCuts.ApplyFiniteTools(cut, part.GeometryOperations, options.ProfileCatalog, applyContourCuts)
+                    is not { } clipped)
                     return false;
-                cut = clipped;
+                if (ConvexPrismCuts.ApplyISectionTools(clipped, part.GeometryOperations, options.ProfileCatalog) is not { } profileCut)
+                    return false;
+                cut = profileCut;
                 if (applyTaperedCuts)
                     cut = TaperedRectangularCuts.Apply(cut, part.GeometryOperations);
+                cut = ConvexPrismCuts.ApplyRoundPolybeamCuts(cut, part.GeometryOperations);
                 AddGeometry(cut);
                 return true;
             }
@@ -478,7 +520,7 @@ public static partial class TdbSceneReader
                     ElementId = partId,
                     GeometryId = geometry.Id,
                     MaterialId = matId,
-                    Color = ColorForClass(part.Class),
+                    Color = color,
                 });
                 nextGeomId++;
                 elementsWithGeometry++;
@@ -531,8 +573,10 @@ public static partial class TdbSceneReader
                 };
                 scene.PropertySets.Add(boltPset);
                 boltElement.PropertySetIds.Add(boltPset.Id);
+                AddComponentProperties(boltElement, bolt);
 
                 scene.Elements.Add(boltElement);
+                viewObjects?.Add(boltId, bolt);
                 if (options.GenerateGeometry)
                     boltElements.Add((boltId, bolt));
             }
@@ -569,6 +613,14 @@ public static partial class TdbSceneReader
                     new() { Name = "Phase", Key = "tekla:weld:phase", Value = SceneValue.FromInteger(weld.Phase, weld.Phase.ToString(CultureInfo.InvariantCulture)) }
                 };
 
+                AddSeamProperties(weld.StoredSeam1Attributes, 1);
+                AddSeamProperties(weld.StoredSeam2Attributes, 2);
+                if (!string.IsNullOrEmpty(weld.ReferenceText))
+                    weldProps.Add(new SceneProperty
+                    {
+                        Name = "Reference Text", Key = "tekla:weld:reference_text", Value = SceneValue.FromText(weld.ReferenceText),
+                    });
+
                 foreach (var (k, v) in weld.StringAttributes)
                 {
                     weldProps.Add(new SceneProperty { Name = k, Key = $"tekla:attr:{k}", Value = SceneValue.FromText(v) });
@@ -583,8 +635,34 @@ public static partial class TdbSceneReader
                 };
                 scene.PropertySets.Add(weldPset);
                 weldElement.PropertySetIds.Add(weldPset.Id);
+                AddComponentProperties(weldElement, weld);
 
                 scene.Elements.Add(weldElement);
+                viewObjects?.Add(weldId, weld);
+                if (options.GenerateGeometry)
+                {
+                    if (weld.SeamSegments.Count > 0 || weld.SeamPath is not null || weld.ReferenceSegment.HasValue)
+                        weldElements.Add((weldId, weld));
+                    else if (weld.CoordinateSegment is { } segment)
+                        coordinateWeldElements.Add((weldId, weld, segment));
+                }
+
+                void AddSeamProperties(WeldSeamAttrRow? attributes, int index)
+                {
+                    if (attributes is not { } seam) return;
+
+                    weldProps.Add(new SceneProperty
+                    {
+                        Name = $"Seam {index} Size", Key = $"tekla:weld:seam{index}_size",
+                        Value = SceneValue.FromNumber(seam.Size * SectionExtrusionFrame.MetresPerMillimetre, "m",
+                            FormattableString.Invariant($"{seam.Size:G} mm")),
+                    });
+                    weldProps.Add(new SceneProperty
+                    {
+                        Name = $"Seam {index} Type", Key = $"tekla:weld:seam{index}_type",
+                        Value = SceneValue.FromInteger(seam.TypeCode, seam.TypeCode.ToString(CultureInfo.InvariantCulture)),
+                    });
+                }
             }
         }
 
@@ -629,38 +707,38 @@ public static partial class TdbSceneReader
         }
 
         // Append bolt passages so existing part and reinforcement geometry keeps its IDs.
-        var splitBoltPassages = new List<(long ElementId, IReadOnlyList<ModelBoltPassage> Passages)>();
+        var splitBoltPassages = new List<(long ElementId, ModelBoltHoleGeometry Geometry, RgbaColor Color)>();
         foreach (var (elementId, bolt) in boltElements)
         {
-            var passages = bolt.ResolvePassages(options.ProfileCatalog);
-            if (passages.Count == 0) continue;
-            if (passages[0].Source == ModelBoltPassageSource.SplitPlate)
-                splitBoltPassages.Add((elementId, passages));
+            var boltBlue = new RgbaColor(0, 0, 255);
+            RgbaColor color = ResolveColor(bolt, boltBlue) ?? boltBlue;
+            if (color.A == 0) continue;
+            var geometry = bolt.ResolveHoleGeometry(options.ProfileCatalog);
+            if (geometry.Passages.Count == 0) continue;
+            if (geometry.Passages[0].Source == ModelBoltPassageSource.SplitPlate)
+                splitBoltPassages.Add((elementId, geometry, color));
             else
-                AddBoltGeometry(elementId, passages);
+                AddBoltGeometry(elementId, geometry, color);
         }
 
-        foreach (var (elementId, passages) in splitBoltPassages)
-            AddBoltGeometry(elementId, passages);
+        foreach (var (elementId, geometry, color) in splitBoltPassages)
+            AddBoltGeometry(elementId, geometry, color);
 
-        void AddBoltGeometry(long elementId, IReadOnlyList<ModelBoltPassage> passages)
+        void AddBoltGeometry(long elementId, ModelBoltHoleGeometry geometry, RgbaColor color)
         {
-            var vertices = new List<Vector3d>(passages.Count * 2);
-            foreach (var passage in passages)
+            var vertices = new List<Vector3d>(geometry.Passages.Count * 2);
+            foreach (var passage in geometry.Passages)
             {
                 vertices.Add(ToMetres(passage.First));
                 vertices.Add(ToMetres(passage.Second));
             }
-            int geometryId = nextGeomId++;
-            scene.Geometries.Add(new SceneGeometry
-            {
-                Id = geometryId,
-                Topology = SceneTopology.Lines,
-                Vertices = vertices,
-            });
-            scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = geometryId });
+            foreach (var rim in geometry.RoundHoleRims)
+                AppendRoundHoleRim(vertices, rim);
+            foreach (var rim in geometry.RoundHoleExitRims)
+                AppendRoundHoleRim(vertices, rim);
+
+            AddLineGeometry(elementId, vertices, color);
             boltPassageGroupCount++;
-            elementsWithGeometry++;
         }
 
         // Preserve IDs for previously supported elements and geometries.
@@ -678,9 +756,9 @@ public static partial class TdbSceneReader
                     var mesh = RoundSectionMesh.CreateStraightBar(nextGeomId, vertices[0], vertices[1], geometry.ActualDiameter);
                     if (mesh is null) continue;
 
-                    long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+                    var element = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                         geometry.ActualDiameter, translated.Placement.BarCount);
-                    AddReinforcementMesh(id, mesh, translated.Placement);
+                    AddReinforcementMesh(element, mesh, translated.Placement);
                 }
                 else if (!AddIndividualReinforcementAxes(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                     geometry.ActualDiameter, geometry.CutAxes))
@@ -743,10 +821,10 @@ public static partial class TdbSceneReader
                 return;
             }
 
-            long id = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
+            var element = AddReinforcementElement(group, group.Source?.HostId, geometry.Grade, geometry.Size,
                 geometry.ActualDiameter, geometry.Paths.Count);
             foreach (var centerline in geometry.Paths)
-                AddReinforcementMesh(id, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
+                AddReinforcementMesh(element, RoundReinforcementMesh.Create(nextGeomId, centerline, geometry.ActualDiameter), null);
             bentReinforcementGroupCount++;
         }
 
@@ -765,11 +843,11 @@ public static partial class TdbSceneReader
                 straight.Add(cylinder);
             }
             var bent = RoundReinforcementMesh.Create(nextGeomId, cross.Path, cross.ActualDiameter);
-            long id = AddReinforcementElement(item, item.HostId, cross.Grade, cross.Size, cross.ActualDiameter,
+            var element = AddReinforcementElement(item, item.HostId, cross.Grade, cross.Size, cross.ActualDiameter,
                 placement.BarCount + geometry.LongitudinalCount, geometry);
-            AddReinforcementMesh(id, bent, placement);
+            AddReinforcementMesh(element, bent, placement);
             foreach (var cylinder in straight)
-                AddReinforcementMesh(id, cylinder, null);
+                AddReinforcementMesh(element, cylinder, null);
             bentReinforcementGroupCount++;
         }
 
@@ -791,8 +869,8 @@ public static partial class TdbSceneReader
                 if (placement is null) bentReinforcementCount++;
                 else bentReinforcementGroupCount++;
             }
-            long elementId = AddReinforcementElement(bar, hostId, grade, size, diameter, placement?.BarCount);
-            AddReinforcementMesh(elementId, mesh, placement);
+            var element = AddReinforcementElement(bar, hostId, grade, size, diameter, placement?.BarCount);
+            AddReinforcementMesh(element, mesh, placement);
         }
 
         bool AddIndividualReinforcementAxes(ModelObject group, int? hostId, string grade, string size, double diameter,
@@ -806,19 +884,33 @@ public static partial class TdbSceneReader
                 meshes.Add(mesh);
             }
             if (meshes.Count == 0) return false;
-            long id = AddReinforcementElement(group, hostId, grade, size, diameter, meshes.Count);
+            var element = AddReinforcementElement(group, hostId, grade, size, diameter, meshes.Count);
             foreach (var mesh in meshes)
-                AddReinforcementMesh(id, mesh, null);
+                AddReinforcementMesh(element, mesh, null);
             return true;
         }
 
-        long AddReinforcementElement(ModelObject item, int? hostId, string grade, string size, double diameter, int? barCount,
-            ModelReinforcementMeshGeometry? mesh = null)
+        (long Id, RgbaColor? Color) AddReinforcementElement(ModelObject item, int? hostId, string grade, string size,
+            double diameter, int? barCount, ModelReinforcementMeshGeometry? mesh = null)
         {
             long elementId = nextElemId++;
-            long parentId = hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId)
-                ? partElementId
-                : rootElemId;
+            int? reinforcementClass = item switch
+            {
+                ModelReinforcement reinforcement => reinforcement.Class,
+                ModelGeneratedReinforcementGroup group => group.Class,
+                _ => null,
+            };
+            var assembly = item switch
+            {
+                ModelReinforcement reinforcement => reinforcement.Assembly,
+                ModelGeneratedReinforcementGroup group => group.Source?.Assembly,
+                _ => null,
+            };
+            long parentId = rootElemId;
+            if (hostId is int host && partElementMap != null && partElementMap.TryGetValue(host, out long partElementId))
+                parentId = partElementId;
+            else if (assembly is not null && asmElementMap.TryGetValue(assembly.Id, out long assemblyElementId))
+                parentId = assemblyElementId;
             var properties = new ScenePropertySet
             {
                 Id = nextPsetId++,
@@ -837,6 +929,24 @@ public static partial class TdbSceneReader
                     },
                 ],
             };
+            if (reinforcementClass is int @class)
+            {
+                properties.Properties.Add(new()
+                {
+                    Name = "Class",
+                    Key = "tekla:reinforcement:class",
+                    Value = SceneValue.FromInteger(@class, @class.ToString(CultureInfo.InvariantCulture)),
+                });
+            }
+            if (assembly is not null)
+            {
+                properties.Properties.Add(new()
+                {
+                    Name = "Assembly",
+                    Key = "tekla:reinforcement:assembly",
+                    Value = SceneValue.FromText(AssemblyDisplayName(assembly)),
+                });
+            }
             if (barCount is int count)
             {
                 properties.Properties.Add(new SceneProperty
@@ -863,7 +973,7 @@ public static partial class TdbSceneReader
                 });
             }
             scene.PropertySets.Add(properties);
-            scene.Elements.Add(new SceneElement
+            var reinforcementElement = new SceneElement
             {
                 Id = elementId,
                 ModelId = ModelId,
@@ -875,19 +985,58 @@ public static partial class TdbSceneReader
                 SourceId = item.Guid != Guid.Empty ? item.Guid.ToString("D") : $"rebar:{item.Id}",
                 IfcGuid = item.IfcGuid,
                 PropertySetIds = [properties.Id],
-            });
+            };
+            AddComponentProperties(reinforcementElement, item);
+            scene.Elements.Add(reinforcementElement);
             convertedElements++;
-            elementsWithGeometry++;
-            return elementId;
+            viewObjects?.Add(elementId, item);
+            var color = ResolveColor(item, reinforcementClass is int colorClass ? ColorForClass(colorClass) : null);
+            if (color is not { A: 0 }) elementsWithGeometry++;
+            return (elementId, color);
         }
 
-        void AddReinforcementMesh(long elementId, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
+        void AddComponentProperties(SceneElement element, ModelObject item)
         {
+            if (model.FindOwningComponent(item.Id) is not { } owner) return;
+            if (!componentPropertySets.TryGetValue(owner.Id, out int propertySetId))
+            {
+                propertySetId = nextPsetId++;
+                var properties = new List<SceneProperty>
+                {
+                    new() { Name = "ID", Key = "tekla:component:id",
+                        Value = SceneValue.FromInteger(owner.Id, owner.Id.ToString(CultureInfo.InvariantCulture)) },
+                };
+                int? code = owner switch
+                {
+                    ModelConnection connection => connection.Number,
+                    ModelMacroComponent macro => macro.StoredComponentCode,
+                    _ => null,
+                };
+                if (code is int value)
+                    properties.Add(new() { Name = "Code", Key = "tekla:component:code",
+                        Value = SceneValue.FromInteger(value, value.ToString(CultureInfo.InvariantCulture)) });
+                if (owner is ModelConnection { Name: { Length: > 0 } name })
+                    properties.Add(new() { Name = "Name", Key = "tekla:component:name", Value = SceneValue.FromText(name) });
+                scene.PropertySets.Add(new ScenePropertySet
+                {
+                    Id = propertySetId,
+                    Name = "Component",
+                    Key = "tekla:component",
+                    Properties = properties,
+                });
+                componentPropertySets.Add(owner.Id, propertySetId);
+            }
+            element.PropertySetIds.Add(propertySetId);
+        }
+
+        void AddReinforcementMesh((long Id, RgbaColor? Color) element, SceneGeometry mesh, ModelReinforcementGroupPlacement? placement)
+        {
+            if (element.Color is { A: 0 }) return;
             scene.Geometries.Add(mesh);
             nextGeomId++;
             if (placement is null)
             {
-                scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = mesh.Id });
+                scene.Instances.Add(new SceneInstance { ElementId = element.Id, GeometryId = mesh.Id, Color = element.Color });
                 return;
             }
 
@@ -895,22 +1044,109 @@ public static partial class TdbSceneReader
             {
                 scene.Instances.Add(new SceneInstance
                 {
-                    ElementId = elementId,
+                    ElementId = element.Id,
                     GeometryId = mesh.Id,
+                    Color = element.Color,
                     Transform = Transform3d.Translate(ToMetres(placement.GetOffset(i))),
                 });
             }
         }
 
-        var diagnostics = new List<SceneDiagnostic>();
+        foreach (var (elementId, weld) in weldElements)
+        {
+            var color = ResolveColor(weld, null);
+            if (color is { A: 0 }) continue;
+            if (weld.SeamPath is { } seamPath)
+            {
+                var lines = new List<Vector3d>((seamPath.Points.Count - 1) * 2);
+                for (int i = 1; i < seamPath.Points.Count; i++)
+                {
+                    if (seamPath.Points[i - 1] == seamPath.Points[i]) continue;
+                    lines.Add(ToMetres(seamPath.Points[i - 1]));
+                    lines.Add(ToMetres(seamPath.Points[i]));
+                }
+                if (lines.Count > 0)
+                {
+                    AddLineGeometry(elementId, lines, color);
+                    continue;
+                }
+            }
+            if (weld.SeamSegments.Count == 0 && weld.ReferenceSegment is { } reference)
+            {
+                AddLineGeometry(elementId, [ToMetres(reference.Start), ToMetres(reference.End)], color);
+                continue;
+            }
+
+            var vertices = new List<Vector3d>(weld.SeamSegments.Count * 2);
+            foreach (var seam in weld.SeamSegments)
+            {
+                vertices.Add(ToMetres(seam.Segment.Start));
+                vertices.Add(ToMetres(seam.Segment.End));
+            }
+            AddLineGeometry(elementId, vertices, color);
+        }
+
+        foreach (var (elementId, weld, segment) in coordinateWeldElements)
+        {
+            var color = ResolveColor(weld, null);
+            if (color is { A: 0 }) continue;
+            AddLineGeometry(elementId, [ToMetres(segment.Start), ToMetres(segment.End)], color);
+        }
+
+        void AddLineGeometry(long elementId, List<Vector3d> vertices, RgbaColor? color = null)
+        {
+            int geometryId = nextGeomId++;
+            scene.Geometries.Add(new SceneGeometry
+            {
+                Id = geometryId,
+                Topology = SceneTopology.Lines,
+                Vertices = vertices,
+            });
+            scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = geometryId, Color = color });
+            elementsWithGeometry++;
+        }
+
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
+        AddGridAxes(scene, options.GridPlanes);
+        var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, viewObjects, diagnostics);
         diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
-            partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
+            partCount, proxyBoxCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
             catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
-            straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount);
+            straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount)
+        {
+            ViewpointBounds = viewpointBounds,
+            ViewpointHiddenElements = viewpointHiddenElements,
+        };
+    }
+
+    private static void AppendRoundHoleRim(List<Vector3d> vertices, ModelBoltRoundHoleRim rim)
+    {
+        const int segments = 24;
+        var centre = ToMetres(rim.Center);
+        var x = ToMetres(rim.RadiusX);
+        var y = ToMetres(rim.RadiusY);
+        var start = centre + x;
+        var previous = start;
+        for (int i = 1; i < segments; i++)
+        {
+            var (sin, cos) = Math.SinCos(i * Math.Tau / segments);
+            var next = centre + cos * x + sin * y;
+            vertices.Add(previous);
+            vertices.Add(next);
+            previous = next;
+        }
+        vertices.Add(previous);
+        vertices.Add(start);
+    }
+
+    private static string AssemblyDisplayName(ModelAssembly assembly)
+    {
+        string mark = $"{assembly.Prefix}{assembly.PositionNumber}".Trim();
+        string name = string.IsNullOrEmpty(assembly.Name) ? "Assembly" : assembly.Name;
+        return mark.Length > 0 ? $"{mark} {name}" : name;
     }
 
     private static bool UsesExtendedCountGeometry(IReadOnlyList<ModelVector3D> reference, ModelReinforcementBarGeometry geometry)
@@ -944,24 +1180,33 @@ public static partial class TdbSceneReader
         return new(coordinate.X * metres, coordinate.Y * metres, coordinate.Z * metres);
     }
 
-    private static RgbaColor ColorForClass(int teklaClass) => teklaClass switch
+    private static RgbaColor ColorForClass(int teklaClass)
     {
-        1 => new RgbaColor(178, 178, 178), // Grey
-        2 => new RgbaColor(217, 56, 58),   // Red
-        3 => new RgbaColor(92, 184, 92),   // Green
-        4 => new RgbaColor(51, 122, 183),  // Blue
-        5 => new RgbaColor(91, 192, 222),  // Cyan
-        6 => new RgbaColor(217, 83, 79),   // Magenta
-        7 => new RgbaColor(240, 173, 78),  // Orange / Yellow
-        8 => new RgbaColor(139, 69, 19),   // Brown
-        9 => new RgbaColor(46, 125, 50),   // Dark Green
-        10 => new RgbaColor(21, 101, 192), // Dark Blue
-        11 => new RgbaColor(123, 31, 162), // Purple
-        12 => new RgbaColor(0, 137, 123),  // Teal
-        13 => new RgbaColor(233, 30, 99),  // Pink
-        14 => new RgbaColor(84, 110, 122), // Dark Grey
-        _ => new RgbaColor(144, 202, 249), // Default Light Blue
-    };
+        // Tekla's model representation palette repeats classes 1 through 14 above class 14.
+        // https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings
+        if (teklaClass > 14)
+            teklaClass = (teklaClass - 1) % 14 + 1;
+
+        return teklaClass switch
+        {
+            0 => new RgbaColor(0, 0, 0),
+            1 => new RgbaColor(157, 157, 169),
+            2 => new RgbaColor(231, 83, 92),
+            3 => new RgbaColor(91, 151, 35),
+            4 => new RgbaColor(30, 67, 131),
+            5 => new RgbaColor(32, 202, 157), // RGB written by Tekla's model export.
+            6 => new RgbaColor(255, 229, 0),
+            7 => new RgbaColor(146, 56, 177),
+            8 => new RgbaColor(181, 103, 51),
+            9 => new RgbaColor(192, 41, 141),
+            10 => new RgbaColor(174, 199, 102),
+            11 => new RgbaColor(12, 138, 207),
+            12 => new RgbaColor(175, 129, 192),
+            13 => new RgbaColor(244, 177, 0),
+            14 => new RgbaColor(61, 0, 163),
+            _ => new RgbaColor(144, 202, 249), // Fallback for invalid classes.
+        };
+    }
 
     /// <summary>Builds the proxy box of one straight part.</summary>
     /// <returns>The mesh, whether the two points coincide, and whether the dimensions came from the catalog or name.</returns>

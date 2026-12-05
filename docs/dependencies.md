@@ -42,8 +42,9 @@ They use the following .NET runtime libraries:
 ## Test packages
 
 Pinned to exact versions: Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3 and xunit.runner.visualstudio 4.0.1. Besides
-these, the test projects reference `IOViewer` `0.4.3`: the command line is compiled into the tests and writes the HTML
-viewer with it, and the scene tests check that viewer. `TestVectors` reads its manifests with `System.Text.Json`.
+these, the regular tests run the built CLI and check HTML produced by `IOViewer` `0.4.3`. The engine and scene
+test suites also run in native mode without the CLI, the HTML viewer or the IFC exporter. `TestVectors` reads
+its manifests with `System.Text.Json`.
 
 ## Tools
 
@@ -63,7 +64,7 @@ At version 0.2.0 the audit reports no vulnerable packages in any project. Re-run
 ## Build settings
 
 `Directory.Build.props` sets `LangVersion` 14.0, `Nullable` enable, `ImplicitUsings` enable, `Deterministic` true,
-`EmbedUntrackedSources` true, `PublishRepositoryUrl` true, `VersionPrefix` 0.2.0, symbol packages (`snupkg`), a
+`EmbedUntrackedSources` true, `PublishRepositoryUrl` true, `VersionPrefix` 0.3.0, symbol packages (`snupkg`), a
 `PathMap` that keeps the build folder out of binaries, and `ContinuousIntegrationBuild` true when `CI`,
 `GITHUB_ACTIONS` or `TF_BUILD` is set. `src/Directory.Build.props` turns warnings into errors for the library and the
 tool; the library generates XML documentation for every public member. `tests/Directory.Build.props` turns warnings into
@@ -76,5 +77,6 @@ errors and XML documentation off. The library, the adapter, the tool and the tes
 The release script checks that the engine package has no runtime package dependencies and that each
 framework shipped by the adapter depends on the exact engine version and a stable IOScene lower bound.
 
-With `BuildNativeCoreOnly=true` the library is compiled without the IFC output (`src/TdbIO/Ifc`) and produces no
-package. CI compiles it this way together with `TdbIO.Scene`, which must build on the native engine alone.
+With `BuildNativeCoreOnly=true` the library excludes `src/TdbIO/Compatibility` and produces no package.
+CI tests the resulting assembly by itself and with `TdbIO.Scene`. The ordinary package includes
+the existing IFC API under the same assembly name.

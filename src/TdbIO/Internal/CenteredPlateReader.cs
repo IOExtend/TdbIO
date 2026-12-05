@@ -4,30 +4,83 @@ namespace TdbIO.Internal;
 
 internal static class CenteredPlateReader
 {
-    private const int DepthModeOffset = 44;
-    private const int DepthShiftOffset = 48;
-    private const int PlaneModeOffset = 28;
+    internal static (ModelPlateGeometry? ExplicitPlate, ModelPlateGeometry? NumericPlate) ReadPart(
+        ObjectRow obj, PartAttrRow attributes, string profile, string parameters, ModelPartFrame? frame,
+        ModelPartGeometry? geometry, PositioningRow? positioning, ModelPoint? start, ModelPoint? end)
+    {
+        if (obj.Subtype != 1 || obj.Type is not (2 or 11 or 39) || frame is not { } basis ||
+            geometry is not { Root.KindCode: 1, Points: { Count: >= 3 } points } ||
+            positioning is not { } row)
+            return default;
 
-    internal static bool TryReadPlateProfile(string profile, out double thickness)
+        if (obj.Type == 39)
+        {
+            if (attributes is not { ObjType: 39, FormType: 2, Profile: "PL" } ||
+                points.Count != 3 || points.Any(p => p.Code != 0) ||
+                !ParametricSectionReader.HasUnshiftedSectionPosition(row) ||
+                !TryReadThickness(parameters.AsSpan(), out double bevelDepth))
+                return default;
+            return (Read(bevelDepth, basis, points), null);
+        }
+
+        if (obj.Type == 11 && attributes is { ObjType: 11, FormType: 2 or 62 } &&
+            string.Equals(attributes.Profile, "BL", StringComparison.OrdinalIgnoreCase))
+            return (ReadPolygonalCut(parameters.AsSpan(), basis, points, row, start), null);
+
+        if (!HasSupportedPositioning(row))
+        {
+            if (obj.Type == 11 && attributes is { ObjType: 11, FormType: 2, Profile: "" } &&
+                TryReadThickness(parameters.AsSpan(), out double toolThickness))
+                return (null, ReadEdgeReferencedPlate(toolThickness, basis, points, row, start, end));
+
+            if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 2, Profile: "PL" } &&
+                TryReadThickness(parameters.AsSpan(), out double positionedThickness))
+                return (ReadShiftedDepthPlate(positionedThickness, basis, points, row, start) ??
+                    ReadEdgeReferencedPlate(positionedThickness, basis, points, row, start, end), null);
+            return default;
+        }
+
+        bool numericForm = attributes.FormType == 82 ||
+            (obj.Type == 11 && attributes.FormType == 2 && row.IsDefault);
+        if (numericForm && attributes is { Profile: "" } && attributes.ObjType == obj.Type &&
+            TryReadThickness(parameters.AsSpan(), out double numericThickness))
+        {
+            var numericPlate = obj.Type == 2
+                ? ReadNumericSlab(numericThickness, basis, points, row, start)
+                : Read(numericThickness, basis, points);
+            return (null, numericPlate);
+        }
+
+        if (obj.Type == 11 && (attributes is not { ObjType: 11, FormType: 2 } ||
+            !string.Equals(attributes.Profile, "PL", StringComparison.OrdinalIgnoreCase) ||
+            !row.IsDefault))
+            return default;
+
+        if (TryReadPlateProfile(profile, out double thickness))
+            return (Read(thickness, basis, points), null);
+
+        return default;
+    }
+
+    private static bool TryReadPlateProfile(string profile, out double thickness)
     {
         thickness = 0;
         return profile.StartsWith("PL", StringComparison.OrdinalIgnoreCase) &&
             TryReadThickness(profile.AsSpan(2), out thickness);
     }
 
-    internal static bool TryReadThickness(ReadOnlySpan<char> value, out double thickness) =>
+    private static bool TryReadThickness(ReadOnlySpan<char> value, out double thickness) =>
         double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out thickness) &&
         double.IsFinite(thickness) && thickness > 0;
 
-    internal static bool HasSupportedPositioning(ReadOnlySpan<byte> body, bool allowCenteredOffset = false)
+    private static bool HasSupportedPositioning(PositioningRow positioning, bool allowCenteredOffset = false)
     {
-        if (!HasOnlyDepthPositioning(body))
+        if (!positioning.HasZeroNonDepthFields(planeCode: 0))
             return false;
 
-        int mode = Bytes.I32(body, DepthModeOffset);
-        float depthOffset = Bytes.F32(body, DepthShiftOffset);
+        float depthOffset = positioning.DepthOffset;
         // In these variants the saved contour is already on the positioned midplane.
-        return mode switch
+        return positioning.DepthCode switch
         {
             0 => allowCenteredOffset ? float.IsFinite(depthOffset) : depthOffset == 0,
             1 => depthOffset == 0,
@@ -36,14 +89,11 @@ internal static class CenteredPlateReader
         };
     }
 
-    private static bool HasOnlyDepthPositioning(ReadOnlySpan<byte> body) =>
-        body[sizeof(int)..DepthModeOffset].IndexOfAnyExcept((byte)0) < 0;
-
-    internal static ModelPlateGeometry? ReadShiftedDepthPlate(double thickness, ModelPartFrame frame,
-        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    private static ModelPlateGeometry? ReadShiftedDepthPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start)
     {
-        float depthOffset = Bytes.F32(positioning, DepthShiftOffset);
-        if (Bytes.I32(positioning, DepthModeOffset) != 1 || !HasOnlyDepthPositioning(positioning) ||
+        float depthOffset = positioning.DepthOffset;
+        if (positioning.DepthCode != 1 || !positioning.HasZeroNonDepthFields(planeCode: 0) ||
             !float.IsFinite(depthOffset) || start is not { } anchor || contour.Any(point => point.Code != 0) ||
             Read(thickness, frame, contour) is not { } plate)
             return null;
@@ -52,13 +102,11 @@ internal static class CenteredPlateReader
         return MatchesAnchor(frame.Origin, plate.Normal, anchor, thickness / 2 + depthOffset) ? plate : null;
     }
 
-    internal static ModelPlateGeometry? ReadEdgeReferencedPlate(double thickness, ModelPartFrame frame,
-        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start, ModelPoint? end)
+    private static ModelPlateGeometry? ReadEdgeReferencedPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start, ModelPoint? end)
     {
-        if (Bytes.I32(positioning, PlaneModeOffset) != 1 || Bytes.I32(positioning, DepthModeOffset) != 2 ||
-            positioning[sizeof(int)..PlaneModeOffset].IndexOfAnyExcept((byte)0) >= 0 ||
-            positioning[(PlaneModeOffset + sizeof(int))..DepthModeOffset].IndexOfAnyExcept((byte)0) >= 0 ||
-            Bytes.F32(positioning, DepthShiftOffset) != 0 || start is not { } startAnchor || end is not { } endAnchor ||
+        if (positioning.DepthCode != 2 || !positioning.HasZeroNonDepthFields(planeCode: 1) ||
+            positioning.DepthOffset != 0 || start is not { } startAnchor || end is not { } endAnchor ||
             contour.Count != 4 || contour.Any(point => point.Code != 0 || point.Parameters != default) ||
             Read(thickness, frame, contour) is not { PositiveFace.Count: 4 } plate)
             return null;
@@ -68,16 +116,16 @@ internal static class CenteredPlateReader
             MatchesAnchor(plate.PositiveFace[1], plate.Normal, endAnchor, 0) ? plate : null;
     }
 
-    internal static ModelPlateGeometry? ReadPolygonalCut(ReadOnlySpan<char> parameters, ModelPartFrame frame,
-        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    private static ModelPlateGeometry? ReadPolygonalCut(ReadOnlySpan<char> parameters, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start)
     {
-        if (Bytes.I32(positioning, DepthModeOffset) != 0 || !HasSupportedPositioning(positioning, allowCenteredOffset: true) ||
+        if (positioning.DepthCode != 0 || !HasSupportedPositioning(positioning, allowCenteredOffset: true) ||
             start is not { } anchor || !TryReadThickness(parameters, out double thickness) ||
             Read(thickness, frame, contour) is not { } cutter)
             return null;
 
         // K10 stores the positioned contour origin. K13 retains its reference point before the depth offset.
-        double offset = Bytes.F32(positioning, DepthShiftOffset);
+        double offset = positioning.DepthOffset;
         return MatchesAnchor(frame.Origin, cutter.Normal, anchor, offset) ? cutter : null;
     }
 
@@ -90,12 +138,12 @@ internal static class CenteredPlateReader
         return double.Hypot(double.Hypot(x, y), z) <= anchorTolerance;
     }
 
-    internal static ModelPlateGeometry? ReadNumericSlab(double thickness, ModelPartFrame frame,
-        IReadOnlyList<GeometryListPoint> contour, ReadOnlySpan<byte> positioning, ModelPoint? start)
+    private static ModelPlateGeometry? ReadNumericSlab(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start)
     {
         var plate = Read(thickness, frame, contour);
-        if (plate is not null || start is not { } anchor || !HasOnlyDepthPositioning(positioning) ||
-            Bytes.I32(positioning, DepthModeOffset) != 2 || Bytes.F32(positioning, DepthShiftOffset) != 0 ||
+        if (plate is not null || start is not { } anchor || !positioning.HasZeroNonDepthFields(planeCode: 0) ||
+            positioning.DepthCode != 2 || positioning.DepthOffset != 0 ||
             contour.Any(point => point.Code != 0 || point.Parameters != default))
             return plate;
 
@@ -105,7 +153,7 @@ internal static class CenteredPlateReader
             MatchesAnchor(frame.Origin, projected.Normal, anchor, -thickness / 2) ? projected : null;
     }
 
-    internal static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame,
+    private static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame,
         IReadOnlyList<GeometryListPoint> contour) => Read(thickness, frame, contour, planeToleranceMm: 1e-8);
 
     private static ModelPlateGeometry? Read(double thickness, ModelPartFrame frame,

@@ -44,6 +44,8 @@ internal static class KindDetector
         else if (head.StartsWith("SQLite format 3\0"u8)) kind = TdbFileKind.History;
         else if (Nc1Reader.HasHeader(head)) kind = TdbFileKind.Nc1;
         else if (IsTemplate(head)) kind = TdbFileKind.Template;
+        else if (HasAttributeTitle(head, "TITLE_OBJECT_GROUP"u8)) kind = TdbFileKind.ObjectGroup;
+        else if (HasAttributeTitle(head, "REPRESENTATIONS"u8)) kind = TdbFileKind.ObjectRepresentation;
         else kind = ShapeXmlKind(head);
 
         // Gzip data is never a report: Open unpacks it and rejects what it does not recognise.
@@ -80,6 +82,13 @@ internal static class KindDetector
         head = head.TrimStart(" \r\n"u8);
         if (!head.StartsWith("template"u8)) return false;
         return head.Length == 8 || !IsIdentifierByte(head[8]);
+    }
+
+    private static bool HasAttributeTitle(ReadOnlySpan<byte> head, ReadOnlySpan<byte> title)
+    {
+        if (head.StartsWith(Utf8Bom)) head = head[3..];
+        head = head.TrimStart(" \t\r\n"u8);
+        return head.StartsWith(title) && (head.Length == title.Length || " \t\r\n"u8.Contains(head[title.Length]));
     }
 
     private static bool IsIdentifierByte(byte b) =>

@@ -8,7 +8,7 @@ public static class TdbFile
     // Detection never needs more: gzip signatures lie in the first inflated bytes, text signatures after a few blank lines.
     private const int HeadLength = 64 * 1024;
 
-    // The size limit of .nc1, .tpl, .rpt and .xsr files.
+    // The size limit for the uncompressed text readers.
     internal const int TextMaxLength = 16 * 1024 * 1024;
 
     /// <summary>Tells the kind of a file from its first bytes (at most 64 KiB) and, for reports, its file name. Never throws
@@ -121,6 +121,8 @@ public static class TdbFile
             TdbFileKind.Nc1 => Nc1Document.Create(ReadText(stream, head, cap)),
             TdbFileKind.Template => TemplateDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.Report => ReportDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.ObjectGroup => ObjectGroupDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.ObjectRepresentation => ObjectRepresentationDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(ReadText(stream, head, cap)),
             TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(ReadText(stream, head, cap)),
             _ => throw NotRecognised(),

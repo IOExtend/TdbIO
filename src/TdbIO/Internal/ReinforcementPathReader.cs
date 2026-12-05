@@ -14,6 +14,7 @@ internal static class ReinforcementPathReader
     internal const int AttributeTableKey = 54;
     internal const int AttributeRowSize = 32;
     internal const int SettingsIdOffset = 4;
+    internal const int ClassOffset = 8;
     internal const int HooksIdOffset = 24;
     internal const int AttributeTailOffset = 28;
     internal const int SettingsTableKey = 51;

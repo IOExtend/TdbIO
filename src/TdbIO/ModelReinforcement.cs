@@ -16,6 +16,9 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The numbering entry linked to this object, when present.</summary>
     public ReinforcementNumberingRow? Numbering { get; }
 
+    /// <summary>The stored Tekla class of a supported bar, group, mesh or RebarSet, when its attribute row is available.</summary>
+    public int? Class { get; internal set; }
+
     /// <summary>The stored reference vertices in model coordinates, in millimetres and in file order.
     /// A reinforcement group can use this path as the basis for several bars.</summary>
     public IReadOnlyList<ModelVector3D> ReferencePath { get; internal set; } = [];
@@ -139,6 +142,9 @@ public sealed class ModelReinforcement : ModelObject
 
     /// <summary>The host object resolved from <see cref="HostId"/>, when it is in the model.</summary>
     public ModelObject? Host { get; internal set; }
+
+    /// <summary>The assembly resolved from the saved assembly identifier, when it is in the model.</summary>
+    public ModelAssembly? Assembly { get; internal set; }
 
     /// <summary>The active splices that reference this reinforcement as either operand.</summary>
     public IReadOnlyList<ModelReinforcementSplice> Splices { get; internal set; } = [];

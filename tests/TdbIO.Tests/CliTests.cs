@@ -925,11 +925,209 @@ public sealed class CliTests : IDisposable
         Assert.Contains("\"Kind\"", sceneJson);
         Assert.DoesNotContain("tdbio: warning:", sceneJson, StringComparison.Ordinal);
 
+        var transparent = Run("export", okFile, "--scene-json", "--transparent-parts");
+        Assert.Equal(Cli.ExitOk, transparent.Exit);
+        using var transparentJson = JsonDocument.Parse(transparent.Out);
+        Assert.Equal(128, transparentJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")[3].GetInt32());
+
+        var unsupported = Run("export", okFile, "--ifc", "--transparent-parts");
+        Assert.Equal(Cli.ExitUsage, unsupported.Exit);
+        Assert.Contains("scene JSON and HTML", unsupported.Err);
+
         // 4. Export IFC to stdout
         var (stdoutIfcExit, stdoutIfc, stdoutIfcErr) = Run("export", okFile, "--ifc");
         Assert.Equal(Cli.ExitOk, stdoutIfcExit);
         Assert.Empty(stdoutIfcErr);
         Assert.StartsWith("ISO-10303-21;", stdoutIfc);
+    }
+
+    [Theory]
+    [InlineData("proCLASS", true)]
+    [InlineData("unsupported_property", false)]
+    public void ExportModelViewsWritesHtmlSectionAndSceneCamera(string filterProperty, bool supportedFilter)
+    {
+        var body = new byte[1416];
+        BinaryPrimitives.WriteInt32LittleEndian(body, ModelViewRow.TableKey);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 45);
+        Ascii("Level").CopyTo(body, 640);
+        Ascii("custom").CopyTo(body, ModelViewRow.RepresentationOffset);
+        foreach (int offset in new[] { 64, 96, 264, 296 })
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 1);
+        foreach (int offset in new[] { 576, 584, 592 })
+            BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 4000);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(152), 2000);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(808), 0x22);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(32), 750);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 250);
+        var part = new byte[PartRow.ExpectedRowSize];
+        Le32(101).CopyTo(part, 0);
+        var shown = (byte[])body.Clone();
+        Le32(46).CopyTo(shown, 4);
+        Ascii("Level with parts").CopyTo(shown, 640);
+        shown[600] = 1 << 1;
+        var filtered = (byte[])shown.Clone();
+        Le32(47).CopyTo(filtered, 4);
+        filtered.AsSpan(ModelViewRow.NameOffset, ModelViewRow.NameWidth).Clear();
+        Ascii("Filtered level").CopyTo(filtered, 640);
+        Ascii("custom").CopyTo(filtered, ModelViewRow.FilterOffset);
+        string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
+            Db1Section(PartRow.TableKey, part.Length, [1], (0x04, part, 1, 1)),
+            Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1),
+                (0x04, filtered, 1, 1), (0x04, shown, 1, 1)))));
+        Directory.CreateDirectory(Path.Combine(_folder, "attributes"));
+        string filter = File(Path.Combine("attributes", "custom.VObjGrp"), Ascii($$"""
+            TITLE_OBJECT_GROUP
+            {
+            Version= 1.05
+            Count= 1
+            SECTION_OBJECT_GROUP
+            {
+            0
+            1
+            co_part
+            {{filterProperty}}
+            Class
+            ==
+            Equals
+            42
+            0
+            Empty
+            }
+            }
+            """));
+
+        File(Path.Combine("attributes", "Color group.PObjGrp"), Ascii("""
+            TITLE_OBJECT_GROUP
+            {
+            Version= 1.05
+            Count= 1
+            SECTION_OBJECT_GROUP
+            {
+            0
+            1
+            co_part
+            proCLASS
+            Class
+            ==
+            Equals
+            0
+            0
+            Empty
+            }
+            }
+            """));
+        string appearance = File(Path.Combine("attributes", "custom.rep"), Ascii("""
+            REPRESENTATIONS
+            {
+            Version= 1.04
+            Count= 3
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            Unavailable ignored group
+            112233
+            -1
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            255
+            0
+            0
+            }
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            Color group
+            112233
+            3
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            42
+            128
+            200
+            }
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            All
+            -2
+            10
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            -1
+            -1
+            -1
+            }
+            }
+            """));
+
+        var scene = Run("export", input, "--scene-json", "--model-views");
+        Assert.Equal(Cli.ExitOk, scene.Exit);
+        using var sceneJson = JsonDocument.Parse(scene.Out);
+        Assert.Equal("Level", sceneJson.RootElement.GetProperty("Viewpoints")[0].GetProperty("Name").GetString());
+        Assert.DoesNotContain("object representation", scene.Err);
+        Assert.Equal([42, 128, 200, 77], sceneJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")
+            .EnumerateArray().Select(channel => channel.GetInt32()));
+
+        string htmlOut = Path.Combine(_folder, "views.html");
+        var export = Run("export", input, htmlOut, "--model-views");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        string html = System.IO.File.ReadAllText(htmlOut);
+        const string tag = "<script id=\"ioviewer-meta\" type=\"application/json\">";
+        int start = html.IndexOf(tag, StringComparison.Ordinal) + tag.Length;
+        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+        using var meta = JsonDocument.Parse(html[start..end]);
+        var saved = meta.RootElement.GetProperty("viewpoints")[0];
+        Assert.Equal("Level", saved.GetProperty("name").GetString());
+        Assert.Equal("perspective", saved.GetProperty("camera").GetProperty("projection").GetString());
+        var box = saved.GetProperty("sections").GetProperty("box");
+        Assert.Equal(1.75, box.GetProperty("min")[2].GetDouble());
+        Assert.Equal(2.75, box.GetProperty("max")[2].GetDouble());
+        Assert.Single(saved.GetProperty("hiddenElements").EnumerateArray());
+        var views = meta.RootElement.GetProperty("viewpoints");
+        Assert.Equal(supportedFilter ? 1 : 0, views[1].GetProperty("hiddenElements").GetArrayLength());
+        Assert.Empty(views[2].GetProperty("hiddenElements").EnumerateArray());
+        Assert.Equal(!supportedFilter, export.Err.Contains("unsupported rules", StringComparison.Ordinal));
+
+        var collision = Run("export", input, filter, "--html", "--model-views");
+        Assert.Equal(Cli.ExitUsage, collision.Exit);
+        Assert.Contains("same as a model view attribute", collision.Err);
+
+        var repCollision = Run("export", input, appearance, "--html", "--model-views");
+        Assert.Equal(Cli.ExitUsage, repCollision.Exit);
+        Assert.Contains("same as a model view attribute", repCollision.Err);
     }
 
     [Theory]

@@ -1,5 +1,12 @@
 namespace TdbIO;
 
+/// <summary>The four saved extensions beyond the unextended plane, in millimetres.</summary>
+/// <param name="Left">Extension in the negative first direction.</param>
+/// <param name="Right">Extension in the positive first direction.</param>
+/// <param name="Below">Extension in the negative second direction.</param>
+/// <param name="Above">Extension in the positive second direction.</param>
+public readonly record struct GridPlaneExtensions(double Left, double Right, double Below, double Above);
+
 /// <summary>A model grid plane with its stored label, origin and direction vectors.</summary>
 /// <param name="Id">The model object identifier of the grid plane.</param>
 /// <param name="Label">The label stored for the grid plane.</param>
@@ -10,6 +17,31 @@ public readonly record struct GridPlaneGeometry(int Id, string Label, CoordsysRo
     /// <summary>The stored span along the second direction, or null when the extent row is absent.
     /// <see cref="CoordsysRow.Length"/> is the span along the first direction.</summary>
     public double? SecondLength { get; init; }
+
+    /// <summary>The stored grid plane extensions, when loaded from DB1.</summary>
+    public GridPlaneExtensions? Extensions { get; init; }
+
+    /// <summary>Returns the horizontal axis of a vertical grid plane, in model millimetres.</summary>
+    /// <returns>A segment at the unextended base elevation, including both horizontal extensions.
+    /// Null for a plane without vertical axes or usable geometry.</returns>
+    public (ModelVector3D Start, ModelVector3D End)? GetPlanAxis()
+    {
+        var first = Axes.FirstDirection;
+        var second = Axes.SecondDirection;
+        double span = CoordinateSystem.Length;
+        if (Extensions is not { } extensions || first.Z != 0 || first == default ||
+            second.X != 0 || second.Y != 0 || Math.Abs(second.Z) != 1 || !double.IsFinite(span) || span <= 0)
+            return null;
+
+        double z = CoordinateSystem.Z + extensions.Below * second.Z;
+        var start = new ModelVector3D(CoordinateSystem.X, CoordinateSystem.Y, z);
+        var end = new ModelVector3D(start.X + first.X * span, start.Y + first.Y * span, z);
+        if (!double.IsFinite(start.X) || !double.IsFinite(start.Y) || !double.IsFinite(z) ||
+            !double.IsFinite(end.X) || !double.IsFinite(end.Y) || start == end)
+            return null;
+
+        return (start, end);
+    }
 
     /// <summary>Intersects the grid plane with the supplied view plane and clips the result to the view bounds.</summary>
     /// <param name="frame">The drawing view coordinate system in which to express the segment.</param>

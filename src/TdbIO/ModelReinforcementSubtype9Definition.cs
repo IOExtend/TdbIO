@@ -37,6 +37,9 @@ public readonly record struct ReinforcementContourSectionSegment(int ElementId, 
 public readonly record struct ReinforcementSubtype9Attributes(
     int Id, string? Text8, string? Text12, string? Text16, string? Text20, double Field24)
 {
+    /// <summary>The default Tekla class stored at byte 4.</summary>
+    public int Class { get; init; }
+
     /// <summary>The name stored at byte 8, when resolved.</summary>
     public string? Name => Text8;
 

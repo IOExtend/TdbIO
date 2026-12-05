@@ -36,13 +36,13 @@ internal static class SectionWalker
         0xC9, 0xC0, 0xCE, 0xDB, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
     ];
 
-    /// <summary>True when there is at least one section separator after the header and every one opens a text section:
+    /// <summary>True when there is at least one section separator from <paramref name="start"/> and every one opens a text section:
     /// such a payload holds no table-section area. A text section begins with the same separator as a table section.
     /// Its rows are skipped, because their bytes may hold the separator too.</summary>
-    public static bool HoldsOnlyTextSections(ReadOnlySpan<byte> payload)
+    public static bool HoldsOnlyTextSections(ReadOnlySpan<byte> payload, int start)
     {
         bool text = false;
-        int at = BodyStart;
+        int at = start;
         while (at < payload.Length)
         {
             int found = payload[at..].IndexOf(Separator);
@@ -56,24 +56,24 @@ internal static class SectionWalker
         return text;
     }
 
-    /// <summary>The offset of the first section of a <c>.db1</c> payload: the first separator at or after 49, which must be
-    /// preceded by the fixed 40-byte lead.</summary>
-    public static int FindFirstSection(ReadOnlySpan<byte> payload)
+    /// <summary>The offset of the first section of a <c>.db1</c> payload: the first separator from
+    /// <paramref name="start"/>, which must be preceded by the fixed 40-byte lead within the search area.</summary>
+    public static int FindFirstSection(ReadOnlySpan<byte> payload, int start = BodyStart)
     {
-        Bytes.Need(BodyStart, 0, payload.Length, "model header");
-        int found = payload[BodyStart..].IndexOf(Separator);
-        if (found < 0) throw FormatError.At("no table section separator after the header", BodyStart);
-        int first = BodyStart + found;
+        Bytes.Need(start, 0, payload.Length, "model header");
+        int found = payload[start..].IndexOf(Separator);
+        if (found < 0) throw FormatError.At("no table section separator after the header", start);
+        int first = start + found;
         int lead = first - FirstSectionLead.Length;
-        if (lead < BodyStart || !payload[lead..first].SequenceEqual(FirstSectionLead))
+        if (lead < start || !payload[lead..first].SequenceEqual(FirstSectionLead))
             throw FormatError.At("section 0: the 40 bytes before the first section do not match the expected lead",
-                Math.Max(lead, BodyStart));
+                Math.Max(lead, start));
         return first;
     }
 
     /// <summary>The end of the transaction index immediately before the first section's 40-byte lead.</summary>
-    public static int FindTransactionIndexEnd(ReadOnlySpan<byte> payload) =>
-        FindFirstSection(payload) - FirstSectionLead.Length;
+    public static int FindTransactionIndexEnd(ReadOnlySpan<byte> payload, int start) =>
+        FindFirstSection(payload, start) - FirstSectionLead.Length;
 
     /// <summary>Reads sections from <paramref name="start"/> to the end of <paramref name="data"/>, which they must fill
     /// exactly. In <see cref="SectionMode.Db1"/> a section without a key after one with a key is an error.

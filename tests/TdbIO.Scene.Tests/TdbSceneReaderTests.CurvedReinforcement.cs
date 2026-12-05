@@ -18,7 +18,7 @@ public sealed partial class TdbSceneReaderTests
             Assert.Single(model.ResolveGeneratedReinforcementGeometry(catalog)));
         Assert.Same(group, nativeGroup.Group);
         Assert.Equal(geometry.Paths.Count, nativeGroup.Geometry.Paths.Count);
-        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ReinforcementCatalog = catalog });
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ReinforcementCatalog = catalog, TransparentParts = true });
 
         Assert.Equal(1, result.BentReinforcementGroupCount);
         Assert.Equal(3, result.Document.Instances.Count);
@@ -39,6 +39,7 @@ public sealed partial class TdbSceneReaderTests
             Assert.Equal(direction * 3, path.Vertices[0].Z, 8);
 
             var instance = result.Document.Instances[i];
+            Assert.Equal(new RgbaColor(174, 199, 102), instance.Color);
             var mesh = Assert.Single(result.Document.Geometries, value => value.Id == instance.GeometryId);
             double capArea = 36 * Math.Sin(Math.Tau / 72) * 0.001 * 0.001;
             GetTangentAndCheckCap(path.Vertices[0], -1);
@@ -76,6 +77,7 @@ public sealed partial class TdbSceneReaderTests
         const double sweep = Math.PI / 3;
         var source = new ModelReinforcement(default(ObjectRow) with { Id = 1, Type = 47, Subtype = 9 }, 0, null, null, null)
         {
+            Class = 10,
             StoredSubtype9Definition = new(new(8, null, "GRADE", "SIZE", null, 0),
                 [new(9, 0, Vertices(At(60, 0), At(60, sweep / 2), At(60, sweep), At(180, sweep), At(180, sweep / 2), At(180, 0)))
                 {

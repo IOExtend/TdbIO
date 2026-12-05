@@ -7,25 +7,23 @@
     <AssemblyName>TdbIO</AssemblyName>
     <PackageId>TdbIO</PackageId>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- dotnet pack compares the public API of both target frameworks with the last published release.
-         The suppressions name the removals of issue #11; move the baseline to 0.2.0 when that version ships. -->
+    <!-- dotnet pack compares the public API of both target frameworks with the last published release. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.1.0</PackageValidationBaselineVersion>
-    <ApiCompatSuppressionFile>$(MSBuildProjectDirectory)\CompatibilitySuppressions.xml</ApiCompatSuppressionFile>
+    <PackageValidationBaselineVersion>0.2.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
-  <!-- The native engine is everything except the target-format output in Ifc. CI compiles it together with the scene
-       adapter (BuildNativeCoreOnly=true); that build produces no package. The regular build keeps the same public types. -->
+  <!-- CI builds the native engine and the scene adapter without the compatibility sources.
+       The regular build also includes the existing public IFC API. -->
   <PropertyGroup Condition="'$(BuildNativeCoreOnly)' == 'true'">
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(BuildNativeCoreOnly)' == 'true'">
-    <Compile Remove="Ifc/**/*.cs" />
+    <Compile Remove="Compatibility/**/*.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(BuildNativeCoreOnly)' != 'true'">
-    <Compile Include="..\Export\ProxyProfileDimensions.cs" Link="Export/ProxyProfileDimensions.cs" />
+    <Compile Include="..\Export\ProxyProfileDimensions.cs" Link="Compatibility/Ifc/ProxyProfileDimensions.cs" />
   </ItemGroup>
 
   <ItemGroup>

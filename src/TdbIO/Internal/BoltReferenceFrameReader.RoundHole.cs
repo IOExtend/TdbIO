@@ -2,6 +2,46 @@ namespace TdbIO.Internal;
 
 internal static partial class BoltReferenceFrameReader
 {
+    internal static ModelBoltHoleGeometry ResolveHoleGeometry(ModelBolt bolt, ProfileCatalogDocument? catalog)
+    {
+        var passages = new List<ModelBoltPassage>();
+        var rims = new List<ModelBoltRoundHoleRim>();
+        var exitRims = new List<ModelBoltRoundHoleRim>();
+        double radius = bolt.StoredAttributes?.RoundHoleDiameter is { } diameter ? diameter / 2 : 0;
+        var roundParts = radius > 0
+            ? bolt.Penetrations.GroupBy(penetration => penetration.First.PartId)
+                .Where(part => part.All(penetration => IsRound(penetration.First) && IsRound(penetration.Second)))
+                .Select(part => part.Key).ToHashSet()
+            : null;
+
+        foreach (var (passage, frame, firstNormal, secondNormal) in EnumerateResolvedPassages(bolt, catalog))
+        {
+            passages.Add(passage);
+            if (roundParts?.Contains(passage.Part.Id) != true) continue;
+            AddRim(passage, frame, firstNormal, rims, atSecondEndpoint: false);
+            AddRim(passage, frame, secondNormal, exitRims, atSecondEndpoint: true);
+        }
+        return new(passages.AsReadOnly(), rims.AsReadOnly())
+        {
+            RoundHoleExitRims = exitRims.AsReadOnly(),
+        };
+
+        void AddRim(ModelBoltPassage passage, ModelBoltFrame frame, ModelVector3D? faceNormal,
+            List<ModelBoltRoundHoleRim> destination, bool atSecondEndpoint)
+        {
+            if (faceNormal is not { } normal) return;
+            double alignment = frame.AxisZ.Dot(normal);
+            if (!(Math.Abs(alignment) > AxisTolerance)) return;
+
+            var x = RelativeTo(frame.AxisX, Scale(frame.AxisZ, frame.AxisX.Dot(normal) / alignment));
+            var y = RelativeTo(frame.AxisY, Scale(frame.AxisZ, frame.AxisY.Dot(normal) / alignment));
+            destination.Add(new ModelBoltRoundHoleRim(passage, Scale(x, radius), Scale(y, radius))
+            {
+                AtSecondEndpoint = atSecondEndpoint,
+            });
+        }
+    }
+
     private static ModelBoltFrame? ResolveFromRoundHoleExtent(ModelBolt bolt, ModelVector3D origin, ModelVector3D x,
         PositioningRow position, out List<PassagePart>? parts)
     {

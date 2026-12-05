@@ -17,7 +17,7 @@ from several threads.
 | Type | Use |
 | --- | --- |
 | `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` tell the kind of a file from its first bytes (at most 64 KiB) without reading it whole; they never throw for the content and give `Unknown` for data that is short, cut or not recognised. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed; `fileName` is used only to recognise reports. |
-| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`, `TrimBim`. |
+| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`, `TrimBim`, `ObjectGroup`, `ObjectRepresentation`. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
 
@@ -38,6 +38,8 @@ The kind of each document:
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
 | `Template` | `TemplateDocument` | uncompressed text whose first word is `template`, after an optional UTF-8 byte order mark and blank lines |
 | `Report` | `ReportDocument` | no signature: content that is not recognised, in a file whose name ends with `.xsr` |
+| `ObjectGroup` | `ObjectGroupDocument` | uncompressed text starting with `TITLE_OBJECT_GROUP`, after an optional UTF-8 byte order mark and blank lines |
+| `ObjectRepresentation` | `ObjectRepresentationDocument` | uncompressed text starting with `REPRESENTATIONS`, after an optional UTF-8 byte order mark and blank lines |
 
 An `Xsteel` file with any other type byte is `Unknown` for `DetectKind`; `Open` throws `InvalidDataException` naming the
 type byte. Gzip data is never a report, whatever its file name.
@@ -46,8 +48,8 @@ type byte. Gzip data is never a report, whatever its file name.
 
 | Exception | When |
 | --- | --- |
-| `InvalidDataException` | Malformed, cut or inconsistent data; an unknown `Xsteel` type; a limit exceeded; a file that is not recognised; text that a forced `TdbReadOptions.TextEncoding` cannot decode. No partial result is returned. The message ends with ` at offset 0x…` (and ` line N` for line-based text), and `Exception.Data["Offset"]` holds the offset as a `long`: in the unpacked data for the content of gzip files, in the file for errors of the gzip wrapper itself (header, compressed data, size and CRC-32) and for other files; the error for input longer than a read limit gives that limit; for templates the character offset. |
-| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
+| `InvalidDataException` | Malformed, cut or inconsistent data; an unknown `Xsteel` type; a limit exceeded; a file that is not recognised; text that a forced `TdbReadOptions.TextEncoding` cannot decode. No partial result is returned. The message ends with ` at offset 0x…` (and ` line N` for line-based text), and `Exception.Data["Offset"]` holds the offset as a `long`: in the unpacked data for the content of gzip files, in the file for errors of the gzip wrapper itself (header, compressed data, size and CRC-32) and for other files; the error for input longer than a read limit gives that limit. Syntax errors in templates, object groups and representations use character offsets. |
+| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark, an object group version other than 1.05, or an object representation version other than 1.03 or 1.04. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
 | `ArgumentNullException`, `ArgumentException` | A null or empty path, a null or unreadable stream, a null key for `TemplateBlock.GetValue`. |
 | `ArgumentOutOfRangeException` | `TdbReadOptions.MaxUnpackedLength` out of range. |
 | `IOException`, `UnauthorizedAccessException` | The file or stream cannot be read. |
@@ -85,14 +87,37 @@ The `Db1TransactionIndex` exposes `FirstTimeId`, `EndTimeIdExclusive`, the signe
 `TrailingSequences`. Each `Db1TransactionStep` contains its starting and next TimeId and the sequence
 number of the associated entry in `IdMap` (zero for an unassociated step). Steps can advance, stay in
 place or move backward. Positive steps can cover overlapping ranges. Keep steps in file order when
-reconstructing the counter. The trailing sequence
-numbers keep repeats. The method returns null for a file without a readable id map or table area.
+reconstructing the counter. The method returns null for a file without a readable id map or table area.
+
+`FindIdMapEntry(sequence)` resolves the sequence on a step or range to the stored GUID and raw value.
+`TrailingEntries` resolves `TrailingSequences` in file order, including repeats. If the final step
+references an entry whose raw value equals `FirstTimeId`, `FirstTimeIdEntry` exposes that entry.
+`FinalAllocationTimeIdCount` returns the stored size of the final allocation before the file rounds it
+up to a multiple of 32. It requires the recognized final three ranges and their matching id-map
+entries, and returns null for other layouts. `Allocations` contains this final range and earlier surviving ranges when the three consecutive id-map
+records also have the recognized GUID sequence. An allocation count measures the interval before
+rounding. The set of TimeIds in table rows can be much sparser. The meaning of the remaining raw
+id-map values is undetermined.
 
 `Ranges` contains the surviving half-open intervals after replaying the steps. Advances allocate
 intervals and backward steps trim them. The lowest surviving TimeId can precede `FirstTimeId`, the
 counter value before the first step. Use `FindRange(timeId)` with a row's `CreationTimeId` or
 `DeletionTimeId`. The method returns null outside the surviving ranges. A range can exist with
 `IdMapSequence` equal to zero when it has no associated entry in `IdMap`.
+
+`Db1Document.ReadModelViews()` reads the active saved view records in table 251, including rows
+with no name. The supported 1376- and 1416-byte layouts expose the local view ID, name, depths,
+the three basis axes and origins of the view and display coordinate systems, work area corners,
+projection, display orientation and the names of the object group filter and representation.
+Depths, origins and work area coordinates are in millimetres.
+
+`ModelViewRow.Visibility` exposes the saved object-type switches as two flag sets. `ModelObjects`
+contains the general view settings. `InsideComponents` contains the decoded switches for
+points, parts, components, bolts, cuts, welds, fittings, bolt holes, construction planes and
+reinforcement within components. These settings are independent of the named object filter
+and representation. The saved pour view mode remains unresolved. In a controlled Tekla Structures 2026 model,
+the `PoursVisible` API setting returned to false after saving with pour management enabled, while
+the separate pour-break setting persisted.
 
 `Db1Document.ReadNumberingReferences()` returns the saved table 105 rows in file order,
 including superseded associations. Each result exposes the original `TableRow` (marker,
@@ -310,6 +335,9 @@ view bounds. Pass a coordinate system and matching bounds from `ReadViewGeometry
 `GridPlaneGeometry.SecondLength` gives the optional span along the second stored direction from
 table 138. `CoordinateSystem.Length` gives the first span. With both spans available,
 `IntersectFiniteView(frame, bounds)` also clips the result to the saved grid plane rectangle.
+`GridPlaneGeometry.Extensions` gives the four stored grid-plane extensions. For a vertical plane,
+`GetPlanAxis()` gives the horizontal segment at the unextended base elevation, including the
+left and right extensions.
 
 `Db1Document.ReadModelPlanes()` reads the active plane records in table 138, including planes
 without a row in table 139. Each `ModelPlaneRow` has the object ID, the stored name and the second
@@ -447,7 +475,7 @@ Invalid rows give an `InvalidDataException` during enumeration.
 | Type | Use |
 | --- | --- |
 | `TableSection` | A section of fixed-size rows, from `Db1Document.ReadTables()` or `DbvDocument.Sections`. `Ordinal`, `Offset`, `End`, `Key` (schema table number in `.db1`, else null), `RowSize`, `Descriptors` (primary and secondary index specifications), `RowsOffset` and `Rows`. `Rows` is a view over the data: a row is built when it is read. Typed bulk decoders (`AsObjects()`, `AsParts()`, `AsPoints()`, etc.) decode all rows into typed record structs. |
-| `TableRow` | `Offset` (of the marker byte), `Marker` (0x04 active, 0x0C deleted/superseded in `.db1`), `Body` (`RowSize` raw bytes), `A` / `CreationTimeId` (creation transaction TimeId) and `B` / `DeletionTimeId` (deletion or superseding transaction TimeId). `IsActive` and `IsDeleted` inspect the marker. `TextEncoding`: the encoding the typed decoders read the text values with, the `TdbReadOptions.TextEncoding` the file was opened with or null. Typed decoders (`AsObject()`, `AsPart()`, `AsPoint()`, etc.) decode the row body into typed record structs. |
+| `TableRow` | `Offset` (of the marker byte), `Marker` (0x04 active, 0x0C deleted/superseded in `.db1`), `Body` (`RowSize` raw bytes), `A` / `CreationTimeId` (creation transaction TimeId) and `B` / `DeletionTimeId` (second transaction TimeId, which can record a later write on an active row or removal or replacement on a deleted row). `IsActive` and `IsDeleted` inspect the marker. `TextEncoding`: the encoding the typed decoders read the text values with, the `TdbReadOptions.TextEncoding` the file was opened with or null. Typed decoders (`AsObject()`, `AsPart()`, `AsPoint()`, etc.) decode the row body into typed record structs. |
 | `DbvDocument` | A DBV@ file: `Name`, `DomainId` (`Prologue[1]`), `Generation` (`ListHeader[3]`), `BaseOffset`, `CurrentOffset` and `LastEventOffset` (the stored TimeId counters), `Prologue`, `ListHeader`, `GuidRecords`, `C9Records`, `Sections` and `Payload`. `ReadTransactionSteps()` decodes the steps of the TimeId counter on request. |
 | `DbvGuidRecord` | `Value` (raw), `Index` (1-based, checked against the position) and `Id`. |
 | `DbvC9Record` | A record that starts with `C9 C0 CE DB`: four raw numbers `R0` to `R3`. |
@@ -665,13 +693,15 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `GeometryPointListRow` | 36 | 456 | `Id`, `BlockIndex`, `HasEndMarker` and up to ten points with coordinates, a code and four parameters per point. |
 | `NumAttrRow` | 38 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
 | `StrAttrRow` | 39 | 24 | `Id`, `AttrId`, `FatherId`, `OwnerId`, `Flags`, `NameId`. |
-| `PartAttrRow` | 44 | 372 | `Id`, `ObjType`, `FormType`, `ObjClass`, `AssStartNo`, `Flags`, `NPoints`, `PartFlags`, `Prefix`, `Name`, `Profile`, `ParameterStringId`, `AssemblyPosition`, `AssemblyName`, `Material`, `Finish`, `AssemblyType`, `PourPhase`. |
+| `PartAttrRow` | 44 | 372 | `Id`, `ObjType`, `FormType`, `ObjClass`, `ClassText` (also returned by the legacy `Prefix` property), `Raw12`, `AssStartNo`, `Flags`, `NPoints`, `PartFlags`, `Name`, `Profile`, `ParameterStringId`, `AssemblyPosition`, `AssemblyName`, `Material`, `Finish`, `AssemblyType`, `PourPhase`. |
+| `WeldSeamAttrRow` | 46 | 104 | `Id`, `Size` in millimetres and `TypeCode`. |
 | `NumAttrAttrRow` | 48 | 44 | `Id`, `Type`, `Value` (double), `Name`, `PrivilegeId`. |
 | `StrAttrAttrRow` | 49 | 120 | `Id`, `Type`, `Name`, `Value` (string), `ValueId`, `PrivilegeId`. |
 | `StringPoolRow` | 50 | 45 | `Id`, `NextId`, `HashId`, `RefCount`, `Text`. |
 | `PartNumberingRow` | 94 | 68 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `MultiFPos`, `Prefix`. |
 | `AssemblyNumberingRow` | 95 | 76 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `FamilyFPos`, `QualifierFPos`, `MultiFPos`, `Prefix`. |
 | `ReinforcementNumberingRow` | 96 | 44 | `Id`, `PositionNumber`, `StartNumber`, `Prefix`, and `Field4` (raw). |
+| `WeldCommonAttrRow` | 98 | 116 | `Id`, `ReferenceTextId` and `StoredDirection`. |
 | `ObjectNumberingRow` | 105 | 12 | `Id`, `Field4` (raw), `NumberingEntryId` (offset 8). `NumberId` and `NumberingGroup` retain their positional values. |
 | `BoltRow` | 107 | 24 | `Id`, `BoltAttrId`, `PositioningAttrId`, `FirstPointId` (`p1`), `SecondPointId` (`p2`), `PolygonId`. |
 | `BoltAttrRow` | 108 | 316 | `Id`, `PointCount`, `Text50`, `Text94`, `Standard` and nominal `Diameter` in millimetres. |
@@ -696,18 +726,96 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | Type | Use |
 | --- | --- |
 | `TeklaModel` | Decoded object graph: `Document`, `ModelGuid`, `Assemblies`, `Parts`, `Bolts`, `Welds`, `Reinforcements`, `Objects`. Fast lookup methods: `FindObject(id/guid)`, `FindPart(id)`, `FindAssembly(id)`, `FindBolt(id)`, `FindWeld(id)`, `FindReinforcement(id)`. `GetAttributeReferences(objectId)` returns the active associations by stored object ID. JSON serialization: `ToJson(indented)` and `WriteJson(stream/writer, indented)`. |
+| `ModelConnection` | A type-3, subtype-0 object with a unique active 104-byte table 6 record. `Number` is the stored component number and `Name` is the saved label when available. Access connections through `TeklaModel.Connections` or `FindConnection(id)`. |
+| `ModelMacroComponent` | A type-4, subtype-0 object with a unique active 36-byte table 37 record, a positive component code at byte 16 and the value 896 or 897 at byte 20. Access macro components through `TeklaModel.MacroComponents` or `FindMacroComponent(id)`. |
 | `ModelObject` | Base entity: `Id`, `Guid` (RFC 4122), `Type`, `Subtype`, `Phase`, `ParentId`, `AssemblyId`, `StringAttributes`, `NumericAttributes`, `GetStringAttribute(name)`, `GetNumericAttribute(name)`. |
-| `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
+| `ModelAssembly` | Assembly, cast unit or reinforcement assembly. Includes `ParentAssemblyId`, `ParentAssembly`, `Subassemblies`, `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainObjectId`, `MainObject`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds` and `Reinforcements`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
-| `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
-| `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
+| `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`, `ReferenceSegment`, `SeamSegments`. |
+| `ModelReinforcement` | An active type-47 object with identity, hierarchy, optional `Numbering`, `Assembly` resolved from its saved assembly identifier, and optional `HostId` and `Host` from its explicit relationship. |
 | `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class`, `PourType` and `PourUnitId` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
 | `ModelPourUnit` | An active type-101, subtype-0 object from `TeklaModel.PourUnits` or `FindPourUnit(id)`. Exposes `PourObjectId` from table 135, when present. |
 | `ModelPoint` | 3D coordinate point in millimeters: `Id`, `X`, `Y`, `Z`. |
 | `ModelCoordsys` | Local coordinate system origin and scale: `Id`, `X`, `Y`, `Z`, `Length`. |
 | `ModelPartFrame` | Part origin in model millimetres from table 10 and both stored axis vectors from the referenced table 47 row. |
 | `ModelBoltHole` | Bolt hole penetration: `No`, `PartId`, `Part`, `PointZ`, `Length`, `LongHoleDir`, `LongHoleType`, `ShorteningLength`. |
+
+For an assembly, the assembly word at offset 8 of its table-1 object row identifies the enclosing
+assembly when it holds a positive ID different from the assembly's own ID.
+`ParentAssemblyId` preserves the saved reference. `ParentAssembly` and `Subassemblies` expose
+resolved links in file order. A missing parent or a cycle leaves the affected links unresolved.
+Native JSON exposes `parentAssemblyId` and `subassemblyIds` when present.
+IOScene uses the resolved hierarchy. The HTML viewer shows the enclosing assembly in the element properties and groups the list by category.
+
+Table 6 stores a connection's primary object ID at byte 16 and its first secondary object or point ID
+at byte 20. `PrimaryObjectId` and `FirstSecondaryObjectId` keep positive references for missing objects.
+`PrimaryObject`, `FirstSecondaryObject` and `FirstSecondaryPoint` expose the resolved entries.
+Byte 24 stores the secondary object count, excluding a positioning point.
+When the count exceeds one, an unkeyed section with 12-byte rows and descriptors `[1, 1, 1, 1]`
+stores relation ID, connection ID and secondary object ID. The reader orders active rows by relation
+ID. It accepts a list whose length and first object agree with table 6 and whose identifiers are
+valid and distinct. If the list is missing or inconsistent, `SecondaryObjectIds` keeps the inline
+object ID. `SecondaryObjects` resolves the available objects in that order. JSON carries
+`storedSecondaryObjectCount` and the available `secondaryObjectIds`.
+
+Byte 12 of table 6 holds the connection's string-pool name reference. `NameStringId` preserves
+the positive ID and `Name` uses the complete resolved string value. JSON includes both when available.
+Component records also include the resolved `stringAttributes` and `numericAttributes` from the model.
+
+For recognized macros, the active type-4 rows in table 32 store the macro ID as the first endpoint
+and the input ID as the second.
+`InputObjectIds` contains distinct positive input IDs in file order, excluding self-references.
+`InputObjects` resolves the IDs present in the model. Native JSON includes these references in the
+optional `connections` and `macroComponents` arrays. Ownership still follows the saved object parent chain.
+IOScene elements for parts, bolts, welds and reinforcement with a decoded component owner
+share a `Component` property set with its ID, code and connection name when available.
+
+For a connection or macro component, `StoredCoordinateSystem` exposes the unique active table 3
+record keyed by the object ID. It retains the origin in model millimetres, the stored length and
+the referenced axis ID. `StoredCoordinateAxes` exposes the two stored directions when that ID
+resolves to a unique active table 47 row. Native JSON includes a `coordinateSystem` object with
+the same data. A positioning point referenced from table 6 remains available as `FirstSecondaryPoint`.
+
+Reinforcement uses the same table-1 assembly word for membership. A reinforcement object can be
+the assembly's main object when its ID matches the reference in table 2 and its saved membership
+points to that assembly. `MainObjectId` preserves the reference when it cannot be resolved.
+Native JSON retains `mainPartId` and emits `mainObjectId` for a saved main reference without a resolved
+part. It adds `reinforcementIds` for assemblies with reinforcement members.
+IOScene uses the assembly as the reinforcement parent when the scene has no resolved host part.
+Generated reinforcement geometry uses the membership of its resolved source RebarSet.
+The HTML viewer shows the assembly name in the reinforcement element's properties.
+
+Weld connections are resolved from active type-13 rows in table 32. The first endpoint is the weld
+and the second is the part. Each resolved part is listed once in the weld's connected parts in row order.
+The part lists the weld in its own weld collection. JSON carries both sets of identifiers.
+
+`ModelWeld.StoredWelding` retains all saved attribute references. `StoredSeam1Attributes` and
+`StoredSeam2Attributes` resolve the unique active seam rows in table 46. `StoredCommonAttributes` resolves
+table 98, and `ReferenceText` reads the referenced string pool entry. Native JSON writes the saved IDs
+and any resolved attributes. Scene properties show seam sizes, type codes and non-empty reference text.
+
+`ModelWeld.ReferenceSegment` resolves supported type-40003 weld relationships through the two-point format in
+table 43. It uses the weld origin in table 3 and the referenced axes in table 47 to return both endpoints in model
+millimetres. Native JSON exposes the endpoints in `referenceSegment`.
+
+`ModelWeld.SeamSegments` resolves the straight format of type-40001 relations in the
+same tables. Table 43 stores X, Y and Z in separate blocks. In this format the second point is three
+doubles after the first point within each block. The reader retains each span with its table 43
+identifier and saved seam code. Native JSON includes
+them in `seamSegments`. The scene draws the stored spans where available and uses the straight reference
+when no spans are available.
+
+When a seam uses a supported multi-point layout, `ModelWeld.SeamPath` preserves the ordered points in
+model millimetres and the table 43 identifier. For the fields at body offsets 4, 8 and 12, `(0, 7, 1)`
+stores three points in one row at slots 0, 3 and 6 of each axis block. The paired layouts share an
+identifier and combine `(0, 10, 1)` with `(1, 3, 1)` or `(1, 6, 1)`.
+Native JSON exposes the path in `seamPath`. The scene draws successive points, including the saved final point.
+
+For supported two-part welds with no active seam or reference polygon relation, `ModelWeld.CoordinateSegment`
+uses the saved coordinate-system origin as the midpoint and places the endpoints half the stored length in either
+direction along the first axis. Native JSON writes these endpoints in `coordinateSegment`, and the scene draws
+the span when it has no polygon-based weld geometry.
 
 `ModelPourObject.RelatedObjectIds` lists the distinct saved identifiers in relationship row order.
 The list can include generated reinforcement members without a corresponding `FindObject(id)` result.
@@ -795,6 +903,18 @@ when available and otherwise uses the split-plate layout. Each segment carries
 its bolt pattern point index, linked part, endpoints in model millimetres and
 source. The endpoints and segment order follow the selected geometry method.
 
+`ModelBolt.ResolveHoleGeometry(profileCatalog)` returns the same passages and
+the available `ModelBoltRoundHoleRim` values. `RoundHoleRims` describes the
+first endpoints and `RoundHoleExitRims` describes the second endpoints.
+`ModelBoltRoundHoleRim.Center` gives the corresponding endpoint in model
+millimetres. The two radial vectors lie in its planar face
+and use the stored round hole diameter, including tolerance. An oblique bore
+produces an ellipse. For base passages the rim uses the face before cuts. For
+split-plate passages it uses the confirmed stock, cutter or adjacent plate face
+at the ordered endpoint. Rims are not clipped against face boundaries. Slot and
+ambiguous face cases retain their confirmed passages and omit rims at unsupported
+endpoints.
+
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
 `ModelPart.ResolveAngleProfileGeometry(profileCatalog)` also gives the root and
@@ -862,6 +982,8 @@ layout expose `barCount` and `lastOffset` as `groupPlacement` in JSON.
 For supported straight groups, `ModelReinforcement.StraightGroup` and its `straightGroup`
 JSON counterpart give the bar count and the translation of the last bar from `ReferencePath`.
 `GetOffset(index)` returns the translation of the indexed bar in model millimetres.
+In the supported centered two-bar layout, the path is between the bars. The JSON
+`straightGroup` gives both `firstOffset` and `lastOffset` from that path.
 In addition to supported groups with exact intervals, supported layouts include straight,
 single-bend and hook-free two-bend groups with an explicit count. The stored placement
 vector can translate unspliced groups obliquely. For supported straight groups
@@ -890,6 +1012,10 @@ the `groupPlacement` JSON adds `firstOffset`,
 `firstInteriorOffset` when there are interior bars, and `interiorStep` when there are at
 least two interior bars. All offsets are relative to the stored reference path in model millimetres.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
+For a bar, group or mesh with a linked attribute row, `ModelReinforcement.Class` and the JSON `class` property expose the
+stored class from byte 8 of table 54. For a RebarSet they expose the default class from byte 4 of table 114.
+Generated groups inherit that class when every linked modifier is identified as an end detail or splitter.
+The scene adapter uses the resolved class to color supported reinforcement geometry.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
 along with the host identifier when present. The model's parent identifier remains a separate relationship.
 
@@ -1021,8 +1147,9 @@ lap length on the corresponding side direction below the curved wall cutoff.
 `ResolveCurvedHookedStirrupGeometry(reinforcementCatalog, profileCatalog)`
 sections supported circular layouts through the picked inner and outer facets.
 Each contour receives its face-normal cover and two end hooks. The method
-returns the supported paths in guide order. A station on the closing facet
-at the transition to the straight continuation is omitted.
+returns the supported paths in guide order, including the final station on
+the closing facet. The closing hook at the transition to the straight
+continuation uses the radial construction as an approximation.
 
 `ResolveFacetedGuideBarGeometry(reinforcementCatalog)` sections stored table 115
 leg faces at radial stations along a circular table 117 guide. It resolves
@@ -1162,6 +1289,9 @@ the number gives the thickness in millimetres. Scene and HTML export use the sam
 For a straight-edged form-82 slab with depth code 2 and zero offset, the reader projects local Z
 residuals up to 0.0000001 mm when the K13 reference point confirms the positive face at half a
 thickness from K10. The slab's stored point coordinates remain available in `StoredGeometry`.
+A numeric form-2 contour tool with plane code 1 and depth code 2 uses the saved midplane when
+both K13 reference points match the first edge of its positive face. Horizontal contour slabs
+can subtract these tools at their stored depth.
 
 `ProfileCatalogDocument.TryGetOutline` resolves a supported fixed profile by exact name from
 the supplied version-10 catalogue. `ProfileCatalogOutline` stores the straight outer boundary
@@ -1186,6 +1316,21 @@ normals, and transverse directions on both end planes when a fitting changes the
 The same directions map the inner and outer boundaries of a hollow section. The minimum
 remaining axial length is checked over the entire outside circumference before tessellation.
 If no fitting is applicable, the original method still returns the placed stock.
+
+`ModelPartGeometryOperation.ResolveRoundCutGeometry()` resolves solid form-0 `D` cutters
+with default positioning when the saved coordinates confirm the frame. It returns the
+diameter and both placed end centers in model millimetres. The scene subtracts a finite
+24-sided prism so material outside the saved tool depth is preserved.
+
+`ModelPartGeometryOperation.ResolveRoundPolybeamCutGeometry()` resolves the
+filled outer sweep of a supported hollow round polybeam used as a cutting
+operand. The native result provides its straight legs, circular centerline,
+outer diameter and the operand's plane cuts in stored order. The tool retains
+the negative half-space of each plane. The scene applies supported round sweep
+cuts with two tangent legs and a plane trim across the outgoing leg. It rebuilds
+the planar surface around each confirmed opening and adds the channel walls or a
+blind end. The sampled cross-section uses sixteen sides. The cut requires at
+least one planar opening and a sweep clear of the remaining host surfaces.
 
 `TeklaModel.ResolveRoundExtensions()` identifies supported narrower, solid round operands on the same
 axis at the end of a round host. Results are keyed by host part identifier and provide the operand
@@ -1229,7 +1374,10 @@ and their outward normals after a supported fitting changes the prism. It checks
 end faces remain at least 0.001 mm apart along the axis at each corner. When the method returns
 null, the base prism is available through the original method if the placement is supported.
 Straight PL cutting operands of form 0 or 10 use the same objects. Placement is available
-for supported centered and side-aligned cutters without rotation or offsets.
+for supported centered and side-aligned cutters without rotation or offsets. A form-0 numeric
+cutting operand without a profile prefix can use plane code 0 and depth code 2 with zero section shifts
+and inward end offsets. It keeps the saved dimension order and shifts the center by minus half the
+second dimension along local Z.
 `ModelPart.ResolveRectangularCutGeometry()` returns the placed finite prism in model millimetres.
 The start center must agree with the saved origin. A reference end slightly off the saved axis
 can be projected onto it within the stored coordinate tolerance.
@@ -1289,9 +1437,10 @@ top-level `planeOperations` array with these links and their geometry. The store
 `coordinateLength` independently of the target's length.
 
 `ModelPart.ResolveEndFittings()` assigns type-9 fitting planes to the nearer end of the stored straight reference
-axis in model millimetres. Coincident planes at one end share the first stored operation, and conflicting planes
-leave that end unassigned. A fitting through the midpoint makes the assignment unresolved. Projection onto the
-section and verification of the separation between end faces depend on the section geometry.
+axis in model millimetres. The fitting with the latest relationship creation TimeId takes precedence
+on each end. Fittings with tied or unavailable creation times must describe the same plane to resolve
+that end. A fitting through the midpoint makes the assignment unresolved. Projection onto the section
+and verification of the separation between end faces depend on the section geometry.
 `ModelPart.ResolveStraightSectionFit(endVertices)` accepts the placed boundary vertices of both base
 ends of a straight polygonal extrusion in model millimetres. It returns signed axial displacements in
 input order and outward normals for the fitted caps. Include the vertices of all contours. The method
@@ -1309,6 +1458,24 @@ of axial separation at any vertex.
 | `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `BentReinforcementGroupCount`, `BoltPassageGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
+Pass saved DB1 views through `TdbSceneOptions.ModelViews` to generate named viewpoints with the
+saved projection. The saved orientation selects the view plane axes or the 3D display axes.
+An unknown orientation uses the display axes. Missing or unknown projection codes use
+orthographic framing. The scene options accept object group filters and an object representation.
+`TdbSceneResult.ViewpointBounds` gives their clipping bounds in metres. For axis-aligned view planes
+the bounds also apply the saved view depth. The viewer framing is calculated from the bounds.
+`TdbSceneResult.ViewpointHiddenElements` supplies native part, bolt passage, weld and reinforcement element IDs
+when the saved visibility settings exclude them. Objects whose stored parent chain reaches a decoded connection or macro component use the component settings.
+`TeklaModel.FindOwningComponent(id)` returns the nearest recognized component through that chain.
+Other objects are hidden when both switches for that type are off. Bolt passages use the bolt hole switches.
+An empty list clears that restriction when the user selects another saved view with available visibility
+settings. A category remains visible when either of its switches is on.
+
+Pass the result of `Db1Document.ReadGridPlaneGeometry()` as `TdbSceneOptions.GridPlanes` to include
+labeled straight grid axes in the scene. IOViewer displays them in its grid overlay.
+
+Bolt passages are displayed as blue axis segments.
+Set `TdbSceneOptions.TransparentParts` to display model parts at 50% opacity while keeping reinforcement opaque.
 Set `TdbSceneOptions.IncludeReferenceModels` to include saved external references in a DB1 scene.
 The adapter uses the current revision's local TrimBIM cache and applies the saved
 scale, axes and origin. Repeated placements use separate scene models and share
@@ -1320,7 +1487,8 @@ GUIDs from a caller-selected `xs_user.*` file. The CLI exposes these options as
 `--reference-models` and `--reference-visibility <file>` for scene JSON and HTML.
 
 When `IncludeBolts` and `GenerateGeometry` are enabled, the adapter draws confirmed axis passages
-from `ModelBolt.ResolvePassages(profileCatalog)` as individual line segments in metres.
+and available round hole rims from `ModelBolt.ResolveHoleGeometry(profileCatalog)` as blue line
+segments in metres. The rims are display geometry rather than holes cut into the part mesh.
 It adds the split-plate segments after the base geometry segments so existing scene
 identifiers stay stable. A bolt group without a confirmed segment still appears in the hierarchy.
 
@@ -1359,14 +1527,24 @@ native model. For the other reconstructed straight profiles it uses `ModelPart.R
 to position the end rings and set cap normals. The longitudinal wall normals follow the base section.
 Other parts with usable axes get rectangular proxies. The adapter subtracts supported straight-edged PL tools
 that span both faces of a straight-edged centered plate. Parallel cuts use a plate-local grid with a spacing of
-0.00001 mm. Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding
+0.00001 mm. When a cut detaches a fragment with no holes and its entire outline lies within 0.0001 mm of
+one cutter edge, the adapter omits that fragment from the mesh if another component survives.
+Inclined cuts use separate sections on a 0.00000001 mm grid. The adapter connects corresponding
 wall edges when the inclined tools have disjoint swept bounds and the cut boundaries keep the same edge
 intersections through the thickness. If it cannot verify the correspondence, it applies the supported parallel cuts.
 The adapter uses the five planes of a supported triangular bevel tool to subtract its finite prism.
+Use `ModelPartGeometryOperation.ResolveISectionCutGeometry(catalog)` to read a centered, straight
+I-section tool with supported perpendicular fittings. It returns the catalog section and its finite
+positioned ends. The scene subtracts the sampled section outline as one operation, including the root radii.
+For supported targets with matching end contours perpendicular to the tool, the scene can also
+close a blind cut by subtracting the section only between the saved tool ends.
+For reconstructed straight catalog profiles it also subtracts supported convex plate-shaped tools with
+straight edges, using both saved face planes and all lateral planes. A tool can be thinner than the part.
 The mesh can contain holes and separate pieces. A fully consumed plate remains as an element with no mesh.
-Blind cuts and other model operations remain available as native data.
 After fitting a reconstructed straight section or building a reconstructed plate, the adapter applies the linked
 plane cuts (type 12). It clips the triangle mesh to the negative half-space of each plane in relationship order.
+For centered plates with circular edges, the adapter samples the plane's intersections with the stored
+arcs on both plate faces before clipping the mesh.
 The adapter closes the section with a face normal pointing toward the removed material and respects any holes
 in the section. If a cut cannot form a closed section, the adapter retains the mesh from the preceding operation.
 A fully consumed element has no mesh.
@@ -1551,13 +1729,64 @@ apart. The sections of a DBV@ file have no table key, so there the page is chose
 counts bytes from 0xC0, which hold Cyrillic letters in 1251 and Latin letters with diacritics in 1252: give the encoding
 for a model saved with a Western European page (`tdbio export --encoding cp1252`).
 
+## Object groups
+
+The native reader accepts version 1.05 object group definitions, including view
+filters (`.VObjGrp`), selection filters (`.SObjGrp`), and representation groups
+(`.PObjGrp`). It uses the text decoding rules for templates and reports.
+
+`ObjectGroupDocument.Rules` contains every row in file order, including disabled
+rows. Each `ObjectGroupRule` preserves its parentheses, property and comparison
+tokens, labels, connector and literal value. The value retains quotes and the
+stored control separators. `TdbFile.Open` reads the rules for inspection.
+
+`ObjectGroupDocument.CreateModelFilter()` builds a predicate for native model
+objects. The object-type rule supports parts, assemblies, bolt groups, welds,
+reinforcement and pour objects. Reinforcement includes generated groups.
+Supported properties include part name, profile, material, class, phase and
+numbering, the assembly numbering fields, and template `NAME` and `MAINPART.NAME`. Part rules for the string attributes `TSD_STATUS`
+and `TEDDS_DOCUMENT` use the stored value and treat a missing value as empty.
+Supported comparisons include numeric bounds, equality, inequality and string
+containment. String patterns are case sensitive and accept quoted values,
+multiple values, `*`, `?`, and square
+bracket alternatives. Disabled rows are ignored. Mixed AND and OR at the same
+level require explicit brackets. An unsupported rule or unbalanced expression
+returns null so the caller can keep the view's type visibility.
+
+For named viewpoints, `TdbSceneOptions.ModelViewFilters` accepts group documents
+keyed by the exact saved filter name. `TdbSceneReader` combines the matching
+group with the saved object-type switches for rendered model objects. Grid
+axes, reference models and structural hierarchy remain available. See the
+[documented Tekla filter rules](https://support.tekla.com/cs/doc/tekla-structures/2026/mod_possible_values_in_filtering)
+and [pattern syntax](https://support.tekla.com/cs/doc/tekla-structures/2025/mod_wildcards).
+
+## Object representations
+
+`ObjectRepresentationDocument` reads versions 1.03 and 1.04 of the `.rep`
+format. It exposes ordered group names, color and visibility codes, the optional
+attribute name, RGB channels and stored analysis utility thresholds.
+
+`TdbSceneOptions.ObjectRepresentation` applies a single representation to the
+converted model. `RepresentationGroups` supplies named `.PObjGrp` documents by
+their exact name. `ObjectRepresentationRule.Opacity` converts visibility codes
+0 through 10 to 8-bit alpha. It returns null for В«As isВ» and unsupported codes.
+The earliest matching rule with an explicit visibility sets opacity. Color comes
+from the first matching row that specifies it among rows with explicit visibility.
+Supported colors are explicit RGB and color by class. For an unsupported color,
+the scene uses the object's default color, applies the saved opacity and reports a
+warning. An unsupported visibility code or required group leaves the scene's
+default appearance in effect. `TransparentParts` sets the opacity of parts with
+drawable geometry.
+
+See the [Tekla representation settings](https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings).
+
 ## Limits
 
 | Limit | Value |
 | --- | --- |
 | Bytes read into memory, unpacked | `TdbReadOptions.MaxUnpackedLength`, 1 GiB by default; checked against the gzip size field before unpacking |
 | Gzip | one member, header flags 0, size and CRC-32 checked |
-| `.nc1`, `.tpl`, `.rpt`, `.xsr` size | 16 MiB; reading stops there (or at `MaxUnpackedLength` when it is smaller) |
+| `.nc1`, `.tpl`, `.rpt`, `.xsr`, object group and object representation size | 16 MiB; reading stops there (or at `MaxUnpackedLength` when it is smaller) |
 | `.nc1` line length | 4096 characters |
 | Template block depth | 64 (the root is level 0) |
 | Template tuple nesting | 64 levels |

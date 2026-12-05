@@ -94,6 +94,14 @@ public sealed class TableSection
     /// <summary>Decodes all rows of this section as <see cref="WeldingRow"/> (size 24).</summary>
     public IReadOnlyList<WeldingRow> AsWeldings() => DecodeRows(WeldingRow.ExpectedRowSize, r => r.AsWelding());
 
+    /// <summary>Decodes the saved weld seam attribute rows (size 104).</summary>
+    public IReadOnlyList<WeldSeamAttrRow> AsWeldSeamAttrs() =>
+        DecodeRows(WeldSeamAttrRow.ExpectedRowSize, r => r.AsWeldSeamAttr());
+
+    /// <summary>Decodes the saved common weld attribute rows (size 116).</summary>
+    public IReadOnlyList<WeldCommonAttrRow> AsWeldCommonAttrs() =>
+        DecodeRows(WeldCommonAttrRow.ExpectedRowSize, r => r.AsWeldCommonAttr());
+
     /// <summary>Decodes all rows of this section as <see cref="DrawingRow"/> (size 256).</summary>
     public IReadOnlyList<DrawingRow> AsDrawings() => DecodeRows(DrawingRow.ExpectedRowSize, r => r.AsDrawing());
 

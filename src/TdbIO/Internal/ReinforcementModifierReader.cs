@@ -3,13 +3,12 @@ namespace TdbIO.Internal;
 internal static class ReinforcementModifierReader
 {
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelRebarModifier> modifiers,
-        ILookup<int, TableRow> geometryPoints, ILookup<int, TableRow> directions, ILookup<int, TableRow> valueBlocks)
+        ILookup<int, TableRow> geometryPoints, ModelCoordinateRows coordinateRows, ILookup<int, TableRow> valueBlocks)
     {
         if (modifiers.Count == 0) return;
         var endDetails = TableRowIndex.Create(sections, 120, 72);
         var splitters = TableRowIndex.Create(sections, 122, 16);
         var splitterSettings = TableRowIndex.Create(sections, 121, 76);
-        var origins = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
         const int listOffset = 4;
         foreach (var modifier in modifiers)
         {
@@ -45,9 +44,9 @@ internal static class ReinforcementModifierReader
                 modifier.StoredPoints = GeometryPointListReader.Read(geometryPoints[pointListId],
                     row.Offset + 1 + listOffset) ?? [];
             }
-            if (TableRowIndex.FindUnique(origins, modifier.Id) is not { } origin) continue;
+            if (TableRowIndex.FindUnique(coordinateRows.Origins, modifier.Id) is not { } origin) continue;
             var coordinates = origin.AsCoordsys();
-            if (TableRowIndex.FindUnique(directions, coordinates.AttrId) is not { } basis) continue;
+            if (TableRowIndex.FindUnique(coordinateRows.Directions, coordinates.AttrId) is not { } basis) continue;
 
             var frame = ReinforcementPathReader.ReadFrame(coordinates, origin.Offset + 1, basis);
             modifier.StoredFrame = frame;

@@ -29,7 +29,8 @@ jobs:
       - run: dotnet restore TdbIO.slnx
       - run: dotnet build TdbIO.slnx -c Release --no-restore
       - run: dotnet test TdbIO.slnx -c Release --no-build
-      # Exercise the scene adapter against the native engine without loading the legacy IFC output or CLI.
+      # Test the engine and scene adapter without loading the legacy IFC output or CLI.
+      - run: dotnet test tests/TdbIO.Tests/TdbIO.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path native-core-check
       - run: dotnet test tests/TdbIO.Scene.Tests/TdbIO.Scene.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path native-core-check
       - if: matrix.os == 'windows-latest'
         run: dotnet pack TdbIO.slnx -c Release --no-build -o artifacts

@@ -16,7 +16,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
               [--shape-catalog <model-folder>] [--rebar-catalog <file>]
-              [--rebar-model-options <file>]
+              [--rebar-model-options <file>] [--transparent-parts] [--model-views] [--grid-axes]
        tdbio --help | -h | --version
 ```
 
@@ -45,6 +45,9 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, active base points and reference models with their saved source paths and revisions when available. |
 | `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
+| `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity unless the saved representation hides them. Other objects retain their own opacity. |
+| `--grid-axes` | DB1 scene JSON and HTML export | Includes labeled straight grid axes at their saved base elevations. |
+| `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and restores saved part, bolt passage, weld and reinforcement visibility. Objects with a decoded connection or macro component in their parent chain use the component switches. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 
@@ -53,6 +56,22 @@ An option given twice is a usage error.
 Use `--encoding cp1252` for a model saved with a Western European code page when detection reports `cp1251`.
 A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a
 warning and omits the drawing count.
+
+
+With `--model-views` in HTML export, an exact saved filter name selects a local
+`attributes/<name>.VObjGrp` file next to the DB1. The viewer combines supported
+rules with each view's object-type visibility. A missing local `standard` file
+uses the saved type visibility. Missing custom files and unsupported groups
+produce warnings. Scene JSON carries the saved viewpoint cameras.
+
+When all named views share one representation, the export loads the matching
+`attributes/<name>.rep` and its local `.PObjGrp` files. Supported custom RGB and
+color-by-class rows apply throughout that export. Visibility codes from 0 to 10
+set the opacity from 0% to 100% in 10-point increments. Objects hidden by the
+representation retain their properties and have no drawable geometry. A row
+with visibility В«As isВ» is ignored. A row with color В«As isВ» can set opacity
+and let a lower matching row determine the color. An unsupported color uses the
+object's default color and still applies the saved opacity.
 
 ## Model history
 
@@ -89,7 +108,15 @@ profile parameters also define centered round parts. Supported contour slabs use
 the supplied model catalog has no profile with that name. Straight angles use the catalog radii when the saved
 placement and nominal dimensions agree with the profile. For parts using rectangular proxies,
 the catalog supplies height and width when both resolve by exact profile name. The usual
-profile-name estimate applies when no unambiguous pair is available.
+profile-name estimate applies when no unambiguous pair is available. For straight rectangular members
+with both horizontal and vertical convex contour cuts, the viewer can retry the cuts together when
+applying the vertical cuts to the layered mesh leaves it unchanged. If the first assembly of the
+cut mesh fails, the adapter can join intersection vertices within two nanometres per coordinate and
+triangulate narrow concave facets. It accepts the result only if every directed edge has a matching
+reverse edge.
+
+Circular plate edges use a 0.5 mm target for the deviation between an arc and its chords, with
+an angular step of at most five degrees and a limit of 1,024 subdivisions per arc.
 
 The parametric `L135×85×10` section with a supported placement uses a 15 mm root radius and straight toes.
 A matching catalog definition supplies its own radii.
@@ -158,8 +185,9 @@ The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
 On reconstructed straight sections, Scene and HTML fit the nearer end of the stored axis to a resolved fitting
-plane. The new end can be skew or extend the section. Conflicting planes for one end leave that end at its
-base position. The fitted faces must leave positive axial separation across the section.
+plane. The new end can be skew or extend the section. The most recently created fitting relationship
+on each end takes precedence. Conflicting planes with indistinguishable creation times leave that end
+at its base position. The fitted faces must leave positive axial separation across the section.
 On supported rectangular arcs, a vertical fitting plane through one reference endpoint sets the angles where the inner
 and outer curved faces meet that plane.
 Scene, HTML and IFC omit linked cutting tools as separate elements. Scene and HTML subtract supported straight-edged
@@ -175,7 +203,14 @@ after fittings and horizontal cuts.
 Plane cuts on reconstructed plates, straight profiles and swept polybeams keep the side opposite the stored normal.
 The scene subtracts supported triangular type-39 bevel tools and draws the resulting sloped faces.
 They follow end fittings and plate cutouts. New faces close the clipped body and preserve holes in the section.
-Straight PL tools then subtract their finite rectangular solids from reconstructed meshes, including catalog I-sections.
+Straight PL tools then subtract their finite rectangular solids from reconstructed meshes.
+Reconstructed straight catalog profiles also support bounded convex plate-shaped cut operands with straight edges.
+Supported solid round tools use a 24-sided section and the stored depth.
+Centered catalog I-section tools use the same flange, web and sampled root radii as the reconstructed
+member. Supported perpendicular fittings set the ends of the tool before subtraction. The adapter
+accepts the cut when it can assemble a closed result. If a pocket cannot be closed by the
+general subtraction, the adapter uses the tool's cross-section and finite depth for targets with
+matching end contours perpendicular to the tool. This also applies to inclined plates.
 On straight rectangular parts, the exporter then applies centered PRMD tools whose end sections open entirely
 within one planar face. The pocket must avoid other faces and other supported pockets.
 These outputs are intended for viewing. Geometry warnings go to standard error and leave the exit code unchanged.
@@ -223,6 +258,8 @@ JSON.
 | `Nc1` | `blocks` (the block codes in order), `mark`, `material`, `quantity`, `profile`, `length` |
 | `Template` | `encoding`, `rootKeyword`, `instance`, `type`, `version` (the values of the root properties of these names), `blocks` (the number of blocks below the root), `maxDepth` (the deepest block level; the root is level 0) |
 | `Report` | `encoding`, `lines`, `pages` (the number of form feeds), `endsWithLineBreak` |
+| `ObjectGroup` | `encoding`, `version`, `rules` and `enabledRules` (saved rule counts) |
+| `ObjectRepresentation` | `encoding`, `version` and `rules` (saved row count) |
 
 For a model database `info` also reads the text sections, so a malformed text section makes it fail with exit code 2.
 It reads the table sections to count the drawings. When it cannot (the tables cannot be read, the drawing table has rows

@@ -1,3 +1,4 @@
+using TdbIO.Internal;
 using Xunit;
 
 namespace TdbIO.Tests;
@@ -50,6 +51,81 @@ public sealed class ModelCutPrismGeometryTests
         Assert.Contains(prism.SidePlanes, plane => Distance(plane, new(5, 23, 3)) > 0);
         Assert.Contains(prism.SidePlanes, plane => Distance(plane, new(5, 2, 14)) > 0);
         Assert.Null((op with { Relation = op.Relation with { Type = 38 } }).ResolveFiniteCutPrismGeometry());
+    }
+
+    [Theory]
+    [InlineData(0, "18.5", 18.5)]
+    [InlineData(10, "18.5", null)]
+    [InlineData(0, "0", null)]
+    [InlineData(0, "NaN", null)]
+    public void ReadsTheDiameterOfAFormZeroRoundCut(int form, string parameters, double? diameter)
+    {
+        var part = default(ObjectRow) with { Type = 11 };
+        var attributes = default(PartAttrRow) with { ObjType = 11, FormType = form, Profile = "D" };
+        var section = ParametricSectionReader.ReadRound(part, attributes, parameters);
+        Assert.Equal(diameter, section?.OuterDiameter);
+        if (section is { } round) Assert.Equal(0, round.InnerDiameter);
+    }
+
+    [Theory]
+    [InlineData(true, 0, 0, true)]
+    [InlineData(true, 0.0005, 0, true)]
+    [InlineData(true, 0.002, 0, false)]
+    [InlineData(true, 0, 0.002, false)]
+    [InlineData(false, 0, 0, false)]
+    public void ResolvesRoundCutOnlyWhenItsPlacementMatchesTheSavedFrame(bool centered, double endDrift,
+        double originDrift, bool supported)
+    {
+        var operand = new ModelPart(15, Guid.Empty, 11, 0, 1, null, null, "", "D18.5", "", "", 1, 0, 0, "",
+            new(1, 1, 2, 3), new(2, 11, 2 + endDrift, 3), 10, null)
+        {
+            RoundSection = new(18.5, 0),
+            LocalFrame = new(new(1, 2 + originDrift, 3), new(1, new(1, 0, 0), new(0, 1, 0))),
+            HasDefaultPositioning = centered,
+        };
+        var op = new ModelPartGeometryOperation(new(1, 11, 14, operand.Id, "", 0), operand);
+
+        var tool = op.ResolveRoundCutGeometry();
+        if (!supported)
+        {
+            Assert.Null(tool);
+            return;
+        }
+
+        var round = Assert.IsType<ModelRoundMemberGeometry>(tool);
+        Assert.Equal(new ModelRoundSection(18.5, 0), round.Section);
+        Assert.Equal(new ModelVector3D(1, 2, 3), round.StartCenter);
+        Assert.Equal(new ModelVector3D(11, 2, 3), round.EndCenter);
+        Assert.Null((op with { Relation = op.Relation with { Type = 38 } }).ResolveRoundCutGeometry());
+    }
+
+    [Fact]
+    public void ResolvesTheFilledOuterSweepOfAHollowRoundCuttingTool()
+    {
+        var operand = new ModelPart(15, Guid.Empty, 11, 2, 1, null, null, "", "O60-3", "", "", 1, 0, 0, "",
+            null, null, 0, null)
+        {
+            RoundSection = new(60, 54),
+            PolybeamPath = new([new(100, -100, 0), new(100, 0, 0), new(0, 100, 0), new(-100, 100, 0)],
+                new(1, default, new(0, 0, 1), 100, Math.PI / 2)),
+        };
+        var operation = new ModelPartGeometryOperation(new(1, 11, 14, operand.Id, "", 0), operand);
+
+        var stock = Assert.IsType<ModelRoundPolybeamGeometry>(operand.ResolveRoundPolybeamGeometry());
+        var cut = Assert.IsType<ModelRoundPolybeamCutGeometry>(operation.ResolveRoundPolybeamCutGeometry());
+        Assert.Equal(new ModelRoundSection(60, 54), stock.Section);
+        Assert.Equal(stock with { Section = new(60, 0) }, cut.Sweep);
+        Assert.Empty(cut.TrimmingPlanes);
+        Assert.Null((operation with { Relation = operation.Relation with { Type = 38 } }).ResolveRoundPolybeamCutGeometry());
+
+        operand.StoredPlaneOperationCount = 1;
+        Assert.Null(operation.ResolveRoundPolybeamCutGeometry());
+        var plane = new ModelObject(16, Guid.Empty, 12, 0, 1, null, null);
+        operand.PlaneOperations = [new(new(2, 12, operand.Id, plane.Id, "", 0), operand, plane,
+            new(16, 1, -50, 0, 0, 0), default, new(-1, 0, 0))];
+        var trimmed = Assert.IsType<ModelRoundPolybeamCutGeometry>(operation.ResolveRoundPolybeamCutGeometry());
+        Assert.Equal(cut.Sweep, trimmed.Sweep);
+        Assert.Equal(new ModelCutBoundaryPlane(new(-50, 0, 0), new(-1, 0, 0)), Assert.Single(trimmed.TrimmingPlanes));
     }
 
     [Fact]

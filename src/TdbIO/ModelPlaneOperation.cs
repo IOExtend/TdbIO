@@ -14,6 +14,8 @@ public sealed class ModelPlaneOperation
         Normal = normal;
     }
 
+    internal long? RelationCreationTimeId { get; init; }
+
     /// <summary>The active relationship row from table 16.</summary>
     public RelationRow Relation { get; }
 

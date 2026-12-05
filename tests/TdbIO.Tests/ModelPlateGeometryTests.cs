@@ -313,6 +313,48 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(-6.25, -6.25, 100, false, true)]
+    [InlineData(-6.25, -6.25, 100, true, false)]
+    [InlineData(-6.25, null, 100, false, false)]
+    [InlineData(-6.25, -6.25, 99, false, false)]
+    [InlineData(6.25, 6.25, 100, false, false)]
+    public void ResolvesNumericPlateToolsWithBothPositiveEdgeReferences(
+        double? startOffset, double? endOffset, double endY, bool catalogCollision, bool resolved)
+    {
+        var part = Assert.Single(Open(prefix: "", objType: 11, form: 2, identityType: 11, moved: true, depthMode: 2,
+            referenceOffset: startOffset, endReferenceOffset: endOffset, referenceEndY: endY).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
+            catalogCollision ? [CatalogName(7, Ascii("12.5"))] : [])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.Null(part.GetCenteredPlateGeometry(null));
+        var plate = part.GetCenteredPlateGeometry(catalog);
+        Assert.Equal(resolved, plate is not null);
+        if (plate is not null)
+        {
+            Assert.Equal(new ModelVector3D(16.25, 20, 30), plate.PositiveFace[0]);
+            Assert.Equal(new ModelVector3D(16.25, 100, 30), plate.PositiveFace[1]);
+            Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 0, 0, true)]
+    [InlineData(2, 0, int.MinValue, true)]
+    [InlineData(2, int.MinValue, 0, false)]
+    [InlineData(11, 0, 0, true)]
+    [InlineData(11, 0, int.MinValue, false)]
+    public void PreservesTheStoredZeroSignatureForCenteredPlatesAndTools(
+        int type, int planeOffsetBits, int depthOffsetBits, bool supported)
+    {
+        float depthOffset = BitConverter.Int32BitsToSingle(depthOffsetBits);
+        var part = Assert.Single(Open(objType: type, form: 2, identityType: type, depthOffset: depthOffset,
+            planeOffsetBits: planeOffsetBits).ReadModel().Parts);
+
+        Assert.Equal(supported, part.CenteredPlateGeometry is not null);
+    }
+
+    [Theory]
     [InlineData(11, 2, 0, true)]
     [InlineData(11, 82, 0, false)]
     [InlineData(11, 2, 1, false)]
@@ -386,7 +428,7 @@ public sealed class ModelPlateGeometryTests
         GeometryListPointParameters corner = default, float nextChamferDistance = 0, double? closingPointZ = null,
         string prefix = "PL", int objType = 0, int form = 0, int identityType = 2, double? referenceOffset = null,
         int nextCornerCode = 10, double contourHeight = 30, bool triangular = false, double? endReferenceOffset = null,
-        double referenceEndY = 100)
+        double referenceEndY = 100, int planeOffsetBits = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -456,6 +498,7 @@ public sealed class ModelPlateGeometryTests
             var positioning = new byte[52];
             Le32(41).CopyTo(positioning, 0);
             positioning[28] = moved ? (byte)1 : (byte)0;
+            Le32(planeOffsetBits).CopyTo(positioning, 32);
             Le32(depthMode).CopyTo(positioning, 44);
             BinaryPrimitives.WriteSingleLittleEndian(positioning.AsSpan(48), depthOffset);
             sections.Add(Section(119, positioning));

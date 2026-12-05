@@ -17,11 +17,10 @@ internal static class RectangularPolybeamMesh
 
     private static SceneGeometry? Sweep(int id, ModelRectangularPolybeamGeometry geometry)
     {
-        const double sagitta = 0.0005;
         var inside = geometry.InnerBoundary;
         var outside = geometry.OuterBoundary;
         double outerRadius = outside.Radius * Metres;
-        double maxStep = Math.Min(Math.PI / 36, 4 * Math.Asin(Math.Sqrt(Math.Min(1, sagitta / (2 * outerRadius)))));
+        double maxStep = CircularArcSampling.MaxStep(outerRadius, Math.PI / 36);
         double steps = Math.Ceiling(Math.Max(inside.SweepRadians, outside.SweepRadians) / maxStep);
         if (!(steps is >= 1 and <= 1024))
             return null;

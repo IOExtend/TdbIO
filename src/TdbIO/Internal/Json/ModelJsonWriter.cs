@@ -50,6 +50,7 @@ internal static partial class ModelJsonWriter
         writer.WriteEndObject();
 
         WritePlaneOperations(writer, model.PlaneOperations);
+        WriteComponents(writer, model);
 
         // Assemblies
         writer.WriteStartArray("assemblies");
@@ -67,8 +68,24 @@ internal static partial class ModelJsonWriter
             writer.WriteNumber("class", a.Class);
             writer.WriteNumber("phase", a.Phase);
 
+            if (a.ParentAssemblyId is int parentId) writer.WriteNumber("parentAssemblyId", parentId);
+            if (a.Subassemblies.Count > 0)
+            {
+                writer.WriteStartArray("subassemblyIds");
+                foreach (var child in a.Subassemblies) writer.WriteNumberValue(child.Id);
+                writer.WriteEndArray();
+            }
+
             if (a.MainPart != null) writer.WriteNumber("mainPartId", a.MainPart.Id);
             else writer.WriteNull("mainPartId");
+            if (a.MainObjectId is int mainObjectId && a.MainPart is null)
+                writer.WriteNumber("mainObjectId", mainObjectId);
+            if (a.Reinforcements.Count > 0)
+            {
+                writer.WriteStartArray("reinforcementIds");
+                foreach (var reinforcement in a.Reinforcements) writer.WriteNumberValue(reinforcement.Id);
+                writer.WriteEndArray();
+            }
 
             writer.WriteStartArray("secondaryPartIds");
             foreach (var s in a.Secondaries) writer.WriteNumberValue(s.Id);
@@ -341,6 +358,23 @@ internal static partial class ModelJsonWriter
             writer.WriteString("guid", w.Guid.ToString("D"));
             writer.WriteNumber("phase", w.Phase);
             writer.WriteNumber("commonAttrId", w.CommonAttrId);
+            if (w.StoredWelding is { } stored)
+            {
+                writer.WriteNumber("seam1Id", stored.Seam1Id);
+                writer.WriteNumber("seam2Id", stored.Seam2Id);
+                writer.WriteNumber("compoundSeam1Id", stored.CompoundSeam1Id);
+                writer.WriteNumber("compoundSeam2Id", stored.CompoundSeam2Id);
+            }
+            WriteWeldSeamAttributes(writer, "seam1Attributes", w.StoredSeam1Attributes);
+            WriteWeldSeamAttributes(writer, "seam2Attributes", w.StoredSeam2Attributes);
+            if (w.StoredCommonAttributes is { } common)
+            {
+                writer.WriteStartObject("commonAttributes");
+                writer.WriteNumber("referenceTextId", common.ReferenceTextId);
+                if (w.ReferenceText is { } text) writer.WriteString("referenceText", text);
+                WriteVector(writer, "storedDirection", common.StoredDirection);
+                writer.WriteEndObject();
+            }
 
             if (w.AssemblyId.HasValue) writer.WriteNumber("assemblyId", w.AssemblyId.Value);
             else writer.WriteNull("assemblyId");
@@ -351,6 +385,36 @@ internal static partial class ModelJsonWriter
             writer.WriteStartArray("connectedPartIds");
             foreach (var cp in w.ConnectedParts) writer.WriteNumberValue(cp.Id);
             writer.WriteEndArray();
+
+            if (w.ReferenceSegment is { } segment)
+                WriteWeldSegment(writer, "referenceSegment", segment);
+            if (w.CoordinateSegment is { } coordinateSegment)
+                WriteWeldSegment(writer, "coordinateSegment", coordinateSegment);
+            if (w.SeamPath is { } path)
+            {
+                writer.WriteStartObject("seamPath");
+                writer.WriteNumber("recordId", path.RecordId);
+                writer.WriteNumber("seamCode", path.SeamCode);
+                writer.WriteStartArray("points");
+                foreach (var point in path.Points)
+                    WriteVector(writer, null, point);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+            if (w.SeamSegments.Count > 0)
+            {
+                writer.WriteStartArray("seamSegments");
+                foreach (var seam in w.SeamSegments)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("recordId", seam.RecordId);
+                    writer.WriteNumber("seamCode", seam.SeamCode);
+                    WriteVector(writer, "start", seam.Segment.Start);
+                    WriteVector(writer, "end", seam.Segment.End);
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
 
             WriteAttributes(writer, w);
 
@@ -365,6 +429,24 @@ internal static partial class ModelJsonWriter
         WriteRebarModifiers(writer, model.RebarModifiers);
         WritePourObjects(writer, model.PourObjects);
         WritePourUnits(writer, model.PourUnits);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteWeldSeamAttributes(Utf8JsonWriter writer, string propertyName, WeldSeamAttrRow? attributes)
+    {
+        if (attributes is not { } seam) return;
+
+        writer.WriteStartObject(propertyName);
+        writer.WriteNumber("size", seam.Size);
+        writer.WriteNumber("typeCode", seam.TypeCode);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteWeldSegment(Utf8JsonWriter writer, string name, ModelWeldSegment segment)
+    {
+        writer.WriteStartObject(name);
+        WriteVector(writer, "start", segment.Start);
+        WriteVector(writer, "end", segment.End);
         writer.WriteEndObject();
     }
 
@@ -513,6 +595,7 @@ internal static partial class ModelJsonWriter
             writer.WriteString("guid", reinforcement.Guid.ToString("D"));
             writer.WriteNumber("type", reinforcement.Type);
             writer.WriteNumber("subtype", reinforcement.Subtype);
+            if (reinforcement.Class is int @class) writer.WriteNumber("class", @class);
             if (reinforcement.Grade is { } grade) writer.WriteString("grade", grade);
             if (reinforcement.Size is { } size) writer.WriteString("size", size);
             if (reinforcement.StoredSubtype9Definition?.Attributes is { } setAttributes)
@@ -630,6 +713,7 @@ internal static partial class ModelJsonWriter
             writer.WriteNumber("id", group.Id);
             writer.WriteString("guid", group.Guid);
             if (group.Source is { } source) writer.WriteNumber("sourceId", source.Id);
+            if (group.Class is int @class) writer.WriteNumber("class", @class);
             if (group.StoredBounds is { } bounds)
             {
                 writer.WriteStartObject("storedBounds");

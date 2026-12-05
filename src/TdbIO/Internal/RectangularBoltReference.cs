@@ -32,10 +32,10 @@ internal sealed record RectangularBoltReference(
         return opposing;
     }
 
-    internal (ModelVector3D First, ModelVector3D Second)? Intersect(ModelBoltFrame frame, ModelVector3D point, double tolerance)
+    internal BoltFacePassage? Intersect(ModelBoltFrame frame, ModelVector3D point, double tolerance)
         => Intersect(Origin, Faces, frame, point, tolerance);
 
-    internal static (ModelVector3D First, ModelVector3D Second)? Intersect(ModelRectangularMemberGeometry member,
+    internal static BoltFacePassage? Intersect(ModelRectangularMemberGeometry member,
         ModelBoltFrame frame, ModelVector3D point, double tolerance)
         => Intersect(member.StartCenter, FacesOf(member), frame, point, tolerance);
 
@@ -51,7 +51,7 @@ internal sealed record RectangularBoltReference(
         ];
     }
 
-    private static (ModelVector3D First, ModelVector3D Second)? Intersect(ModelVector3D origin, FacePair[] faces,
+    private static BoltFacePassage? Intersect(ModelVector3D origin, FacePair[] faces,
         ModelBoltFrame frame, ModelVector3D point, double tolerance)
     {
         var localOrigin = RelativeTo(frame.ToModelPoint(point), origin);
@@ -77,7 +77,23 @@ internal sealed record RectangularBoltReference(
             if (!(offset > face.Minimum + tolerance && offset < face.Maximum - tolerance))
                 return null;
         }
-        return (frame.ToModelPoint(point with { Z = high }), frame.ToModelPoint(point with { Z = low }));
+        var first = frame.ToModelPoint(point with { Z = high });
+        var second = frame.ToModelPoint(point with { Z = low });
+        return new BoltFacePassage(first, second, FaceNormal(first), FaceNormal(second));
+
+        ModelVector3D? FaceNormal(ModelVector3D endpoint)
+        {
+            var relative = RelativeTo(endpoint, origin);
+            ModelVector3D? normal = null;
+            foreach (var face in faces)
+            {
+                double offset = relative.Dot(face.Normal);
+                if (Math.Abs(offset - face.Minimum) > tolerance && Math.Abs(offset - face.Maximum) > tolerance) continue;
+                if (normal.HasValue) return null;
+                normal = face.Normal;
+            }
+            return normal;
+        }
     }
 
     private static ModelVector3D RelativeTo(ModelVector3D point, ModelVector3D origin) =>

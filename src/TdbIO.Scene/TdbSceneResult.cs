@@ -14,6 +14,7 @@ public sealed class TdbSceneResult
         int elementCount,
         int elementsWithGeometry,
         int partCount,
+        int proxyBoxCount,
         int centeredPlateCount,
         int catalogISectionCount,
         int roundSectionCount,
@@ -37,6 +38,7 @@ public sealed class TdbSceneResult
         ElementCount = elementCount;
         ElementsWithGeometry = elementsWithGeometry;
         PartCount = partCount;
+        ProxyBoxCount = proxyBoxCount;
         CenteredPlateCount = centeredPlateCount;
         CatalogISectionCount = catalogISectionCount;
         RoundSectionCount = roundSectionCount;
@@ -57,6 +59,14 @@ public sealed class TdbSceneResult
 
     /// <summary>The scene, in metres with Z up.</summary>
     public SceneDocument Document { get; }
+
+    /// <summary>Saved viewpoint clipping bounds in metres, keyed by scene viewpoint ID.</summary>
+    public IReadOnlyDictionary<string, BoundingBox3d> ViewpointBounds { get; internal init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, BoundingBox3d>.Empty;
+
+    /// <summary>Hidden native scene element IDs, keyed by the saved viewpoint ID.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<long>> ViewpointHiddenElements { get; internal init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, IReadOnlyList<long>>.Empty;
 
     /// <summary>Findings of the conversion.</summary>
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }
@@ -123,12 +133,7 @@ public sealed class TdbSceneResult
     public int BoltPassageGroupCount { get; }
 
     /// <summary>Number of parts represented by rectangular proxy boxes.</summary>
-    public int ProxyBoxCount =>
-        ElementsWithGeometry - CenteredPlateCount - CatalogISectionCount - RoundSectionCount
-            - RectangularHollowSectionCount - CatalogAngleSectionCount - RectangularSectionCount - CatalogChannelSectionCount
-            - TaperedISectionCount - CatalogShapeCount - ParametricAngleSectionCount - CatalogOutlineCount
-            - StraightReinforcementCount - BentReinforcementCount - StraightReinforcementGroupCount - BentReinforcementGroupCount
-            - BoltPassageGroupCount;
+    public int ProxyBoxCount { get; }
 
     /// <summary>Number of converted parts, with or without geometry.</summary>
     public int PartCount { get; }

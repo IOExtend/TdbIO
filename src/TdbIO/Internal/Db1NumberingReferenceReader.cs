@@ -2,6 +2,15 @@ namespace TdbIO.Internal;
 
 internal static class Db1NumberingReferenceReader
 {
+    internal static Dictionary<int, int> ReadModelEntryIds(IReadOnlyList<TableSection> sections)
+    {
+        var rows = TableRowIndex.ReadFirstNonDeletedRows(sections, ObjectNumberingRow.TableKey,
+            ObjectNumberingRow.ExpectedRowSize, row => row.AsObjectNumbering());
+        var ids = new Dictionary<int, int>(rows.Count);
+        foreach (var row in rows) ids[row.Id] = row.NumberingEntryId;
+        return ids;
+    }
+
     internal static IEnumerable<Db1NumberingReference> Read(IReadOnlyList<TableSection> sections)
     {
         var associations = sections.Where(section => section.Key == ObjectNumberingRow.TableKey &&

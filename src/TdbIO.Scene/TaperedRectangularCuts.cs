@@ -264,8 +264,15 @@ internal static class TaperedRectangularCuts
             var capVertices = new List<Vector3d>();
             var capNormals = new List<Vector3d>();
             var capIndices = new List<int>();
+            // A clipped perimeter can contain nearly collinear edges. Retry on the opening patch grid.
             if (!PlaneCutCap.Append(points, plane.Normal, boundary, capVertices, capNormals, capIndices))
-                return false;
+            {
+                capVertices.Clear();
+                capNormals.Clear();
+                capIndices.Clear();
+                if (!PlaneCutCap.AppendOpeningPatch(points, plane.Normal, boundary, capVertices, capNormals, capIndices))
+                    return false;
+            }
             int offset = vertices.Count;
             vertices.AddRange(capVertices);
             normals.AddRange(capNormals);
