@@ -57,9 +57,13 @@ internal static partial class ConvexPrismCuts
 
         // Preserve the original successful cuts before retrying with a smaller face patch.
         foreach (var (entry, exit, axis) in unresolved)
-            if (SubtractRoundSweep(mesh, [entry, exit], -axis, axis, requireThrough: true, limitToFootprint: true)
-                is { } cut)
+        {
+            var cut = SubtractRoundSweep(mesh, [entry, exit], -axis, axis, requireThrough: true, limitToFootprint: true) ??
+                SubtractRoundSweep(mesh, [entry, exit], -axis, axis, requireThrough: true, limitToFootprint: true,
+                    useReferencePlane: true);
+            if (cut is not null)
                 mesh = cut;
+        }
 
         if (ReferenceEquals(mesh, original)) return mesh;
         // Face patches emit separate triangle vertices. Share vertices when their normals also match.

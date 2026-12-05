@@ -27,13 +27,13 @@ internal static partial class ConvexPrismCuts
 
     private static SceneGeometry? SubtractRoundSweep(SceneGeometry mesh, Vector3d[][] rings,
         Vector3d startDirection, Vector3d endDirection, bool requireThrough, bool limitToFootprint = false,
-        IReadOnlyList<Vector3d[][]>? roundComponents = null)
+        IReadOnlyList<Vector3d[][]>? roundComponents = null, bool useReferencePlane = false)
     {
         if (mesh.Normals is not { } normals) return null;
         var start = FindOpeningPatch(mesh, rings[0], startDirection, limitToFootprint,
-            roundComponents?.Select(component => component[0]).ToArray());
+            roundComponents?.Select(component => component[0]).ToArray(), useReferencePlane);
         var end = FindOpeningPatch(mesh, rings[^1], endDirection, limitToFootprint,
-            roundComponents?.Select(component => component[^1]).ToArray());
+            roundComponents?.Select(component => component[^1]).ToArray(), useReferencePlane);
         if ((start is null && end is null) || (requireThrough && (start is null || end is null))) return null;
         if (start is not null) rings[0] = start.Ring;
         if (end is not null) rings[^1] = end.Ring;
@@ -169,7 +169,7 @@ internal static partial class ConvexPrismCuts
     }
 
     private static OpeningPatch? FindOpeningPatch(SceneGeometry mesh, Vector3d[] ring, Vector3d outward,
-        bool limitToFootprint, Vector3d[][]? components)
+        bool limitToFootprint, Vector3d[][]? components, bool useReferencePlane)
     {
         Vector3d[] anchor = components?[0] ?? ring;
         Vector3d center = CenterOf(anchor);
@@ -178,6 +178,9 @@ internal static partial class ConvexPrismCuts
 
         CutPlane? face = null;
         double nearest = EndPlaneTolerance;
+        double faceTolerance = 0;
+        const double referenceTolerance = BoltHoleOutline.FaceToleranceMetres;
+        var reference = new CutPlane(center, capNormal);
         for (int i = 0; i < mesh.Indices.Count; i += 3)
         {
             var (a, b, c) = VerticesOf(mesh, i);
@@ -189,7 +192,12 @@ internal static partial class ConvexPrismCuts
             double distance = Vector3d.Dot(center - a, normal);
             if (Math.Abs(distance) > nearest || !ContainsTriangle(center - normal * distance, a, b, c, normal))
                 continue;
-            face = new(a, normal);
+            // Solid cuts can round neighbouring triangles on the same face in different directions.
+            bool useReference = useReferencePlane && Math.Abs(reference.Distance(a)) <= referenceTolerance &&
+                Math.Abs(reference.Distance(b)) <= referenceTolerance &&
+                Math.Abs(reference.Distance(c)) <= referenceTolerance;
+            face = useReference ? reference : new(a, normal);
+            faceTolerance = useReference ? referenceTolerance : 0;
             nearest = Math.Abs(distance);
         }
         if (face is not { } plane) return null;
@@ -218,7 +226,8 @@ internal static partial class ConvexPrismCuts
         for (int i = 0; i < mesh.Indices.Count; i += 3)
         {
             var (a, b, c) = VerticesOf(mesh, i);
-            if (!bounds.Overlaps(a, b, c) || plane.Distance(a) != 0 || plane.Distance(b) != 0 || plane.Distance(c) != 0 ||
+            if (!bounds.Overlaps(a, b, c) || Math.Abs(plane.Distance(a)) > faceTolerance ||
+                Math.Abs(plane.Distance(b)) > faceTolerance || Math.Abs(plane.Distance(c)) > faceTolerance ||
                 Vector3d.Dot(Vector3d.Cross(b - a, c - a), plane.Normal) <= 0)
                 continue;
             // A triangle that only overlaps the bounding box can pinch the patch at a shared vertex.

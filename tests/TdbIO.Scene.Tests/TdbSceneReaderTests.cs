@@ -201,12 +201,13 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(-75, false, -25, 250)]
-    [InlineData(-75, false, -75, 250)]
-    [InlineData(-75, false, -75, 64)]
-    [InlineData(-71, true, -25, 250)]
+    [InlineData(-75, false, -25, 250, 0)]
+    [InlineData(-75, false, -75, 250, 0)]
+    [InlineData(-75, false, -75, 64, 0)]
+    [InlineData(-71, true, -25, 250, 0)]
+    [InlineData(-75, false, -75, 250, 0.226)]
     public void CutsBothFlangesAlongTheSameBoltAxis(double lateralPosition, bool intersectsFillet,
-        double thirdLateralPosition, double thirdStation)
+        double thirdLateralPosition, double thirdStation, double rotation)
     {
         const string name = "SECTION";
         using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
@@ -215,9 +216,30 @@ public sealed partial class TdbSceneReaderTests
              Synthetic.CatalogProperty(7, 5, 10), Synthetic.CatalogProperty(7, 6, 10), Synthetic.CatalogProperty(7, 7, 3166)],
             [Synthetic.CatalogDefinition(name)])));
         var options = new TdbSceneOptions { ProfileCatalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream)) };
-        var frame = new ModelPartFrame(new(1, 0, 0), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var (sin, cos) = Math.SinCos(rotation);
+        var frame = new ModelPartFrame(new(1, 0, 0), new(3, new(1, 0, 0), new(0, cos, sin)));
         var stock = SinglePartModel(name, new(1, 1, 0, 0), new(2, 401, 0, 0), type: 2, frame: frame, placement: new(0, 0.5));
         var part = Assert.Single(stock.Parts);
+        if (rotation != 0)
+        {
+            // The nearby finite cut snaps the rotated flange vertices to the clipping grid.
+            var member = Assert.IsType<ModelISectionMemberGeometry>(part.ResolveISectionMemberGeometry(options.ProfileCatalog));
+            const double toolStation = 269;
+            var start = ToolPoint(80);
+            var end = ToolPoint(120);
+            var toolFrame = new ModelPartFrame(start, new(4, member.HeightAxis, member.Axis));
+            var tool = SinglePartModel("D14", new(3, start.X, start.Y, start.Z), new(4, end.X, end.Y, end.Z),
+                type: 11, frame: toolFrame, roundSection: new(14, 0), defaultPosition: true).Parts[0];
+            double uncut = ClosedVolume(Assert.Single(TdbSceneReader.Read(stock, options).Document.Geometries), Vector3d.UnitX);
+            part.GeometryOperations = [new(new(20, 11, 0, 0, "", 0), tool)];
+            double trimmed = ClosedVolume(Assert.Single(TdbSceneReader.Read(stock, options).Document.Geometries), Vector3d.UnitX);
+            Assert.InRange(uncut - trimmed, 1.5e-6, 1.6e-6);
+
+            ModelVector3D ToolPoint(double height) => new(
+                member.StartCenter.X + toolStation * member.Axis.X + 25 * member.WidthAxis.X + height * member.HeightAxis.X,
+                member.StartCenter.Y + toolStation * member.Axis.Y + 25 * member.WidthAxis.Y + height * member.HeightAxis.Y,
+                member.StartCenter.Z + toolStation * member.Axis.Z + 25 * member.WidthAxis.Z + height * member.HeightAxis.Z);
+        }
         const double firstStation = 50;
         const double boreRadius = 9;
         var first = Bolt(201, firstStation, lateralPosition);
@@ -229,7 +251,7 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(2, second.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);
         Assert.Equal(2, third.ResolveHoleGeometry(options.ProfileCatalog).RoundHoleRims.Count);
 
-        double original = ClosedVolume(Assert.Single(TdbSceneReader.Read(stock, options).Document.Geometries));
+        double original = ClosedVolume(Assert.Single(TdbSceneReader.Read(stock, options).Document.Geometries), Vector3d.UnitX);
         var meshes = TdbSceneReader.Read(model, options).Document.Geometries;
         double openings = 6 * 12 * boreRadius * boreRadius * Math.Sin(Math.Tau / 24) * 10 / 1e9;
         double midpoint = (thirdStation - firstStation) / 2;
@@ -239,8 +261,8 @@ public sealed partial class TdbSceneReaderTests
             double x = boreRadius, y = 0, overlap = 0;
             for (int i = 1; x > midpoint; i++)
             {
-                var (sin, cos) = Math.SinCos(i * Math.Tau / 24);
-                double nextX = boreRadius * cos, nextY = boreRadius * sin;
+                var (vertexSin, vertexCos) = Math.SinCos(i * Math.Tau / 24);
+                double nextX = boreRadius * vertexCos, nextY = boreRadius * vertexSin;
                 double width = x - Math.Max(midpoint, nextX);
                 double clippedY = y + (nextY - y) * width / (x - nextX);
                 overlap += 4 * (y + clippedY) * width / 2;
@@ -249,7 +271,7 @@ public sealed partial class TdbSceneReaderTests
             openings -= 2 * overlap * 10 / 1e9;
         }
         var actual = Assert.Single(meshes, mesh => mesh.Topology == SceneTopology.Triangles);
-        double removed = original - ClosedVolume(actual);
+        double removed = original - ClosedVolume(actual, Vector3d.UnitX);
         if (intersectsFillet)
             Assert.InRange(removed, openings + 1e-11, openings * 1.01);
         else
