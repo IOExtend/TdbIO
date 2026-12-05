@@ -75,7 +75,8 @@ namespaces. Keep new native operations with the reader or the model.
 The unit declared in an IFC file belongs to the IFC exporter.
 In `Internal/Parsing`, the model builder constructs native objects from decoded rows.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
-offsets. `AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
+offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved penetration spans.
+`AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows.
 The model types for these entities live under `src/TdbIO/Model`. `TeklaModel`
