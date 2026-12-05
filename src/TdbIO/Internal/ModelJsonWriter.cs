@@ -352,6 +352,14 @@ internal static partial class ModelJsonWriter
             foreach (var cp in w.ConnectedParts) writer.WriteNumberValue(cp.Id);
             writer.WriteEndArray();
 
+            if (w.ReferenceSegment is { } segment)
+            {
+                writer.WriteStartObject("referenceSegment");
+                WriteVector(writer, "start", segment.Start);
+                WriteVector(writer, "end", segment.End);
+                writer.WriteEndObject();
+            }
+
             WriteAttributes(writer, w);
 
             writer.WriteEndObject();

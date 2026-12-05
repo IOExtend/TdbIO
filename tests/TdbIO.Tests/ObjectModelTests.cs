@@ -428,6 +428,90 @@ public class ObjectModelTests
             });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadsStraightWeldReferenceSegment(bool duplicate)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var sections = WeldSegmentSections(2, 40003, duplicate, 2);
+        var model = ModelBuilder.BuildFromSections(doc, sections);
+        var weld = Assert.Single(model.Welds);
+        using var json = JsonDocument.Parse(model.ToJson());
+        var weldJson = Assert.Single(json.RootElement.GetProperty("welds").EnumerateArray());
+        if (duplicate)
+        {
+            Assert.Null(weld.ReferenceSegment);
+            Assert.False(weldJson.TryGetProperty("referenceSegment", out _));
+            return;
+        }
+
+        Assert.Equal(new ModelWeldSegment(new(106, 202, 304), new(107, 197, 305)), weld.ReferenceSegment);
+        var segmentJson = weldJson.GetProperty("referenceSegment");
+        Assert.Equal(106, segmentJson.GetProperty("start").GetProperty("x").GetDouble());
+        Assert.Equal(197, segmentJson.GetProperty("end").GetProperty("y").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(3, 40003)]
+    [InlineData(2, 40001)]
+    public void LeavesUnverifiedWeldPolygonsUnresolved(int count, int relationType)
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = ModelBuilder.BuildFromSections(doc, WeldSegmentSections(count, relationType, false, 2));
+        Assert.Null(Assert.Single(model.Welds).ReferenceSegment);
+    }
+
+    [Fact]
+    public void RejectsNonFiniteWeldCoordinatesAtTheirOffset()
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var sections = WeldSegmentSections(2, 40003, false, double.PositiveInfinity);
+        var error = Assert.Throws<InvalidDataException>(() => ModelBuilder.BuildFromSections(doc, sections));
+        Assert.Equal(117L, error.Data[FormatError.OffsetKey]);
+    }
+
+    private static IReadOnlyList<TableSection> WeldSegmentSections(int count, int relationType, bool duplicate, double firstX)
+    {
+        var weld = MakeRow(24, body => BinaryPrimitives.WriteInt32LittleEndian(body, 100));
+        var origin = MakeRow(40, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 100);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], 101);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[8..], 100);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[16..], 200);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[24..], 300);
+        });
+        var axes = MakeRow(52, body =>
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(body[8..], 1);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[40..], 1);
+            BinaryPrimitives.WriteInt32LittleEndian(body[48..], 101);
+        });
+        var polygon = MakeRow(256, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 102);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], count);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 773);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[16..], firstX);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[24..], -3);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[96..], 4);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[104..], 5);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[176..], 6);
+            BinaryPrimitives.WriteDoubleLittleEndian(body[184..], 7);
+        });
+        var relation = MakeRow(60, body =>
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(body, 103);
+            BinaryPrimitives.WriteInt32LittleEndian(body[4..], relationType);
+            BinaryPrimitives.WriteInt32LittleEndian(body[8..], 100);
+            BinaryPrimitives.WriteInt32LittleEndian(body[12..], 102);
+        });
+        return [MakeSection(24, 20, weld), MakeSection(40, 3, origin), MakeSection(52, 47, axes),
+            MakeSection(256, 43, polygon), MakeSection(60, 16, relation,
+                relation with { Marker = duplicate ? (byte)4 : (byte)0x0C })];
+    }
+
     [SkippableFact]
     public void RealModelsDecodeObjectModelCorrectly()
     {

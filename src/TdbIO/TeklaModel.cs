@@ -972,9 +972,17 @@ public sealed class ModelWeld : ModelObject
     /// <summary>The parts joined by this weld.</summary>
     public IReadOnlyList<ModelPart> ConnectedParts { get; internal set; }
 
+    /// <summary>The saved straight reference segment in model millimetres, when resolved.</summary>
+    public ModelWeldSegment? ReferenceSegment { get; internal set; }
+
     /// <inheritdoc/>
     public override string ToString() => $"Weld #{Id} ({Guid}) AttrId={CommonAttrId}";
 }
+
+/// <summary>The endpoints of a stored straight weld reference.</summary>
+/// <param name="Start">The first point in model millimetres.</param>
+/// <param name="End">The second point in model millimetres.</param>
+public readonly record struct ModelWeldSegment(ModelVector3D Start, ModelVector3D End);
 
 /// <summary>A 3D coordinate point in model space.</summary>
 /// <param name="Id">The point identifier.</param>

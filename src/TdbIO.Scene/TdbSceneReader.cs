@@ -128,10 +128,12 @@ public static partial class TdbSceneReader
         int bentReinforcementGroupCount = 0;
         int boltPassageGroupCount = 0;
         var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
+        var weldSegments = new List<(long ElementId, ModelWeldSegment Segment)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? model.ResolveRoundExtensions() : null;
         var joinedOperands = roundExtensions?.Values.Select(extension => extension.OperandId).ToHashSet();
         int partCount = 0;
+        int proxyBoxCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
         // 1. Assemblies
@@ -430,6 +432,7 @@ public static partial class TdbSceneReader
                 Indices = geomIndices,
             });
 
+            proxyBoxCount++;
             if (!hasDimensions)
             {
                 geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.FallbackDimensions, partId, partElement.SourceId, part.Profile,
@@ -595,6 +598,8 @@ public static partial class TdbSceneReader
                 weldElement.PropertySetIds.Add(weldPset.Id);
 
                 scene.Elements.Add(weldElement);
+                if (options.GenerateGeometry && weld.ReferenceSegment is { } segment)
+                    weldSegments.Add((weldId, segment));
             }
         }
 
@@ -661,21 +666,8 @@ public static partial class TdbSceneReader
                 vertices.Add(ToMetres(passage.First));
                 vertices.Add(ToMetres(passage.Second));
             }
-            int geometryId = nextGeomId++;
-            scene.Geometries.Add(new SceneGeometry
-            {
-                Id = geometryId,
-                Topology = SceneTopology.Lines,
-                Vertices = vertices,
-            });
-            scene.Instances.Add(new SceneInstance
-            {
-                ElementId = elementId,
-                GeometryId = geometryId,
-                Color = new RgbaColor(0, 0, 255),
-            });
+            AddLineGeometry(elementId, vertices, new RgbaColor(0, 0, 255));
             boltPassageGroupCount++;
-            elementsWithGeometry++;
         }
 
         // Preserve IDs for previously supported elements and geometries.
@@ -933,6 +925,22 @@ public static partial class TdbSceneReader
             }
         }
 
+        foreach (var (elementId, segment) in weldSegments)
+            AddLineGeometry(elementId, [ToMetres(segment.Start), ToMetres(segment.End)]);
+
+        void AddLineGeometry(long elementId, List<Vector3d> vertices, RgbaColor? color = null)
+        {
+            int geometryId = nextGeomId++;
+            scene.Geometries.Add(new SceneGeometry
+            {
+                Id = geometryId,
+                Topology = SceneTopology.Lines,
+                Vertices = vertices,
+            });
+            scene.Instances.Add(new SceneInstance { ElementId = elementId, GeometryId = geometryId, Color = color });
+            elementsWithGeometry++;
+        }
+
         var diagnostics = new List<SceneDiagnostic>();
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
@@ -940,7 +948,7 @@ public static partial class TdbSceneReader
         var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, options.ModelViews);
         diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
-            partCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
+            partCount, proxyBoxCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
             catalogAngleSectionCount, rectangularSectionCount, catalogChannelSectionCount, taperedISectionCount,
             catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
             straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount)

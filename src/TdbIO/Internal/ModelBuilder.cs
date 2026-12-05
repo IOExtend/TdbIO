@@ -543,6 +543,7 @@ internal static class ModelBuilder
 
         // Link welds
         WeldConnectionReader.Link(sections, weldsById, partsById);
+        WeldSegmentReader.Link(sections, welds, partAxes);
         var weldsByAssembly = new Dictionary<int, List<ModelWeld>>();
         foreach (var weld in welds)
         {

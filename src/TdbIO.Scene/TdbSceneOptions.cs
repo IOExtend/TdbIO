@@ -33,7 +33,7 @@ public sealed class TdbSceneOptions
     public bool IncludeWelds { get; set; } = true;
 
     /// <summary>
-    /// Whether to generate supported scene geometry, including bolt passage lines. Default is true.
+    /// Whether to generate supported scene geometry, including bolt passage lines and weld reference segments. Default is true.
     /// </summary>
     public bool GenerateGeometry { get; set; } = true;
 

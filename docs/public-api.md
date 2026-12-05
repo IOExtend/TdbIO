@@ -725,7 +725,7 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 | `ModelAssembly` | Assembly / cast unit: `Name`, `Prefix`, `StartNumber`, `PositionNumber`, `AssemblyType`, `Class`, `MainPart`, `Secondaries`, `Parts`, `Bolts`, `Welds`. |
 | `ModelPart` | Structural part: `Name`, `Profile` (resolved with parameter strings), `Material`, `Prefix`, `StartNumber`, `PositionNumber`, `FabricationPositionNumber`, `Mark`, `Class`, `Finish`, `Assembly`, `IsMainPart`, `StartPoint`, `EndPoint`, `Length`, `LocalFrame`, `StoredGeometry`, `CoordinateSystem`, `Bolts`, `Welds`. |
 | `ModelBolt` | Bolt group: `FirstPoint`, `SecondPoint`, `ConnectedParts`, `Holes`, `Positions`, `StoredPointList`, `Assembly`. |
-| `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`. |
+| `ModelWeld` | Structural weld: `CommonAttrId`, `Parent`, `Assembly`, `ConnectedParts`, `ReferenceSegment`. |
 | `ModelReinforcement` | An active type-47 object with identity, hierarchy, an optional `Numbering`, and optional `HostId` and `Host` from its explicit relationship. |
 | `ModelPourObject` | An active type-90, subtype-0 object from `TeklaModel.PourObjects` or `FindPourObject(id)`. Exposes optional `Class`, `PourType` and `PourUnitId` from table 100 and `RelatedObjectIds` from active type-99 relationships. |
 | `ModelPourUnit` | An active type-101, subtype-0 object from `TeklaModel.PourUnits` or `FindPourUnit(id)`. Exposes `PourObjectId` from table 135, when present. |
@@ -737,6 +737,10 @@ High-level connected object model produced by `Db1Document.ReadModel()`:
 Weld connections are resolved from active type-13 rows in table 32. The first endpoint is the weld
 and the second is the part. Each resolved part is listed once in the weld's connected parts in row order.
 The part lists the weld in its own weld collection. JSON carries both sets of identifiers.
+
+`ModelWeld.ReferenceSegment` resolves supported type-40003 weld relationships through the two-point format in
+table 43. It uses the weld origin in table 3 and the referenced axes in table 47 to return both endpoints in model
+millimetres. Native JSON exposes the endpoints in `referenceSegment`. The scene adapter draws the reference as a line.
 
 `ModelPourObject.RelatedObjectIds` lists the distinct saved identifiers in relationship row order.
 The list can include generated reinforcement members without a corresponding `FindObject(id)` result.
@@ -1361,7 +1365,7 @@ orthographic framing. The adapter
 does not apply the named Tekla filter or representation.
 `TdbSceneResult.ViewpointBounds` gives their clipping bounds in metres. For axis-aligned view planes
 the bounds also apply the saved view depth. The viewer framing is calculated from the bounds.
-`TdbSceneResult.ViewpointHiddenElements` supplies native part, bolt passage and reinforcement element IDs
+`TdbSceneResult.ViewpointHiddenElements` supplies native part, bolt passage, weld and reinforcement element IDs
 when both saved switches for that object type are off. Bolt passages use the bolt hole switches.
 An empty list clears that restriction when the user selects another saved view with available visibility
 settings. A category remains visible when either of its switches is on.

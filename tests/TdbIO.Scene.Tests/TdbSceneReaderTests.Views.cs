@@ -108,6 +108,40 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void DrawsTheWeldReferenceInMetresAndHonorsSavedVisibility()
+    {
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var weld = new ModelWeld(1, Guid.Empty, 13, 0, 1, null, null, 0)
+        {
+            ReferenceSegment = new(new(100, 200, 300), new(300, 400, 500)),
+        };
+        var model = new TeklaModel(doc, Guid.Empty, [], [], [], [weld], [weld]);
+        var hidden = new ModelViewRow(27, "Welds hidden", 2000, 500, new(1, 0, 0), new(0, 0, 1),
+            new(1, 0, 0), new(0, 1, 1), new(0, 0, 0), new(10000, 6000, 8000))
+        {
+            Visibility = new(default, default),
+        };
+        var shown = hidden with
+        {
+            Id = 28, Name = "Component welds visible", Visibility = new(default, ModelViewObjectTypes.Welds),
+        };
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ModelViews = [hidden, shown] });
+        var element = Assert.Single(result.Document.Elements, e => e.Category == "Weld");
+        var instance = Assert.Single(result.Document.Instances);
+        var geometry = Assert.Single(result.Document.Geometries);
+        Assert.Equal(element.Id, instance.ElementId);
+        Assert.Equal(geometry.Id, instance.GeometryId);
+        Assert.Equal(1, result.ElementsWithGeometry);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Equal(SceneTopology.Lines, geometry.Topology);
+        Assert.Equal([new(0.1, 0.2, 0.3), new(0.3, 0.4, 0.5)], geometry.Vertices);
+        Assert.Equal([element.Id], result.ViewpointHiddenElements["27"]);
+        Assert.Empty(result.ViewpointHiddenElements["28"]);
+        Assert.Empty(TdbSceneReader.Read(model, new TdbSceneOptions { GenerateGeometry = false }).Document.Instances);
+        Assert.Empty(TdbSceneReader.Read(model, new TdbSceneOptions { IncludeWelds = false }).Document.Instances);
+    }
+
+    [Fact]
     public void OnlyHidesReinforcementWhenBothSavedSwitchesAreOff()
     {
         using var db1 = new MemoryStream(Synthetic.StraightReinforcementDb1(withHook: false));

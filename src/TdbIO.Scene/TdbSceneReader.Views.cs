@@ -41,7 +41,7 @@ public static partial class TdbSceneReader
             if (view.Visibility is { } visibility)
             {
                 const ModelViewObjectTypes supported = ModelViewObjectTypes.Parts | ModelViewObjectTypes.BoltHoles |
-                    ModelViewObjectTypes.Reinforcement;
+                    ModelViewObjectTypes.Welds | ModelViewObjectTypes.Reinforcement;
                 var hidden = supported & ~(visibility.ModelObjects | visibility.InsideComponents);
                 if (!hiddenByType.TryGetValue(hidden, out var elementIds))
                 {
@@ -77,6 +77,7 @@ public static partial class TdbSceneReader
     {
         "Part" => ModelViewObjectTypes.Parts,
         "Bolt" => ModelViewObjectTypes.BoltHoles, // Bolt groups are displayed as passages through parts.
+        "Weld" => ModelViewObjectTypes.Welds,
         "Reinforcement" => ModelViewObjectTypes.Reinforcement,
         _ => ModelViewObjectTypes.None,
     };

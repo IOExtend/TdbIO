@@ -14,6 +14,7 @@ public sealed class TdbSceneResult
         int elementCount,
         int elementsWithGeometry,
         int partCount,
+        int proxyBoxCount,
         int centeredPlateCount,
         int catalogISectionCount,
         int roundSectionCount,
@@ -37,6 +38,7 @@ public sealed class TdbSceneResult
         ElementCount = elementCount;
         ElementsWithGeometry = elementsWithGeometry;
         PartCount = partCount;
+        ProxyBoxCount = proxyBoxCount;
         CenteredPlateCount = centeredPlateCount;
         CatalogISectionCount = catalogISectionCount;
         RoundSectionCount = roundSectionCount;
@@ -131,12 +133,7 @@ public sealed class TdbSceneResult
     public int BoltPassageGroupCount { get; }
 
     /// <summary>Number of parts represented by rectangular proxy boxes.</summary>
-    public int ProxyBoxCount =>
-        ElementsWithGeometry - CenteredPlateCount - CatalogISectionCount - RoundSectionCount
-            - RectangularHollowSectionCount - CatalogAngleSectionCount - RectangularSectionCount - CatalogChannelSectionCount
-            - TaperedISectionCount - CatalogShapeCount - ParametricAngleSectionCount - CatalogOutlineCount
-            - StraightReinforcementCount - BentReinforcementCount - StraightReinforcementGroupCount - BentReinforcementGroupCount
-            - BoltPassageGroupCount;
+    public int ProxyBoxCount { get; }
 
     /// <summary>Number of converted parts, with or without geometry.</summary>
     public int PartCount { get; }
