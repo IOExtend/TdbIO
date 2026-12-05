@@ -73,7 +73,8 @@ exporter and its public entry points live in `src/TdbIO/Compatibility/Ifc`.
 The regular package carries those entry points in the same assembly and
 namespaces. Keep new native operations with the reader or the model.
 The unit declared in an IFC file belongs to the IFC exporter.
-In `Internal/Parsing`, the model builder constructs native objects from decoded rows.
+In `Internal/Parsing`, the model builder assembles the native object graph.
+`PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
 offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved penetration spans.
 `AssemblyMembershipLinker` sets assembly, part, bolt and weld memberships.
