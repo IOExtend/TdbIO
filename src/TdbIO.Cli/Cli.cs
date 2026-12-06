@@ -543,6 +543,7 @@ internal static class Cli
                 Add("calculatedGeometryValues", attributes.CalculatedGeometryValues.Count);
                 Add("circularHollowExtrusions", attributes.CircularHollowExtrusions.Count);
                 Add("circularExtrusions", attributes.CircularExtrusions.Count);
+                Add("rectangularExtrusions", attributes.RectangularExtrusions.Count);
                 break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);

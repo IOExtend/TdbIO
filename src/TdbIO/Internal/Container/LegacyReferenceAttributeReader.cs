@@ -7,6 +7,7 @@ internal static partial class LegacyReferenceCacheReader
     private const int AttributeHeaderSize = 8;
     private const uint CircularHollowExtrusionAttribute = 4;
     private const uint CircularExtrusionAttribute = 5;
+    private const uint RectangularExtrusionAttribute = 10;
     private const int ExtrusionFrameSize = 9 * sizeof(double);
     private const uint ObjectNameAttribute = 29;
     private const uint PropertySetAttribute = 30;
@@ -28,6 +29,7 @@ internal static partial class LegacyReferenceCacheReader
         var calculatedGeometry = new Dictionary<uint, LegacyReferenceGeometryValues>();
         var circularHollowExtrusions = new Dictionary<uint, LegacyReferenceCircularHollowExtrusion>();
         var circularExtrusions = new Dictionary<uint, LegacyReferenceCircularExtrusion>();
+        var rectangularExtrusions = new Dictionary<uint, LegacyReferenceRectangularExtrusion>();
         var seen = new HashSet<(uint ObjectId, uint Kind)>();
         var propertySets = new List<LegacyReferencePropertySet>();
         var propertySetIds = new HashSet<uint>();
@@ -45,6 +47,13 @@ internal static partial class LegacyReferenceCacheReader
                         extrusion.Origin, extrusion.AxisX, extrusion.Displacement, extrusion.Radius, thickness, extrusion.ProfileName))
                     : circularExtrusions.TryAdd(objectId, extrusion);
                 if (!added) throw FormatError.At("Duplicate reference cache circular extrusion attribute", body);
+                continue;
+            }
+            if (kind == RectangularExtrusionAttribute)
+            {
+                var extrusion = ReadRectangularExtrusion(data, body + AttributeHeaderSize, size - AttributeHeaderSize);
+                if (!rectangularExtrusions.TryAdd(objectId, extrusion))
+                    throw FormatError.At("Duplicate reference cache rectangular extrusion attribute", body);
                 continue;
             }
             if (kind == PropertySetAttribute)
@@ -99,25 +108,15 @@ internal static partial class LegacyReferenceCacheReader
             new ReadOnlyDictionary<uint, string>(materialNames), propertySets.AsReadOnly(),
             new ReadOnlyDictionary<uint, LegacyReferenceGeometryValues>(calculatedGeometry),
             new ReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion>(circularHollowExtrusions),
-            new ReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion>(circularExtrusions));
+            new ReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion>(circularExtrusions),
+            new ReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion>(rectangularExtrusions));
     }
 
     private static (LegacyReferenceCircularExtrusion Extrusion, double? WallThickness) ReadCircularExtrusion(
         byte[] data, int offset, int size, bool hollow)
     {
-        int dimensionsSize = hollow ? 2 * sizeof(double) : sizeof(double);
-        if (size < ExtrusionFrameSize + sizeof(uint) + dimensionsSize)
-            throw FormatError.At("Invalid reference cache circular extrusion length", offset);
-        var origin = ReadVector(data, offset);
-        var axisX = ReadVector(data, offset + 3 * sizeof(double));
-        var displacement = ReadVector(data, offset + 6 * sizeof(double));
-        if (axisX == default || displacement == default)
-            throw FormatError.At("Invalid reference cache extrusion frame", offset);
-        int radiusOffset = offset + ExtrusionFrameSize;
-        int end = offset + size;
-        string? profileName = ReadAttributeText(data, ref radiusOffset, end);
-        if (end - radiusOffset != dimensionsSize)
-            throw FormatError.At("Invalid reference cache circular extrusion length", radiusOffset);
+        var (origin, axisX, displacement, profileName, radiusOffset) =
+            ReadExtrusionFrame(data, offset, size, hollow ? 2 * sizeof(double) : sizeof(double));
         double radius = Bytes.F64(data, radiusOffset);
         if (!double.IsFinite(radius) || radius <= 0)
             throw FormatError.At("Invalid reference cache circular profile dimensions", radiusOffset);
@@ -129,6 +128,35 @@ internal static partial class LegacyReferenceCacheReader
         if (!double.IsFinite(thickness) || thickness <= 0 || thickness >= radius)
             throw FormatError.At("Invalid reference cache circular hollow profile dimensions", thicknessOffset);
         return (extrusion, thickness);
+    }
+
+    private static LegacyReferenceRectangularExtrusion ReadRectangularExtrusion(byte[] data, int offset, int size)
+    {
+        var (origin, axisX, displacement, profileName, dimensionsOffset) =
+            ReadExtrusionFrame(data, offset, size, 2 * sizeof(double));
+        double xDimension = Bytes.F64(data, dimensionsOffset);
+        double yDimension = Bytes.F64(data, dimensionsOffset + sizeof(double));
+        if (!double.IsFinite(xDimension) || !double.IsFinite(yDimension) || xDimension <= 0 || yDimension <= 0)
+            throw FormatError.At("Invalid reference cache rectangular profile dimensions", dimensionsOffset);
+        return new LegacyReferenceRectangularExtrusion(origin, axisX, displacement, xDimension, yDimension, profileName);
+    }
+
+    private static (ModelVector3D Origin, ModelVector3D AxisX, ModelVector3D Displacement, string? ProfileName, int DimensionsOffset)
+        ReadExtrusionFrame(byte[] data, int offset, int size, int dimensionsSize)
+    {
+        if (size < ExtrusionFrameSize + sizeof(uint) + dimensionsSize)
+            throw FormatError.At("Invalid reference cache extrusion length", offset);
+        var origin = ReadVector(data, offset);
+        var axisX = ReadVector(data, offset + 3 * sizeof(double));
+        var displacement = ReadVector(data, offset + 6 * sizeof(double));
+        if (axisX == default || displacement == default)
+            throw FormatError.At("Invalid reference cache extrusion frame", offset);
+        int dimensionsOffset = offset + ExtrusionFrameSize;
+        int end = offset + size;
+        string? profileName = ReadAttributeText(data, ref dimensionsOffset, end);
+        if (end - dimensionsOffset != dimensionsSize)
+            throw FormatError.At("Invalid reference cache extrusion length", dimensionsOffset);
+        return (origin, axisX, displacement, profileName, dimensionsOffset);
     }
 
     private static LegacyReferenceGeometryValues ReadCalculatedGeometry(byte[] data, int offset, int size)

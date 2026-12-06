@@ -474,6 +474,57 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.DoesNotContain(scene.Elements, element => element.SourceId == "99");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExposesNominalRectangularDimensionsAndKeepsSavedMesh(bool generateGeometry)
+    {
+        const string guid = "0000000000000000000025";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, guid));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, GenerateGeometry = generateGeometry };
+        var baseline = TdbSceneReader.Read(path, options);
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceRectangularExtrusionRecord(1, 25, profileName: "Rectangular"),
+            Synthetic.LegacyReferenceRectangularExtrusionRecord(2, 99));
+
+        var result = TdbSceneReader.Read(path, options);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(baseline.Document.Geometries.Select(g => g.Vertices), scene.Geometries.Select(g => g.Vertices));
+        Assert.Equal(baseline.Document.Geometries.Select(g => g.Indices), scene.Geometries.Select(g => g.Indices));
+        Assert.Equal(baseline.Document.Instances.Select(i => i.Transform), scene.Instances.Select(i => i.Transform));
+        var placement = Assert.Single(scene.PropertySets, item => item.Name == "Extrusion");
+        var profile = Assert.Single(scene.PropertySets, item => item.Name == "IfcRectangleProfile");
+        var elements = scene.Elements.Where(element => element.IfcGuid == guid).ToArray();
+        Assert.Equal(2, elements.Length);
+        Assert.All(elements, element =>
+        {
+            Assert.Contains(placement.Id, element.PropertySetIds);
+            Assert.Contains(profile.Id, element.PropertySetIds);
+        });
+        var placementValues = placement.Properties.ToDictionary(property => property.Name, property => property.Value);
+        Assert.Equal(SceneValue.FromNumber(1.25, SceneUnits.Metre, "1.25 m"), placementValues["OriginX"]);
+        Assert.Equal(SceneValue.FromNumber(1, null, "1"), placementValues["XDirY"]);
+        Assert.Equal(SceneValue.FromNumber(-8, SceneUnits.Metre, "-8 m"), placementValues["ExtrusionZ"]);
+        Assert.Collection(profile.Properties,
+            property =>
+            {
+                Assert.Equal("ProfileName", property.Name);
+                Assert.Equal(SceneValue.FromText("Rectangular"), property.Value);
+            },
+            property =>
+            {
+                Assert.Equal("XDim", property.Name);
+                Assert.Equal(SceneValue.FromNumber(0.24, SceneUnits.Metre, "0.24 m"), property.Value);
+            },
+            property =>
+            {
+                Assert.Equal("YDim", property.Name);
+                Assert.Equal(SceneValue.FromNumber(0.08, SceneUnits.Metre, "0.08 m"), property.Value);
+            });
+        Assert.DoesNotContain(scene.Elements, element => element.SourceId == "99");
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)

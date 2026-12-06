@@ -64,13 +64,15 @@ public static partial class TdbSceneReader
         var calculatedGeometry = attributes?.CalculatedGeometryValues;
         var circularHollowExtrusions = attributes?.CircularHollowExtrusions;
         var circularExtrusions = attributes?.CircularExtrusions;
+        var rectangularExtrusions = attributes?.RectangularExtrusions;
         uint[] objectKeys = instances.Select(instance => instance.ObjectId)
             .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
             .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId))
             .Union(objects.Values.Where(item => item.IfcTypeName != null).Select(item => item.Id))
             .Union(calculatedGeometry?.Keys.Where(HasObject) ?? [])
             .Union(circularHollowExtrusions?.Keys.Where(HasObject) ?? [])
-            .Union(circularExtrusions?.Keys.Where(HasObject) ?? []).ToArray();
+            .Union(circularExtrusions?.Keys.Where(HasObject) ?? [])
+            .Union(rectangularExtrusions?.Keys.Where(HasObject) ?? []).ToArray();
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
@@ -139,6 +141,8 @@ public static partial class TdbSceneReader
                 if (objectIndices.TryGetValue(objectId, out int index))
                     AddLegacyCircularExtrusion(source, source.Elements[index + 1], extrusion);
         }
+        if (rectangularExtrusions != null)
+            AddLegacyRectangularExtrusions(source, objectIndices, rectangularExtrusions);
         if (foreignObjects != null && hierarchy != null)
             AddLegacyPortRelations(source, objectIndices, hierarchy.ReadPortRelations(foreignObjects));
 

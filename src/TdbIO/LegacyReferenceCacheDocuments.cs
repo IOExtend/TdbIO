@@ -112,7 +112,8 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets,
         IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> calculatedGeometryValues,
         IReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion> circularHollowExtrusions,
-        IReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion> circularExtrusions)
+        IReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion> circularExtrusions,
+        IReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion> rectangularExtrusions)
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
@@ -121,6 +122,7 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         CalculatedGeometryValues = calculatedGeometryValues;
         CircularHollowExtrusions = circularHollowExtrusions;
         CircularExtrusions = circularExtrusions;
+        RectangularExtrusions = rectangularExtrusions;
     }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
@@ -140,6 +142,9 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Saved extrusions of solid circular profiles, keyed by foreign object.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion> CircularExtrusions { get; }
+
+    /// <summary>Saved rectangular extrusions, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion> RectangularExtrusions { get; }
 
     /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
     public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
@@ -186,6 +191,16 @@ public readonly record struct LegacyReferenceCircularHollowExtrusion(ModelVector
 /// <param name="ProfileName">The saved profile name, when present.</param>
 public readonly record struct LegacyReferenceCircularExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
     ModelVector3D Displacement, double Radius, string? ProfileName = null);
+
+/// <summary>The saved placement and nominal dimensions of a rectangular extrusion in an older reference cache.</summary>
+/// <param name="Origin">The stored profile origin in cache coordinates, in millimetres.</param>
+/// <param name="AxisX">The stored local X direction of the profile.</param>
+/// <param name="Displacement">The nominal extrusion vector in millimetres.</param>
+/// <param name="XDimension">The stored profile X dimension in millimetres.</param>
+/// <param name="YDimension">The stored profile Y dimension in millimetres.</param>
+/// <param name="ProfileName">The saved profile name, when present.</param>
+public readonly record struct LegacyReferenceRectangularExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
+    ModelVector3D Displacement, double XDimension, double YDimension, string? ProfileName = null);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>
