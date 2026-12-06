@@ -1331,14 +1331,18 @@ both K13 reference points match the first edge of its positive face. Horizontal 
 can subtract these tools at their stored depth.
 
 `ProfileCatalogDocument.TryGetOutline` resolves a supported fixed profile by exact name from
-the supplied version-10 catalogue. `ProfileCatalogOutline` stores the straight outer boundary
-and circular holes in catalogue coordinates and millimetres. `ModelPart.GetCatalogOutline`
-checks the height and depth offsets of a straight form-60 `P` profile against K10 and K13.
+the supplied version-10 catalogue. `ProfileCatalogOutline.Boundary` gives the stored outer points,
+and `OuterCircle` gives the circle when two verified semicircles define the outer loop. Both
+representations support circular holes. All coordinates and dimensions are in catalogue millimetres.
+When separate width and height properties are unavailable, the outline extents provide its dimensions.
+`ModelPart.GetCatalogOutline` checks the height and depth offsets of a straight form-60 `P` profile
+against K10 and K13. A named straight form-10 profile with centered positioning requires the
+K10 origin and K13 start point to coincide.
 `ModelPart.ResolveCatalogOutlineMemberGeometry(catalog)` also checks the reference axis and returns
-the two section origins in model millimetres and the unit directions of the extrusion and positive
-catalogue X and Y. The scene adapter tessellates the contours with 36 segments per circular hole
-and applies any supported cuts and fittings. `TdbSceneResult.CatalogOutlineCount` counts parts
-exported using these outlines.
+the two section origins in model millimetres and the unit directions of extrusion and positive
+catalogue X and Y. The scene adapter uses 36 segments for each circular boundary and applies
+supported cuts and fittings. `TdbSceneResult.CatalogOutlineCount` counts parts exported using
+these outlines.
 
 A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside

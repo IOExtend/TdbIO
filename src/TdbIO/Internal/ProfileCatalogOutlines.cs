@@ -14,8 +14,7 @@ internal static class ProfileCatalogOutlines
         var names = definitions.GroupBy(definition => definition.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1)
             .Select(group => group.Single())
-            .Where(definition => definition is { FamilyCode: FixedOutlineFamily, ShapeCode: > 0 } &&
-                dimensions.ContainsKey(definition.Name)).ToArray();
+            .Where(definition => definition is { FamilyCode: FixedOutlineFamily, ShapeCode: > 0 }).ToArray();
         if (names.Length == 0) return outlines;
 
         var needed = names.Select(definition => definition.ShapeCode).ToHashSet();
@@ -33,7 +32,7 @@ internal static class ProfileCatalogOutlines
         foreach (var definition in names)
         {
             if (rows.TryGetValue(definition.ShapeCode, out var points) &&
-                Read(points, dimensions[definition.Name]) is { } outline)
+                Read(points, dimensions.TryGetValue(definition.Name, out var size) ? size : null) is { } outline)
                 outlines.Add(definition.Name, outline);
         }
         return outlines;
@@ -41,7 +40,7 @@ internal static class ProfileCatalogOutlines
 
     internal static ProfileCatalogOutline? Resolve(ModelPart part, ProfileCatalogDocument? catalog)
     {
-        if (part.CatalogOutlineDepthMode is not int depth || part.LocalFrame is not { } frame ||
+        if (part.CatalogOutlinePosition is not { } position || part.LocalFrame is not { } frame ||
             part.StartPoint is not { } start || catalog is null || !catalog.TryGetOutline(part.Profile, out var outline))
             return null;
 
@@ -52,9 +51,9 @@ internal static class ProfileCatalogOutlines
         if (!(lengthY > 0 && lengthZ > 0 && double.IsFinite(lengthY) && double.IsFinite(lengthZ)))
             return null;
 
-        // K10 already includes the half-height and any half-width shift from K13.
-        double h = outline.Dimensions.Height / (2 * lengthY);
-        double w = depth * outline.Dimensions.Width / (2 * lengthZ);
+        // K10 already includes the cross-section shift from the K13 reference point.
+        double h = position.HeightFactor * outline.Dimensions.Height / lengthY;
+        double w = position.WidthFactor * outline.Dimensions.Width / lengthZ;
         double dx = frame.Origin.X - start.X - y.X * h - z.X * w;
         double dy = frame.Origin.Y - start.Y - y.Y * h - z.Y * w;
         double dz = frame.Origin.Z - start.Z - y.Z * h - z.Z * w;
@@ -76,7 +75,7 @@ internal static class ProfileCatalogOutlines
         return new(outline, origin, end, frame.Axis, frame.WidthAxis, sectionY);
     }
 
-    private static ProfileCatalogOutline? Read(List<ReadOnlyMemory<byte>> rows, ProfileCatalogDimensions dimensions)
+    private static ProfileCatalogOutline? Read(List<ReadOnlyMemory<byte>> rows, ProfileCatalogDimensions? savedDimensions)
     {
         ReadOnlySpan<byte> sectionName = rows[0].Span[4..PointNumberOffset];
         rows.Sort((left, right) => Bytes.I32(left.Span, PointNumberOffset).CompareTo(Bytes.I32(right.Span, PointNumberOffset)));
@@ -96,24 +95,49 @@ internal static class ProfileCatalogOutlines
             loops[^1].Add(new(new(x, y), Bytes.I32(body, 40), a, b));
         }
 
-        if (loops[0].Count < 3 || loops[0].Any(point => point is not { Code: 0, A: 0, B: 0 })) return null;
-        ProfileCatalogPoint[] boundary = loops[0].Select(point => point.Position).ToArray();
-        const double dimensionTolerance = 0.001;
-        if (boundary.Distinct().Count() != boundary.Length ||
-            Math.Abs(boundary.Max(p => p.X) - boundary.Min(p => p.X) - dimensions.Width) > dimensionTolerance ||
-            Math.Abs(boundary.Max(p => p.Y) - boundary.Min(p => p.Y) - dimensions.Height) > dimensionTolerance)
+        var circleBoundary = ReadArcCircle(loops[0]);
+        if (circleBoundary is null && (loops[0].Count < 3 || loops[0].Any(point => point is not { Code: 0, A: 0, B: 0 })))
             return null;
+        ProfileCatalogPoint[] boundary = loops[0].Select(point => point.Position).ToArray();
+        double width = boundary.Max(point => point.X) - boundary.Min(point => point.X);
+        double height = boundary.Max(point => point.Y) - boundary.Min(point => point.Y);
+        const double dimensionTolerance = 0.001;
+        if (boundary.Distinct().Count() != boundary.Length || !(width > 0 && height > 0) ||
+            savedDimensions is { } size &&
+            (Math.Abs(width - size.Width) > dimensionTolerance || Math.Abs(height - size.Height) > dimensionTolerance))
+            return null;
+        var dimensions = savedDimensions ?? new ProfileCatalogDimensions(height, width);
 
         var holes = new ProfileCatalogCircle[loops.Count - 1];
         for (int i = 0; i < holes.Length; i++)
         {
-            if (ReadCircle(loops[i + 1]) is not { } circle) return null;
+            if ((ReadArcCircle(loops[i + 1]) ?? ReadTangentCircle(loops[i + 1])) is not { } circle) return null;
             holes[i] = circle;
         }
-        return new(dimensions, boundary, holes);
+        return new(dimensions, boundary, holes, circleBoundary);
     }
 
-    private static ProfileCatalogCircle? ReadCircle(List<SectionPoint> points)
+    private static ProfileCatalogCircle? ReadArcCircle(List<SectionPoint> points)
+    {
+        // Code 40 lies on the arc between two ordinary points. Two matching semicircles close the loop.
+        if (points is not [{ Code: 0, A: 0, B: 0 } first, { Code: 40, A: 0, B: 0 } middle,
+            { Code: 0, A: 0, B: 0 } last, { Code: 40, A: 0, B: 0 } other])
+            return null;
+
+        var a = first.Position;
+        var b = middle.Position;
+        var c = last.Position;
+        var d = other.Position;
+        var center = new ProfileCatalogPoint((a.X + c.X) / 2, (a.Y + c.Y) / 2);
+        double radius = Math.Max(Math.Abs(a.X - center.X), Math.Abs(a.Y - center.Y));
+        if (!(radius > 0) || (b.X + d.X) / 2 != center.X || (b.Y + d.Y) / 2 != center.Y)
+            return null;
+        bool xFirst = a.Y == c.Y && b.X == d.X && Math.Abs(b.Y - center.Y) == radius;
+        bool yFirst = a.X == c.X && b.Y == d.Y && Math.Abs(b.X - center.X) == radius;
+        return xFirst || yFirst ? new(center, radius) : null;
+    }
+
+    private static ProfileCatalogCircle? ReadTangentCircle(List<SectionPoint> points)
     {
         if (points.Count != 4) return null;
         double radius = points[0].A;

@@ -32,6 +32,30 @@ public sealed class ProfileCatalogTests
         Assert.Equal(new ProfileCatalogCircle(new(6, -6), 8), Assert.Single(section.Holes));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadsTwoArcLoopsUsingTheOutlineExtentsWhenSizePropertiesAreAbsent(bool circularOuter)
+    {
+        using var stream = new MemoryStream(Gzip(CenteredOutlinePayload(circularOuter)));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.False(catalog.TryGetDimensions(CenteredOutlineProfileName, out _));
+        Assert.True(catalog.TryGetOutline(CenteredOutlineProfileName, out var outline));
+        Assert.Equal(new ProfileCatalogDimensions(circularOuter ? 40 : 30, 40), outline.Dimensions);
+        Assert.Equal(circularOuter ? new ProfileCatalogCircle(default, 20) : null, outline.OuterCircle);
+        Assert.Equal(new ProfileCatalogCircle(default, 8), Assert.Single(outline.Holes));
+    }
+
+    [Fact]
+    public void RejectsArcLoopsWhoseOppositePointsDisagree()
+    {
+        using var stream = new MemoryStream(Gzip(CenteredOutlinePayload(mismatchedArc: true)));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.False(catalog.TryGetOutline(CenteredOutlineProfileName, out _));
+    }
+
     [Fact]
     public void ReadsTheStoredCatalogIndexAndPreservesItsSections()
     {

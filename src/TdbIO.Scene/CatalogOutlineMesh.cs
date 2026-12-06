@@ -19,18 +19,11 @@ internal static class CatalogOutlineMesh
 
         var rings = new Paths64();
         var contours = new List<Vector2d[]>();
-        if (!AddRing(outline.Boundary.Select(point => new Vector2d(point.X, -point.Y)).ToArray(), outer: true))
-            return null;
+        var boundary = outline.OuterCircle is { } circle ? CirclePoints(circle) :
+            outline.Boundary.Select(point => new Vector2d(point.X, -point.Y)).ToArray();
+        if (!AddRing(boundary, outer: true)) return null;
         foreach (var hole in outline.Holes)
-        {
-            var circle = new Vector2d[CircleSegments];
-            for (int i = 0; i < circle.Length; i++)
-            {
-                var (sin, cos) = Math.SinCos(i * Math.Tau / CircleSegments);
-                circle[i] = new(hole.Center.X + hole.Radius * cos, -hole.Center.Y - hole.Radius * sin);
-            }
-            if (!AddRing(circle, outer: false)) return null;
-        }
+            if (!AddRing(CirclePoints(hole), outer: false)) return null;
 
         Int128 area = TwiceArea(rings);
         if (area <= 0 || TriangulateCap(rings, area) is not { } cap)
@@ -61,6 +54,17 @@ internal static class CatalogOutlineMesh
             contours.Add(points);
             return true;
         }
+    }
+
+    private static Vector2d[] CirclePoints(ProfileCatalogCircle circle)
+    {
+        var points = new Vector2d[CircleSegments];
+        for (int i = 0; i < points.Length; i++)
+        {
+            var (sin, cos) = Math.SinCos(i * Math.Tau / CircleSegments);
+            points[i] = new(circle.Center.X + circle.Radius * cos, -circle.Center.Y - circle.Radius * sin);
+        }
+        return points;
     }
 
     private static Vector3d Vector(ModelVector3D value) => new(value.X, value.Y, value.Z);

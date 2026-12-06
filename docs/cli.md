@@ -103,7 +103,9 @@ tdbio export model.db1 model.html --profile-catalog profdb.bin
 
 For straight parts with a supported position, the viewer can extrude symmetric I-sections
 from the catalog, including root radii and the center shift relative to the reference line.
-Centered parts can use circular or rectangular hollow sections from the catalog. The native D and PD
+Centered parts can use circular or rectangular hollow sections from the catalog. Named fixed outlines
+also support a polygonal or circular exterior with circular through holes.
+The native D and PD
 profile parameters also define centered round parts. Supported contour slabs use their numeric thickness when
 the supplied model catalog has no profile with that name. Straight angles use the catalog radii when the saved
 placement and nominal dimensions agree with the profile. For parts using rectangular proxies,

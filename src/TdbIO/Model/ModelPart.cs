@@ -139,7 +139,7 @@ public sealed class ModelPart : ModelObject
 
     internal bool HasCatalogShapeDepthTwo { get; init; }
 
-    internal int? CatalogOutlineDepthMode { get; init; }
+    internal (double HeightFactor, double WidthFactor)? CatalogOutlinePosition { get; init; }
 
     /// <summary>Gets the supported fixed profile cross section when the stored placement agrees with the supplied catalogue.</summary>
     /// <remarks>The local frame origin is the placed start of the section axis.</remarks>

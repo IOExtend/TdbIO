@@ -43,6 +43,28 @@ public sealed class ModelStraightSectionTests
     }
 
     [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(0, 1, false)]
+    public void ResolvesCenteredNamedOutlinesWhenTheFrameStartsAtTheStoredReference(int plane, double frameHeight,
+        bool supported)
+    {
+        var part = Assert.Single(Open("", CenteredOutlineProfileName, 10, plane, 0, 0, 0, 0, startOffset: 0,
+            endOffset: 0, frameHeight: frameHeight).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(CenteredOutlinePayload()));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        var result = part.ResolveCatalogOutlineMemberGeometry(catalog);
+        Assert.Equal(supported, result.HasValue);
+        if (result is { } member)
+        {
+            Assert.Equal(default, member.StartOrigin);
+            Assert.Equal(new ModelVector3D(1000, 0, 0), member.EndOrigin);
+            Assert.Equal(new ProfileCatalogCircle(default, 20), member.Outline.OuterCircle);
+        }
+    }
+
+    [Theory]
     [InlineData(0, 0)]
     [InlineData(1000, 1)]
     [InlineData(-1000, 0)]

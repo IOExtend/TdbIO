@@ -198,10 +198,17 @@ internal static class ParametricSectionReader
     internal static bool HasCatalogShapeDepthTwoPosition(PositioningRow? positioning) =>
         ReadSectionOffsets(positioning) is { Plane: 0, Depth: 2, Start: 0, End: 0, Height: 0, Width: 0 };
 
-    internal static int? ReadCatalogOutlineDepthMode(ObjectRow part, PartAttrRow attributes, PositioningRow? positioning) =>
-        part is { Type: 2, Subtype: 0 } && attributes is { ObjType: 2, Profile: "P", FormType: 60 } &&
-        ReadSectionOffsets(positioning) is { Plane: 1, Depth: 0 or 1, Start: 0, End: 0, Height: 0, Width: 0 } offsets
-            ? offsets.Depth : null;
+    internal static (double HeightFactor, double WidthFactor)? ReadCatalogOutlinePosition(
+        ObjectRow part, PartAttrRow attributes, PositioningRow? positioning)
+    {
+        if (part is not { Type: 2, Subtype: 0 } ||
+            ReadSectionOffsets(positioning) is not { Start: 0, End: 0, Height: 0, Width: 0 } offsets)
+            return null;
+        if (attributes is { ObjType: 2, Profile: "", FormType: 10 } && offsets is { Plane: 0, Depth: 0 })
+            return (0, 0);
+        return attributes is { ObjType: 2, Profile: "P", FormType: 60 } && offsets is { Plane: 1, Depth: 0 or 1 }
+            ? (0.5, offsets.Depth / 2.0) : null;
+    }
 
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
         ModelRectangularSection section, bool flatBar, bool cutter, PositioningRow? positioning)

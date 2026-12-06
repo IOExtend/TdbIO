@@ -92,6 +92,24 @@ internal static partial class Synthetic
                 Le32(BitConverter.SingleToInt32Bits(radius)), Le32(BitConverter.SingleToInt32Bits(radius)));
     }
 
+    public const string CenteredOutlineProfileName = "RING";
+
+    public static byte[] CenteredOutlinePayload(bool circularOuter = true, bool mismatchedArc = false)
+    {
+        const int shape = 9;
+        byte[][] outer = circularOuter
+            ? [Point(1, 20, 0), Point(2, 0, 20, 40), Point(3, -20, 0), Point(4, 0, -20, 40)]
+            : [Point(1, -20, -15), Point(2, 20, -15), Point(3, 20, 15), Point(4, -20, 15)];
+        return ProfileCatalogPayload([CatalogName(9, Ascii(CenteredOutlineProfileName))], [],
+            [CatalogDefinition(CenteredOutlineProfileName, family: 998, shape: shape)],
+            [.. outer, Point(1001, 0, 8), Point(1002, 8, 0, 40), Point(1003, 0, -8),
+                Point(1004, mismatchedArc ? -7 : -8, 0, 40)]);
+
+        static byte[] Point(int number, float x, float y, int code = 0) =>
+            Concat([4], Le32(shape), Ascii("RING"), new byte[20], Le32(number),
+                Le32(BitConverter.SingleToInt32Bits(x)), Le32(BitConverter.SingleToInt32Bits(y)), Le32(code), new byte[8]);
+    }
+
     /// <summary>One 54-byte text row; <paramref name="text"/> fills the 29-byte text field from the start.</summary>
     public static byte[] TextRow(uint id, uint link, uint tag, byte[] text, uint field13 = 0, byte marker = 0x04)
     {

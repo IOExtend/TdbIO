@@ -115,7 +115,7 @@ internal static class PartModelReader
                 CatalogShapeFrame = catalogShapeId.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position)
                     ? localFrame : null,
                 HasCatalogShapeDepthTwo = catalogShapeId.HasValue && ParametricSectionReader.HasCatalogShapeDepthTwoPosition(position),
-                CatalogOutlineDepthMode = ParametricSectionReader.ReadCatalogOutlineDepthMode(obj, pa, position),
+                CatalogOutlinePosition = ParametricSectionReader.ReadCatalogOutlinePosition(obj, pa, position),
                 PolybeamPath = polybeamPath,
                 HasDefaultPositioning = position is { IsDefault: true },
                 StoredPositioning = position,
