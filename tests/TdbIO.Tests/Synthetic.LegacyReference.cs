@@ -202,6 +202,36 @@ internal static partial class Synthetic
             U16Values(cover), new byte[12]));
     }
 
+    internal static byte[] LegacyReferenceTexturedPatch(uint id, bool folded)
+    {
+        byte[] points = folded
+            ? LegacyDoubles(0, 0, 0, 4, 0, 0, 3, -1, 0, 1, -2, 0, 5, -3, 0)
+            : LegacyDoubles(0, 0, 0, 4, 0, 0, 4, 3, 0, 2, 1, 0, 0, 3, 0);
+        byte[] ring = folded
+            ? Concat(Le32(0), Le32(3), Le32(4), Le32(1), Le32(2))
+            : Concat(Le32(0), Le32(1), Le32(2), Le32(3), Le32(4));
+        byte[] body = Concat(Le32(8), Le32(0), points, LegacyDoubles(0, 0, 0, 4, 0, 0, 1, 0, 1),
+            Le32(2), Le32(0), Le32(5), Le32(0), ring,
+            Le32(3), Le32(0), Le32(5), Le32(6), Le32(7), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, .5f, 0, .4f, .25f, .125f, .5f, .6f, .75f, .5f, 0, 1, 0, .75f, .5f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitPatch(uint id, bool folded, bool corroborated, bool zeroNormal)
+    {
+        byte[] points = folded
+            ? Floats(0, 0, 0, 0, 4, 0, 1, 3, 0, 2, 1, 0, 3, 5, 0, 0, 1, 1)
+            : Floats(0, 0, 0, 0, 4, 0, -3, 4, 0, -1, 2, 0, -3, 0, 0, 0, 1, 1);
+        bool differentNormal = folded && !corroborated && !zeroNormal;
+        ushort[] indices = folded ? [0, 1, 2, 1, 0, 3, 3, 4, 1, 0, 1, 5] : [1, 2, 3, 0, 3, 4, 0, 1, 5];
+        bool hasEdge = !folded && corroborated;
+        return LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(6), Le32(differentNormal ? 2 : 1), Le32(6), Le32(indices.Length), Le32(0), Le32(hasEdge ? 2 : 0), Le32(0),
+            points, differentNormal ? Floats(0, 0, 1, 0, 1, 0) : Floats(0, 0, zeroNormal ? 0 : 1),
+            U16Values(0, 0, 0, 1, 0, 2, 0, 3, differentNormal ? (ushort)1 : (ushort)0, 4, 0, 5),
+            U16Values(indices), hasEdge ? U16Values(0, 0, 1, 0) : [], new byte[12]));
+    }
+
     internal static byte[] LegacyReferenceZKitPathRecord(uint id)
         => LegacyReferenceRecord(id, Concat(Le32(3), Le32(1), Le32(2),
             Le32(1), LegacyDoubles(1, 0, 0, 4, 0, 0),

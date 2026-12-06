@@ -931,6 +931,10 @@ same way as the source contour. The four vertices must share a constant
 source coordinate or admit a common plane within their single-precision rounding cells.
 In the second case, all stored corners must share a normal and its
 single-precision rounding cell must contain a direction that supports the plane.
+For a folded fan, the lookup can follow a unique sequence of diagonal
+exchanges when one saved plane supports the entire resulting patch.
+A triangular gap can be closed if two sides are exposed triangle edges
+and the remaining side is recorded in the ZKit edge table.
 When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.

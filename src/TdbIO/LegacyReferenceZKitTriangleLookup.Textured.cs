@@ -93,14 +93,32 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
 
             if (boundary.Count > 0 && !RestoreBoundary(resolved, faceStart))
             {
-                if (sharedFacePrefix == null) return null;
-                // Leave triangles shared with the following contour for that face's own boundary check.
-                resolved.RemoveRange(faceStart, resolved.Count - faceStart);
-                resolved.AddRange(sharedFacePrefix);
-                index = followingStart;
+                if (sharedFacePrefix != null)
+                {
+                    // Leave triangles shared with the following contour for that face's own boundary check.
+                    ReplaceFace(sharedFacePrefix);
+                    index = followingStart;
+                }
+                else if (!RestoreTriangularGap(source, normal, boundary, resolved, faceStart, HasSavedEdge))
+                    return null;
             }
-            if (hasReversedTriangle && !RepairPlanarTriangleWinding(source, normal, resolved, faceStart, MatchesSavedPlane))
-                return null;
+            if (hasReversedTriangle)
+            {
+                var repaired = resolved.GetRange(faceStart, resolved.Count - faceStart);
+                if (!RepairPlanarTriangleWinding(source, normal, repaired, 0, MatchesSavedPlane))
+                {
+                    repaired = resolved.GetRange(faceStart, resolved.Count - faceStart);
+                    if (!RepairFoldedFans(source, normal, repaired, ReadSavedNormal, SupportsSavedPlane))
+                        return null;
+                }
+                ReplaceFace(repaired);
+            }
+
+            void ReplaceFace(List<int> faceTriangles)
+            {
+                resolved.RemoveRange(faceStart, resolved.Count - faceStart);
+                resolved.AddRange(faceTriangles);
+            }
 
             void AppendRing(IReadOnlyList<int> ring, bool reverse)
             {
@@ -151,15 +169,15 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                     AxisLine(positions[a], positions[p]) != line ||
                     !IsStrictlyBetween(positions[a], positions[p], positions[b])) return false;
 
-                bool first = false, second = false;
+                return HasSavedEdge(a, p) && HasSavedEdge(p, b);
+            }
+
+            bool HasSavedEdge(int a, int b)
+            {
                 foreach (var edge in saved.FirstEdges.Concat(saved.SecondEdges))
                 {
                     int x = Match(edge.FirstVertexIndex), y = Match(edge.SecondVertexIndex);
-                    if (x == p) (x, y) = (y, x);
-                    if (y != p) continue;
-                    first |= x == a;
-                    second |= x == b;
-                    if (first && second) return true;
+                    if ((x == a && y == b) || (x == b && y == a)) return true;
                 }
                 return false;
             }
@@ -184,7 +202,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 return positions.Count == endpoints.Count ? positions : null;
             }
 
-            bool MatchesSavedPlane(int a, int b, int c, int d)
+            int ReadSavedNormal(int a, int b, int c)
             {
                 if (savedNormals == null)
                 {
@@ -203,9 +221,21 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                     }
                 }
 
-                int shared = savedNormals.GetValueOrDefault(TriangleKey(a, b, c), -1);
-                if (shared < 0 || savedNormals.GetValueOrDefault(TriangleKey(b, a, d), -1) != shared) return false;
+                return savedNormals.GetValueOrDefault(TriangleKey(a, b, c), -1);
+            }
+
+            bool MatchesSavedPlane(int a, int b, int c, int d)
+            {
+                int shared = ReadSavedNormal(a, b, c);
+                return shared >= 0 && ReadSavedNormal(b, a, d) == shared &&
+                    SupportsSavedPlane(shared, [source[a], source[b], source[c], source[d]],
+                        [TriangleNormal(source[a], source[d], source[c]), TriangleNormal(source[d], source[b], source[c])]);
+            }
+
+            bool SupportsSavedPlane(int shared, ModelVector3D[] points, ModelVector3D[] orientations)
+            {
                 var stored = saved.Normals[shared];
+                if (stored == default) return false;
                 if (SupportsPlane(stored)) return true;
                 if (!TryRoundingCell(stored.X, out var xRange) || !TryRoundingCell(stored.Y, out var yRange) ||
                     !TryRoundingCell(stored.Z, out var zRange)) return false;
@@ -224,9 +254,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 bool SupportsPlane(ModelVector3D direction)
                 {
                     var local = new ModelVector3D(instance.AxisX.Dot(direction), instance.AxisY.Dot(direction), instance.AxisZ.Dot(direction));
-                    return TriangleNormal(source[a], source[d], source[c]).Dot(local) > 0 &&
-                        TriangleNormal(source[d], source[b], source[c]).Dot(local) > 0 &&
-                        FitsRoundedPlane(local, [source[a], source[b], source[c], source[d]]);
+                    return orientations.All(cross => cross.Dot(local) > 0) && FitsRoundedPlane(local, points);
                 }
             }
         }
