@@ -628,8 +628,20 @@ file order, including saved weekly and yearly recurrence rules. Version
 2.0 dates have UTC kind. Version 3.0 dates are local wall times with
 unspecified kind. Resolve them with the model's time zone when comparing
 them to UTC task dates. The reader retains the saved rules and intervals,
-including split shifts, without expanding recurrence or calculating
-working durations.
+including split shifts.
+
+`TaskCalendar.GetWorkingTime(start, end)` sums saved working shifts inside
+the supplied range of local wall times. For version 2.0, pass the model's
+time zone to convert the saved UTC events. A dated exception replaces the
+regular shifts for that date, and a non-working exception clears the shifts
+accumulated for it. Recurrences use the Task Manager rule that tests the
+unscaled week or year against `UNTIL` and then applies `INTERVAL` to the
+occurrence date. An empty weekly template uses the standard weekday shifts
+08:00–11:00 and 11:30–16:00. A partial template uses its first working
+day's shifts for unspecified days.
+For dated exceptions, a recurrence with `COUNT` or `UNTIL` requires a saved
+`INTERVAL` to take effect. An exceptional span starts on the specified date
+and applies to one additional date for every full day of its duration.
 
 `TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
 schedules. A set of sibling tasks uses the saved display order when every
