@@ -905,9 +905,11 @@ the complete source contour edge set. When ZKit stores fewer positions than
 a textured definition, the lookup follows the definition's face order and
 uses the corner indices of each face to preserve UV seams. Each triangle must
 have the face winding and together the triangles must reproduce the directed
-boundary, including hole edges. If one original vertex on a straight boundary
-edge was omitted, the lookup can split the saved triangle and restore the
-original UV at that vertex. For a folded pair of triangles on a plane with a
+boundary, including hole edges. If the only difference is a straight edge
+that spans a chain of source vertices, the lookup can split the saved
+triangle along that chain and restore the original UVs. A chain with more
+than one intermediate vertex must follow a source coordinate axis.
+For a folded pair of triangles on a plane with a
 constant source coordinate, the lookup can replace their shared diagonal
 when the replacement preserves the boundary and both triangles face the
 same way as the source contour. When contour triangulation omits faces

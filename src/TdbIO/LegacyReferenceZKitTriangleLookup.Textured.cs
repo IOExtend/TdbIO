@@ -37,7 +37,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 double winding = TriangleNormal(source[a], source[b], source[c]).Dot(normal);
                 if (winding < 0)
                 {
-                    if (RestoreStraightBoundaryVertex(source, normal, boundary, resolved, faceStart))
+                    if (RestoreStraightBoundaryVertices(source, normal, boundary, resolved, faceStart))
                     {
                         boundary.Clear();
                         break;
@@ -56,7 +56,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 SkipCollapsedTriangles();
             }
 
-            if (boundary.Count > 0 && !RestoreStraightBoundaryVertex(source, normal, boundary, resolved, faceStart))
+            if (boundary.Count > 0 && !RestoreStraightBoundaryVertices(source, normal, boundary, resolved, faceStart))
                 return null;
             if (hasReversedTriangle && !RepairPlanarTriangleWinding(source, normal, resolved, faceStart))
                 return null;
@@ -164,51 +164,84 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         (a.Y == b.Y && a.Y == c.Y && a.Y == d.Y) ||
         (a.Z == b.Z && a.Z == c.Z && a.Z == d.Z);
 
-    private static bool RestoreStraightBoundaryVertex(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
+    private static bool RestoreStraightBoundaryVertices(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
         Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart)
     {
-        if (remaining.Count != 3 || remaining.Values.Any(count => Math.Abs(count) != 1)) return false;
-        var sides = remaining.Select(pair => pair.Value > 0 ? pair.Key : (pair.Key.Second, pair.Key.First)).ToArray();
-        var actual = new Dictionary<(int First, int Second), int>();
+        if (remaining.Count < 3) return false;
+        var following = new Dictionary<int, int>();
+        foreach (var ((a, b), count) in remaining)
+        {
+            if (count is not (1 or -1) || !following.TryAdd(count > 0 ? a : b, count > 0 ? b : a))
+                return false;
+        }
+
+        // The residual must be a single chord and the omitted chain in the opposite direction.
+        int first = following.Keys.First(), current = first, chord = 0;
+        var cycle = new List<int>(remaining.Count);
+        double longest = 0;
+        do
+        {
+            if (!following.Remove(current, out int next)) return false;
+            var delta = Difference(vertices[next], vertices[current]);
+            double length = delta.Dot(delta);
+            if (length > longest)
+            {
+                longest = length;
+                chord = cycle.Count;
+            }
+            cycle.Add(current);
+            current = next;
+        } while (current != first);
+        if (following.Count > 0 || !(longest > 0)) return false;
+
+        var chain = new int[cycle.Count];
+        for (int i = 0; i < chain.Length; i++)
+            chain[i] = cycle[(chord + cycle.Count - i) % cycle.Count];
+        int start = chain[0], end = chain[^1];
+        var direction = Difference(vertices[end], vertices[start]);
+        if (chain.Length > 3 &&
+            (direction.X != 0 ? 1 : 0) + (direction.Y != 0 ? 1 : 0) + (direction.Z != 0 ? 1 : 0) != 1)
+            return false;
+        for (int i = 1; i < chain.Length - 1; i++)
+        {
+            var point = vertices[chain[i]];
+            if (!IsStrictlyBetween(vertices[chain[i - 1]], point, vertices[end])) return false;
+            if (chain.Length > 3 && ((direction.X == 0 && point.X != vertices[start].X) ||
+                (direction.Y == 0 && point.Y != vertices[start].Y) ||
+                (direction.Z == 0 && point.Z != vertices[start].Z))) return false;
+        }
+
+        int triangle = -1, opposite = -1;
         for (int i = faceStart; i < triangles.Count; i += 3)
         {
-            AccumulateBoundaryEdge(actual, triangles[i], triangles[i + 1]);
-            AccumulateBoundaryEdge(actual, triangles[i + 1], triangles[i + 2]);
-            AccumulateBoundaryEdge(actual, triangles[i + 2], triangles[i]);
-        }
-
-        foreach (var (a, b) in sides)
-        {
-            var next = Array.Find(sides, edge => edge.Item1 == b);
-            int p = next.Item2;
-            if (next == default || p == a || p == b || !sides.Contains((p, a)) ||
-                actual.GetValueOrDefault((Math.Min(a, b), Math.Max(a, b))) != (a < b ? 1 : -1) ||
-                actual.ContainsKey((Math.Min(a, p), Math.Max(a, p))) ||
-                actual.ContainsKey((Math.Min(p, b), Math.Max(p, b))) ||
-                !IsStrictlyBetween(vertices[a], vertices[p], vertices[b]))
-                continue;
-
-            for (int i = faceStart; i < triangles.Count; i += 3)
+            for (int j = 0; j < 3; j++)
             {
-                for (int j = 0; j < 3; j++)
-                {
-                    if (triangles[i + j] != a || triangles[i + (j + 1) % 3] != b) continue;
-                    int opposite = triangles[i + (j + 2) % 3];
-                    if (!(TriangleNormal(vertices[a], vertices[p], vertices[opposite]).Dot(normal) > 0) ||
-                        !(TriangleNormal(vertices[p], vertices[b], vertices[opposite]).Dot(normal) > 0))
-                        return false;
-
-                    // Preserve the definition UV at the straight-edge vertex omitted by the baked triangles.
-                    triangles[i] = a;
-                    triangles[i + 1] = p;
-                    triangles[i + 2] = opposite;
-                    triangles.InsertRange(i + 3, [p, b, opposite]);
-                    return true;
-                }
+                int a = triangles[i + j], b = triangles[i + (j + 1) % 3];
+                if (a == end && b == start) return false;
+                if (a != start || b != end) continue;
+                if (triangle >= 0) return false;
+                triangle = i;
+                opposite = triangles[i + (j + 2) % 3];
             }
         }
+        if (triangle < 0) return false;
 
-        return false;
+        var replacement = new List<int>();
+        for (int i = 1; i < chain.Length; i++)
+        {
+            int a = chain[i - 1], b = chain[i];
+            if (!(TriangleNormal(vertices[a], vertices[b], vertices[opposite]).Dot(normal) > 0)) return false;
+            replacement.Add(a);
+            replacement.Add(b);
+            replacement.Add(opposite);
+        }
+
+        // The chain cancels the residual edges and retains the original UV at each source vertex.
+        triangles.RemoveRange(triangle, 3);
+        triangles.InsertRange(triangle, replacement);
+        return true;
+
+        static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
     }
 
     private static bool IsStrictlyBetween(ModelVector3D start, ModelVector3D point, ModelVector3D end)

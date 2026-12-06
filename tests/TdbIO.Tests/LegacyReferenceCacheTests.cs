@@ -220,6 +220,36 @@ public sealed class LegacyReferenceCacheTests
     [Theory]
     [InlineData(0f, true)]
     [InlineData(.125f, false)]
+    public void RestoresTexturedTJunctionOnlyWhenTheSourceChainIsStraight(float offset, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedJunctionMesh(18, offset));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitJunctionMesh(1, offset));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 3, 2, 3, 4, 2, 4, 1, 2, 3, 5, 4, 6, 7, 8 }, triangles.Item1);
+            Assert.Equal(3.5, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, true)]
+    [InlineData(.125f, false)]
     public void RepairsFoldedConcaveTrianglesOnlyInTheirSourcePlane(float cornerHeight, bool resolves)
     {
         var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
