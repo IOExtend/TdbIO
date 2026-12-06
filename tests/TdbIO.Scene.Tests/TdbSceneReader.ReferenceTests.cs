@@ -731,6 +731,60 @@ public sealed class TdbSceneReferenceTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ShowsSavedAxesOnlyForLegacyObjectsWithoutOtherGeometry(bool generateGeometry)
+    {
+        const string axisGuid = "0000000000000000000025";
+        const string meshGuid = "0000000000000000000026";
+        string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(firstZ: 1000, secondZ: 3000));
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, axisGuid),
+            Synthetic.LegacyReferenceObjectRecord(26, meshGuid));
+        File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
+            Synthetic.LegacyReferenceMeshRecord(18), Synthetic.LegacyReferenceCurvesRecord(19, envelope: 0.125))));
+        File.WriteAllBytes(Path.Combine(cache, "instances.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
+            Synthetic.LegacyReferenceInstanceRecord(19, 5, 3, 25), Synthetic.LegacyReferenceInstanceRecord(19, 5, 3, 26),
+            Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 26))));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = generateGeometry });
+        var scene = result.Document;
+        Assert.Equal(2, scene.Elements.Count(item => item.SourceId == axisGuid));
+        Assert.Empty(scene.Validate());
+        if (!generateGeometry)
+        {
+            Assert.Empty(result.Diagnostics);
+            Assert.Empty(scene.Instances);
+            Assert.Empty(scene.Geometries);
+            return;
+        }
+
+        var warning = Assert.Single(result.Diagnostics);
+        Assert.Equal("reference-geometry", warning.Code);
+        Assert.Contains("saved axes where surfaces are unavailable (instance count 1)", warning.Message, StringComparison.Ordinal);
+        var lines = Assert.Single(scene.Geometries, geometry => geometry.Topology == SceneTopology.Lines);
+        var points = Assert.Single(scene.Geometries, geometry => geometry.Topology == SceneTopology.Points);
+        var mesh = Assert.Single(scene.Geometries, geometry => geometry.Topology == SceneTopology.Triangles);
+        Assert.Equal(Vector3d.Zero, lines.Vertices[0]);
+        Assert.Equal(new Vector3d(1.234567890123, 0, 0), lines.Vertices[1]);
+        Assert.Equal(-2.34567890123, lines.Vertices[^1].Y, 10);
+        Assert.Equal(new Vector3d(3, 4, 5), Assert.Single(points.Vertices));
+
+        var placements = scene.Elements.Where(item => item.SourceId == axisGuid).OrderBy(item => item.ModelId).ToArray();
+        foreach (var placement in placements)
+        {
+            var axis = Assert.Single(scene.Instances, item => item.ElementId == placement.Id && item.GeometryId == lines.Id);
+            Assert.Equal(axis.Transform, Assert.Single(scene.Instances,
+                item => item.ElementId == placement.Id && item.GeometryId == points.Id).Transform);
+            Assert.Equal(new RgbaColor(3, 17, 31, 190), axis.Color);
+            var meshed = Assert.Single(scene.Elements, item => item.ModelId == placement.ModelId && item.SourceId == meshGuid);
+            var meshInstance = Assert.Single(scene.Instances, item => item.ElementId == meshed.Id);
+            Assert.Equal(mesh.Id, meshInstance.GeometryId);
+            Assert.Equal(meshInstance.Transform, axis.Transform);
+        }
+        Assert.Equal(6, scene.Instances.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ExposesOrientedBoundsDimensionsAtBothPlacementsWithoutChangingGeometry(bool generateGeometry)
     {
         const string boundedGuid = "0000000000000000000025";

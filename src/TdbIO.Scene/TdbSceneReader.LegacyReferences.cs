@@ -200,17 +200,29 @@ public static partial class TdbSceneReader
                     UVs = mesh.TextureCoordinates?.Select(uv => new Vector2d(uv.U, uv.V)).ToArray(),
                 });
             }
+            var axisDefinitions = new Dictionary<uint, LegacyReferenceCurveSet>();
             foreach (var curves in definitions.CurveSets)
             {
-                if (curves.EnvelopeRadius != null) continue;
-                var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection, arc.Radius, arc.SweepRadians));
-                var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1);
-                if (lines != null || points != null) geometries.Add(curves.Id, (null, lines, points));
+                if (curves.EnvelopeRadius.HasValue) axisDefinitions.Add(curves.Id, curves);
+                else AddCurveDefinition(curves);
             }
-            int skippedInstances = 0;
+            HashSet<uint> representedObjects = [];
+            if (axisDefinitions.Count > 0)
+            {
+                representedObjects = instances.Where(instance => geometries.ContainsKey(instance.DefinitionId) ||
+                    gridInstances.Contains(instance)).Select(instance => instance.ObjectId).ToHashSet();
+                var usedAxisIds = instances.Where(instance => axisDefinitions.ContainsKey(instance.DefinitionId) &&
+                    !representedObjects.Contains(instance.ObjectId)).Select(instance => instance.DefinitionId).Distinct();
+                foreach (uint id in usedAxisIds)
+                    AddCurveDefinition(axisDefinitions[id]);
+            }
+
+            int skippedInstances = 0, renderedAxisInstances = 0;
             foreach (var instance in instances)
             {
                 if (gridInstances.Contains(instance)) continue;
+                bool isAxis = axisDefinitions.ContainsKey(instance.DefinitionId);
+                if (isAxis && representedObjects.Contains(instance.ObjectId)) continue;
                 if (!geometries.TryGetValue(instance.DefinitionId, out var geometry))
                 {
                     skippedInstances++;
@@ -225,6 +237,7 @@ public static partial class TdbSceneReader
                     AddInstance(mesh, material.TextureId is uint texture ? AddLegacyTexture(texture) : null);
                 if (geometry.Lines is int lines) AddInstance(lines, null);
                 if (geometry.Points is int points) AddInstance(points, null);
+                if (isAxis) renderedAxisInstances++;
 
                 void AddInstance(int id, int? materialId) => source.Instances.Add(new SceneInstance
                 {
@@ -234,10 +247,21 @@ public static partial class TdbSceneReader
                     MaterialId = materialId,
                 });
             }
+            if (renderedAxisInstances > 0)
+                diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-axis-geometry",
+                    string.Create(CultureInfo.InvariantCulture,
+                        $"The older cache shows saved axes where surfaces are unavailable (instance count {renderedAxisInstances}).")));
             if (skippedInstances > 0 || skippedFaces > 0)
                 diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-incomplete",
                     string.Create(CultureInfo.InvariantCulture,
                         $"The older cache omitted {skippedInstances} instances without supported renderable geometry and {skippedFaces} faces that could not be triangulated.")));
+
+            void AddCurveDefinition(LegacyReferenceCurveSet curves)
+            {
+                var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection, arc.Radius, arc.SweepRadians));
+                var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1);
+                if (lines != null || points != null) geometries.Add(curves.Id, (null, lines, points));
+            }
 
             int? AddLegacyTexture(uint textureId)
             {
