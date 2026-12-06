@@ -94,6 +94,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1, json.RootElement.GetProperty("storeys").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("orientedBounds").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("objectMeasurements").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("diagonalBounds").GetInt32());
     }
 
     [Fact]

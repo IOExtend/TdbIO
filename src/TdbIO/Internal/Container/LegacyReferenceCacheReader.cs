@@ -101,6 +101,7 @@ internal static partial class LegacyReferenceCacheReader
         var objects = new List<LegacyReferenceObject>();
         var orientedBounds = new Dictionary<uint, LegacyReferenceOrientedBounds>();
         var measurements = new Dictionary<uint, LegacyReferenceObjectMeasurements>();
+        var diagonalBounds = new Dictionary<uint, LegacyReferenceDiagonalBounds>();
         var ids = new HashSet<uint>();
         foreach (var (id, body, size) in ReadRecords(data))
         {
@@ -119,8 +120,17 @@ internal static partial class LegacyReferenceCacheReader
             {
                 if (ReadObjectOrientedBounds(data, end) is { } bounds)
                     orientedBounds.Add(id, bounds);
-                if (end - geometryOffset == ExtendedObjectGeometrySize && ReadObjectMeasurements(data, geometryOffset) is { } saved)
-                    measurements.Add(id, saved);
+                if (end - geometryOffset == ExtendedObjectGeometrySize)
+                {
+                    var center = ReadVectorComponents(data, geometryOffset + 108);
+                    if (IsFinite(center))
+                    {
+                        if (ReadObjectMeasurements(data, geometryOffset, center) is { } saved)
+                            measurements.Add(id, saved);
+                        if (ReadDiagonalBounds(data, geometryOffset, center) is { } diagonal)
+                            diagonalBounds.Add(id, diagonal);
+                    }
+                }
             }
             objects.Add(new LegacyReferenceObject(id, ifcGlobalId)
             {
@@ -131,7 +141,8 @@ internal static partial class LegacyReferenceCacheReader
         }
         return new LegacyReferenceObjectsDocument(objects.AsReadOnly(),
             new ReadOnlyDictionary<uint, LegacyReferenceOrientedBounds>(orientedBounds),
-            new ReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements>(measurements));
+            new ReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements>(measurements),
+            new ReadOnlyDictionary<uint, LegacyReferenceDiagonalBounds>(diagonalBounds));
     }
 
     public static LegacyReferenceHierarchyDocument ReadHierarchy(byte[] data)
@@ -190,13 +201,25 @@ internal static partial class LegacyReferenceCacheReader
         return block;
     }
 
-    private static LegacyReferenceObjectMeasurements? ReadObjectMeasurements(byte[] data, int block)
+    private static LegacyReferenceObjectMeasurements? ReadObjectMeasurements(byte[] data, int block, ModelVector3D center)
     {
         double volume = Bytes.F64(data, block + 12);
         var centroid = ReadVectorComponents(data, block + 20);
-        var center = ReadVectorComponents(data, block + 108);
-        return double.IsFinite(volume) && volume >= 0 && IsFinite(centroid) && IsFinite(center)
+        return double.IsFinite(volume) && volume >= 0 && IsFinite(centroid)
             ? new LegacyReferenceObjectMeasurements(volume, centroid, center) : null;
+    }
+
+    private static LegacyReferenceDiagonalBounds? ReadDiagonalBounds(byte[] data, int block, ModelVector3D center)
+    {
+        Span<double> offsets = stackalloc double[8];
+        for (int index = 0; index < offsets.Length; index++)
+        {
+            double offset = Bytes.F64(data, block + 44 + index * sizeof(double));
+            if (!double.IsFinite(offset)) return null;
+            offsets[index] = offset;
+        }
+        return new LegacyReferenceDiagonalBounds(center, offsets[0], offsets[1], offsets[2], offsets[3],
+            offsets[4], offsets[5], offsets[6], offsets[7]);
     }
 
     private static LegacyReferenceOrientedBounds? ReadObjectOrientedBounds(byte[] data, int end)
