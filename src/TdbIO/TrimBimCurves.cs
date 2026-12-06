@@ -32,4 +32,7 @@ public readonly record struct TrimBimCurveSetInstance(int ObjectIndex, int Curve
 {
     /// <summary>The stored instance color and alpha, or null when the appearance palette is empty.</summary>
     public TrimBimColor? Color { get; init; }
+
+    /// <summary>The saved geometry layer name, or null when the layer vector is absent or empty.</summary>
+    public string? LayerName { get; init; }
 }

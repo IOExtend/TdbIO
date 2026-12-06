@@ -230,6 +230,41 @@ public sealed class TrimBimDocumentTests
     }
 
     [Fact]
+    public void ResolvesLayersOnInstancesSharingAMesh()
+    {
+        string[] layers = ["Structure", "Слой 样板", "Unused"];
+        using var stream = new MemoryStream(TrimBimScenePayload(layers: layers, secondLayer: 1));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+
+        Assert.Equal(layers, document.ReadGeometryLayerNames());
+        var instances = document.ReadPolygonMeshInstances().ToArray();
+        Assert.Equal(new[] { 0, 0 }, instances.Select(instance => instance.MeshIndex));
+        Assert.Equal(layers[..2], instances.Select(instance => instance.LayerName));
+    }
+
+    [Fact]
+    public void RejectsAnOutOfRangeGeometryLayerIndexAtItsByteOffset()
+    {
+        byte[] payload = TrimBimScenePayload(layers: ["Structure"], secondLayer: 1);
+        using var stream = new MemoryStream(payload);
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+
+        Assert.Equal("Structure", Assert.Single(document.ReadGeometryLayerNames()));
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadPolygonMeshInstances().ToArray());
+        Assert.Contains("geometry layer index", error.Message);
+        Assert.Equal(payload.LongLength - 4, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void ResolvesTheLayerOfAnAnalyticCurveSetInstance()
+    {
+        using var stream = new MemoryStream(TrimBimCurvePayload(layers: ["Outline"]));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+
+        Assert.Equal("Outline", Assert.Single(document.ReadCurveSetInstances()).LayerName);
+    }
+
+    [Fact]
     public void ResolvesMeshInCacheCoordinatesFromBothStoredPlacements()
     {
         using var stream = new MemoryStream(TrimBimScenePayload());
@@ -238,6 +273,8 @@ public sealed class TrimBimDocumentTests
         var instance = document.ReadPolygonMeshInstances().Last();
         var placement = placements[instance.ObjectIndex];
 
+        Assert.Empty(document.ReadGeometryLayerNames());
+        Assert.Null(instance.LayerName);
         Assert.Equal(new TrimBimGeometryPlacement(new(-4, 23, 0), new(-1, 0, 0), new(0, -1, 0), new(0, 0, 1)),
             placement.ResolveGeometryPlacement(instance.Origin, instance.AxisX, instance.AxisY));
     }

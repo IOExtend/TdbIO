@@ -14,4 +14,7 @@ public readonly record struct TrimBimPolygonMeshInstance(int ObjectIndex, int Me
 
     /// <summary>The index of the embedded texture, or null for an untextured instance.</summary>
     public int? TextureIndex { get; init; }
+
+    /// <summary>The saved geometry layer name, or null when the layer vector is absent or empty.</summary>
+    public string? LayerName { get; init; }
 }
