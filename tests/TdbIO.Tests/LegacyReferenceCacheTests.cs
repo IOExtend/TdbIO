@@ -114,6 +114,40 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsPortRelationsInIfcOrderAndKeepsUnresolvedRecords()
+    {
+        using var objectsFile = new MemoryStream(Gzip(Concat(
+            LegacyTypedReferenceObjectRecord(11, "0000000000000000000011", 41),
+            LegacyTypedReferenceObjectRecord(12, "0000000000000000000012", 65),
+            LegacyTypedReferenceObjectRecord(13, "0000000000000000000013", 65),
+            LegacyTypedReferenceObjectRecord(14, "0000000000000000000014", 68),
+            LegacyTypedReferenceObjectRecord(15, "0000000000000000000015", 999),
+            LegacyTypedReferenceObjectRecord(16, null, 65))));
+        using var hierarchyFile = new MemoryStream(Gzip(Concat(
+            LegacyReferenceRelationRecord(7, 0, 11, 12),
+            LegacyReferenceRelationRecord(2, 0, 12, 13),
+            LegacyReferenceRelationRecord(3, 0, 12, 13),
+            LegacyReferenceRelationRecord(4, 0, 12, 12),
+            LegacyReferenceRelationRecord(5, 0, 14, 12),
+            LegacyReferenceRelationRecord(6, 0, 15, 12),
+            LegacyReferenceRelationRecord(8, 0, 11, 16),
+            LegacyReferenceRelationRecord(9, 0, 99, 12),
+            LegacyReferenceRelationRecord(10, 0, 12, 11),
+            LegacyReferenceRelationRecord(11, 2, 11, 12))));
+        var objects = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(objectsFile, "foreignobjects.tsfodat"));
+        var hierarchy = Assert.IsType<LegacyReferenceHierarchyDocument>(TdbFile.Open(hierarchyFile, "hierarchy.tsfodat"));
+
+        Assert.Equal(new[]
+        {
+            new LegacyReferencePortRelation(7, 11, 12, LegacyReferencePortRelationKind.ElementAttachment),
+            new LegacyReferencePortRelation(2, 13, 12, LegacyReferencePortRelationKind.PortConnection),
+            new LegacyReferencePortRelation(3, 13, 12, LegacyReferencePortRelationKind.PortConnection),
+        }, hierarchy.ReadPortRelations(objects));
+        Assert.Equal(10, hierarchy.Relations.Count);
+        Assert.Equal(new LegacyReferenceRelation(2, 12, 13, 0), hierarchy.Relations[1]);
+    }
+
+    [Fact]
     public void RejectsWrongHierarchyRecordLengthsAndRepeatedRecordKeys()
     {
         using var malformed = new MemoryStream(Gzip(LegacyReferenceRecord(1, new byte[11])));

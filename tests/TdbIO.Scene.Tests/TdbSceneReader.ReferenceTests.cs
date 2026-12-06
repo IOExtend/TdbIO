@@ -494,6 +494,63 @@ public sealed class TdbSceneReferenceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShowsPortConnectionsOnBothPortsAndKeepsTheirSpatialParents(bool geometry)
+    {
+        const string elementGuid = "0000000000000000000025";
+        const string relatedGuid = "0000000000000000000028";
+        const string relatingGuid = "0000000000000000000029";
+        const string storeyGuid = "0000000000000000000031";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(
+            Synthetic.LegacyTypedReferenceObjectRecord(25, elementGuid, 41),
+            Synthetic.LegacyTypedReferenceObjectRecord(28, relatedGuid, 65),
+            Synthetic.LegacyTypedReferenceObjectRecord(29, relatingGuid, 65),
+            Synthetic.LegacyTypedReferenceObjectRecord(31, storeyGuid, 69, 7));
+        WriteLegacyHierarchy(cache,
+            Synthetic.LegacyReferenceRelationRecord(4, 0, 25, 28),
+            Synthetic.LegacyReferenceRelationRecord(8, 0, 28, 29),
+            Synthetic.LegacyReferenceRelationRecord(9, 0, 28, 28),
+            Synthetic.LegacyReferenceRelationRecord(10, 2, 31, 28),
+            Synthetic.LegacyReferenceRelationRecord(11, 2, 31, 29));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = geometry });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        const string setKey = "tekla:reference-port";
+        foreach (var model in scene.Models.Skip(1))
+        {
+            var nodes = scene.Elements.Where(item => item.ModelId == model.Id && item.IfcGuid != null)
+                .ToDictionary(item => item.IfcGuid!);
+            var related = nodes[relatedGuid];
+            var relating = nodes[relatingGuid];
+            var storey = nodes[storeyGuid];
+            Assert.Equal(storey.Id, related.ParentId);
+            Assert.Equal(storey.LevelId, related.LevelId);
+            Assert.Equal(storey.Id, relating.ParentId);
+            Assert.Equal(storey.LevelId, relating.LevelId);
+            Assert.DoesNotContain(scene.PropertySets, set => nodes[elementGuid].PropertySetIds.Contains(set.Id) && set.Key == setKey);
+            var relatedSet = Assert.Single(scene.PropertySets, set => related.PropertySetIds.Contains(set.Id) && set.Key == setKey);
+            var relatingSet = Assert.Single(scene.PropertySets, set => relating.PropertySetIds.Contains(set.Id) && set.Key == setKey);
+            Assert.Collection(relatedSet.Properties,
+                property =>
+                {
+                    Assert.Equal($"{setKey}:element:4", property.Key);
+                    Assert.Equal(SceneValue.FromText(elementGuid), property.Value);
+                },
+                property =>
+                {
+                    Assert.Equal($"{setKey}:relating-port:8", property.Key);
+                    Assert.Equal(SceneValue.FromText(relatingGuid), property.Value);
+                });
+            var relatedProperty = Assert.Single(relatingSet.Properties);
+            Assert.Equal($"{setKey}:related-port:8", relatedProperty.Key);
+            Assert.Equal(SceneValue.FromText(relatedGuid), relatedProperty.Value);
+        }
+    }
+
     [Fact]
     public void ReportsMissingCurrentCachesWithoutReadingAnEarlierRevision()
     {

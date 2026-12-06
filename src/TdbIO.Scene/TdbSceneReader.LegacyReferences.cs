@@ -36,8 +36,9 @@ public static partial class TdbSceneReader
         var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
             "legacy-reference-identity", "object identities");
         var objects = foreignObjects?.Objects.ToDictionary(item => item.Id) ?? [];
-        var savedRelations = ReadOptional<LegacyReferenceHierarchyDocument>("hierarchy.tsfodat",
-            "legacy-reference-hierarchy", "object relationships")?.Relations ?? [];
+        var hierarchy = ReadOptional<LegacyReferenceHierarchyDocument>("hierarchy.tsfodat",
+            "legacy-reference-hierarchy", "object relationships");
+        var savedRelations = hierarchy?.Relations ?? [];
         var attributes = ReadOptional<LegacyReferenceAttributesDocument>("attributes.tsfodat",
             "legacy-reference-attributes", "object attributes");
         var instancesByObject = instances.ToLookup(instance => instance.ObjectId);
@@ -122,6 +123,8 @@ public static partial class TdbSceneReader
                 TrimBimSceneReader.AddSavedPropertySet(source, set.Name, set.Properties, units) is int setId)
                 source.Elements[index + 1].PropertySetIds.Add(setId);
         }
+        if (foreignObjects != null && hierarchy != null)
+            AddLegacyPortRelations(source, objectIndices, hierarchy.ReadPortRelations(foreignObjects));
 
         if (generateGeometry)
         {
