@@ -607,6 +607,15 @@ assignment. Pass the model's `Contractors.xml` stream to
 resolve the current catalog entry. A missing catalog entry leaves the
 saved code and name available.
 
+Pass the model's `nonworkingdays.nwd` stream to `TaskCalendar.Read()` to
+read its weekly shifts and dated working or non-working exceptions in
+file order, including saved weekly and yearly recurrence rules. Version
+2.0 dates have UTC kind. Version 3.0 dates are local wall times with
+unspecified kind. Resolve them with the model's time zone when comparing
+them to UTC task dates. The reader retains the saved rules and intervals,
+including split shifts, without expanding recurrence or calculating
+working durations.
+
 `TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
 schedules. A set of sibling tasks uses the saved display order when every
 sibling has a distinct saved index. Otherwise, roots follow file order and
