@@ -70,6 +70,53 @@ public sealed class Db1ReferenceModelTests
     }
 
     [Fact]
+    public void ResolvesTheSameIfcGlobalIdWithinEachReferenceModelInsertion()
+    {
+        var doc = Open(
+            Db1Section(1, 72, [1], (4, Object(11, 48), 5, 8), (4, Object(12, 48), 5, 8),
+                (4, Object(31, 48), 5, 8), (4, Object(32, 48, BasePointGuid), 5, 8), (4, Object(33, 48), 5, 8)),
+            Db1Section(55, 361, [1], (4, Reference(11, "site.ifc"), 5, 8), (4, Reference(12, "site.ifc"), 5, 8)),
+            Db1Section(16, 60, [1], (4, Ownership(41, 12, 32), 5, 8), (4, Ownership(42, 11, 31), 5, 8),
+                (4, Ownership(43, 11, 33), 5, 8), (12, Ownership(44, 12, 31), 1, 4)),
+            Db1Section(75, 140, [1], (4, ObjectIdentity(33, 1), 5, 8),
+                (4, ObjectIdentity(32, 2, IfcGlobalId), 5, 8), (4, ObjectIdentity(31, 2, IfcGlobalId), 5, 8)));
+
+        var identities = doc.ReadReferenceModelObjectIdentities();
+        Assert.Equal([33, 32, 31], identities.Select(identity => identity.Id));
+        Assert.Equal(new int?[] { 11, 12, 11 }, identities.Select(identity => identity.ReferenceModelId));
+        Assert.Equal(identities[1].IfcGlobalId, identities[2].IfcGlobalId);
+        Assert.NotEqual(identities[1].ObjectGuid, identities[2].ObjectGuid);
+
+        var model = doc.ReadModel();
+        Assert.Equal(identities, model.ReferenceModelObjectIdentities);
+        Assert.Equal([33, 31], model.GetReferenceModelObjectIdentities(11).Select(identity => identity.Id));
+        Assert.Equal(32, Assert.Single(model.GetReferenceModelObjectIdentities(12)).Id);
+        Assert.Empty(model.GetReferenceModelObjectIdentities(13));
+    }
+
+    [Fact]
+    public void KeepsIdentitiesWithAmbiguousOrUnsupportedOwnership()
+    {
+        var doc = Open(
+            Db1Section(1, 72, [1], (4, Object(11, 48), 5, 8), (4, Object(12, 48), 5, 8), (4, Object(13, 2), 5, 8),
+                (4, Object(14, 48), 5, 8), (4, Object(31, 48), 5, 8), (4, Object(32, 48), 5, 8), (4, Object(33, 48), 5, 8), (4, Object(34, 48), 5, 8),
+                (4, Object(35, 48), 5, 8), (4, Object(36, 48), 5, 8), (4, Object(37, 48), 5, 8)),
+            Db1Section(55, 361, [1], (4, Reference(11, "one.ifc"), 5, 8), (4, Reference(12, "two.ifc"), 5, 8),
+                (4, Reference(12, "duplicate.ifc"), 5, 8), (4, Reference(13, "three.ifc"), 5, 8),
+                (4, Reference(14, "four.ifc"), 5, 8), (4, Reference(37, "self.ifc"), 5, 8)),
+            Db1Section(16, 60, [1], (4, Ownership(41, 11, 31), 5, 8), (4, Ownership(42, 14, 31), 5, 8),
+                (4, Ownership(43, 12, 32), 5, 8), (4, Ownership(44, 13, 33), 5, 8), (4, Ownership(45, 34, 11), 5, 8),
+                (4, Ownership(46, 11, 35, type: 87), 5, 8), (12, Ownership(47, 11, 36), 1, 4), (4, Ownership(48, 37, 37), 5, 8)),
+            Db1Section(32, 60, [1], (4, Ownership(49, 11, 36), 5, 8)),
+            Db1Section(75, 140, [1], Enumerable.Range(31, 7)
+                .Select(id => ((byte)4, ObjectIdentity(id, 2, IfcGlobalId), 5, 8)).ToArray()));
+
+        var identities = doc.ReadReferenceModelObjectIdentities();
+        Assert.Equal(Enumerable.Range(31, 7), identities.Select(identity => identity.Id));
+        Assert.All(identities, identity => Assert.Null(identity.ReferenceModelId));
+    }
+
+    [Fact]
     public void ReportsAnInvalidIfcGlobalIdAtTheSavedField()
     {
         var doc = Open(Db1Section(1, 72, [1], (4, Object(31, 48), 5, 8)),
@@ -339,13 +386,16 @@ public sealed class Db1ReferenceModelTests
         return body;
     }
 
+    private static byte[] Ownership(int id, int owner, int child, int type = 48) =>
+        [.. Le32(id), .. Le32(type), .. Le32(owner), .. Le32(child), .. new byte[44]];
+
     private static byte[] Phase(int id, int number) => [.. Le32(id), .. Le32(number)];
 
-    private static byte[] Object(int id, int type)
+    private static byte[] Object(int id, int type, Guid? guid = null)
     {
         var body = new byte[72];
         Le32(id).CopyTo(body, 0);
-        ObjectGuid.ToByteArray(bigEndian: true).CopyTo(body, 12);
+        (guid ?? ObjectGuid).ToByteArray(bigEndian: true).CopyTo(body, 12);
         Le32(type).CopyTo(body, 28);
         return body;
     }
