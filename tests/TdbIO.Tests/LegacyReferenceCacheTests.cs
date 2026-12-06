@@ -43,6 +43,46 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsOrientedBoundsFromBothLayoutsAndIdentityKinds()
+    {
+        const string ifcId = "0000000000000000000001";
+        var bounds = new LegacyReferenceOrientedBounds(new(51.5, -2.25, 8.75), new(0, 1, 0), new(0, 0, 1),
+            new(-1, 2.5, -4), new(4, 8, -4));
+        byte[] first = LegacyReferenceOrientedBoundsRecord(25, ifcId, bounds);
+        byte[] second = LegacyReferenceOrientedBoundsRecord(26, null, bounds with { Maximum = new(3, 10, 2) }, extended: true);
+        using var file = new MemoryStream(Gzip(Concat(first, second)));
+        var document = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+
+        Assert.Equal(new[] { new LegacyReferenceObject(25, ifcId), new LegacyReferenceObject(26, null) }, document.Objects);
+        Assert.Equal(2, document.OrientedBounds.Count);
+        Assert.Equal(bounds, document.OrientedBounds[25]);
+        Assert.Equal(new ModelVector3D(1, 0, 0), document.OrientedBounds[25].AxisY);
+        Assert.Equal(new ModelVector3D(5, 5.5, 0), document.OrientedBounds[25].Size);
+        Assert.Equal(bounds with { Maximum = new(3, 10, 2) }, document.OrientedBounds[26]);
+    }
+
+    [Fact]
+    public void OptionalBoundsKeepForeignObjectsWhenAbsentUnknownOrMalformed()
+    {
+        const string ifcId = "0000000000000000000001";
+        var bounds = new LegacyReferenceOrientedBounds(default, new(1, 0, 0), new(0, 0, 1), default, new(1, 2, 3));
+        byte[] unrecognized = LegacyReferenceOrientedBoundsRecord(4, ifcId, bounds, extended: true);
+        unrecognized[8 + 64 + 2 * 4 + 96 + 8] = 3;
+        using var file = new MemoryStream(Gzip(Concat(LegacyReferenceObjectRecord(1, ifcId),
+            LegacyReferenceOrientedBoundsRecord(2, ifcId, bounds with { Maximum = default }),
+            LegacyReferenceOrientedBoundsRecord(3, ifcId, bounds with { Minimum = new(2, 0, 0) }),
+            unrecognized,
+            LegacyReferenceOrientedBoundsRecord(5, ifcId, bounds with { AxisZ = bounds.AxisX }),
+            LegacyReferenceOrientedBoundsRecord(6, ifcId, bounds with { Origin = new(double.NaN, 0, 0) }),
+            LegacyReferenceOrientedBoundsRecord(7, ifcId, bounds with { Maximum = new(1, double.PositiveInfinity, 3) }))));
+        var document = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+
+        Assert.Equal(7, document.Objects.Count);
+        Assert.All(document.Objects, item => Assert.Equal(ifcId, item.IfcGlobalId));
+        Assert.Empty(document.OrientedBounds);
+    }
+
+    [Fact]
     public void ReadsKnownIfcTypesAndUsesDistinctStoreyPlacementsOnly()
     {
         const string ifcId = "0000000000000000000001";

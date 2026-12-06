@@ -830,6 +830,12 @@ to display the labels in a scene. When the axes match a complete straight-line
 definition, the scene draws them as grid lines at the saved instance and
 reference placements.
 
+`LegacyReferenceObjectsDocument.OrientedBounds` exposes saved boxes by foreign
+object key. The origin and local limits are in metres. The local Y direction
+is the cross product of the stored X and Z directions in that order. Empty
+and malformed boxes are omitted. The scene reports the three dimensions in
+the source cache's frame as element properties.
+
 `LegacyReferenceDefinitionsDocument.Meshes` returns stored polygon meshes
 with 32-bit vertex indices, including hole contours and their outer contour
 indices. Mesh vertices and normal vectors are read as saved doubles. UVs

@@ -11,6 +11,30 @@ public static partial class TdbSceneReader
         [TrimBimPropertyKind.Length] = new(TrimBimPropertyKind.Length, "MILLIMETRE", 1, 0.001),
     };
 
+    private static readonly Dictionary<TrimBimPropertyKind, TrimBimPropertyUnit> LegacyBoundsPropertyUnits = new()
+    {
+        [TrimBimPropertyKind.Length] = new(TrimBimPropertyKind.Length, "METRE", 1, 1),
+    };
+
+    private static void AddLegacyOrientedBounds(SceneDocument scene, Dictionary<uint, int> objectIndices,
+        IReadOnlyDictionary<uint, LegacyReferenceOrientedBounds> orientedBounds)
+    {
+        foreach (var (objectId, bounds) in orientedBounds)
+        {
+            if (!objectIndices.TryGetValue(objectId, out int index)) continue;
+            var size = bounds.Size;
+            TrimBimProperty[] properties =
+            [
+                new("Size X", TrimBimPropertyKind.Length, size.X),
+                new("Size Y", TrimBimPropertyKind.Length, size.Y),
+                new("Size Z", TrimBimPropertyKind.Length, size.Z),
+            ];
+            if (TrimBimSceneReader.AddSavedPropertySet(scene, "Saved oriented bounds", properties,
+                LegacyBoundsPropertyUnits) is int setId)
+                scene.Elements[index + 1].PropertySetIds.Add(setId);
+        }
+    }
+
     private static void AddLegacyCalculatedGeometry(SceneDocument scene, Dictionary<uint, int> objectIndices,
         IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> geometry)
     {

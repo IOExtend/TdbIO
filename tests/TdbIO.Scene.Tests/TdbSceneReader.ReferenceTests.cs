@@ -728,6 +728,39 @@ public sealed class TdbSceneReferenceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExposesOrientedBoundsDimensionsAtBothPlacementsWithoutChangingGeometry(bool generateGeometry)
+    {
+        const string boundedGuid = "0000000000000000000025";
+        const string otherGuid = "0000000000000000000026";
+        string path = CreateInput(writeCurrent: false);
+        CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, boundedGuid),
+            Synthetic.LegacyReferenceObjectRecord(26, otherGuid));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, GenerateGeometry = generateGeometry };
+        var before = TdbSceneReader.Read(path, options).Document;
+
+        var bounds = new LegacyReferenceOrientedBounds(new(51.5, -2.25, 8.75), new(0, 1, 0), new(0, 0, 1),
+            new(-1, 2.5, -4), new(4, 8, -4));
+        CreateLegacyCache(Synthetic.LegacyReferenceOrientedBoundsRecord(25, boundedGuid, bounds),
+            Synthetic.LegacyReferenceObjectRecord(26, otherGuid));
+        var result = TdbSceneReader.Read(path, options);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(before.Geometries.Select(g => g.Vertices), scene.Geometries.Select(g => g.Vertices));
+        Assert.Equal(before.Instances.Select(i => i.Transform), scene.Instances.Select(i => i.Transform));
+        var set = Assert.Single(scene.PropertySets, set => set.Name == "Saved oriented bounds");
+        var bounded = scene.Elements.Where(element => element.SourceId == boundedGuid).ToArray();
+        Assert.Equal(2, bounded.Length);
+        Assert.All(bounded, element => Assert.Contains(set.Id, element.PropertySetIds));
+        Assert.DoesNotContain(scene.Elements, element => element.SourceId == otherGuid && element.PropertySetIds.Contains(set.Id));
+        Assert.Equal(new[] { "Size X", "Size Y", "Size Z" }, set.Properties.Select(property => property.Name));
+        Assert.Equal(new[] { SceneValue.FromNumber(5, SceneUnits.Metre, "5 m"),
+            SceneValue.FromNumber(5.5, SceneUnits.Metre, "5.5 m"), SceneValue.FromNumber(0, SceneUnits.Metre, "0 m") },
+            set.Properties.Select(property => property.Value));
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)
