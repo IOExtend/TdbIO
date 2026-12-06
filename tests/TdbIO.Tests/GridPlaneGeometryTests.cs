@@ -243,6 +243,33 @@ public sealed class GridPlaneGeometryTests
         Assert.Equal(1, line.End.Y, 12);
     }
 
+    [Fact]
+    public void ResolvesTheFinitePerimeterInTheSavedModelFrame()
+    {
+        var plane = Plane(4, 2, -1, new(1, 0, 1), new(0, 2, 1));
+        plane = plane with
+        {
+            CoordinateSystem = plane.CoordinateSystem with { Length = 3 },
+            SecondLength = 5,
+            Extensions = new(1, 2, 3, 4),
+        };
+
+        Assert.Equal((new ModelVector3D(4, 2, -1), new ModelVector3D(7, 2, 2),
+            new ModelVector3D(7, 12, 7), new ModelVector3D(4, 12, 4)), plane.GetBoundary());
+    }
+
+    [Fact]
+    public void MissingOrDegeneratePlaneSpansHaveNoFinitePerimeter()
+    {
+        var plane = Plane(4, 2, -1, new(1, 0, 0), new(0, 1, 0));
+
+        Assert.Null(plane.GetBoundary());
+        Assert.Null((plane with { SecondLength = 0 }).GetBoundary());
+        Assert.Null((plane with { SecondLength = double.PositiveInfinity }).GetBoundary());
+        Assert.Null((plane with { SecondLength = 8, Axes = plane.Axes with { SecondDirection = new(-1, 0, 0) } }).GetBoundary());
+        Assert.Null((plane with { SecondLength = 8, CoordinateSystem = plane.CoordinateSystem with { X = 1e300 } }).GetBoundary());
+    }
+
     private static GridPlaneGeometry Plane(double x, double y, double z, ModelVector3D first, ModelVector3D second) =>
         new(81, "X1", new CoordsysRow(81, 250, x, y, z, 20), new CoordsysAxesRow(250, first, second));
 

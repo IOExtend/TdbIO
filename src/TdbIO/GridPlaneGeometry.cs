@@ -24,6 +24,37 @@ public readonly record struct GridPlaneGeometry(int Id, string Label, CoordsysRo
     /// <summary>The stored grid plane extensions, when loaded from DB1.</summary>
     public GridPlaneExtensions? Extensions { get; init; }
 
+    /// <summary>Returns the four corners of the saved finite plane in model millimetres.</summary>
+    /// <returns>The corner at the stored origin, the first-direction corner, the opposite corner,
+    /// and the second-direction corner, in perimeter order. Null when the spans or directions
+    /// do not form a finite perimeter.</returns>
+    public (ModelVector3D Origin, ModelVector3D FirstEnd, ModelVector3D Opposite, ModelVector3D SecondEnd)? GetBoundary()
+    {
+        double firstLength = CoordinateSystem.Length;
+        if (SecondLength is not double secondLength || !(firstLength > 0 && secondLength > 0) ||
+            !double.IsFinite(firstLength) || !double.IsFinite(secondLength))
+            return null;
+
+        var first = Axes.FirstDirection;
+        var second = Axes.SecondDirection;
+        if (first.Cross(second).Unit() is null) return null;
+
+        var origin = new ModelVector3D(CoordinateSystem.X, CoordinateSystem.Y, CoordinateSystem.Z);
+        var firstEnd = PointAt(firstLength, 0);
+        var opposite = PointAt(firstLength, secondLength);
+        var secondEnd = PointAt(0, secondLength);
+        if (!IsFinite(origin) || !IsFinite(firstEnd) || !IsFinite(opposite) || !IsFinite(secondEnd) ||
+            origin == firstEnd || origin == secondEnd || origin == opposite ||
+            firstEnd == secondEnd || firstEnd == opposite || secondEnd == opposite)
+            return null;
+
+        return (origin, firstEnd, opposite, secondEnd);
+
+        ModelVector3D PointAt(double u, double v) =>
+            new(origin.X + u * first.X + v * second.X, origin.Y + u * first.Y + v * second.Y,
+                origin.Z + u * first.Z + v * second.Z);
+    }
+
     /// <summary>Returns the horizontal axis of a vertical grid plane, in model millimetres.</summary>
     /// <returns>A segment at the unextended base elevation, including both horizontal extensions.
     /// Null for a plane without vertical axes or usable geometry.</returns>
@@ -39,8 +70,7 @@ public readonly record struct GridPlaneGeometry(int Id, string Label, CoordsysRo
         double z = CoordinateSystem.Z + extensions.Below * second.Z;
         var start = new ModelVector3D(CoordinateSystem.X, CoordinateSystem.Y, z);
         var end = new ModelVector3D(start.X + first.X * span, start.Y + first.Y * span, z);
-        if (!double.IsFinite(start.X) || !double.IsFinite(start.Y) || !double.IsFinite(z) ||
-            !double.IsFinite(end.X) || !double.IsFinite(end.Y) || start == end)
+        if (!IsFinite(start) || !IsFinite(end) || start == end)
             return null;
 
         return (start, end);
@@ -171,4 +201,7 @@ public readonly record struct GridPlaneGeometry(int Id, string Label, CoordsysRo
         new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 
     private static double Dot(ModelVector3D a, ModelVector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    private static bool IsFinite(ModelVector3D value) =>
+        double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Z);
 }
