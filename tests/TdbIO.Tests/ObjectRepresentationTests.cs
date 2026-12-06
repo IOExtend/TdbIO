@@ -75,6 +75,89 @@ public class ObjectRepresentationTests
         Assert.Equal(opacity, (int?)rule.Opacity);
     }
 
+    [Fact]
+    public void EvaluatesTheSavedObjectGroupInTheNativeModel()
+    {
+        string content = Legacy.Replace("All", "Parts", StringComparison.Ordinal)
+            .Replace("\n10\n", "\n3\n", StringComparison.Ordinal)
+            .Replace("ATTRIBUTE_NAME", "(SETTING\u0002NOT\u0002DEFINED)", StringComparison.Ordinal);
+        var representation = ObjectRepresentationDocument.Create(Encoding.ASCII.GetBytes(content), null);
+        var evaluator = representation.CreateEvaluator(Groups());
+
+        Assert.Equal(ObjectRepresentationIssue.None, evaluator.Issue);
+        Assert.Equal(new ObjectRepresentationAppearance(null, 77), evaluator.Evaluate(Part()));
+        Assert.Null(evaluator.Evaluate(new ModelObject(2, Guid.Empty, 5, 0, 1, null, null)));
+    }
+
+    [Fact]
+    public void CombinesAnEarlierOpacityWithALaterColorAndSkipsAnAsIsVisibilityRow()
+    {
+        var explicitColor = new ObjectRepresentationRgb(224, 81, 141);
+        var evaluator = ObjectRepresentationEvaluator.Create(
+            [new("Missing", 99, -1, "IgnoredAttribute", null, []),
+             new("Parts", -1, 5, null, null, []),
+             new("All", 12345, 3, null, explicitColor, [])], Groups());
+
+        Assert.Equal(ObjectRepresentationIssue.None, evaluator.Issue);
+        Assert.Equal(new ObjectRepresentationAppearance(explicitColor, 128), evaluator.Evaluate(Part()));
+        Assert.Equal(new ObjectRepresentationAppearance(explicitColor, 77),
+            evaluator.Evaluate(new ModelObject(2, Guid.Empty, 5, 0, 1, null, null)));
+    }
+
+    [Theory]
+    [InlineData("Parts", 5, ObjectRepresentationIssue.UnresolvedGroup)]
+    [InlineData("All", 11, ObjectRepresentationIssue.UnsupportedVisibility)]
+    public void ReportsAnUnusableRepresentationBeforeApplyingAnyRules(string group, int visibility,
+        ObjectRepresentationIssue issue)
+    {
+        var evaluator = ObjectRepresentationEvaluator.Create(
+            [new("All", -2, 7, null, null, []), new(group, -2, visibility, null, null, [])], null);
+
+        Assert.Equal(issue, evaluator.Issue);
+        Assert.Null(evaluator.Evaluate(Part()));
+    }
+
+    [Fact]
+    public void PreservesTheOpacityOfAnUnsupportedColorSetting()
+    {
+        var evaluator = ObjectRepresentationEvaluator.Create(
+            [new("All", -1, 5, "CustomProperty", new(224, 81, 141), [])], null);
+
+        Assert.Equal(ObjectRepresentationIssue.UnsupportedColor, evaluator.Issue);
+        Assert.Equal(new ObjectRepresentationAppearance(null, 128), evaluator.Evaluate(Part()));
+    }
+
+    private static ModelPart Part() => new(1, Guid.Empty, 2, 0, 1, null, null, "BEAM", "box", "Concrete",
+        "P", 1, 1, 1, "", null, null, 100, null);
+
+    private static IReadOnlyDictionary<string, ObjectGroupDocument> Groups()
+    {
+        string text = """
+            TITLE_OBJECT_GROUP
+            {
+                Version= 1.05
+                Count= 1
+                SECTION_OBJECT_GROUP
+                {
+                    0
+                    1
+                    co_object
+                    proOBJECT_TYPE
+                    albl_Object_type
+                    ==
+                    albl_Equals
+                    albl_Part
+                    0
+                    Empty
+                }
+            }
+            """;
+        return new Dictionary<string, ObjectGroupDocument>
+        {
+            ["Parts"] = ObjectGroupDocument.Create(Encoding.ASCII.GetBytes(text), null),
+        };
+    }
+
     [Theory]
     [InlineData("Count= 1", "Count= 2")]
     [InlineData("Count= 1", "Count= -1")]

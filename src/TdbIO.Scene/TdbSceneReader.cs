@@ -78,7 +78,7 @@ public static partial class TdbSceneReader
         var diagnostics = new List<SceneDiagnostic>();
         var objectAppearance = ModelObjectAppearance.Read(options, diagnostics);
         RgbaColor? ResolveColor(ModelObject item, RgbaColor? fallback) =>
-            objectAppearance?.Invoke(item)?.Apply(fallback) ?? fallback;
+            objectAppearance?.Evaluate(item)?.Apply(fallback) ?? fallback;
 
         scene.Models.Add(new SceneModel
         {

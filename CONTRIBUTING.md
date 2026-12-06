@@ -126,10 +126,10 @@ converts the resolved placement to an IOScene transform.
 The adapter converts the origin to metres and places the cached geometry in the scene.
 `ReferenceModelRow` decodes table 55 for both the current model and the resolved
 time references in the modification journal.
-`Internal/Json` serializes the native model. Native object group rules evaluate against
-`ModelObject`. The scene adapter uses the native objects and their scene IDs to
-apply both saved type visibility and object group rules. The CLI locates local
-attribute files for export.
+`Internal/Json` serializes the native model. Native object group and representation
+rules evaluate against `ModelObject`. The scene adapter supplies default colors,
+applies saved view type visibility and maps native results to scene IDs.
+The CLI locates local attribute files for export.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the
 public API of `TdbIO`. No engine project references an IOScene type or
