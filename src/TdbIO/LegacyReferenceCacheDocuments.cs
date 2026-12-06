@@ -50,14 +50,60 @@ public sealed class LegacyReferenceHierarchyDocument : TdbDocument
 
     /// <summary>The relationship records, including unrecognised relationship codes.</summary>
     public IReadOnlyList<LegacyReferenceRelation> Relations { get; }
+
+    /// <summary>Reads recognized distribution port attachments and connections in saved record order.</summary>
+    /// <param name="objects">The foreign objects table from the same cache.</param>
+    /// <remarks>Records with missing endpoints, unknown classes or a self-connection remain available in <see cref="Relations"/>.</remarks>
+    public IEnumerable<LegacyReferencePortRelation> ReadPortRelations(LegacyReferenceObjectsDocument objects)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        Dictionary<uint, LegacyReferenceObject>? byId = null;
+        foreach (var relation in Relations)
+        {
+            if (relation.KindCode != 0 || relation.ParentObjectId == relation.ChildObjectId) continue;
+            byId ??= objects.Objects.ToDictionary(item => item.Id);
+            if (!byId.TryGetValue(relation.ParentObjectId, out var first) ||
+                !byId.TryGetValue(relation.ChildObjectId, out var second) ||
+                second.IfcTypeName != "IFCDISTRIBUTIONPORT")
+                continue;
+
+            // The cache stores RelatedPort before RelatingPort for IfcRelConnectsPorts.
+            if (first.IfcTypeName == "IFCDISTRIBUTIONPORT")
+                yield return new LegacyReferencePortRelation(relation.Id, second.Id, first.Id, LegacyReferencePortRelationKind.PortConnection);
+            else if (IsIfcElement(first.IfcTypeName))
+                yield return new LegacyReferencePortRelation(relation.Id, first.Id, second.Id, LegacyReferencePortRelationKind.ElementAttachment);
+        }
+    }
+
+    private static bool IsIfcElement(string? typeName) => typeName is "IFCBEAM" or "IFCBUILDINGELEMENTPROXY" or "IFCCOLUMN"
+        or "IFCCURTAINWALL" or "IFCDOOR" or "IFCELEMENTASSEMBLY" or "IFCENERGYCONVERSIONDEVICE" or "IFCFLOWFITTING"
+        or "IFCFLOWSEGMENT" or "IFCFLOWTERMINAL" or "IFCFURNISHINGELEMENT" or "IFCMEMBER" or "IFCPLATE"
+        or "IFCSLAB" or "IFCSTAIR" or "IFCTRANSPORTELEMENT" or "IFCWALL" or "IFCWINDOW";
 }
 
 /// <summary>A saved relationship between two foreign objects in an older reference cache.</summary>
 /// <param name="Id">The key of the relationship record.</param>
-/// <param name="ParentObjectId">The foreign object key of the parent or group.</param>
-/// <param name="ChildObjectId">The foreign object key of the child or group member.</param>
+/// <param name="ParentObjectId">The first foreign object key in the saved record.</param>
+/// <param name="ChildObjectId">The second foreign object key in the saved record.</param>
 /// <param name="KindCode">The raw saved relationship code.</param>
 public readonly record struct LegacyReferenceRelation(uint Id, uint ParentObjectId, uint ChildObjectId, uint KindCode);
+
+/// <summary>An IFC distribution port relationship decoded from an older reference cache.</summary>
+/// <param name="Id">The key of the saved relationship record.</param>
+/// <param name="FromObjectId">The owning element for an attachment, or the IFC RelatingPort for a connection.</param>
+/// <param name="ToObjectId">The attached port for an attachment, or the IFC RelatedPort for a connection.</param>
+/// <param name="Kind">The meaning of the relationship.</param>
+public readonly record struct LegacyReferencePortRelation(uint Id, uint FromObjectId, uint ToObjectId, LegacyReferencePortRelationKind Kind);
+
+/// <summary>The supported kinds of distribution port relationship.</summary>
+public enum LegacyReferencePortRelationKind
+{
+    /// <summary>A port attached to an element.</summary>
+    ElementAttachment,
+
+    /// <summary>A connection between two ports, in IFC relationship order.</summary>
+    PortConnection,
+}
 
 /// <summary>The saved object labels, material names and property sets from a legacy reference attribute table.</summary>
 public sealed class LegacyReferenceAttributesDocument : TdbDocument
