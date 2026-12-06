@@ -41,13 +41,16 @@ internal static partial class Synthetic
         => LegacyReferenceRecord(id, Concat(Le32(material), Le32(layer), Le32(owner)));
 
     internal static byte[] LegacyReferenceZKitMeshRecord(uint id, ushort lastTriangleCorner = 2,
-        ushort[]? firstEdgeValues = null, ushort[]? secondEdgeValues = null)
+        ushort[]? firstEdgeValues = null, ushort[]? secondEdgeValues = null, byte[]? trailer = null)
         => LegacyReferenceRecord(id, Concat(
             Le32(1), LegacyDoubles(10, 20, 30), Le32(3), Le32(2), Le32(3), Le32(3), Le32(4),
             Le32((firstEdgeValues?.Length ?? 0) / 2), Le32((secondEdgeValues?.Length ?? 0) / 2),
             Floats(0, 0, 0, 2, 0, 0, 0, 3, 0), Floats(0, 1, 0, 0, 0, 1),
             U16Values(1, 0, 1, 1, 0, 2), U16Values(0, 1, lastTriangleCorner), U16Values(0, 1, 2, 2),
-            U16Values(firstEdgeValues ?? []), U16Values(secondEdgeValues ?? []), new byte[12]));
+            U16Values(firstEdgeValues ?? []), U16Values(secondEdgeValues ?? []), trailer ?? new byte[12]));
+
+    internal static byte[] LegacyReferenceZKitAxisTrailer(double diameter, params float[] endpointOffsets)
+        => Concat(Le32(2), LegacyDoubles(diameter), Floats(endpointOffsets));
 
     internal static byte[] LegacyReferenceCrossedContourMesh(uint id)
     {
