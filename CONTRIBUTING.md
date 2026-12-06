@@ -119,6 +119,9 @@ and `PlateThroughCutReader` resolve the supported bent forms and cutting boundar
 In `Internal/Geometry/Bolts`, `BoltReferenceFrameReader` selects confirmed base or split-plate
 passages and resolves openings against the corresponding endpoint faces.
 Table 119 is decoded through `PositioningRow` before placement rules interpret the stored fields.
+`TrimBimObjectPlacement` composes the stored object and local geometry placements for
+TrimBIM meshes and curve sets. The scene adapter selects its coordinate scale and
+converts the resolved placement to an IOScene transform.
 `Internal/Json` serializes the native model. Native object group rules evaluate against
 `ModelObject`. The scene adapter uses the native objects and their scene IDs to
 apply both saved type visibility and object group rules. The CLI locates local
