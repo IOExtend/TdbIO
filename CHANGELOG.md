@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Reconstruct supported straight PCTRI footing profiles as six-sided solids in native JSON and scene export.
 - Reconstruct centered slotted bolt openings with one nonzero allowance on supported plates and straight sections.
 - Read and place supported fixed angle and wide-flange sections from the US Imperial profile catalog.
 - Expose stored special hole selections and their linked X/Y allowances on native bolt groups.

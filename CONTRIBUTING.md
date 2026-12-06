@@ -104,7 +104,8 @@ The model entities and their geometry value types live under `src/TdbIO/Model`.
 their raw row decoders live at the engine root.
 The geometry readers interpret stored geometry and placement. In `Internal/Geometry`,
 `PolybeamPathReader` reconstructs the stored reference path and `RectangularPolybeamGeometryReader`
-resolves the placed rectangular section boundaries and end fittings. Table 119 is decoded
+resolves the placed rectangular section boundaries and end fittings. `FlaredFootingReader`
+resolves the six-sided stock contour and its placement. Table 119 is decoded
 through `PositioningRow` before placement rules interpret the stored fields.
 `Internal/Json` serializes the native model. Native object group rules evaluate against
 `ModelObject`. The scene adapter uses the native objects and their scene IDs to

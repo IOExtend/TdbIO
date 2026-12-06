@@ -378,6 +378,15 @@ public static partial class TdbSceneReader
                 continue;
             }
 
+            if (part.FlaredFootingGeometry is { } footing &&
+                ExtrusionMesh.Create(nextGeomId, footing.EndContour.Select(ToMetres).ToArray(),
+                    footing.StartContour.Select(ToMetres).ToArray(), new(footing.Axis.X, footing.Axis.Y, footing.Axis.Z))
+                    is { } footingMesh)
+            {
+                AddSectionGeometry(footingMesh);
+                continue;
+            }
+
             if (TaperedISectionMesh.Create(nextGeomId, part) is { } taperedI)
             {
                 if (AddSolidGeometry(taperedI)) taperedISectionCount++;
