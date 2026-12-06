@@ -730,14 +730,18 @@ instance's `TextureIndex` identifies the image returned by `ReadTextures()`.
 `ReadPolygonMeshInstances()` links mesh definitions to object placements by
 their vector indices. An object can have several instances, and instances can
 share a mesh. Each instance supplies an origin and two directions in the
-object's coordinates. Apply the instance placement before the object placement
-to locate a mesh vertex in the cache's source coordinates.
+object's coordinates. Pass these to the corresponding
+`TrimBimObjectPlacement.ResolveGeometryPlacement()` to compose the instance
+placement with its object's placement. The result exposes the origin and all
+three directions in cache coordinates. The optional coordinate scale converts
+the origins into the caller's units without changing the directions.
 Each instance's `Color` contains its palette RGBA when the palette is present.
 An alpha of 0 is fully transparent and 255 is opaque. Instances that share a
 mesh can have different colors.
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.
 `ReadCurveSetInstances()` links a curve set to its object, local placement and color.
+Resolve its placement with the same method as a polygon mesh instance.
 `TrimBimSceneReader.Read(path)` in `TdbIO.Scene` converts polygon meshes and curve
 sets to an IOScene document. The adapter preserves shared meshes, holes,
 instance placement, RGBA, vertex normals and embedded textures. It uses source

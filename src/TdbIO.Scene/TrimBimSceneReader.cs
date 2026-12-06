@@ -283,22 +283,14 @@ public static partial class TrimBimSceneReader
     private static SceneInstance CreateInstance(int geometryId, TrimBimObjectPlacement placement,
         ModelVector3D origin, ModelVector3D axisX, ModelVector3D axisY, TrimBimColor? color, double metresPerUnit)
     {
-        var local = Transform(origin, axisX, axisY, metresPerUnit);
-        var source = Transform(placement.Origin, placement.AxisX, placement.AxisY, metresPerUnit);
-        var sourceAxes = source with { Translation = Vector3d.Zero };
-        var transform = new Transform3d(sourceAxes.Apply(local.XAxis), sourceAxes.Apply(local.YAxis),
-            sourceAxes.Apply(local.ZAxis), source.Apply(local.Translation));
+        var resolved = placement.ResolveGeometryPlacement(origin, axisX, axisY, metresPerUnit);
+        var transform = new Transform3d(Vector(resolved.AxisX), Vector(resolved.AxisY),
+            Vector(resolved.AxisZ), Vector(resolved.Origin));
         return new SceneInstance
         {
             ElementId = ElementId(placement.ObjectIndex), GeometryId = geometryId,
             Transform = transform == Transform3d.Identity ? null : transform,
             Color = color is { } rgba ? new RgbaColor(rgba.Red, rgba.Green, rgba.Blue, rgba.Alpha) : null,
         };
-    }
-
-    private static Transform3d Transform(ModelVector3D origin, ModelVector3D x, ModelVector3D y, double scale)
-    {
-        Vector3d axisX = Vector(x), axisY = Vector(y);
-        return new(axisX, axisY, Vector3d.Cross(axisX, axisY), Vector(origin) * scale);
     }
 }

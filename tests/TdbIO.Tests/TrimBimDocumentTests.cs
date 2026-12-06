@@ -230,6 +230,41 @@ public sealed class TrimBimDocumentTests
     }
 
     [Fact]
+    public void ResolvesMeshInCacheCoordinatesFromBothStoredPlacements()
+    {
+        using var stream = new MemoryStream(TrimBimScenePayload());
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var placements = document.ReadObjectPlacements().ToArray();
+        var instance = document.ReadPolygonMeshInstances().Last();
+        var placement = placements[instance.ObjectIndex];
+
+        Assert.Equal(new TrimBimGeometryPlacement(new(-4, 23, 0), new(-1, 0, 0), new(0, -1, 0), new(0, 0, 1)),
+            placement.ResolveGeometryPlacement(instance.Origin, instance.AxisX, instance.AxisY));
+    }
+
+    [Fact]
+    public void ResolvesAllThreeDirectionsAndScalesOnlyTheTranslations()
+    {
+        var placement = new TrimBimObjectPlacement(0, null, new(1.5, -2, 5), new(0, 2, 0), new(0, 0, 3));
+
+        var resolved = placement.ResolveGeometryPlacement(new(4, 5, 6), new(0, 0, 2), new(1, 1, 0), 0.125);
+
+        Assert.Equal(new TrimBimGeometryPlacement(new(4.6875, 0.75, 2.5),
+            new(12, 0, 0), new(0, 2, 3), new(0, -4, 6)), resolved);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void RejectsInvalidGeometryCoordinateScales(double scale)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("coordinateScale", () =>
+            default(TrimBimObjectPlacement).ResolveGeometryPlacement(default, default, default, scale));
+    }
+
+    [Fact]
     public void ReadsAnalyticCurvesAndTheirInstance()
     {
         using var stream = new MemoryStream(TrimBimCurvePayload());
@@ -242,6 +277,9 @@ public sealed class TrimBimDocumentTests
         Assert.Equal(curves.CurveSetIndex, instance.CurveSetIndex);
         Assert.Equal(new ModelVector3D(8, 0, 0), instance.Origin);
         Assert.Equal(new TrimBimColor(9, 50, 200, 180), instance.Color);
+        var placement = Assert.Single(document.ReadObjectPlacements());
+        Assert.Equal(new TrimBimGeometryPlacement(new(8, 0, 0), new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)),
+            placement.ResolveGeometryPlacement(instance.Origin, instance.AxisX, instance.AxisY));
         Assert.Empty(document.ReadPolygonMeshInstances());
     }
 
