@@ -1,0 +1,47 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace TdbIO.Tests;
+
+internal static partial class Synthetic
+{
+    internal static byte[] LegacyReferenceMeshRecord(uint id, int type = 1, int parent = 0, int lastVertex = 7)
+    {
+        byte[] basis = Concat(Le32(8), Le32(0),
+            LegacyDoubles(0, 0, 0, 10, 0, 0, 10, 8, 0, 0, 8, 0, 2, 1, 0, 2, 3, 0, 4, 3, 0, 4, 1, 0),
+            Le32(1), Le32(0), Le32(4), Le32(0), Le32(0), Le32(1), Le32(2), Le32(3),
+            Le32(1), Le32(0), Le32(parent), Le32(0), Le32(1), Le32(0),
+            Le32(4), Le32(0), Le32(4), Le32(5), Le32(6), Le32(lastVertex));
+        byte[] extras = type switch
+        {
+            4 => Floats(0, 0, 1, 0, 1, 1, 0, 1, .2f, .125f, .2f, .375f, .4f, .375f, .4f, .125f),
+            5 => LegacyDoubles(0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1,
+                0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1),
+            _ => [],
+        };
+        return LegacyReferenceRecord(id, Concat(Le32(type), Le32(basis.Length), basis, extras));
+    }
+
+    internal static byte[] LegacyReferenceLayerRecord(uint id, string name, uint state)
+        => LegacyReferenceRecord(id, Concat(Le32(name.Length), Encoding.Unicode.GetBytes(name), Le32(state)));
+
+    internal static byte[] LegacyReferenceMaterialRecord(uint id, byte[] rgba, int texture = -1) =>
+        LegacyReferenceRecord(id, Concat(rgba, new byte[9], Le32(texture), new byte[12]));
+
+    internal static byte[] LegacyReferenceImageRecord(uint id, byte[] data)
+        => LegacyReferenceRecord(id, Concat(Le32(1), Le32(data.Length), data));
+
+    internal static byte[] LegacyReferenceInstanceRecord(uint definition, uint materialId, uint layerId, uint objectId)
+        => LegacyReferenceRecord(definition, Concat(Le32(materialId), Le32(layerId), Le32(objectId),
+            LegacyDoubles(1.25, -7.5, 13, 0, 1, 0, -1, 0, 0, 0, 0, 1), new byte[12]));
+
+    internal static byte[] LegacyReferenceRecord(uint id, byte[] body) => Concat(Le32(id), Le32(body.Length), body);
+
+    private static byte[] LegacyDoubles(params double[] coordinates)
+    {
+        var bytes = new byte[coordinates.Length * sizeof(double)];
+        for (int i = 0; i < coordinates.Length; i++)
+            BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(i * sizeof(double)), coordinates[i]);
+        return bytes;
+    }
+}

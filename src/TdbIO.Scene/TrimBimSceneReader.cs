@@ -109,35 +109,13 @@ public static partial class TrimBimSceneReader
         {
             var vertices = mesh.Vertices.Select(Vector).ToArray();
             var normals = mesh.Normals?.Select(Vector).ToArray();
-            var outer = new List<ushort[]>();
-            var holes = new Dictionary<int, List<ushort[]>>();
-            foreach (var contour in mesh.Polygons)
-            {
-                ushort[] indices = ContourIndices(contour, vertices);
-                if (contour.OuterContourIndex is not int parent) outer.Add(indices);
-                else
-                {
-                    if (!holes.TryGetValue(parent, out var rings)) holes.Add(parent, rings = []);
-                    rings.Add(indices);
-                }
-            }
-            var triangles = new List<int>();
-            int skipped = 0;
-            for (int i = 0; i < outer.Count; i++)
-            {
-                holes.TryGetValue(i, out var rings);
-                if (TrimBimMeshTriangulation.Triangulate(vertices, outer[i], rings) is { } face)
-                {
-                    if (normals != null) OrientFace(face, vertices, normals, outer[i]);
-                    triangles.AddRange(face);
-                }
-                else
-                    skipped++;
-            }
+            var polygons = mesh.Polygons.Select(contour => (contour.VertexIndices.Select(index => (int)index),
+                contour.OuterContourIndex));
+            var triangles = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, polygons, out int faces, out int skipped);
             if (skipped > 0)
             {
                 diagnostics.Add(new(SceneSeverity.Warning, "trimbim-untriangulated",
-                    string.Create(CultureInfo.InvariantCulture, $"TrimBIM mesh {mesh.MeshIndex} omitted {skipped} of {outer.Count} faces that could not be triangulated.")));
+                    string.Create(CultureInfo.InvariantCulture, $"TrimBIM mesh {mesh.MeshIndex} omitted {skipped} of {faces} faces that could not be triangulated.")));
             }
             if (triangles.Count == 0) continue;
             int id = mesh.MeshIndex + 1;
@@ -176,38 +154,9 @@ public static partial class TrimBimSceneReader
         return new TrimBimSceneResult(scene, diagnostics);
     }
 
-    private static ushort[] ContourIndices(TrimBimPolygon contour, Vector3d[] vertices)
-    {
-        var indices = new List<ushort>(contour.VertexCount);
-        foreach (ushort index in contour.VertexIndices)
-        {
-            if (indices.Count == 0 || vertices[indices[^1]] != vertices[index]) indices.Add(index);
-        }
-        if (indices.Count > 1 && vertices[indices[^1]] == vertices[indices[0]])
-            indices.RemoveAt(indices.Count - 1);
-        return indices.ToArray();
-    }
-
-    private static void OrientFace(int[] face, Vector3d[] vertices, Vector3d[] normals, ushort[] contour)
-    {
-        var expected = Vector3d.Zero;
-        foreach (ushort i in contour) expected += normals[i];
-        var actual = Vector3d.Zero;
-        for (int i = 0; i < face.Length; i += 3)
-        {
-            Vector3d origin = vertices[face[i]];
-            actual += Vector3d.Cross(vertices[face[i + 1]] - origin, vertices[face[i + 2]] - origin);
-        }
-        if (Vector3d.Dot(actual, expected) >= 0) return;
-        for (int i = 0; i < face.Length; i += 3)
-            (face[i + 1], face[i + 2]) = (face[i + 2], face[i + 1]);
-    }
-
     private static int? AddTextureMaterial(SceneDocument scene, TrimBimTexture texture, List<SceneDiagnostic> diagnostics)
     {
-        ReadOnlySpan<byte> bytes = texture.ImageBytes.Span;
-        string? mime = bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
-            : bytes.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }) ? "image/jpeg" : null;
+        string? mime = TextureMimeType(texture.ImageBytes.Span);
         if (mime == null)
         {
             diagnostics.Add(new(SceneSeverity.Warning, "trimbim-texture-format",
@@ -222,6 +171,10 @@ public static partial class TrimBimSceneReader
         });
         return id;
     }
+
+    internal static string? TextureMimeType(ReadOnlySpan<byte> bytes)
+        => bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
+            : bytes.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }) ? "image/jpeg" : null;
 
     private static int[] ReadParents(IReadOnlyList<TrimBimObjectRelation> relations, int count,
         List<SceneDiagnostic> diagnostics, out int[] spatialParents)

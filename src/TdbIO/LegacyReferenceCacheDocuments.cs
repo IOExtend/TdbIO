@@ -39,7 +39,11 @@ public readonly record struct LegacyReferenceLayer(uint Id, string Name, uint St
 /// <summary>A saved material in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>
 /// <param name="Color">The saved RGBA channels.</param>
-public readonly record struct LegacyReferenceMaterial(uint Id, TrimBimColor Color);
+public readonly record struct LegacyReferenceMaterial(uint Id, TrimBimColor Color)
+{
+    /// <summary>The saved image key in the same cache, or null for an untextured material.</summary>
+    public uint? TextureId { get; init; }
+}
 
 /// <summary>An older reference cache instance, placed in cache coordinates.</summary>
 /// <param name="DefinitionId">The saved geometry definition key.</param>

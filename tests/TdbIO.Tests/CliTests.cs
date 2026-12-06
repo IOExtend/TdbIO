@@ -170,6 +170,44 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ExportsAndProtectsAnOlderReferenceCacheWhenTrimBimIsMissing()
+    {
+        string db = File("host.db1", ReferenceScenePayload());
+        string cache = Path.Combine("RefCacheFolders", $"7_{ReferenceSceneHash}");
+        Directory.CreateDirectory(Path.Combine(_folder, cache));
+        File(Path.Combine(cache, "definitions.tsfodat"), Gzip(LegacyReferenceMeshRecord(18, type: 4)));
+        File(Path.Combine(cache, "layers.tsfodat"), Gzip(LegacyReferenceLayerRecord(3, "Outline", 1)));
+        File(Path.Combine(cache, "materials.tsfodat"), Gzip(LegacyReferenceMaterialRecord(5, [255, 255, 255, 180], texture: 6)));
+        File(Path.Combine(cache, "textures.tsfodat"), Gzip(LegacyReferenceImageRecord(6,
+            [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
+        byte[] saved = Gzip(LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        string instances = File(Path.Combine(cache, "instances.tsfodat"), saved);
+
+        var export = Run("export", db, "--scene-json", "--reference-models");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        Assert.Empty(export.Err);
+        using var json = JsonDocument.Parse(export.Out);
+        var root = json.RootElement;
+        Assert.Equal(3, root.GetProperty("Models").GetArrayLength());
+        Assert.Equal(2, root.GetProperty("Instances").GetArrayLength());
+        var geometry = Assert.Single(root.GetProperty("Geometries").EnumerateArray());
+        Assert.Equal(24, geometry.GetProperty("Indices").GetArrayLength());
+        Assert.Equal(16, geometry.GetProperty("UVs").GetArrayLength());
+        Assert.Single(root.GetProperty("Textures").EnumerateArray());
+        Assert.Single(root.GetProperty("Materials").EnumerateArray());
+        Assert.Contains("Outline", export.Out);
+
+        var overwrite = Run("export", db, instances, "--scene-json", "--reference-models");
+        Assert.Equal(Cli.ExitUsage, overwrite.Exit);
+        Assert.Contains("reference cache", overwrite.Err);
+        Assert.Equal(saved, System.IO.File.ReadAllBytes(instances));
+
+        Directory.CreateDirectory(Path.Combine(_folder, "RefCacheFolders", $"8_{ReferenceSceneHash}"));
+        var ambiguous = Run("export", db, "--scene-json", "--reference-models");
+        Assert.Contains("Several older cache folders", ambiguous.Err);
+    }
+
+    [Fact]
     public void AppliesSavedReferenceVisibilityToHtmlViewpoints()
     {
         byte[] hidden = ModelViewTests.ViewRow(1416, 45, "References hidden");

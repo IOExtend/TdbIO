@@ -1160,8 +1160,9 @@ public static partial class TdbSceneReader
         var referenceTaskElements = scheduleTasks.Count > 0 && options.IncludeReferenceModels
             ? new List<(int ObjectId, long ElementId)>()
             : null;
+        var referenceCacheFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (options.IncludeReferenceModels)
-            AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics, referenceTaskElements);
+            AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics, referenceTaskElements, referenceCacheFiles);
         if (scheduleTasks.Count > 0)
             AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
@@ -1175,6 +1176,7 @@ public static partial class TdbSceneReader
         {
             ViewpointBounds = viewpointBounds,
             ViewpointHiddenElements = viewpointHiddenElements,
+            ReferenceCacheFiles = referenceCacheFiles.ToArray(),
         };
     }
 
