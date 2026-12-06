@@ -185,6 +185,44 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(1, zkit.UnsupportedDrawableCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadsBothSavedZKitEdgeGroups(bool hasEdges)
+    {
+        ushort[] first = hasEdges ? [0, 1, 2, 0, 1, 0, 2, 1] : [];
+        ushort[] second = hasEdges ? [0, 0, 1, 1] : [];
+        using var file = new MemoryStream(Gzip(LegacyReferenceZKitMeshRecord(11,
+            firstEdgeValues: first, secondEdgeValues: second)));
+        var document = Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(file, "zkit.tsfodat"));
+        var mesh = Assert.Single(document.Meshes);
+
+        LegacyReferenceZKitEdge[] expectedFirst = hasEdges ? [new(0, 1, 2, 0), new(1, 0, 2, 1)] : [];
+        LegacyReferenceZKitEdge[] expectedSecond = hasEdges ? [new(0, 0, 1, 1)] : [];
+        Assert.Equal(expectedFirst, mesh.FirstEdges);
+        Assert.Equal(expectedSecond, mesh.SecondEdges);
+        Assert.Equal(new ushort[] { 0, 1, 2 }, mesh.TriangleCornerIndices);
+        Assert.Equal(new ushort[] { 0, 1, 2, 2 }, mesh.LineVertexIndices);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void RejectsInvalidZKitEdgeData(bool firstGroup, bool oddPairCount)
+    {
+        ushort[] bad = oddPairCount ? [0, 0] : firstGroup ? [0, 0, 3, 0] : [0, 2, 1, 0];
+        ushort[] valid = [0, 0, 1, 0];
+        using var file = new MemoryStream(Gzip(LegacyReferenceZKitMeshRecord(11,
+            firstEdgeValues: firstGroup ? bad : valid, secondEdgeValues: firstGroup ? valid : bad)));
+        string message = Assert.Throws<InvalidDataException>(() => TdbFile.Open(file, "zkit.tsfodat")).Message;
+        if (oddPairCount)
+            Assert.Contains(firstGroup ? "first ZKit edge pair count" : "second ZKit edge pair count", message);
+        else
+            Assert.Contains(firstGroup ? "outside the vertex list" : "outside the normal list", message);
+    }
+
     [Fact]
     public void RejectsZKitIndicesAndCountsThatCrossTheirBuffers()
     {

@@ -52,6 +52,12 @@ public readonly record struct LegacyReferenceZKitMesh(uint Id, ModelVector3D Ori
     IReadOnlyList<LegacyReferenceZKitCorner> Corners, IReadOnlyList<ushort> TriangleCornerIndices,
     IReadOnlyList<ushort> LineVertexIndices)
 {
+    /// <summary>The first saved group of polygon edges, in file order.</summary>
+    public IReadOnlyList<LegacyReferenceZKitEdge> FirstEdges { get; init; } = [];
+
+    /// <summary>The second saved group of polygon edges, in file order.</summary>
+    public IReadOnlyList<LegacyReferenceZKitEdge> SecondEdges { get; init; } = [];
+
     /// <summary>Enumerates the saved line segments in cache coordinates, in metres.</summary>
     public IEnumerable<TrimBimLineSegment> ReadLineSegments()
     {
@@ -68,3 +74,11 @@ public readonly record struct LegacyReferenceZKitMesh(uint Id, ModelVector3D Ori
 /// <param name="VertexIndex">The index into the saved position list.</param>
 /// <param name="NormalIndex">The index into the saved normal list.</param>
 public readonly record struct LegacyReferenceZKitCorner(ushort VertexIndex, ushort NormalIndex);
+
+/// <summary>A saved polygon edge with two vertex indices and two associated normal indices.</summary>
+/// <param name="FirstVertexIndex">The first index into the saved position list.</param>
+/// <param name="FirstNormalIndex">The first index into the saved normal list.</param>
+/// <param name="SecondVertexIndex">The second index into the saved position list.</param>
+/// <param name="SecondNormalIndex">The second index into the saved normal list.</param>
+public readonly record struct LegacyReferenceZKitEdge(ushort FirstVertexIndex, ushort FirstNormalIndex,
+    ushort SecondVertexIndex, ushort SecondNormalIndex);

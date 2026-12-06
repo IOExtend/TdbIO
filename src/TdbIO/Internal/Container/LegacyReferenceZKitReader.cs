@@ -44,15 +44,19 @@ internal static partial class LegacyReferenceCacheReader
         var origin = ReadVector(data, body + 4);
         uint vertices = Bytes.U32(data, body + 28), normals = Bytes.U32(data, body + 32);
         uint corners = Bytes.U32(data, body + 36), triangleIndices = Bytes.U32(data, body + 40);
-        uint lineIndices = Bytes.U32(data, body + 44), firstEdges = Bytes.U32(data, body + 48), secondEdges = Bytes.U32(data, body + 52);
+        uint lineIndices = Bytes.U32(data, body + 44);
+        uint firstEdgePairs = Bytes.U32(data, body + 48), secondEdgePairs = Bytes.U32(data, body + 52);
         int offset = body + ZKitMeshHeaderSize;
-        long packedSize = 12L * ((long)vertices + normals) + 4L * ((long)corners + firstEdges + secondEdges)
+        long packedSize = 12L * ((long)vertices + normals) + 4L * ((long)corners + firstEdgePairs + secondEdgePairs)
             + 2L * ((long)triangleIndices + lineIndices);
         Bytes.Need(offset, packedSize, end, "ZKit mesh buffers");
         if (end - offset - packedSize is not (12 or 36))
             throw FormatError.At("Invalid ZKit mesh trailer size", offset + packedSize);
         if (triangleIndices % 3 != 0) throw FormatError.At("Invalid ZKit triangle index count", body + 40);
         if (lineIndices % 2 != 0) throw FormatError.At("Invalid ZKit line index count", body + 44);
+        // The header counts vertex/normal pairs. Each edge contains two pairs.
+        if (firstEdgePairs % 2 != 0) throw FormatError.At("Invalid first ZKit edge pair count", body + 48);
+        if (secondEdgePairs % 2 != 0) throw FormatError.At("Invalid second ZKit edge pair count", body + 52);
 
         var points = ReadZKitVectors(data, ref offset, (int)vertices);
         var directions = ReadZKitVectors(data, ref offset, (int)normals);
@@ -69,7 +73,30 @@ internal static partial class LegacyReferenceCacheReader
         var triangles = ReadZKitIndices(data, ref offset, (int)triangleIndices, corners);
         var lines = ReadZKitIndices(data, ref offset, (int)lineIndices, vertices);
         return new LegacyReferenceZKitMesh(id, origin, Array.AsReadOnly(points), Array.AsReadOnly(directions),
-            Array.AsReadOnly(pairs), Array.AsReadOnly(triangles), Array.AsReadOnly(lines));
+            Array.AsReadOnly(pairs), Array.AsReadOnly(triangles), Array.AsReadOnly(lines))
+        {
+            FirstEdges = ReadZKitEdges(data, ref offset, (int)(firstEdgePairs / 2), vertices, normals),
+            SecondEdges = ReadZKitEdges(data, ref offset, (int)(secondEdgePairs / 2), vertices, normals),
+        };
+    }
+
+    private static IReadOnlyList<LegacyReferenceZKitEdge> ReadZKitEdges(byte[] data, ref int offset, int count,
+        uint vertices, uint normals)
+    {
+        if (count == 0) return [];
+        var edges = new LegacyReferenceZKitEdge[count];
+        for (int index = 0; index < edges.Length; index++)
+        {
+            ushort firstVertex = Bytes.U16(data, offset), firstNormal = Bytes.U16(data, offset + 2);
+            ushort secondVertex = Bytes.U16(data, offset + 4), secondNormal = Bytes.U16(data, offset + 6);
+            if (firstVertex >= vertices || secondVertex >= vertices)
+                throw FormatError.At("ZKit edge index is outside the vertex list", offset);
+            if (firstNormal >= normals || secondNormal >= normals)
+                throw FormatError.At("ZKit edge index is outside the normal list", offset);
+            edges[index] = new LegacyReferenceZKitEdge(firstVertex, firstNormal, secondVertex, secondNormal);
+            offset += 4 * sizeof(ushort);
+        }
+        return Array.AsReadOnly(edges);
     }
 
     private static ModelVector3D[] ReadZKitVectors(byte[] data, ref int offset, int count)
