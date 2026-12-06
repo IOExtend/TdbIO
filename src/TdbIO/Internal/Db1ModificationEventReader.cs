@@ -50,7 +50,7 @@ internal static class Db1ModificationEventReader
             {
                 52 => null,
                 54 => FindGroupedEventReference(row, modification, modelObject, groupedEventsByTime, eventsById),
-                _ => timeReferences.Find(row, modification),
+                _ => timeReferences.Find(row, modification, modelObject),
             };
             if (modification is { ModType: 54, DependencyId: > 0 })
             {
@@ -84,7 +84,7 @@ internal static class Db1ModificationEventReader
                 dependency is { Row: var preceding } && preceding.Marker == row.Marker &&
                 preceding.CreationTimeId < (long)modification.ModTime - 1 &&
                 preceding.AsObjectModification().Id is > 0 and var precedingId && precedingId != modification.Id)
-                timeReference = timeReferences.Find(row, modification);
+                timeReference = timeReferences.Find(row, modification, modelObject);
 
             TableRow? pourAssignment = null;
             if (pourModifications.TryGetValue(row.Offset, out var pourModification))

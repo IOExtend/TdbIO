@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Resolve saved reference model updates in the DB1 modification journal when the event matches the updated row.
 - Render supported solid round quarter bends and their narrower incoming extensions. Accept verified additional round bar prefixes for DB1 reads.
 - Reconstruct positioned contour plates whose straight corner chamfer crosses a neighbouring side.
 - Read single-shape Tekla `.tsc` archives for shape catalogs and scene or HTML exports.

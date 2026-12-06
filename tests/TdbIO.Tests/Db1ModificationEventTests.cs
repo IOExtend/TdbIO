@@ -237,6 +237,60 @@ public sealed class Db1ModificationEventTests
         Assert.Equal(events[5].Row, events[7].TimeReference!.Value.Row);
     }
 
+    [Theory]
+    [InlineData(48, 0, 4, 80, 102, 0, true)]
+    [InlineData(1, 0, 4, 80, 102, 0, false)]
+    [InlineData(48, 1, 4, 80, 102, 0, false)]
+    [InlineData(48, 0, 12, 80, 102, 0, false)]
+    [InlineData(48, 0, 4, 100, 102, 0, false)]
+    [InlineData(48, 0, 4, 80, 103, 0, false)]
+    [InlineData(48, 0, 4, 80, 102, 6, false)]
+    public void ResolvesOnlyConfirmedCodeNinetyEightReferenceModelUpdates(int type, int subtype, int marker,
+        int referenceCreation, int eventEnd, int dependency, bool resolves)
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, type, subtype), 1, 1)),
+            Db1Section(55, 361, [1], ((byte)marker, Body(361, 30), referenceCreation, 100)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, dependency, 101), 60, eventEnd)));
+
+        var change = Assert.Single(document.ReadModificationEvents());
+        if (resolves)
+        {
+            var reference = Assert.IsType<Db1ModificationTimeReference>(change.TimeReference);
+            Assert.Equal(55, reference.TableKey);
+            Assert.Equal(referenceCreation, reference.Row.CreationTimeId);
+            Assert.Equal(100, reference.Row.DeletionTimeId);
+            Assert.Equal(change, Assert.Single(document.ReadModel().GetModificationEvents(30)));
+        }
+        else
+        {
+            Assert.Null(change.TimeReference);
+        }
+    }
+
+    [Fact]
+    public void LeavesDeletedReferenceModelRowsAndEventsUnresolved()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (12, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(55, 361, [1], (12, Body(361, 30), 80, 100)),
+            Db1Section(132, 20, [1], (12, Body(20, 90, 30, 98, 0, 101), 60, 102)));
+
+        Assert.Null(Assert.Single(document.ReadModificationEvents()).TimeReference);
+    }
+
+    [Fact]
+    public void LeavesAReferenceModelTimeUnresolvedWhenAnotherRowMatches()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(3, 40, [1], (4, Body(40, 30), 80, 100)),
+            Db1Section(55, 361, [1], (4, Body(361, 30), 80, 100)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, 0, 101), 60, 102)));
+
+        Assert.Null(Assert.Single(document.ReadModificationEvents()).TimeReference);
+    }
+
     [Fact]
     public void LeavesAmbiguousAndUnsupportedTimeReferencesUnresolved()
     {
