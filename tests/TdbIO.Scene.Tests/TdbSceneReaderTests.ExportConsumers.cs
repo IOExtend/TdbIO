@@ -47,7 +47,7 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
-    public void HtmlCarriesObjectDatesWhenTheCliReceivesAWorkTypeCatalog()
+    public void HtmlCarriesObjectDatesAndDependenciesTogether()
     {
         using var output = new StringWriter();
         using var errors = new StringWriter();
@@ -71,11 +71,13 @@ public sealed partial class TdbSceneReaderTests
             byte[] db = Db1TablesPayload([
                 Db1Section(null, 4, [1]),
                 Db1Section(2, 92, [1], Active([.. Le32(10), .. new byte[88]])),
-                .. ScheduleSections([(201, 301, [10])]),
+                .. ScheduleSections([(201, 301, [10]), (202, 301, [])]),
                 Db1Section(38, 24, [1], Active(Assignment(1, 80, 10)), Active(Assignment(2, 81, 10))),
                 Db1Section(39, 24, [1], Active(Assignment(1, 70, 201))),
                 Db1Section(48, 44, [1], Active(Date(80, "START", 200)), Active(Date(81, "FINISH", 260))),
                 Db1Section(49, 120, [1], Active(workType)),
+                Db1Section(88, 36, [1], Active([.. Le32(501), .. Le32(81), .. Le32(201), .. Le32(202),
+                    .. Le32(3), .. Le32(-2), .. new byte[12]])),
             ]);
             File.WriteAllBytes(model, Gzip(db));
             File.WriteAllText(catalog, xml);
@@ -90,12 +92,19 @@ public sealed partial class TdbSceneReaderTests
             Assert.True(start >= 0);
             start += tag.Length;
             using var meta = JsonDocument.Parse(page.AsMemory(start, page.IndexOf("</script>", start, StringComparison.Ordinal) - start));
-            var task = Assert.Single(meta.RootElement.GetProperty("timeliner").GetProperty("tasks").EnumerateArray());
+            var timeline = meta.RootElement.GetProperty("timeliner");
+            var task = Assert.Single(timeline.GetProperty("tasks").EnumerateArray(),
+                item => item.GetProperty("id").GetString() == "201");
             var dates = Assert.Single(task.GetProperty("elementDates").EnumerateArray());
             Assert.Equal(Assert.Single(task.GetProperty("attachedElements").EnumerateArray()).GetInt64(),
                 dates.GetProperty("elementId").GetInt64());
             Assert.Equal("1970-01-01T00:03:20Z", dates.GetProperty("start").GetString());
             Assert.Equal("1970-01-01T00:04:20Z", dates.GetProperty("end").GetString());
+            var dependency = Assert.Single(timeline.GetProperty("dependencies").EnumerateArray());
+            Assert.Equal("201", dependency.GetProperty("predecessorTaskId").GetString());
+            Assert.Equal("202", dependency.GetProperty("successorTaskId").GetString());
+            Assert.Equal("starttostart", dependency.GetProperty("type").GetString());
+            Assert.Equal(-7200, dependency.GetProperty("lagSeconds").GetDouble());
         }
         finally
         {

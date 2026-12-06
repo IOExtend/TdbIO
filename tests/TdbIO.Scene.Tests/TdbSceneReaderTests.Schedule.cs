@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using IOScene;
 using TdbIO.Tests;
 using Xunit;
 
@@ -174,6 +175,51 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(["203", "202"], roots[0].Children.Select(task => task.Id));
         Assert.Equal("206", Assert.Single(roots[1].Children).Id);
         Assert.Empty(scene.Validate());
+    }
+
+    [Fact]
+    public void ExportsDependenciesBetweenTasksAndScenariosInSavedOrder()
+    {
+        var model = Db1Document.Create(Synthetic.Db1TablesPayload(
+            [Synthetic.Db1Section(null, 4, [1]),
+                .. ScheduleSections([(201, 301, [202]), (202, 301, []), (203, 302, [])]),
+                Synthetic.Db1Section(88, 36, [1],
+                    Active(Dependency(901, 202, 201, 0, -1)),
+                    Active(Dependency(902, 201, 202, 1, 0)),
+                    Active(Dependency(903, 201, 203, 2, 2)),
+                    Active(Dependency(904, 203, 202, 3, 1)),
+                    Active(Dependency(905, 202, 203, 99, -3)),
+                    Active(Dependency(906, 201, 999, 1, 0)),
+                    Active(Dependency(907, 202, 202, 1, 0)))]))
+            .ReadModel();
+        Assert.Empty(TdbSceneReader.Read(model).Document.TaskDependencies);
+
+        var all = TdbSceneReader.Read(model, new() { IncludeTaskSchedule = true });
+        Assert.Collection(all.Document.TaskDependencies,
+            item => AssertLink(item, "202", "201", SceneTaskDependencyType.FinishToFinish, -3600),
+            item => AssertLink(item, "201", "202", SceneTaskDependencyType.FinishToStart, 0),
+            item => AssertLink(item, "201", "203", SceneTaskDependencyType.StartToFinish, 7200),
+            item => AssertLink(item, "203", "202", SceneTaskDependencyType.StartToStart, 3600),
+            item => AssertLink(item, "202", "203", SceneTaskDependencyType.Unspecified, -10800));
+        Assert.Empty(all.Document.Validate());
+        Assert.Equal("task-schedule-dependency", Assert.Single(all.Diagnostics).Code);
+
+        var filtered = TdbSceneReader.Read(model, new() { TaskScenarioId = 301 });
+        Assert.Collection(filtered.Document.TaskDependencies,
+            item => AssertLink(item, "202", "201", SceneTaskDependencyType.FinishToFinish, -3600),
+            item => AssertLink(item, "201", "202", SceneTaskDependencyType.FinishToStart, 0));
+        Assert.Empty(filtered.Document.Validate());
+        Assert.Equal(99, (int)model.TaskDependencies[4].Type);
+
+        static byte[] Dependency(int id, int from, int to, int type, int lag) =>
+            [.. Synthetic.Le32(id), .. Synthetic.Le32(81), .. Synthetic.Le32(from), .. Synthetic.Le32(to),
+                .. Synthetic.Le32(type), .. Synthetic.Le32(lag), .. new byte[12]];
+
+        static void AssertLink(SceneTaskDependency item, string from, string to, SceneTaskDependencyType type, double seconds)
+        {
+            Assert.Equal((from, to, type, (double?)seconds),
+                (item.PredecessorTaskId, item.SuccessorTaskId, item.Type, item.LagSeconds));
+        }
     }
 
     private static ModelMacroComponent Macro(int id, int parent) => new(new ObjectRow(id, parent, 0, Guid.Empty,

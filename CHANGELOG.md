@@ -9,6 +9,7 @@ API between minor releases.
 ### Added
 
 - Include saved object dates in schedule scene JSON and HTML when a work type catalog is supplied.
+- Export saved dependencies between included tasks in scene JSON and HTML, with signed lag in seconds.
 - Read saved planned and actual dates of objects assigned to a Task Manager task using its work type catalog.
 - Read the saved Task Manager report properties and unit labels from WorkTypeProperties.xml.
 - Read the stored axis and diameter of approximate ZKit mesh envelopes and retain unparsed trailers.

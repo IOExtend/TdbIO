@@ -729,6 +729,10 @@ by assigned components, and positively identified reference objects from
 the included caches. Each scenario becomes a schedule, and tasks without a
 resolved scenario use a separate schedule. Set `TaskScenarioId` to export
 one scenario. Use zero to select tasks without a resolved scenario.
+The scene preserves saved dependencies between the exported tasks in
+`SceneDocument.TaskDependencies`, including links across included scenarios.
+Task identifiers keep their scene values, well-known constraints map to the
+shared enum, and signed lag is converted from hours to seconds.
 
 `Db1Document.ReadReferenceModels()` and `TeklaModel.ReferenceModels` read the
 active 361-byte records in table 55. A record exposes the saved source path,

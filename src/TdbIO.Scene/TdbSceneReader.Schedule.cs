@@ -84,6 +84,7 @@ public static partial class TdbSceneReader
                 return result;
             }
         }
+        AddTaskDependencies(scene, model.TaskDependencies, tasks, taskIds, diagnostics);
         if (unresolved > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-member", string.Create(CultureInfo.InvariantCulture,
                 $"{unresolved} saved task assignments have no matching element in the scene.")));
@@ -113,6 +114,44 @@ public static partial class TdbSceneReader
                     ElementId = id, PlannedStart = value.PlannedStart, PlannedEnd = value.PlannedEnd,
                     ActualStart = value.ActualStart, ActualEnd = value.ActualEnd,
                 });
+    }
+
+    private static void AddTaskDependencies(SceneDocument scene, IReadOnlyList<Db1TaskDependency> dependencies,
+        IReadOnlyList<Db1Task> tasks, HashSet<int> modelTaskIds, List<SceneDiagnostic> diagnostics)
+    {
+        if (dependencies.Count == 0) return;
+        var selected = tasks.Count == modelTaskIds.Count ? modelTaskIds : tasks.Select(task => task.Id).ToHashSet();
+        int unresolved = 0;
+        foreach (var dependency in dependencies)
+        {
+            int from = dependency.PrimaryTaskId, to = dependency.SecondaryTaskId;
+            bool fromSelected = selected.Contains(from);
+            bool toSelected = selected.Contains(to);
+            if (!fromSelected || !toSelected || from == to)
+            {
+                if ((fromSelected || toSelected) && (from == to || !modelTaskIds.Contains(from) || !modelTaskIds.Contains(to)))
+                    unresolved++;
+                continue;
+            }
+
+            scene.TaskDependencies.Add(new SceneTaskDependency
+            {
+                PredecessorTaskId = from.ToString(CultureInfo.InvariantCulture),
+                SuccessorTaskId = to.ToString(CultureInfo.InvariantCulture),
+                Type = dependency.Type switch
+                {
+                    Db1TaskDependencyType.FinishToStart => SceneTaskDependencyType.FinishToStart,
+                    Db1TaskDependencyType.StartToStart => SceneTaskDependencyType.StartToStart,
+                    Db1TaskDependencyType.FinishToFinish => SceneTaskDependencyType.FinishToFinish,
+                    Db1TaskDependencyType.StartToFinish => SceneTaskDependencyType.StartToFinish,
+                    _ => SceneTaskDependencyType.Unspecified,
+                },
+                LagSeconds = dependency.LagHours * 3600d,
+            });
+        }
+        if (unresolved > 0)
+            diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-dependency", string.Create(CultureInfo.InvariantCulture,
+                $"{unresolved} saved task dependencies have a missing endpoint or refer to the same task twice.")));
     }
 
     private static IEnumerable<Db1Task> InScheduleOrder(IEnumerable<Db1Task> tasks)

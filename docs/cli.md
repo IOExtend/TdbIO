@@ -62,11 +62,12 @@ Use `tdbio export model.db1 viewer.html --task-schedule --reference-models` to
 inspect the 4D schedule and the assignments it makes to external model
 objects. When the DB1 contains more than one scenario, the HTML exporter
 lists the available IDs for `--task-scenario`. Scene JSON keeps each
-scenario as a separate schedule.
+scenario as a separate schedule. Scene JSON and HTML preserve dependencies
+whose endpoints are both present in the export.
 Add `--task-work-types Worktypes.xml` to include dates saved on the assigned
 objects. Add `--reference-models` when those objects are in linked caches.
-To inspect saved dependencies and lag, export native JSON with
-`--project-metadata` and read `planning.dependencies`.
+The native JSON export with `--project-metadata` exposes original dependency
+codes and lag in `planning.dependencies`.
 
 Use `--encoding cp1252` for a model saved with a Western European code page when detection reports `cp1251`.
 A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a
