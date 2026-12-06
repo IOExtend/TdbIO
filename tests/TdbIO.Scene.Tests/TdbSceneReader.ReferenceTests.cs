@@ -38,6 +38,85 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Fact]
+    public void AttachesItsOwnTeklaGuidToEachPlacementOfTheSameIfcObject()
+    {
+        const string ifcId = "0000000000000000000001";
+        Guid firstGuid = new("cf9bd9a6-e0ab-44a7-8d86-a37902e0bd00");
+        Guid secondGuid = new("db84100b-7b65-4cf9-84b0-66a2570326d4");
+        string path = CreateInput(host: Synthetic.ReferenceScenePayload(identities:
+            [(11, firstGuid, ifcId), (12, secondGuid, ifcId)]));
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Single(result.Document.Geometries);
+        var copies = result.Document.Elements.Where(element => element.IfcGuid == ifcId).ToArray();
+        Assert.Equal(2, copies.Length);
+        Assert.All(copies, element => Assert.Equal(ifcId, element.SourceId));
+
+        var firstHost = result.Document.Models.Single(m => m.Key.EndsWith(Synthetic.FirstReferenceGuid.ToString("D"),
+            StringComparison.Ordinal));
+        var first = copies.Single(element => element.ModelId == firstHost.Id);
+        var second = copies.Single(element => element.ModelId != firstHost.Id);
+        Assert.Equal(SceneValue.FromText(firstGuid.ToString("D")), Assert.Single(TeklaIds(result.Document, first)).Value);
+        Assert.Equal(SceneValue.FromText(secondGuid.ToString("D")), Assert.Single(TeklaIds(result.Document, second)).Value);
+    }
+
+    [Fact]
+    public void SkipsAnAmbiguousIdentityWithinOnePlacement()
+    {
+        const string ifcId = "0000000000000000000001";
+        string path = CreateInput(host: Synthetic.ReferenceScenePayload(identities:
+            [(11, Guid.NewGuid(), ifcId), (11, Guid.NewGuid(), ifcId), (12, Guid.NewGuid(), ifcId)]));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(result.Diagnostics);
+        var firstHost = result.Document.Models.Single(m => m.Key.EndsWith(Synthetic.FirstReferenceGuid.ToString("D"),
+            StringComparison.Ordinal));
+        var copies = result.Document.Elements.Where(element => element.IfcGuid == ifcId).ToArray();
+        Assert.Equal(2, copies.Length);
+        Assert.Empty(TeklaIds(result.Document, copies.Single(element => element.ModelId == firstHost.Id)));
+        Assert.Single(TeklaIds(result.Document, copies.Single(element => element.ModelId != firstHost.Id)));
+    }
+
+    [Fact]
+    public void SkipsIdentityWhenTheCacheContainsTwoObjectsWithTheSameIfcGuid()
+    {
+        const string ifcId = "0000000000000000000001";
+        string path = CreateInput(currentCache: Synthetic.TrimBimScenePayload(duplicateIfcGuids: true),
+            host: Synthetic.ReferenceScenePayload(identities: [(11, Guid.NewGuid(), ifcId)]));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        var firstHost = result.Document.Models[1];
+        var copies = result.Document.Elements.Where(element => element.ModelId == firstHost.Id && element.IfcGuid == ifcId).ToArray();
+        Assert.Equal(2, copies.Length);
+        Assert.All(copies, element => Assert.Empty(TeklaIds(result.Document, element)));
+    }
+
+    [Fact]
+    public void PreservesLinkedGeometryWhenSavedIdentitiesAreMalformed()
+    {
+        var options = new TdbSceneOptions { IncludeReferenceModels = true };
+        var baseline = TdbSceneReader.Read(CreateInput(), options);
+        string path = CreateInput(host: Synthetic.ReferenceScenePayload(identities:
+            [(12, Guid.NewGuid(), "9000000000000000000001")]));
+
+        var result = TdbSceneReader.Read(path, options);
+        var warning = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Code == "reference-identity");
+        Assert.StartsWith("The saved reference object identities could not be read.", warning.Message);
+        Assert.Equal(3, result.Document.Models.Count);
+        Assert.Single(result.Document.Geometries);
+        Assert.Equal(baseline.Document.Instances.Select(PlacedGeometry), result.Document.Instances.Select(PlacedGeometry));
+
+        static (long ElementId, int GeometryId, Transform3d? Transform) PlacedGeometry(SceneInstance instance) =>
+            (instance.ElementId, instance.GeometryId, instance.Transform);
+    }
+
+    private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
+        scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
+            .SelectMany(set => set.Properties)
+            .Where(property => property.Key == "tekla:reference-object:guid");
+
+    [Fact]
     public void AppliesVisibilityAndKeepsObjectsWhenGeometryIsDisabled()
     {
         string path = CreateInput();
@@ -76,6 +155,15 @@ public sealed class TdbSceneReferenceTests : IDisposable
         var properties = Assert.Single(result.Document.PropertySets, s => s.Id == wallSets[1]);
         Assert.Equal("Sample properties", properties.Name);
         Assert.Contains(properties.Properties, property => property.Value == SceneValue.FromInteger(-17, "-17"));
+
+        string enrichedPath = CreateInput(currentCache: Synthetic.TrimBimLabelPayload(withProperties: true),
+            host: Synthetic.ReferenceScenePayload(identities: [(11, Guid.NewGuid(), walls[0].IfcGuid!)]));
+        var enriched = TdbSceneReader.Read(enrichedPath, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(enriched.Diagnostics);
+        var enrichedWalls = enriched.Document.Elements.Where(e => e.IfcGuid == walls[0].IfcGuid).ToArray();
+        Assert.Equal(wallSets, enrichedWalls[0].PropertySetIds.Take(wallSets.Count));
+        Assert.Equal(wallSets, enrichedWalls[1].PropertySetIds);
+        Assert.Equal(enriched.Document.PropertySets.Max(set => set.Id), enrichedWalls[0].PropertySetIds.Last());
     }
 
     [Fact]

@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Show saved Tekla object GUIDs on linked IFC elements when the identity matches within one insertion.
 - Resolve reference model journal links to stored child identities and child events.
 - Link saved reference object identities to their owning reference model insertions.
 - Expose saved reference model axes written with a placement update in the DB1 modification journal.

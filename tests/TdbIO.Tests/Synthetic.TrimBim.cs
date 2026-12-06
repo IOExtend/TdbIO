@@ -255,7 +255,8 @@ internal static partial class Synthetic
         }
     }
 
-    internal static byte[] TrimBimScenePayload(bool reverseRelation = false, bool extraBoundaryPoints = false, bool withGroups = false)
+    internal static byte[] TrimBimScenePayload(bool reverseRelation = false, bool extraBoundaryPoints = false,
+        bool withGroups = false, bool duplicateIfcGuids = false)
     {
         byte[] mesh = Concat(
             Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
@@ -296,6 +297,7 @@ internal static partial class Synthetic
         int objectCount = withGroups ? 5 : 2;
         var guids = new byte[objectCount * 16];
         for (int i = 1; i <= objectCount; i++) guids[i * 16 - 1] = (byte)i;
+        if (duplicateIfcGuids) guids[31] = guids[15];
         AppendVector(44, Concat(Le32(objectCount), guids));
         AppendVector(56, Concat(Le32(2), Pose(0, 0, false), Pose(3, 4, true)));
         AppendVector(60, Concat(Le32(2),

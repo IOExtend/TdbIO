@@ -8,15 +8,25 @@ internal static partial class Synthetic
     internal static readonly Guid SecondReferenceGuid = new("5ba5dc8e-75f3-4342-8429-456a65b4cf65");
     internal static readonly string ReferenceSceneHash = new('b', 40);
 
-    internal static byte[] ReferenceScenePayload(bool tiltSecond = false, double firstZ = 0, double secondZ = 0)
+    internal static byte[] ReferenceScenePayload(bool tiltSecond = false, double firstZ = 0, double secondZ = 0,
+        (int OwnerId, Guid ObjectGuid, string IfcGlobalId)[]? identities = null)
     {
         string otherHash = new('c', 40);
+        identities ??= [];
+        byte[][] identitySections = identities.Length == 0 ? [] :
+        [
+            Db1Section(75, 140, [1], identities.Select((identity, index) =>
+                ((byte)4, ReferenceObjectIdentity(101 + index, identity.IfcGlobalId), 5, 8)).ToArray()),
+            Db1Section(16, 60, [1], identities.Select((identity, index) =>
+                ((byte)4, ReferenceObjectOwnership(201 + index, identity.OwnerId, 101 + index), 5, 8)).ToArray()),
+        ];
         return Gzip(Db1TablesPayload([
             Db1Section(null, 4, [1]),
             Db1Section(55, 361, [1], (4, Reference(11, 51, 2), 5, 8),
                 (4, Reference(12, 52, 0.5), 5, 8)),
-            Db1Section(1, 72, [1], (4, Object(11, FirstReferenceGuid), 5, 8),
-                (4, Object(12, SecondReferenceGuid), 5, 8)),
+            Db1Section(1, 72, [1], [(4, Object(11, FirstReferenceGuid), 5, 8),
+                (4, Object(12, SecondReferenceGuid), 5, 8),
+                .. identities.Select((identity, index) => ((byte)4, Object(101 + index, identity.ObjectGuid), 5, 8))]),
             Db1Section(3, 40, [1], (4, Coordinates(11, 21, 1000, 2000, firstZ), 5, 8),
                 (4, Coordinates(12, 22, -4000, 5000, secondZ), 5, 8)),
             Db1Section(47, 52, [1], (4, Axes(21, rotate: true), 5, 8),
@@ -25,6 +35,7 @@ internal static partial class Synthetic
                 (4, Revisions(52, 33), 5, 8)),
             Db1Section(123, 142, [1], (4, Revision(31, ReferenceSceneHash), 5, 8),
                 (4, Revision(32, otherHash), 5, 8), (4, Revision(33, ReferenceSceneHash), 5, 8)),
+            .. identitySections,
         ]));
     }
 
@@ -47,6 +58,18 @@ internal static partial class Synthetic
         Le32(48).CopyTo(body, 28);
         return body;
     }
+
+    private static byte[] ReferenceObjectIdentity(int childId, string ifcGlobalId)
+    {
+        var body = new byte[140];
+        Le32(childId).CopyTo(body, 0);
+        Le32(2).CopyTo(body, 12);
+        Ascii(ifcGlobalId).CopyTo(body, 20);
+        return body;
+    }
+
+    private static byte[] ReferenceObjectOwnership(int id, int ownerId, int childId) =>
+        [.. Le32(id), .. Le32(48), .. Le32(ownerId), .. Le32(childId), .. new byte[44]];
 
     private static byte[] Coordinates(int id, int axes, double x, double y, double z)
     {

@@ -1584,7 +1584,11 @@ Set `TdbSceneOptions.TransparentParts` to display model parts at 50% opacity whi
 Set `TdbSceneOptions.IncludeReferenceModels` to include saved external references in a DB1 scene.
 The adapter uses the current revision's local TrimBIM cache and applies the saved
 scale, axes and origin. Repeated placements use separate scene models and share
-the converted geometry from the common cache. Missing caches and unresolved
+the converted geometry from the common cache. An unambiguous IFC GlobalId match
+within one insertion adds a `Tekla object GUID` property to that element. The
+property identifies the saved child in the host database. The element keeps its
+source IFC GlobalId. Malformed saved identities produce a warning while the linked
+geometry remains available. Missing caches and unresolved
 placements are reported in `Diagnostics`. Set `ReferenceModelDirectory` when passing
 a `TeklaModel` from memory, or to override the database folder used by `Read(path)`.
 `VisibleReferenceModelGuids` optionally filters the set of placements by the visible
