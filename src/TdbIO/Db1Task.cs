@@ -14,6 +14,18 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
     DateTimeOffset? PlannedEnd, DateTimeOffset? ActualStart, DateTimeOffset? ActualEnd, int? ScenarioId,
     IReadOnlyList<int> MemberIds)
 {
+    /// <summary>The Tekla task GUID when its active table 1 object resolves uniquely.</summary>
+    public Guid? ObjectGuid { get; internal init; }
+
+    /// <summary>The saved Task Manager activity code when available.</summary>
+    public string? ActivityCode { get; internal init; }
+
+    /// <summary>The saved external identifier text when available, including any incomplete entries.</summary>
+    public string? ExternalIdText { get; internal init; }
+
+    /// <summary>The complete external identifier entries in stored order.</summary>
+    public IReadOnlyList<Db1TaskExternalId> ExternalIds { get; internal init; } = [];
+
     /// <summary>The saved scenario name when available.</summary>
     public string? ScenarioName { get; internal init; }
 
@@ -95,6 +107,11 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
     /// <summary>The zero-based row index saved by the task manager, when available.</summary>
     public int? ScheduleRowIndex { get; internal init; }
 }
+
+/// <summary>An identifier assigned to a task by an external scheduling system.</summary>
+/// <param name="SystemCode">The saved system code, such as MSP for Microsoft Project or PP for Primavera.</param>
+/// <param name="Id">The saved identifier text.</param>
+public readonly record struct Db1TaskExternalId(string SystemCode, string Id);
 
 /// <summary>The saved Task Manager completion tracking modes.</summary>
 public enum Db1TaskTrackingMode

@@ -561,6 +561,13 @@ and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
 The task also exposes the saved scenario name and completion percentage.
+`ObjectGuid` identifies the task across saves when its table 1 identity
+resolves uniquely. `ActivityCode` exposes the saved Task Manager activity code.
+`ExternalIds` lists each complete `system:id;` entry in file order,
+including duplicates and unfamiliar system codes. Tekla uses `MSP` for
+Microsoft Project and `PP` for Primavera. `ExternalIdText` preserves the
+stored text, including a partial final entry.
+
 The completion percentage is the value stored on the task row.
 `TrackingMode` returns the explicitly stored Automatic, Manual, or
 LinkedToObjects mode. Older saves may contain `LegacyAutomaticCompletion`.

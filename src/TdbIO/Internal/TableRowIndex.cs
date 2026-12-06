@@ -13,12 +13,20 @@ internal static class TableRowIndex
         return matches.MoveNext() ? null : row;
     }
 
+    internal static Guid? FindUniqueObjectGuid(ILookup<int, TableRow> rows, int id, int type) =>
+        FindUnique(rows, id)?.AsObject() is { Subtype: 0, Guid: var guid } obj &&
+        obj.Type == type && guid != Guid.Empty ? guid : null;
+
     internal static ILookup<int, TableRow> Create(IReadOnlyList<TableSection> sections, int key,
-        int rowSize, int idOffset = 0, int? alternateRowSize = null) =>
-        sections.Where(section => section.Key == key && (section.RowSize == rowSize || section.RowSize == alternateRowSize))
+        int rowSize, int idOffset = 0, int? alternateRowSize = null, Func<int, bool>? includeId = null)
+    {
+        var active = sections.Where(section => section.Key == key &&
+                (section.RowSize == rowSize || section.RowSize == alternateRowSize))
             .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive)
-            .ToLookup(row => Bytes.I32(row.Body.Span, idOffset));
+            .Where(row => row.IsActive);
+        if (includeId is not null) active = active.Where(row => includeId(Bytes.I32(row.Body.Span, idOffset)));
+        return active.ToLookup(row => Bytes.I32(row.Body.Span, idOffset));
+    }
 
     internal static IEnumerable<TableRow> ReadActiveRows(IReadOnlyList<TableSection> sections, int key, int expectedSize,
         string name)

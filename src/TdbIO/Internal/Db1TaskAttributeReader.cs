@@ -8,6 +8,8 @@ internal sealed class Db1TaskAttributeReader
         WorkTypeName,
         ContractorCode,
         ContractorName,
+        ActivityCode,
+        ExternalIdText,
         TrackingMode,
         LegacyAutomaticCompletion,
         HasFixedScheduleEnd,
@@ -48,6 +50,8 @@ internal sealed class Db1TaskAttributeReader
                     : name.StartsWith("TASKTYPE_UDANAME\0"u8) ? Field.WorkTypeName
                     : name.StartsWith("TASK_CONTRACTOR\0"u8) ? Field.ContractorCode
                     : name.StartsWith("CONTRACTOR_UDANAME\0"u8) ? Field.ContractorName
+                    : name.StartsWith("TM_ACTIVITYCODE\0"u8) ? Field.ActivityCode
+                    : name.StartsWith("EXTERNAL_IDS\0"u8) ? Field.ExternalIdText
                     : name.StartsWith("TRACKING_MODE\0"u8) ? Field.TrackingMode
                     : name.StartsWith("TM_PERCENT_AUTO\0"u8) ? Field.LegacyAutomaticCompletion
                     : name.StartsWith("SCHEDULING_MODE\0"u8) ? Field.HasFixedScheduleEnd

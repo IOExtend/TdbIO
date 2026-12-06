@@ -50,6 +50,59 @@ public sealed class Db1TaskTests
     }
 
     [Fact]
+    public void ResolvesTaskGuidOnlyFromTheUniqueActiveTaskObject()
+    {
+        var guid = new Guid("12345678-9abc-def0-1234-56789abcdef0");
+        var other = new Guid("00000000-0000-0000-0000-000000000001");
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, Task(10, "Valid"), 1, 8), (4, Task(11, "Missing"), 1, 8),
+                (4, Task(12, "Wrong type"), 1, 8), (4, Task(13, "Wrong subtype"), 1, 8),
+                (4, Task(14, "Empty GUID"), 1, 8), (4, Task(15, "Duplicate ID"), 1, 8)),
+            Db1Section(1, 72, [1], (12, TaskObject(10, other), 1, 4), (4, TaskObject(10, guid), 4, 8),
+                (4, TaskObject(12, other, type: 81), 1, 8), (4, TaskObject(13, other, subtype: 1), 1, 8),
+                (4, TaskObject(14, Guid.Empty), 1, 8), (4, TaskObject(15, guid), 1, 8),
+                (4, TaskObject(15, other, type: 81), 1, 8), (4, TaskObject(90, other), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Equal<Guid?>([guid, null, null, null, null, null], tasks.Select(task => task.ObjectGuid));
+        Assert.Equal(tasks.Select(task => task.ObjectGuid), doc.ReadModel().Tasks.Select(task => task.ObjectGuid));
+
+        static byte[] TaskObject(int id, Guid guid, int type = 80, int subtype = 0) =>
+            [.. Le32(id), .. new byte[8], .. guid.ToByteArray(bigEndian: true), .. Le32(type),
+                .. Le32(subtype), .. new byte[36]];
+    }
+
+    [Fact]
+    public void PreservesExternalIdTextAndReturnsCompleteIdentitiesInOrder()
+    {
+        const string ids = "MSP:00012;PP:P6:alpha;CUSTOM:A;MSP:34;:missing;PP:;MSP:34;PP:cut";
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, Task(10, "Known"), 1, 8), (4, Task(11, "Missing"), 1, 8),
+                (4, Task(12, "Conflicting"), 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(1, 51, 10), 1, 8), (4, Assignment(2, 52, 10), 1, 8),
+                (4, Assignment(3, 53, 12), 1, 8), (4, Assignment(4, 54, 12), 1, 8)),
+            Db1Section(49, 120, [1], (4, TaskTextValue(51, "EXTERNAL_IDS", ids), 1, 8),
+                (4, TaskTextValue(52, "TM_ACTIVITYCODE", "ACT-42"), 1, 8),
+                (4, TaskTextValue(53, "EXTERNAL_IDS", "MSP:42;"), 1, 8),
+                (4, TaskTextValue(54, "EXTERNAL_IDS", "MSP:43;"), 1, 8)));
+
+        foreach (var tasks in new[] { doc.ReadTasks(), doc.ReadModel().Tasks })
+        {
+            Assert.Equal(ids, tasks[0].ExternalIdText);
+            Assert.Equal("ACT-42", tasks[0].ActivityCode);
+            Assert.Equal(
+                [new("MSP", "00012"), new("PP", "P6:alpha"), new("CUSTOM", "A"), new("MSP", "34"), new("MSP", "34")],
+                tasks[0].ExternalIds);
+            Assert.Null(tasks[1].ActivityCode);
+            Assert.All(tasks.Skip(1), task =>
+            {
+                Assert.Null(task.ExternalIdText);
+                Assert.Empty(task.ExternalIds);
+            });
+        }
+    }
+
+    [Fact]
     public void ReportsAnInvalidNameWithItsOffsetInThePayload()
     {
         var row = Task(10, "Ax");
