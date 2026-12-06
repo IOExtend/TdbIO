@@ -6,7 +6,7 @@ namespace TdbIO.Scene;
 public static partial class TdbSceneReader
 {
     private sealed record ReferenceScene(SceneDocument Source, Dictionary<int, int> Geometries, Dictionary<int, int> Materials,
-        Dictionary<int, int> PropertySets);
+        Dictionary<int, int> PropertySets, HashSet<string> UniqueIfcGuids);
 
     private static void AddReferenceModels(SceneDocument scene, TeklaModel model, string modelDirectory,
         TdbSceneOptions options, List<SceneDiagnostic> diagnostics)
@@ -20,6 +20,8 @@ public static partial class TdbSceneReader
         int materialId = scene.Materials.Select(m => m.Id).DefaultIfEmpty().Max() + 1;
         int propertySetId = scene.PropertySets.Select(p => p.Id).DefaultIfEmpty().Max() + 1;
         int levelId = scene.Levels.Select(level => level.Id).DefaultIfEmpty().Max() + 1;
+        bool identityReaderAvailable = true;
+        var linkedIdentities = new List<(SceneElement Element, Guid Guid)>();
         foreach (var reference in model.ReferenceModels)
         {
             if (options.VisibleReferenceModelGuids is { } visible &&
@@ -97,10 +99,12 @@ public static partial class TdbSceneReader
                     Elevation = PlaceReferenceElevation(level.Elevation, transform),
                 });
             }
+            var identityGuids = cached.UniqueIfcGuids.Count == 0
+                ? null : ReadReferenceObjectGuids(reference.Id);
             var elements = cached.Source.Elements.ToDictionary(e => e.Id, _ => refElementId++);
             foreach (var element in cached.Source.Elements)
             {
-                scene.Elements.Add(new SceneElement
+                var linkedElement = new SceneElement
                 {
                     Id = elements[element.Id], ModelId = linkedModel.Id, Kind = element.Kind,
                     ParentId = element.ParentId is long parent ? elements[parent] : null,
@@ -109,7 +113,11 @@ public static partial class TdbSceneReader
                     Category = element.Category,
                     LevelId = element.LevelId is int level ? levels[level] : null,
                     PropertySetIds = element.PropertySetIds.Select(id => cached.PropertySets[id]).ToList(),
-                });
+                };
+                if (identityGuids is not null && element.IfcGuid is string ifcGuid &&
+                    cached.UniqueIfcGuids.Contains(ifcGuid) && identityGuids.TryGetValue(ifcGuid, out Guid objectGuid))
+                    linkedIdentities.Add((linkedElement, objectGuid));
+                scene.Elements.Add(linkedElement);
             }
 
             var linear = transform with { Translation = Vector3d.Zero };
@@ -127,8 +135,46 @@ public static partial class TdbSceneReader
             }
         }
 
+        // Append placement-specific identities after all shared cache properties to retain their IDs.
+        foreach (var (element, guid) in linkedIdentities)
+        {
+            var identity = new ScenePropertySet
+            {
+                Id = propertySetId++, Name = "Tekla identity", Key = "tekla:reference-object",
+                Properties = [new SceneProperty
+                {
+                    Name = "Tekla object GUID", Key = "tekla:reference-object:guid",
+                    Value = SceneValue.FromText(guid.ToString("D")),
+                }],
+            };
+            scene.PropertySets.Add(identity);
+            element.PropertySetIds.Add(identity.Id);
+        }
+
         void Warn(string name, string code, string message)
             => diagnostics.Add(new(SceneSeverity.Warning, code, $"{name}: {message}"));
+
+        Dictionary<string, Guid>? ReadReferenceObjectGuids(int referenceId)
+        {
+            if (!identityReaderAvailable) return null;
+            try
+            {
+                return model.GetReferenceModelObjectIdentities(referenceId)
+                    .Where(identity => identity.IfcGlobalId is not null)
+                    .GroupBy(identity => identity.IfcGlobalId!, StringComparer.Ordinal)
+                    .Where(group => group.Count() == 1)
+                    .Select(group => group.First())
+                    .Where(identity => identity.ObjectGuid != Guid.Empty)
+                    .ToDictionary(identity => identity.IfcGlobalId!, identity => identity.ObjectGuid, StringComparer.Ordinal);
+            }
+            catch (InvalidDataException error)
+            {
+                identityReaderAvailable = false;
+                diagnostics.Add(new(SceneSeverity.Warning, "reference-identity",
+                    $"The saved reference object identities could not be read. {error.Message}"));
+                return null;
+            }
+        }
 
         ReferenceScene AppendResources(SceneDocument source)
         {
@@ -161,7 +207,10 @@ public static partial class TdbSceneReader
                 set.Id = propertySetId++;
                 scene.PropertySets.Add(set);
             }
-            return new ReferenceScene(source, geometries, materials, propertySets);
+            var uniqueIfcGuids = source.Elements.Select(element => element.IfcGuid).OfType<string>()
+                .GroupBy(guid => guid, StringComparer.Ordinal).Where(group => group.Count() == 1)
+                .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+            return new ReferenceScene(source, geometries, materials, propertySets, uniqueIfcGuids);
         }
     }
 
