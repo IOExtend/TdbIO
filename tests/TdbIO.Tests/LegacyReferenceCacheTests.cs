@@ -180,6 +180,23 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsNominalChannelExtrusions()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceChannelExtrusionRecord(1, 25, "Швеллер 🟦"),
+            LegacyReferenceChannelExtrusionRecord(2, 26, rootRadius: 0),
+            LegacyReferenceAngleExtrusionRecord(3, 27))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+
+        Assert.Equal(2, document.ChannelExtrusions.Count);
+        Assert.Equal(new LegacyReferenceChannelExtrusion(new(1250, -500, 3000), new(0, 1, 0),
+            new(6000, 0, -8000), 175, 80, 7, 12, 9, "Швеллер 🟦"), document.ChannelExtrusions[25]);
+        Assert.Null(document.ChannelExtrusions[26].ProfileName);
+        Assert.Equal(0, document.ChannelExtrusions[26].RootRadius);
+        Assert.Single(document.AngleExtrusions);
+    }
+
+    [Fact]
     public void RejectsMalformedExtrusions()
     {
         byte[] valid = LegacyReferenceCircularHollowExtrusionRecord(1, 25);
@@ -204,6 +221,11 @@ public sealed class LegacyReferenceCacheTests
         byte[] angle = LegacyReferenceAngleExtrusionRecord(9, 31);
         OpenFails(LegacyReferenceRecord(9, angle[8..^1]), "extrusion length");
         OpenFails(Concat(angle, LegacyReferenceAngleExtrusionRecord(10, 31)), "Duplicate");
+        byte[] channel = LegacyReferenceChannelExtrusionRecord(11, 32);
+        OpenFails(LegacyReferenceRecord(11, channel[8..^1]), "extrusion length");
+        OpenFails(LegacyReferenceChannelExtrusionRecord(11, 32, flangeThickness: double.PositiveInfinity), "steel profile dimension");
+        OpenFails(LegacyReferenceChannelExtrusionRecord(11, 32, rootRadius: -1), "steel profile dimension");
+        OpenFails(Concat(channel, LegacyReferenceChannelExtrusionRecord(12, 32)), "Duplicate");
 
         static void OpenFails(byte[] bytes, string reason)
         {

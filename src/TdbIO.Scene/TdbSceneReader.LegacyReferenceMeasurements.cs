@@ -110,6 +110,25 @@ public static partial class TdbSceneReader
         }
     }
 
+    private static void AddLegacyChannelExtrusions(SceneDocument scene, Dictionary<uint, int> objectIndices,
+        IReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion> extrusions)
+    {
+        foreach (var (objectId, extrusion) in extrusions)
+        {
+            if (!objectIndices.TryGetValue(objectId, out int index)) continue;
+            var element = scene.Elements[index + 1];
+            AddLegacyExtrusionPlacement(scene, element, extrusion.Origin, extrusion.AxisX, extrusion.Displacement);
+            AddLegacyProfile(scene, element, "IfcUShapeProfile", extrusion.ProfileName,
+            [
+                new("Depth", TrimBimPropertyKind.Length, extrusion.Depth),
+                new("FlangeWidth", TrimBimPropertyKind.Length, extrusion.FlangeWidth),
+                new("WebThickness", TrimBimPropertyKind.Length, extrusion.WebThickness),
+                new("FlangeThickness", TrimBimPropertyKind.Length, extrusion.FlangeThickness),
+                new("FilletRadius", TrimBimPropertyKind.Length, extrusion.RootRadius),
+            ]);
+        }
+    }
+
     private static void AddLegacyProfile(SceneDocument scene, SceneElement element, string setName, string? profileName,
         IReadOnlyList<TrimBimProperty> dimensions)
     {

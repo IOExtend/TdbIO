@@ -10,6 +10,7 @@ internal static partial class LegacyReferenceCacheReader
     private const uint ISectionExtrusionAttribute = 7;
     private const uint AngleExtrusionAttribute = 8;
     private const uint RectangularExtrusionAttribute = 10;
+    private const uint ChannelExtrusionAttribute = 12;
     private const uint ObjectNameAttribute = 29;
     private const uint PropertySetAttribute = 30;
     private const int PropertySetHeaderSize = 22;
@@ -33,6 +34,7 @@ internal static partial class LegacyReferenceCacheReader
         var rectangularExtrusions = new Dictionary<uint, LegacyReferenceRectangularExtrusion>();
         var iSectionExtrusions = new Dictionary<uint, LegacyReferenceISectionExtrusion>();
         var angleExtrusions = new Dictionary<uint, LegacyReferenceAngleExtrusion>();
+        var channelExtrusions = new Dictionary<uint, LegacyReferenceChannelExtrusion>();
         var seen = new HashSet<(uint ObjectId, uint Kind)>();
         var propertySets = new List<LegacyReferencePropertySet>();
         var propertySetIds = new HashSet<uint>();
@@ -71,6 +73,13 @@ internal static partial class LegacyReferenceCacheReader
                 var extrusion = ReadAngleExtrusion(data, body + AttributeHeaderSize, size - AttributeHeaderSize);
                 if (!angleExtrusions.TryAdd(objectId, extrusion))
                     throw FormatError.At("Duplicate reference cache angle extrusion attribute", body);
+                continue;
+            }
+            if (kind == ChannelExtrusionAttribute)
+            {
+                var extrusion = ReadChannelExtrusion(data, body + AttributeHeaderSize, size - AttributeHeaderSize);
+                if (!channelExtrusions.TryAdd(objectId, extrusion))
+                    throw FormatError.At("Duplicate reference cache channel extrusion attribute", body);
                 continue;
             }
             if (kind == PropertySetAttribute)
@@ -128,7 +137,8 @@ internal static partial class LegacyReferenceCacheReader
             new ReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion>(circularExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion>(rectangularExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion>(iSectionExtrusions),
-            new ReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion>(angleExtrusions));
+            new ReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion>(angleExtrusions),
+            new ReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion>(channelExtrusions));
     }
 
     private static LegacyReferenceGeometryValues ReadCalculatedGeometry(byte[] data, int offset, int size)
