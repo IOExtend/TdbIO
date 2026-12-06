@@ -264,6 +264,39 @@ public sealed class Db1TaskTests
     }
 
     [Fact]
+    public void ReadsSavedPartWorkHoursAndWorkloadsSeparatelyFromTaskTracking()
+    {
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, Task(10, "Tracked"), 1, 8), (4, Task(11, "Unresolved"), 1, 8)),
+            Db1Section(38, 24, [1],
+                (4, Assignment(1, 51, 10), 1, 8), (4, Assignment(2, 52, 10), 1, 8),
+                (4, Assignment(3, 53, 10), 1, 8), (4, Assignment(4, 54, 10), 1, 8),
+                (4, Assignment(5, 55, 10), 1, 8), (4, Assignment(6, 56, 10), 1, 8),
+                (4, Assignment(7, 57, 11), 1, 8), (4, Assignment(8, 58, 11), 1, 8),
+                (4, Assignment(9, 59, 11), 1, 8), (4, Assignment(10, 60, 11), 1, 8)),
+            Db1Section(48, 44, [1],
+                (4, TaskNumberValue(51, "ACT_CONSUMP_RATE", 3.25), 1, 8),
+                (4, TaskNumberValue(52, "AC_COMP_WORKLOAD", 16.25), 1, 8),
+                (4, TaskNumberValue(53, "PLAN_P_WORK", 12.5), 1, 8),
+                (4, TaskNumberValue(54, "ACT_P_WORK", 7.75), 1, 8),
+                (4, TaskNumberValue(55, "PLAN_P_WORKLOAD", 28), 1, 8),
+                (4, TaskNumberValue(56, "ACT_P_WORKLOAD", 0), 1, 8),
+                (4, TaskNumberValue(57, "ACT_CONSUMP_RATE", 10, type: 0), 1, 8),
+                (4, TaskNumberValue(58, "PLAN_P_WORKLOAD", double.NaN), 1, 8),
+                (4, TaskNumberValue(59, "ACT_P_WORK", 24), 1, 8),
+                (4, TaskNumberValue(60, "ACT_P_WORK", 26), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Equal<double?>([3.25, 16.25, 12.5, 7.75, 28, 0], WorkValues(tasks[0]));
+        Assert.All(WorkValues(tasks[1]), value => Assert.Null(value));
+        Assert.Equal(tasks.SelectMany(WorkValues), doc.ReadModel().Tasks.SelectMany(WorkValues));
+
+        static double?[] WorkValues(Db1Task task) =>
+            [task.ActualProductionRate, task.ActualCompletedWorkload, task.PlannedPartsWorkHours,
+                task.ActualPartsWorkHours, task.PlannedPartsWorkload, task.CompletedPartsWorkload];
+    }
+
+    [Fact]
     public void LeavesAmbiguousAndNonFiniteWorkValuesUnresolved()
     {
         var task = Task(10, "Task");

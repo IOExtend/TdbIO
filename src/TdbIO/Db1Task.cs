@@ -41,6 +41,24 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
     /// <summary>The native planned work duration saved by the task manager, when present.</summary>
     public double? PlannedWorkDuration { get; internal init; }
 
+    /// <summary>The saved actual production rate in the work type's units per hour.</summary>
+    public double? ActualProductionRate { get; internal init; }
+
+    /// <summary>The saved completed workload for task-level tracking, in the work type's units.</summary>
+    public double? ActualCompletedWorkload { get; internal init; }
+
+    /// <summary>The saved sum of planned working hours across assigned objects.</summary>
+    public double? PlannedPartsWorkHours { get; internal init; }
+
+    /// <summary>The saved sum of actual working hours across assigned objects.</summary>
+    public double? ActualPartsWorkHours { get; internal init; }
+
+    /// <summary>The saved workload of assigned objects with a planned finish, in the work type's units.</summary>
+    public double? PlannedPartsWorkload { get; internal init; }
+
+    /// <summary>The saved workload of assigned objects with an actual finish, in the work type's units.</summary>
+    public double? CompletedPartsWorkload { get; internal init; }
+
     /// <summary>The saved description, or null when its string pool identifier cannot be resolved.</summary>
     public string? Description { get; internal init; }
 
