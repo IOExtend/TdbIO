@@ -37,12 +37,14 @@ public sealed class LegacyReferenceObjectsDocument : TdbDocument
 {
     internal LegacyReferenceObjectsDocument(IReadOnlyList<LegacyReferenceObject> objects,
         IReadOnlyDictionary<uint, LegacyReferenceOrientedBounds> orientedBounds,
-        IReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements> measurements)
+        IReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements> measurements,
+        IReadOnlyDictionary<uint, LegacyReferenceDiagonalBounds> diagonalBounds)
         : base(TdbFileKind.LegacyReferenceObjects, [])
     {
         Objects = objects;
         OrientedBounds = orientedBounds;
         Measurements = measurements;
+        DiagonalBounds = diagonalBounds;
     }
 
     /// <summary>The object records, identified by their saved keys.</summary>
@@ -53,6 +55,9 @@ public sealed class LegacyReferenceObjectsDocument : TdbDocument
 
     /// <summary>Measurements from extended foreign object records, keyed by foreign object.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements> Measurements { get; }
+
+    /// <summary>Saved diagonal bounds from extended records, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceDiagonalBounds> DiagonalBounds { get; }
 }
 
 /// <summary>The saved relationships between foreign objects in an older reference cache, in file order.</summary>
@@ -341,6 +346,27 @@ public readonly record struct LegacyReferenceOrientedBounds(ModelVector3D Origin
 /// <param name="AxisAlignedBoundsCenter">The center of the cache-aligned bounds, in metres.</param>
 public readonly record struct LegacyReferenceObjectMeasurements(double Volume, ModelVector3D VolumeCentroid,
     ModelVector3D AxisAlignedBoundsCenter);
+
+/// <summary>Eight diagonal support planes saved for a foreign object, in cache coordinates.</summary>
+/// <remarks>
+/// For each outward unit direction n, a plane contains points p for which
+/// dot(p - Center, n) equals the corresponding signed offset.
+/// Each direction is the indicated triple of signs divided by the square root of three.
+/// </remarks>
+/// <param name="Center">The center of the axis-aligned bounds, in metres.</param>
+/// <param name="PositiveXPositiveYPositiveZ">The +++ plane offset, in metres.</param>
+/// <param name="NegativeXPositiveYPositiveZ">The -++ plane offset, in metres.</param>
+/// <param name="PositiveXNegativeYPositiveZ">The +-+ plane offset, in metres.</param>
+/// <param name="NegativeXNegativeYPositiveZ">The --+ plane offset, in metres.</param>
+/// <param name="PositiveXPositiveYNegativeZ">The ++- plane offset, in metres.</param>
+/// <param name="NegativeXPositiveYNegativeZ">The -+- plane offset, in metres.</param>
+/// <param name="PositiveXNegativeYNegativeZ">The +-- plane offset, in metres.</param>
+/// <param name="NegativeXNegativeYNegativeZ">The --- plane offset, in metres.</param>
+public readonly record struct LegacyReferenceDiagonalBounds(ModelVector3D Center,
+    double PositiveXPositiveYPositiveZ, double NegativeXPositiveYPositiveZ,
+    double PositiveXNegativeYPositiveZ, double NegativeXNegativeYPositiveZ,
+    double PositiveXPositiveYNegativeZ, double NegativeXPositiveYNegativeZ,
+    double PositiveXNegativeYNegativeZ, double NegativeXNegativeYNegativeZ);
 
 /// <summary>A named layer in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>

@@ -841,6 +841,13 @@ The scene exposes the bounds center with the saved mesh measurements. It uses
 the volume and centroid from this record for objects without calculated
 geometry attributes in `attributes.tsfodat`.
 
+`LegacyReferenceObjectsDocument.DiagonalBounds` returns the signed offsets of
+the eight diagonal support planes in extended records. They are measured in
+metres from the axis-aligned bounds center along the unit cache diagonals.
+For example, the +++ plane offset is the maximum projection of a mesh point
+relative to the center on the direction (1, 1, 1) / √3. The native reader
+omits the diagonal bounds when an offset or the center is nonfinite.
+
 `LegacyReferenceDefinitionsDocument.Meshes` returns stored polygon meshes
 with 32-bit vertex indices, including hole contours and their outer contour
 indices. Mesh vertices and normal vectors are read as saved doubles. UVs

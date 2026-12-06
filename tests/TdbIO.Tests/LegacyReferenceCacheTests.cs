@@ -129,6 +129,35 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsSignedDiagonalOffsetsInCacheOrderWithoutDependingOnOtherMeasurements()
+    {
+        const string ifcId = "0000000000000000000001";
+        var bounds = new LegacyReferenceOrientedBounds(default, new(1, 0, 0), new(0, 0, 1), default, new(1, 2, 3));
+        var measurements = new LegacyReferenceObjectMeasurements(3.125, new(4, 5, 6), new(7, 8, 9));
+        double[] offsets = [-0.125, 2.25, 3.375, 4.5, 5.625, 6.75, 7.875, 8.125];
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceOrientedBoundsRecord(7, ifcId, bounds, extended: true, measurements: measurements,
+                diagonalOffsets: offsets),
+            LegacyReferenceOrientedBoundsRecord(8, null, bounds, extended: true, measurements: measurements with { Volume = -1 },
+                diagonalOffsets: offsets),
+            LegacyReferenceOrientedBoundsRecord(9, ifcId, bounds, extended: true, measurements: measurements,
+                diagonalOffsets: [1, 2, 3, 4, 5, 6, 7, double.PositiveInfinity]),
+            LegacyReferenceOrientedBoundsRecord(10, ifcId, bounds, extended: true,
+                measurements: measurements with { AxisAlignedBoundsCenter = new(double.NaN, 8, 9) }, diagonalOffsets: offsets),
+            LegacyReferenceOrientedBoundsRecord(11, ifcId, bounds))));
+        var document = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+
+        var expected = new LegacyReferenceDiagonalBounds(new(7, 8, 9), -0.125, 2.25, 3.375, 4.5, 5.625, 6.75, 7.875, 8.125);
+        Assert.Equal(5, document.Objects.Count);
+        Assert.Equal(5, document.OrientedBounds.Count);
+        Assert.Equal(new uint[] { 7, 8 }, document.DiagonalBounds.Keys);
+        Assert.Equal(expected, document.DiagonalBounds[7]);
+        Assert.Equal(expected, document.DiagonalBounds[8]);
+        Assert.Equal(new uint[] { 7, 9 }, document.Measurements.Keys);
+        Assert.Equal(measurements, document.Measurements[9]);
+    }
+
+    [Fact]
     public void ReadsKnownIfcTypesAndUsesDistinctStoreyPlacementsOnly()
     {
         const string ifcId = "0000000000000000000001";

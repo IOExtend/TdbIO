@@ -58,13 +58,15 @@ internal static partial class Synthetic
     }
 
     internal static byte[] LegacyReferenceOrientedBoundsRecord(uint id, string? ifcGlobalId,
-        LegacyReferenceOrientedBounds bounds, bool extended = false, LegacyReferenceObjectMeasurements measurements = default)
+        LegacyReferenceOrientedBounds bounds, bool extended = false, LegacyReferenceObjectMeasurements measurements = default,
+        double[]? diagonalOffsets = null)
     {
         byte[] foreign = LegacyReferenceObjectRecord(id, ifcGlobalId, 7, 9);
         var (volume, centroid, center) = measurements;
         byte[] prefix = extended
             ? Concat(Le32(0), Le32(124), Le32(2), LegacyDoubles(volume, centroid.X, centroid.Y, centroid.Z),
-                new byte[64], LegacyDoubles(center.X, center.Y, center.Z))
+                diagonalOffsets is null ? new byte[64] : LegacyDoubles(diagonalOffsets),
+                LegacyDoubles(center.X, center.Y, center.Z))
             : new byte[8];
         var (origin, axisX, axisZ, min, max) = bounds;
         return LegacyReferenceRecord(id, Concat(foreign[8..], prefix,
