@@ -10,7 +10,9 @@ public sealed class ModelBentPlateTests
     public void ReadsBothSidesAndTheInnerMiterFromStoredAnchors()
     {
         var model = Open().ReadModel();
-        var bent = Assert.IsType<ModelBentPlateGeometry>(Assert.Single(model.Parts).BentPlateGeometry);
+        var part = Assert.Single(model.Parts);
+        Assert.False(part.HasOverlappingBentPlateFold);
+        var bent = Assert.IsType<ModelBentPlateGeometry>(part.BentPlateGeometry);
         Assert.Equal(10, bent.Thickness);
         Assert.Equal(40, bent.Width);
         Assert.Equal(new(0, 1, 0), bent.WidthAxis);
@@ -19,7 +21,9 @@ public sealed class ModelBentPlateTests
         Assert.Equal(bent.NegativeSide.Select(p => p with { Y = 40 }), bent.PositiveSide);
 
         using var json = JsonDocument.Parse(model.ToJson());
-        var serialized = json.RootElement.GetProperty("parts")[0].GetProperty("bentPlateGeometry");
+        var serializedPart = json.RootElement.GetProperty("parts")[0];
+        Assert.False(serializedPart.TryGetProperty("overlappingBentPlateFold", out _));
+        var serialized = serializedPart.GetProperty("bentPlateGeometry");
         Assert.Equal(40, serialized.GetProperty("width").GetDouble());
         Assert.Equal(20, serialized.GetProperty("positiveSide")[4].GetProperty("z").GetDouble());
     }
@@ -28,14 +32,31 @@ public sealed class ModelBentPlateTests
     [InlineData(1, 0, 0, 50, 0)]
     [InlineData(2, 20, 0, 50, 0)]
     [InlineData(2, 0, 1, 50, 0)]
-    [InlineData(2, 0, 0, 8, 0)]
+    [InlineData(2, 0, 0, 10, 0)]
+    [InlineData(2, 0, 0, 9.9995, 0)]
     [InlineData(2, 0, 0, 50, 2)]
     public void LeavesOtherPlacementsAndInvalidFoldsUnresolved(int depth, int code, double anchorShift,
         double secondLegLength, double lateralShift)
     {
         var part = Assert.Single(Open(depth, code, anchorShift, secondLegLength, lateralShift).ReadModel().Parts);
         Assert.Null(part.BentPlateGeometry);
+        Assert.False(part.HasOverlappingBentPlateFold);
         Assert.Equal(3, part.StoredGeometry!.Value.Points!.Count);
+    }
+
+    [Fact]
+    public void ReportsAnInnerMiterBeyondTheOutgoingLeg()
+    {
+        var model = Open(secondLegLength: 8).ReadModel();
+        var part = Assert.Single(model.Parts);
+        Assert.True(part.HasOverlappingBentPlateFold);
+        Assert.Null(part.BentPlateGeometry);
+        Assert.Equal(3, part.StoredGeometry!.Value.Points!.Count);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var serializedPart = json.RootElement.GetProperty("parts")[0];
+        Assert.True(serializedPart.GetProperty("overlappingBentPlateFold").GetBoolean());
+        Assert.False(serializedPart.TryGetProperty("bentPlateGeometry", out _));
     }
 
     [Theory]

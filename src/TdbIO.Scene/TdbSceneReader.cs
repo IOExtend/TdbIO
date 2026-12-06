@@ -328,6 +328,13 @@ public static partial class TdbSceneReader
             }
 
             if (!options.GenerateGeometry) continue;
+            if (part.HasOverlappingBentPlateFold)
+            {
+                geometryDiagnostics.Add(new(TdbGeometryDiagnosticKind.NoGeometry, partId, partElement.SourceId, part.Profile,
+                    $"Part {partElement.SourceId}: the inner miter extends beyond the outgoing leg; no mesh was emitted."));
+                continue;
+            }
+
             if (roundExtensions is not null && roundExtensions.TryGetValue(part.Id, out var roundExtension))
             {
                 AddGeometry(RoundSectionMesh.CreateExtension(nextGeomId, roundExtension));

@@ -287,6 +287,9 @@ public sealed class ModelPart : ModelObject
     /// <summary>The reconstructed stock of a supported sharp bent plate.</summary>
     public ModelBentPlateGeometry? BentPlateGeometry { get; internal init; }
 
+    /// <summary>Whether the inner miter of a supported sharp fold extends beyond the outgoing leg.</summary>
+    public bool HasOverlappingBentPlateFold { get; internal init; }
+
     internal ModelPlateGeometry? NumericPlateGeometry { get; init; }
 
     /// <summary>
