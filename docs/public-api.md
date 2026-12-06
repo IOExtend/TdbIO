@@ -560,6 +560,14 @@ from the 332-byte layout of table 87. They expose names, planned and actual date
 and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
+The task also exposes the saved scenario name and completion percentage.
+
+`TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
+schedules. The scene adapter includes assembly descendants, elements owned
+by assigned components, and positively identified reference objects from
+the included caches. Each scenario becomes a schedule, and tasks without a
+resolved scenario use a separate schedule. Set `TaskScenarioId` to export
+one scenario. Use zero to select tasks without a resolved scenario.
 
 `Db1Document.ReadReferenceModels()` and `TeklaModel.ReferenceModels` read the
 active 361-byte records in table 55. A record exposes the saved source path,

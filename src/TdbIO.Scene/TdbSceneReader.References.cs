@@ -9,7 +9,7 @@ public static partial class TdbSceneReader
         Dictionary<int, int> PropertySets, HashSet<string> UniqueIfcGuids);
 
     private static void AddReferenceModels(SceneDocument scene, TeklaModel model, string modelDirectory,
-        TdbSceneOptions options, List<SceneDiagnostic> diagnostics)
+        TdbSceneOptions options, List<SceneDiagnostic> diagnostics, List<(int ObjectId, long ElementId)>? taskElements)
     {
         var caches = new Dictionary<string, ReferenceScene>(StringComparer.OrdinalIgnoreCase);
         var keys = scene.Models.Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
@@ -99,8 +99,8 @@ public static partial class TdbSceneReader
                     Elevation = PlaceReferenceElevation(level.Elevation, transform),
                 });
             }
-            var identityGuids = cached.UniqueIfcGuids.Count == 0
-                ? null : ReadReferenceObjectGuids(reference.Id);
+            var identities = cached.UniqueIfcGuids.Count == 0
+                ? null : ReadReferenceObjects(reference.Id);
             var elements = cached.Source.Elements.ToDictionary(e => e.Id, _ => refElementId++);
             foreach (var element in cached.Source.Elements)
             {
@@ -114,9 +114,13 @@ public static partial class TdbSceneReader
                     LevelId = element.LevelId is int level ? levels[level] : null,
                     PropertySetIds = element.PropertySetIds.Select(id => cached.PropertySets[id]).ToList(),
                 };
-                if (identityGuids is not null && element.IfcGuid is string ifcGuid &&
-                    cached.UniqueIfcGuids.Contains(ifcGuid) && identityGuids.TryGetValue(ifcGuid, out Guid objectGuid))
-                    linkedIdentities.Add((linkedElement, objectGuid));
+                if (identities is not null && element.IfcGuid is string ifcGuid &&
+                    cached.UniqueIfcGuids.Contains(ifcGuid) && identities.TryGetValue(ifcGuid, out var identity))
+                {
+                    if (identity.ObjectGuid != Guid.Empty)
+                        linkedIdentities.Add((linkedElement, identity.ObjectGuid));
+                    taskElements?.Add((identity.Id, linkedElement.Id));
+                }
                 scene.Elements.Add(linkedElement);
             }
 
@@ -154,7 +158,7 @@ public static partial class TdbSceneReader
         void Warn(string name, string code, string message)
             => diagnostics.Add(new(SceneSeverity.Warning, code, $"{name}: {message}"));
 
-        Dictionary<string, Guid>? ReadReferenceObjectGuids(int referenceId)
+        Dictionary<string, Db1ReferenceModelObjectIdentity>? ReadReferenceObjects(int referenceId)
         {
             if (!identityReaderAvailable) return null;
             try
@@ -164,8 +168,8 @@ public static partial class TdbSceneReader
                     .GroupBy(identity => identity.IfcGlobalId!, StringComparer.Ordinal)
                     .Where(group => group.Count() == 1)
                     .Select(group => group.First())
-                    .Where(identity => identity.ObjectGuid != Guid.Empty)
-                    .ToDictionary(identity => identity.IfcGlobalId!, identity => identity.ObjectGuid, StringComparer.Ordinal);
+                    .Where(identity => identity.ObjectGuid != Guid.Empty || taskElements is not null)
+                    .ToDictionary(identity => identity.IfcGlobalId!, StringComparer.Ordinal);
             }
             catch (InvalidDataException error)
             {

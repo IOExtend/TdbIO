@@ -27,6 +27,7 @@ internal static class Cli
                       [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                       [--transparent-parts] [--model-views] [--grid-axes]
+                      [--task-schedule] [--task-scenario <id>]
                tdbio --help | -h | --version
 
         Commands:
@@ -56,6 +57,8 @@ internal static class Cli
           --model-views                Include named saved model views in DB1 scene JSON or HTML.
           --grid-axes                  Include saved straight grid axes in DB1 scene JSON or HTML.
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
+          --task-schedule               Include saved planning tasks in DB1 scene JSON or HTML.
+          --task-scenario <id>          Export the tasks of one saved scenario by its DB1 identifier.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
           --shape-catalog <path>  Read a model folder or .tsc archive for scene JSON or HTML. Repeat in priority order.
@@ -95,7 +98,9 @@ internal static class Cli
         bool IncludeModelViews,
         bool IncludeGridAxes,
         bool IncludeReferenceModels,
-        string? ReferenceVisibilityPath);
+        string? ReferenceVisibilityPath,
+        bool IncludeTaskSchedule,
+        int? TaskScenarioId);
 
     // A usage error found while parsing or after the kind is known.
     private sealed class UsageException(string message) : Exception(message);
@@ -202,6 +207,8 @@ internal static class Cli
         bool transparentParts = false;
         bool modelViews = false;
         bool gridAxes = false;
+        bool taskSchedule = false;
+        int? taskScenarioId = null;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -260,6 +267,19 @@ internal static class Cli
             {
                 if (referenceModels) throw new UsageException("Option '--reference-models' is repeated.");
                 referenceModels = true;
+            }
+            else if (arg == "--task-schedule" && name == "export")
+            {
+                if (taskSchedule) throw new UsageException("Option '--task-schedule' is repeated.");
+                taskSchedule = true;
+            }
+            else if (arg == "--task-scenario" && name == "export")
+            {
+                if (taskScenarioId.HasValue) throw new UsageException("Option '--task-scenario' is repeated.");
+                if (i + 1 == args.Length ||
+                    !int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out int scenarioId))
+                    throw new UsageException("Option '--task-scenario' needs a DB1 scenario identifier or 0 for tasks without a resolved scenario.");
+                taskScenarioId = scenarioId;
             }
             else if (arg == "--reference-visibility" && name == "export")
             {
@@ -376,11 +396,14 @@ internal static class Cli
             throw new UsageException("Reference model options apply to DB1 scene JSON and HTML exports.");
         if (referenceVisibilityPath != null && outputPath != null && AreSameFile(referenceVisibilityPath, outputPath))
             throw new UsageException("The output file path must not be the same as the reference visibility file.");
+        bool includeTaskSchedule = taskSchedule || taskScenarioId.HasValue;
+        if (includeTaskSchedule && !sceneJson && !html)
+            throw new UsageException("Task schedule options apply to DB1 scene JSON and HTML exports.");
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPaths.ToArray(),
             roundBarAliases.ToArray(), reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
-            modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath);
+            modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath, includeTaskSchedule, taskScenarioId);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -676,6 +699,8 @@ internal static class Cli
             throw new UsageException("Option '--grid-axes' applies to model databases (.db1).");
         if (cmd.IncludeReferenceModels && doc is not Db1Document)
             throw new UsageException("Reference model options apply to model databases (.db1).");
+        if (cmd.IncludeTaskSchedule && doc is not Db1Document)
+            throw new UsageException("Task schedule options apply to model databases (.db1).");
         if (doc is DrawingSnapshotDocument snapshot)
             return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
         if (doc is ProfileCatalogDocument catalog)
@@ -721,9 +746,18 @@ internal static class Cli
             }
             if (cmd.IncludeGridAxes) options.GridPlanes = db1.ReadGridPlaneGeometry();
             var sceneResult = TdbSceneReader.Read(model, options);
+            if (cmd.TaskScenarioId is int scenario && sceneResult.Document.Schedules.Count == 0)
+                throw new UsageException(string.Create(CultureInfo.InvariantCulture, $"No saved tasks were found for scenario {scenario}."));
+            if (cmd.Html && sceneResult.Document.Schedules.Count > 1)
+            {
+                string scenarios = string.Join(", ", model.Tasks.Select(task => task.ScenarioId.GetValueOrDefault())
+                    .Distinct().Select(id => id.ToString(CultureInfo.InvariantCulture)));
+                throw new UsageException($"HTML shows one planning scenario. Select '--task-scenario <id>' from the saved scenario IDs ({scenarios}).");
+            }
             geometryWarnings.AddRange(SceneGeometryWarnings(sceneResult));
             geometryWarnings.AddRange(sceneResult.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning &&
                 (d.Code.StartsWith("reference-", StringComparison.Ordinal) ||
+                    d.Code.StartsWith("task-schedule-", StringComparison.Ordinal) ||
                     d.Code is "view-filter-unsupported" or "representation-unsupported"))
                 .Select(d => d.Message));
             WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd),
@@ -821,6 +855,8 @@ internal static class Cli
         {
             ModelKey = Path.GetFileNameWithoutExtension(cmd.Path),
             TransparentParts = cmd.TransparentParts,
+            IncludeTaskSchedule = cmd.IncludeTaskSchedule,
+            TaskScenarioId = cmd.TaskScenarioId,
         };
         if (cmd.IncludeReferenceModels)
         {

@@ -9,7 +9,7 @@ internal static partial class Synthetic
     internal static readonly string ReferenceSceneHash = new('b', 40);
 
     internal static byte[] ReferenceScenePayload(bool tiltSecond = false, double firstZ = 0, double secondZ = 0,
-        (int OwnerId, Guid ObjectGuid, string IfcGlobalId)[]? identities = null)
+        (int OwnerId, Guid ObjectGuid, string IfcGlobalId)[]? identities = null, byte[][]? additionalSections = null)
     {
         string otherHash = new('c', 40);
         identities ??= [];
@@ -36,6 +36,7 @@ internal static partial class Synthetic
             Db1Section(123, 142, [1], (4, Revision(31, ReferenceSceneHash), 5, 8),
                 (4, Revision(32, otherHash), 5, 8), (4, Revision(33, ReferenceSceneHash), 5, 8)),
             .. identitySections,
+            .. additionalSections ?? [],
         ]));
     }
 

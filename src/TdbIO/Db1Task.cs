@@ -12,4 +12,11 @@ namespace TdbIO;
 /// <param name="MemberIds">The directly assigned object identifiers, including child tasks, in relation order.</param>
 public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? PlannedStart,
     DateTimeOffset? PlannedEnd, DateTimeOffset? ActualStart, DateTimeOffset? ActualEnd, int? ScenarioId,
-    IReadOnlyList<int> MemberIds);
+    IReadOnlyList<int> MemberIds)
+{
+    /// <summary>The saved scenario name when available.</summary>
+    public string? ScenarioName { get; internal init; }
+
+    /// <summary>The saved completion percentage from zero to one hundred, or null when outside the supported range.</summary>
+    public int? CompletionPercentage { get; internal init; }
+}
