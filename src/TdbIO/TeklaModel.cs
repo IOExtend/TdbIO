@@ -24,6 +24,7 @@ public sealed partial class TeklaModel
     private readonly Lazy<IReadOnlyList<Db1PhaseDefinition>> _phaseDefinitions;
     private readonly Lazy<IReadOnlyList<Db1BasePoint>> _basePoints;
     private readonly Lazy<IReadOnlyList<Db1Task>> _tasks;
+    private readonly Lazy<Dictionary<int, Db1Task>> _tasksById;
     private readonly Lazy<IReadOnlyList<Db1TaskDependency>> _taskDependencies;
     private readonly Lazy<IReadOnlyList<Db1TaskWorkType>> _taskWorkTypes;
     private readonly Lazy<IReadOnlyList<Db1ReferenceModel>> _referenceModels;
@@ -58,6 +59,7 @@ public sealed partial class TeklaModel
             activeOnly: true).ToList().AsReadOnly());
         _basePoints = new(() => Internal.Db1BasePointReader.Read(Document.Payload, metadataSections.Value));
         _tasks = new(() => Internal.Db1TaskReader.Read(Document.Payload.Span, metadataSections.Value));
+        _tasksById = new(() => Tasks.ToDictionary(task => task.Id));
         _taskDependencies = new(() => Internal.Db1TaskDependencyReader.Read(metadataSections.Value));
         _taskWorkTypes = new(() => Internal.Db1TaskWorkTypeReader.Read(Document.Payload.Span, metadataSections.Value));
         _referenceModels = new(() => Internal.Db1ReferenceModelReader.Read(metadataSections.Value));

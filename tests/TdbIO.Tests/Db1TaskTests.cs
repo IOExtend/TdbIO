@@ -46,6 +46,8 @@ public sealed class Db1TaskTests
         var model = doc.ReadModel();
         Assert.Equal(tasks.Select(task => task.Id), model.Tasks.Select(task => task.Id));
         Assert.Equal(tasks[0].MemberIds, model.Tasks[0].MemberIds);
+        Assert.Equal([11], model.GetTaskMembers(10).ChildTaskIds);
+        Assert.Equal([61], model.GetTaskMembers(10).AssignedObjectIds);
         Assert.Equal(tasks[0].ScenarioId, model.Tasks[0].ScenarioId);
         Assert.Same(model.Tasks, model.Tasks);
     }
@@ -57,7 +59,7 @@ public sealed class Db1TaskTests
             Db1Section(87, 332, [1], (4, Task(10, "Parent", plannedStart: 9), 1, 8), (4, Task(11, "Child"), 1, 8)),
             Db1Section(16, 60, [1], (4, Link(1, 80, 10, 22), 1, 8), (4, Link(2, 80, 10, 21), 1, 8),
                 (4, Link(3, 80, 10, 22), 1, 8), (4, Link(4, 80, 10, 11), 1, 8),
-                (4, Link(5, 80, 10, 23), 1, 8), (12, Link(6, 80, 10, 24), 1, 8)),
+                (4, Link(5, 80, 10, 23), 1, 8), (12, Link(6, 80, 10, 24), 1, 8), (4, Link(7, 80, 10, 11), 1, 8)),
             Db1Section(39, 24, [1], (4, Assignment(1, 70, 10), 1, 8)),
             Db1Section(49, 120, [1], (4, TaskTextValue(70, "TASK_WORKTYPE", "erect"), 1, 8)),
             Db1Section(38, 24, [1],
@@ -91,6 +93,11 @@ public sealed class Db1TaskTests
         var workTypes = TaskWorkTypeCatalog.Read(catalog);
 
         var model = doc.ReadModel();
+        Assert.Equal([22, 21, 22, 11, 23, 11], model.Tasks[0].MemberIds);
+        Assert.Equal([11], model.GetTaskMembers(10).ChildTaskIds);
+        Assert.Equal([22, 21, 23], model.GetTaskMembers(10).AssignedObjectIds);
+        Assert.Empty(model.GetTaskMembers(99).ChildTaskIds);
+        Assert.Empty(model.GetTaskMembers(99).AssignedObjectIds);
         var actualEnd = DateTimeOffset.FromUnixTimeSeconds(2_200_000_000);
         Assert.Equal([
             new Db1TaskObjectDates(22, null, null, null, actualEnd),

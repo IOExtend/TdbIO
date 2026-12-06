@@ -10,8 +10,8 @@ public static partial class TdbSceneReader
         IReadOnlyList<(int ObjectId, long ElementId)>? linkedElements, bool missingReinforcementCatalog,
         List<SceneDiagnostic> diagnostics)
     {
-        var taskIds = model.Tasks.Select(task => task.Id).ToHashSet();
-        var members = tasks.SelectMany(task => task.MemberIds).Where(id => !taskIds.Contains(id)).ToHashSet();
+        var taskMembers = tasks.ToDictionary(task => task.Id, task => model.GetTaskMembers(task.Id));
+        var members = taskMembers.Values.SelectMany(member => member.AssignedObjectIds).ToHashSet();
         var attachments = TaskAttachments(scene, model, nativeElements, assemblies, linkedElements, members);
         int unresolved = 0;
         int unresolvedReinforcement = 0;
@@ -24,8 +24,8 @@ public static partial class TdbSceneReader
                     ? string.Create(CultureInfo.InvariantCulture, $"Tekla scenario {id}") : "Tekla planning tasks"),
             };
             var byId = group.ToDictionary(task => task.Id);
-            var parentLinks = group.SelectMany(parent => parent.MemberIds.Distinct()
-                .Where(taskIds.Contains).Select(child => (Parent: parent.Id, Child: child))).ToArray();
+            var parentLinks = group.SelectMany(parent => taskMembers[parent.Id].ChildTaskIds
+                .Select(child => (Parent: parent.Id, Child: child))).ToArray();
             var parents = parentLinks.Where(link => link.Parent != link.Child && byId.ContainsKey(link.Child))
                 .GroupBy(link => link.Child).Where(links => links.Count() == 1)
                 .ToDictionary(links => links.Key, links => links.First().Parent);
@@ -54,7 +54,7 @@ public static partial class TdbSceneReader
             {
                 emitted.Add(task.Id);
                 var elementIds = new SortedSet<long>();
-                foreach (int member in task.MemberIds.Distinct().Where(id => !taskIds.Contains(id)))
+                foreach (int member in taskMembers[task.Id].AssignedObjectIds)
                 {
                     if (attachments.TryGetValue(member, out var elements))
                         elementIds.UnionWith(elements);
