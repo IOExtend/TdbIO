@@ -592,6 +592,15 @@ changed. `PlannedWorkAmount` and `ActualWorkAmount` come directly from the
 task row in native units, including finite zero values. Missing, conflicting,
 or non-finite work attributes are returned as null.
 
+The task manager also saves `ActualProductionRate` in work type units per
+hour and `ActualCompletedWorkload` in work type units for task-level
+tracking. `PlannedPartsWorkHours` and `ActualPartsWorkHours` give the
+saved sums of working hours across assigned objects. `PlannedPartsWorkload`
+and `CompletedPartsWorkload` give the saved workload of assigned objects
+with a planned or actual finish, respectively. These quantities use the work
+type's report units. The reader returns the saved values without recalculating
+them from the schedule or from the assigned objects.
+
 `Db1Task.ContractorCode` and `ContractorName` expose the saved contractor
 assignment. Pass the model's `Contractors.xml` stream to
 `TaskContractorCatalog.Read()` and use `FindByCode(task.ContractorCode)` to

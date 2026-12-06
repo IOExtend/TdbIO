@@ -11,6 +11,12 @@ internal sealed class Db1TaskAttributeReader
         WorkQuantity,
         PlannedProductionRate,
         PlannedWorkDuration,
+        ActualProductionRate,
+        ActualCompletedWorkload,
+        PlannedPartsWorkHours,
+        ActualPartsWorkHours,
+        PlannedPartsWorkload,
+        CompletedPartsWorkload,
         ScheduleRowIndex,
     }
 
@@ -60,6 +66,12 @@ internal sealed class Db1TaskAttributeReader
                     1 when name.StartsWith("QUANTITY\0"u8) => Field.WorkQuantity,
                     1 when name.StartsWith("CONSUMPTION_RATE\0"u8) => Field.PlannedProductionRate,
                     1 when name.StartsWith("PLAN_WORK\0"u8) => Field.PlannedWorkDuration,
+                    1 when name.StartsWith("ACT_CONSUMP_RATE\0"u8) => Field.ActualProductionRate,
+                    1 when name.StartsWith("AC_COMP_WORKLOAD\0"u8) => Field.ActualCompletedWorkload,
+                    1 when name.StartsWith("PLAN_P_WORK\0"u8) => Field.PlannedPartsWorkHours,
+                    1 when name.StartsWith("ACT_P_WORK\0"u8) => Field.ActualPartsWorkHours,
+                    1 when name.StartsWith("PLAN_P_WORKLOAD\0"u8) => Field.PlannedPartsWorkload,
+                    1 when name.StartsWith("ACT_P_WORKLOAD\0"u8) => Field.CompletedPartsWorkload,
                     _ => null,
                 };
                 if (field is not { } numberField) continue;
