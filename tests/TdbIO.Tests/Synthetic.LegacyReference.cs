@@ -47,6 +47,16 @@ internal static partial class Synthetic
         => LegacyReferenceRecord(definition, Concat(Le32(materialId), Le32(layerId), Le32(objectId),
             LegacyDoubles(1.25, -7.5, 13, 0, 1, 0, -1, 0, 0, 0, 0, 1), new byte[12]));
 
+    internal static byte[] LegacyReferenceObjectRecord(uint id, string? ifcGlobalId, params uint[] geometryKeys)
+    {
+        byte[] identity = new byte[96];
+        Le32(96).CopyTo(identity, 0);
+        Le32(ifcGlobalId == null ? 1 : 2).CopyTo(identity, 4);
+        if (ifcGlobalId != null) Ascii(ifcGlobalId).CopyTo(identity, 12);
+        return LegacyReferenceRecord(id, Concat(Le32(id), new byte[56], Le32(geometryKeys.Length),
+            Concat(geometryKeys.Select(Le32).ToArray()), identity));
+    }
+
     internal static byte[] LegacyReferenceRecord(uint id, byte[] body) => Concat(Le32(id), Le32(body.Length), body);
 
     private static byte[] LegacyDoubles(params double[] coordinates)

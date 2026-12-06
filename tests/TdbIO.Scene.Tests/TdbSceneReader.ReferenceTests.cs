@@ -85,14 +85,17 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(2, result.Document.Instances.Count);
     }
 
-    [Fact]
-    public void AttachesItsOwnTeklaGuidToEachPlacementOfTheSameIfcObject()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AttachesItsOwnTeklaGuidToEachPlacementOfTheSameIfcObject(bool legacy)
     {
         const string ifcId = "0000000000000000000001";
         Guid firstGuid = new("cf9bd9a6-e0ab-44a7-8d86-a37902e0bd00");
         Guid secondGuid = new("db84100b-7b65-4cf9-84b0-66a2570326d4");
-        string path = CreateInput(host: Synthetic.ReferenceScenePayload(identities:
+        string path = CreateInput(writeCurrent: !legacy, host: Synthetic.ReferenceScenePayload(identities:
             [(11, firstGuid, ifcId), (12, secondGuid, ifcId)]));
+        if (legacy) CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, ifcId, 18));
         var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
 
         Assert.Empty(result.Diagnostics);
@@ -100,6 +103,16 @@ public sealed class TdbSceneReferenceTests : IDisposable
         var copies = result.Document.Elements.Where(element => element.IfcGuid == ifcId).ToArray();
         Assert.Equal(2, copies.Length);
         Assert.All(copies, element => Assert.Equal(ifcId, element.SourceId));
+        if (legacy)
+        {
+            var unmatched = result.Document.Elements.Where(element => element.SourceId == "26").ToArray();
+            Assert.Equal(2, unmatched.Length);
+            Assert.All(unmatched, element =>
+            {
+                Assert.Null(element.IfcGuid);
+                Assert.Empty(TeklaIds(result.Document, element));
+            });
+        }
 
         var firstHost = result.Document.Models.Single(m => m.Key.EndsWith(Synthetic.FirstReferenceGuid.ToString("D"),
             StringComparison.Ordinal));
@@ -126,12 +139,15 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Single(TeklaIds(result.Document, copies.Single(element => element.ModelId != firstHost.Id)));
     }
 
-    [Fact]
-    public void SkipsIdentityWhenTheCacheContainsTwoObjectsWithTheSameIfcGuid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SkipsIdentityWhenTheCacheContainsTwoObjectsWithTheSameIfcGuid(bool legacy)
     {
         const string ifcId = "0000000000000000000001";
-        string path = CreateInput(currentCache: Synthetic.TrimBimScenePayload(duplicateIfcGuids: true),
+        string path = CreateInput(writeCurrent: !legacy, currentCache: Synthetic.TrimBimScenePayload(duplicateIfcGuids: true),
             host: Synthetic.ReferenceScenePayload(identities: [(11, Guid.NewGuid(), ifcId)]));
+        if (legacy) CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, ifcId), Synthetic.LegacyReferenceObjectRecord(26, ifcId));
 
         var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
         var firstHost = result.Document.Models[1];
@@ -157,6 +173,21 @@ public sealed class TdbSceneReferenceTests : IDisposable
 
         static (long ElementId, int GeometryId, Transform3d? Transform) PlacedGeometry(SceneInstance instance) =>
             (instance.ElementId, instance.GeometryId, instance.Transform);
+    }
+
+    [Fact]
+    public void KeepsOlderReferenceGeometryWhenTheObjectTableIsMalformed()
+    {
+        string path = CreateInput(writeCurrent: false);
+        CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "4000000000000000000001"));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        var warning = Assert.Single(result.Diagnostics);
+        Assert.Contains("The older cache object identities could not be read.", warning.Message);
+        Assert.Contains("IFC GlobalId", warning.Message);
+        Assert.Single(result.Document.Geometries);
+        Assert.Equal(4, result.Document.Instances.Count);
+        Assert.DoesNotContain(result.Document.Elements, element => element.IfcGuid != null);
     }
 
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
@@ -257,13 +288,16 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.All(result.Diagnostics, d => Assert.Equal("reference-cache", d.Code));
     }
 
-    [Fact]
-    public void AssignsAReferenceObjectOnlyToItsSavedInsertion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AssignsAReferenceObjectOnlyToItsSavedInsertion(bool legacy)
     {
         const string ifcId = "0000000000000000000001";
-        string path = CreateInput(currentCache: Synthetic.TrimBimLabelPayload(),
+        string path = CreateInput(writeCurrent: !legacy, currentCache: Synthetic.TrimBimLabelPayload(),
             host: Synthetic.ReferenceScenePayload(identities: [(11, Guid.NewGuid(), ifcId), (12, Guid.Empty, ifcId)],
                 additionalSections: TdbSceneReaderTests.ScheduleSections([(201, 301, [102])])));
+        if (legacy) CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, ifcId));
         var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, IncludeTaskSchedule = true });
         var scene = result.Document;
         var task = Assert.Single(Assert.Single(scene.Schedules).Tasks);
@@ -278,6 +312,21 @@ public sealed class TdbSceneReferenceTests : IDisposable
         var nativeOnly = TdbSceneReader.Read(path, new() { IncludeTaskSchedule = true });
         Assert.Empty(Assert.Single(Assert.Single(nativeOnly.Document.Schedules).Tasks).ElementIds);
         Assert.Equal("task-schedule-member", Assert.Single(nativeOnly.Diagnostics).Code);
+    }
+
+    private void CreateLegacyCache(params byte[][] objects)
+    {
+        string cache = Path.Combine(_directory, "RefCacheFolders", $"7_{Synthetic.ReferenceSceneHash}");
+        Directory.CreateDirectory(cache);
+        WriteTable("definitions.tsfodat", Synthetic.LegacyReferenceMeshRecord(18));
+        WriteTable("layers.tsfodat", Synthetic.LegacyReferenceLayerRecord(3, "Outline", 1));
+        WriteTable("materials.tsfodat", Synthetic.LegacyReferenceMaterialRecord(5, [3, 17, 31, 190]));
+        WriteTable("instances.tsfodat", Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25),
+            Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 26));
+        WriteTable("foreignobjects.tsfodat", objects);
+
+        void WriteTable(string filename, params byte[][] records) =>
+            File.WriteAllBytes(Path.Combine(cache, filename), Synthetic.Gzip(Synthetic.Concat(records)));
     }
 
     private string CreateInput(bool writeCurrent = true, byte[]? currentCache = null, byte[]? host = null)

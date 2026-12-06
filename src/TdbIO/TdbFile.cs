@@ -115,6 +115,7 @@ public static class TdbFile
                 TdbFileKind.LegacyReferenceInstances => LegacyReferenceCacheReader.ReadInstances(payload),
                 TdbFileKind.LegacyReferenceDefinitions => LegacyReferenceCacheReader.ReadDefinitions(payload),
                 TdbFileKind.LegacyReferenceTextures => LegacyReferenceCacheReader.ReadTextures(payload),
+                TdbFileKind.LegacyReferenceObjects => LegacyReferenceCacheReader.ReadObjects(payload),
                 _ => throw NotRecognised(),
             };
         }

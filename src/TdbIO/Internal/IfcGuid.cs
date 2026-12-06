@@ -15,6 +15,16 @@ namespace TdbIO.Internal;
 internal static class IfcGuid
 {
     private const string Chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
+    public const int EncodedLength = 22;
+
+    public static bool IsCanonical(ReadOnlySpan<byte> encoded)
+    {
+        if (encoded.Length != EncodedLength || encoded[0] is < (byte)'0' or > (byte)'3') return false;
+        foreach (byte digit in encoded)
+            if (!char.IsAsciiLetterOrDigit((char)digit) && digit is not ((byte)'_' or (byte)'$'))
+                return false;
+        return true;
+    }
 
     /// <summary>Convert a .NET Guid to IFC GlobalId (22 chars).</summary>
     public static string ToIfcGuid(Guid guid)
@@ -34,7 +44,7 @@ internal static class IfcGuid
         for (int i = 0; i < 8; i++) hi = (hi << 8) | u[i];
         for (int i = 8; i < 16; i++) lo = (lo << 8) | u[i];
 
-        var result = new char[22];
+        var result = new char[EncodedLength];
         // Char 0: top 2 bits (padded to 6)
         result[0] = Chars[(int)(hi >> 62) & 0x3F];
         // Chars 1-10: next 60 bits from hi
