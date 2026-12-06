@@ -4,18 +4,14 @@ namespace TdbIO.Internal;
 
 internal static class Db1ReferenceModelReader
 {
-    internal const int TableKey = 55;
-    internal const int ExpectedRowSize = 361;
     internal const int ObjectIdentityTableKey = 75;
     private const int ObjectIdentityRowSize = 140;
     private const int ReferenceObjectRelationType = 48;
     private const int RevisionTableKey = 123;
     private const int RevisionRowSize = 142;
-    private const int RevisionListOffset = 276;
-    private const int CurrentHashOffset = 280;
     private const int HashWidth = 40;
 
-    internal static IReadOnlyList<Db1ReferenceModel> Read(ReadOnlySpan<byte> payload, IReadOnlyList<TableSection> sections)
+    internal static IReadOnlyList<Db1ReferenceModel> Read(IReadOnlyList<TableSection> sections)
     {
         var rows = ReadRows(sections).ToList();
         if (rows.Count == 0) return [];
@@ -28,10 +24,8 @@ internal static class Db1ReferenceModelReader
         var references = new List<Db1ReferenceModel>(rows.Count);
         foreach (var row in rows)
         {
-            var body = row.Body.Span;
-            int id = Bytes.I32(body, 0);
-            long at = row.Offset + 1;
-            string source = Bytes.Text(payload, at + 20, 256, row.TextEncoding, row.Text?.CodePage);
+            var saved = row.AsReferenceModel();
+            int id = saved.Id;
             Guid? objectGuid = null;
             ModelVector3D? location = null;
             CoordsysAxesRow? axes = null;
@@ -47,10 +41,9 @@ internal static class Db1ReferenceModelReader
                     axes = TableRowIndex.FindUnique(directions, coordinates.AttrId)?.AsCoordsysAxes();
                 }
             }
-            references.Add(new Db1ReferenceModel(row, id, objectGuid, source, Bytes.F64(body, 8),
-                ReadBasePointGuid(payload, at + 322), location, axes)
+            references.Add(new Db1ReferenceModel(row, id, objectGuid, saved.SourcePath, saved.Scale, saved.BasePointGuid, location, axes)
             {
-                CurrentRevisionHash = ReadCurrentHash(payload, row),
+                CurrentRevisionHash = saved.CurrentRevisionHash,
                 PhaseNumber = phaseNumber,
             });
         }
@@ -128,11 +121,11 @@ internal static class Db1ReferenceModelReader
         foreach (var model in models)
         {
             var row = model.First();
-            string? currentHash = ReadCurrentHash(payload.Span, row);
+            string? currentHash = ReferenceModelRow.ReadCurrentRevisionHash(row);
             var listed = new List<Db1ReferenceModelRevision>();
             int current = -1;
             int matches = 0;
-            foreach (var (id, offset) in Db1IdListReader.Read(blocks, row, RevisionListOffset, "reference model revision"))
+            foreach (var (id, offset) in Db1IdListReader.Read(blocks, row, ReferenceModelRow.RevisionListOffset, "reference model revision"))
             {
                 if (TableRowIndex.FindUnique(revisions, id) is not { } revision)
                     throw FormatError.At("missing or ambiguous reference model revision", offset);
@@ -178,21 +171,6 @@ internal static class Db1ReferenceModelReader
     }
 
     internal static IEnumerable<TableRow> ReadRows(IReadOnlyList<TableSection> sections) =>
-        sections.Where(section => section.Key == TableKey && section.RowSize == ExpectedRowSize)
+        sections.Where(section => section.Key == ReferenceModelRow.TableKey && section.RowSize == ReferenceModelRow.ExpectedRowSize)
             .SelectMany(section => section.Rows).Where(row => row.IsActive);
-
-    private static string? ReadCurrentHash(ReadOnlySpan<byte> payload, TableRow row)
-    {
-        string text = Bytes.Text(payload, row.Offset + 1 + CurrentHashOffset, HashWidth, row.TextEncoding, row.Text?.CodePage);
-        return text.Length == 0 ? null : text;
-    }
-
-    private static Guid? ReadBasePointGuid(ReadOnlySpan<byte> payload, long offset)
-    {
-        string text = Bytes.Text(payload, offset, 39, Encoding.ASCII);
-        if (text.Length == 0) return null;
-        if (!Guid.TryParseExact(text, "D", out var guid))
-            throw FormatError.At("Invalid reference model base point GUID", offset);
-        return guid == Guid.Empty ? null : guid;
-    }
 }

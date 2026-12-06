@@ -158,6 +158,11 @@ saved identifier, marker and applicable TimeId. An active code 98 event can also
 updated reference-model row in table 55. The owner must be a reference model and the
 dependency ID must be zero. The table 55 trailing TimeId must be later than its creation
 TimeId, and the event's trailing TimeId must be one greater than its saved time.
+`Db1ModificationEvent.ReadUpdatedReferenceModel()` decodes a matched table 55
+row on demand. It gives the stored scale, source path, revision list ID, current
+revision hash and base point GUID from that row. The result describes the
+saved row's state. The method returns null for events with other or unresolved
+time references, including placement events that resolve to table 3.
 For codes 52 and 53, the resolved
 dependency is also the time reference when one of its TimeIds matches. A code 52
 event for a weld can also resolve the trailing TimeId of a table 20 row with an
@@ -844,6 +849,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `NumAttrAttrRow` | 48 | 44 | `Id`, `Type`, `Value` (double), `Name`, `PrivilegeId`. |
 | `StrAttrAttrRow` | 49 | 120 | `Id`, `Type`, `Name`, `Value` (string), `ValueId`, `PrivilegeId`. |
 | `StringPoolRow` | 50 | 45 | `Id`, `NextId`, `HashId`, `RefCount`, `Text`. |
+| `ReferenceModelRow` | 55 | 361 | `Id`, `SourcePath`, `Scale`, `RevisionListId`, `CurrentRevisionHash`, `BasePointGuid`. |
 | `PartNumberingRow` | 94 | 68 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `MultiFPos`, `Prefix`. |
 | `AssemblyNumberingRow` | 95 | 76 | `Id`, `SeriesId`, `StartNumber`, `FPos`, `FamilyFPos`, `QualifierFPos`, `MultiFPos`, `Prefix`. |
 | `ReinforcementNumberingRow` | 96 | 44 | `Id`, `PositionNumber`, `StartNumber`, `Prefix`, and `Field4` (raw). |
