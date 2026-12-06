@@ -329,7 +329,7 @@ internal static class ParametricSectionReader
 
     private readonly record struct SectionOffsets(int Plane, int Depth, double Start, double End, double Height, double Width);
 
-    private static bool ReadPositiveNumber(ReadOnlySpan<char> value, out double number) =>
+    internal static bool ReadPositiveNumber(ReadOnlySpan<char> value, out double number) =>
         double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out number) &&
         double.IsFinite(number) && number > 0;
 }

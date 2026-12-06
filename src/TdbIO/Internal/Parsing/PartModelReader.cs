@@ -129,6 +129,7 @@ internal static class PartModelReader
                 RectangularSection = rectangle ?? sweptRectangle ??
                     ParametricSectionReader.ReadCenteredPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position),
                 TaperedRectangularSection = ParametricSectionReader.ReadTaperedRectangle(obj, pa, paramStr),
+                FlaredFootingGeometry = FlaredFootingReader.Read(obj, pa, paramStr, p.Length, localFrame, startPt, endPt, position),
                 RectangularSectionPlacement = rectangle is { } section
                     ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", obj.Type == 11,
                         position, localFrame, startPt)

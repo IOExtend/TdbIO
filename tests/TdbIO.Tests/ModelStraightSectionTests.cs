@@ -400,9 +400,55 @@ public sealed class ModelStraightSectionTests
         Assert.Equal(resolved ? item.LocalFrame : null, ShapeCatalog.ResolveDepthTwo(item, geometry));
     }
 
+    [Fact]
+    public void ReadsFlaredFootingEndContoursAtTheStoredPlacement()
+    {
+        var model = Open("PCTRI", "800*600*200*150", 30, 0, 0, 0, 25, 0, startOffset: 0, endOffset: 0,
+            frameHeight: 25, storedLength: 1000).ReadModel();
+
+        var footing = Assert.IsType<ModelFlaredFootingGeometry>(Assert.Single(model.Parts).FlaredFootingGeometry);
+        Assert.Equal(new ModelVector3D(1, 0, 0), footing.Axis);
+        Assert.Equal([new(0, -275, -400), new(0, -75, -400), new(0, 325, -250),
+            new(0, 325, 250), new(0, -75, 400), new(0, -275, 400)], footing.StartContour);
+        Assert.Equal(footing.StartContour.Select(point => point with { X = 1000 }), footing.EndContour);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var value = json.RootElement.GetProperty("parts")[0].GetProperty("flaredFootingGeometry");
+        Assert.Equal(6, value.GetProperty("startContour").GetArrayLength());
+        Assert.Equal(1000, value.GetProperty("endContour")[0].GetProperty("x").GetDouble());
+    }
+
+    [Theory]
+    [InlineData("800*600*600*150", 30)]
+    [InlineData("800*600*200*400", 30)]
+    [InlineData("800*600*0*150", 30)]
+    [InlineData("800*600*200*150*10", 30)]
+    [InlineData("800*600*200*150", 10)]
+    public void LeavesUnsupportedFlaredSectionsUnresolved(string parameters, int form)
+    {
+        var part = Assert.Single(Open("PCTRI", parameters, form, 0, 0, 0, 25, 0, startOffset: 0, endOffset: 0,
+            frameHeight: 25, storedLength: 1000).ReadModel().Parts);
+
+        Assert.Null(part.FlaredFootingGeometry);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 25, 1000)]
+    [InlineData(0, 2, 25, 1000)]
+    [InlineData(0, 0, 24, 1000)]
+    [InlineData(0, 0, 25, 999)]
+    public void RequiresFlaredFootingPlacementToAgreeWithTheStoredReferences(int plane, int depth, double originY, double length)
+    {
+        var part = Assert.Single(Open("PCTRI", "800*600*200*150", 30, plane, depth, 0, 25, 0, startOffset: 0, endOffset: 0,
+            frameHeight: originY, storedLength: length).ReadModel().Parts);
+
+        Assert.Null(part.FlaredFootingGeometry);
+    }
+
     private static Db1Document Open(string prefix, string parameters, int form, int plane, int depth, int rotation,
         float heightShift, float depthShift, float startOffset = -25, float endOffset = 12, int type = 2,
-        double? frameHeight = null, int subtype = 0, double frameDepth = 0, double endX = 1000, double endY = 0)
+        double? frameHeight = null, int subtype = 0, double frameDepth = 0, double endX = 1000, double endY = 0,
+        double storedLength = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -412,6 +458,7 @@ public sealed class ModelStraightSectionTests
         Le32(15).CopyTo(part, 0);
         Le32(33).CopyTo(part, 4);
         Le32(52).CopyTo(part, 8);
+        Double(storedLength).CopyTo(part, 56);
         if (frameHeight is double originY)
         {
             Le32(71).CopyTo(part, 12);

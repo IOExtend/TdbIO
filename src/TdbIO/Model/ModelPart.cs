@@ -198,6 +198,9 @@ public sealed class ModelPart : ModelObject
     public ModelAngleProfileGeometry? ResolveAngleProfileGeometry(ProfileCatalogDocument? profileCatalog = null) =>
         Internal.StraightMemberFrameReader.ReadAngleProfile(this, profileCatalog);
 
+    /// <summary>The positioned stock of a supported PCTRI footing, before cuts and fittings.</summary>
+    public ModelFlaredFootingGeometry? FlaredFootingGeometry { get; internal init; }
+
     /// <summary>The dimensions of a supported straight or swept solid rectangular section.</summary>
     public ModelRectangularSection? RectangularSection { get; internal init; }
 

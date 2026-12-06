@@ -1404,6 +1404,13 @@ the K10 origin to agree with the first path point and its saved axes to agree wi
 and bend plane. The scene sweeps the rectangle along the legs and the circular bend and applies
 supported plane cuts to the resulting solid.
 
+`ModelPart.FlaredFootingGeometry` and native JSON `flaredFootingGeometry` expose the axis and ordered end contours
+of a supported straight form-30 PCTRI footing in model millimetres. Its four parameters give the total width,
+total height, distance of the flare start from the wide base, and the inset on each side of the narrow end.
+The contours use the stored K10 frame. The reader confirms its alignment with the K13 references and centered
+K119 placement with a signed plane offset before placing the stock. The scene adapter sweeps the section and
+applies supported operations.
+
 `ModelPart.AngleSection` exposes the nominal height, width and common leg thickness in millimetres
 for supported straight L profiles. `ModelPart.AngleSectionPlacement` gives the signed axial offsets
 at the start and end along X and the outside corner offset along local Y and Z. Native JSON uses
