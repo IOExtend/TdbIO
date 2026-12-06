@@ -64,6 +64,9 @@ internal static partial class Synthetic
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(31), LegacyAttributeText("Author 🟦"),
             new byte[12 * sizeof(uint) + 21], LegacyAttributeText(name), LegacyAttributeText(description), LegacyAttributeText(objectType)));
 
+    internal static byte[] LegacyReferenceObjectMaterialRecord(uint id, uint objectId, string name)
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(33), LegacyAttributeText(name), [0], Le32(-1)));
+
     private static byte[] LegacyAttributeText(string value) => Concat(Le32(value.Length), Encoding.Unicode.GetBytes(value));
 
     internal static byte[] LegacyReferenceRelationRecord(uint id, uint kind, uint parent, uint child)

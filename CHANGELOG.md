@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read saved object material names from older reference caches and show them in scene metadata.
 - Show saved object names, descriptions and object type text from older reference caches.
 - Restore the saved object hierarchy and group memberships when exporting references from older caches.
 - Read saved IFC GlobalIds from older reference caches and link each insertion to its own Tekla object identities.

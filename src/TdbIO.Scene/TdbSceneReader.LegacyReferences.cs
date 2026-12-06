@@ -37,8 +37,8 @@ public static partial class TdbSceneReader
             "legacy-reference-identity", "object identities")?.Objects.ToDictionary(item => item.Id, item => item.IfcGlobalId) ?? [];
         var savedRelations = ReadOptional<LegacyReferenceHierarchyDocument>("hierarchy.tsfodat",
             "legacy-reference-hierarchy", "object relationships")?.Relations ?? [];
-        var labels = ReadOptional<LegacyReferenceAttributesDocument>("attributes.tsfodat",
-            "legacy-reference-labels", "object labels")?.Labels;
+        var attributes = ReadOptional<LegacyReferenceAttributesDocument>("attributes.tsfodat",
+            "legacy-reference-attributes", "object attributes");
         var instancesByObject = instances.ToLookup(instance => instance.ObjectId);
         var usableRelations = new List<LegacyReferenceRelation>();
         int invalidRelations = 0;
@@ -75,7 +75,7 @@ public static partial class TdbSceneReader
             uint objectKey = objectKeys[index];
             string id = objectKey.ToString(CultureInfo.InvariantCulture);
             identities.TryGetValue(objectKey, out string? ifcGlobalId);
-            var label = labels?.GetValueOrDefault(objectKey) ?? default;
+            var label = attributes?.Labels.GetValueOrDefault(objectKey) ?? default;
             var element = new SceneElement
             {
                 Id = ElementId(index), ModelId = 1, ParentId = parents[index] < 0 ? 1 : ElementId(parents[index]),
@@ -100,7 +100,8 @@ public static partial class TdbSceneReader
                 }
                 element.PropertySetIds.Add(propertySetId);
             }
-            TrimBimSceneReader.AddObjectMetadata(source, element, label.Description, label.ObjectType);
+            TrimBimSceneReader.AddObjectMetadata(source, element, label.Description, label.ObjectType,
+                attributes?.MaterialNames.GetValueOrDefault(objectKey));
             source.Elements.Add(element);
         }
         TrimBimSceneReader.AddGroupMemberships(source, groupMembers);

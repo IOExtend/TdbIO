@@ -263,8 +263,10 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(2, result.Document.Elements.Count(element => element.IfcGuid == "0000000000000000000025"));
     }
 
-    [Fact]
-    public void UsesSavedObjectLabelsAndGroupNamesInBothPlacementsOfAnOlderCache()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UsesSavedObjectLabelsAndMaterialsInBothPlacementsOfAnOlderCache(bool generateGeometry)
     {
         const string ifcId = "0000000000000000000025";
         string path = CreateInput(writeCurrent: false);
@@ -272,9 +274,11 @@ public sealed class TdbSceneReferenceTests : IDisposable
             Synthetic.LegacyReferenceObjectRecord(29, "0000000000000000000029"));
         WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRelationRecord(1, 6, 29, 25));
         WriteLegacyAttributes(cache, Synthetic.LegacyReferenceLabelRecord(1, 25, "Стойка", "Входной узел", "Column type"),
-            Synthetic.LegacyReferenceNameRecord(2, 29, "Контур 🟦"));
+            Synthetic.LegacyReferenceNameRecord(2, 29, "Контур 🟦"),
+            Synthetic.LegacyReferenceObjectMaterialRecord(3, 25, "Сталь"),
+            Synthetic.LegacyReferenceObjectMaterialRecord(4, 26, "Бетон"));
 
-        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = generateGeometry });
         Assert.Empty(result.Diagnostics);
         var scene = result.Document;
         var parts = scene.Elements.Where(element => element.IfcGuid == ifcId).ToArray();
@@ -287,20 +291,28 @@ public sealed class TdbSceneReferenceTests : IDisposable
             Assert.Equal("Входной узел", Assert.Single(properties, item => item.Name == "Description").Value.Text);
             Assert.Equal("Column type", Assert.Single(properties, item => item.Name == "Object type").Value.Text);
             Assert.Equal("Контур 🟦", Assert.Single(properties, item => item.Name == "Group").Value.Text);
+            Assert.Equal("Сталь", Assert.Single(properties, item => item.Key == "trimbim:object:material").Value.Text);
         });
         Assert.Equal(2, scene.Elements.Count(element => element.Kind == SceneNodeKind.Group && element.Name == "Контур 🟦"));
-        Assert.Equal(2, scene.Elements.Count(element => element.Name == "Object 26"));
+        var fallbackObjects = scene.Elements.Where(element => element.Name == "Object 26").ToArray();
+        Assert.Equal(2, fallbackObjects.Length);
+        Assert.All(fallbackObjects, element => Assert.Contains(scene.PropertySets, set =>
+            element.PropertySetIds.Contains(set.Id) && set.Properties.Any(property =>
+                property.Key == "trimbim:object:material" && property.Value.Text == "Бетон")));
+        Assert.Equal(generateGeometry ? 4 : 0, scene.Instances.Count);
+        Assert.All(scene.Instances, instance => Assert.Equal(new RgbaColor(3, 17, 31, 190), instance.Color));
+        Assert.Empty(scene.Materials);
     }
 
     [Fact]
-    public void KeepsOlderReferenceGeometryWhenTheLabelTableIsMalformed()
+    public void KeepsOlderReferenceGeometryWhenTheAttributeTableIsMalformed()
     {
         string path = CreateInput(writeCurrent: false);
         string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
         WriteLegacyAttributes(cache, Synthetic.LegacyReferenceRecord(1,
             Synthetic.Concat(Synthetic.Le32(25), Synthetic.Le32(31), Synthetic.Le32(1000))));
         var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
-        Assert.Contains("The older cache object labels could not be read.", Assert.Single(result.Diagnostics).Message);
+        Assert.Contains("The older cache object attributes could not be read.", Assert.Single(result.Diagnostics).Message);
         Assert.Equal(4, result.Document.Instances.Count);
         Assert.Equal(2, result.Document.Elements.Count(element => element.Name == "Object 25"));
     }
