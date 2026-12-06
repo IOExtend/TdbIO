@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text;
 
 namespace TdbIO.Internal;
@@ -97,6 +98,7 @@ internal static partial class LegacyReferenceCacheReader
     public static LegacyReferenceObjectsDocument ReadObjects(byte[] data)
     {
         var objects = new List<LegacyReferenceObject>();
+        var orientedBounds = new Dictionary<uint, LegacyReferenceOrientedBounds>();
         var ids = new HashSet<uint>();
         foreach (var (id, body, size) in ReadRecords(data))
         {
@@ -111,6 +113,8 @@ internal static partial class LegacyReferenceCacheReader
             string? ifcGlobalId = ReadObjectIfcGlobalId(data, identityOffset, end);
             string? ifcTypeName = ifcGlobalId != null && Bytes.U32(data, body + 52) == 2
                 ? ReadIfcTypeName(Bytes.U32(data, body + 56)) : null;
+            if (ReadObjectOrientedBounds(data, identityOffset, end) is { } bounds)
+                orientedBounds.Add(id, bounds);
             objects.Add(new LegacyReferenceObject(id, ifcGlobalId)
             {
                 IfcTypeName = ifcTypeName,
@@ -118,7 +122,8 @@ internal static partial class LegacyReferenceCacheReader
                 StoreyElevation = ifcTypeName == "IFCBUILDINGSTOREY" ? ReadStoreyElevation(data, identityOffset, end) : null,
             });
         }
-        return new LegacyReferenceObjectsDocument(objects.AsReadOnly());
+        return new LegacyReferenceObjectsDocument(objects.AsReadOnly(),
+            new ReadOnlyDictionary<uint, LegacyReferenceOrientedBounds>(orientedBounds));
     }
 
     public static LegacyReferenceHierarchyDocument ReadHierarchy(byte[] data)
@@ -161,6 +166,46 @@ internal static partial class LegacyReferenceCacheReader
         var axisZ = ReadVector(data, placement + 56);
         return origin == default && axisX == new ModelVector3D(1, 0, 0) && axisZ == new ModelVector3D(0, 0, 1)
             ? null : origin.Z;
+    }
+
+    private static LegacyReferenceOrientedBounds? ReadObjectOrientedBounds(byte[] data, int identity, int end)
+    {
+        const int frameAndBoundsSize = 124;
+        const int shortBlockSize = 132;
+        const int longBlockSize = 256;
+        int size = end - identity - IfcIdentitySize;
+        if (size is not (shortBlockSize or longBlockSize) || Bytes.U32(data, identity) != IfcIdentitySize ||
+            Bytes.U32(data, identity + 4) is not (1 or 2))
+            return null;
+        int block = identity + IfcIdentitySize;
+        if (size == shortBlockSize ? Bytes.U32(data, block + 4) != 0 :
+            Bytes.U32(data, block + 4) != 124 || Bytes.U32(data, block + 8) != 2)
+            return null;
+
+        // Both layouts end with the same frame, interleaved limits and a trailing row value.
+        int offset = end - frameAndBoundsSize;
+        var origin = Vector(offset);
+        var axisX = Vector(offset + 24);
+        var axisZ = Vector(offset + 48);
+        int limits = offset + 72;
+        var minimum = new ModelVector3D(Bytes.F64(data, limits), Bytes.F64(data, limits + 16), Bytes.F64(data, limits + 32));
+        var maximum = new ModelVector3D(Bytes.F64(data, limits + 8), Bytes.F64(data, limits + 24), Bytes.F64(data, limits + 40));
+        if (minimum == default && maximum == default)
+            return null;
+
+        var bounds = new LegacyReferenceOrientedBounds(origin, axisX, axisZ, minimum, maximum);
+        var dimensions = bounds.Size;
+        const double directionTolerance = 1e-6;
+        // Malformed optional bounds must leave the foreign object and its geometry available.
+        if (!IsFinite(origin) || !IsFinite(dimensions) || dimensions.X < 0 || dimensions.Y < 0 || dimensions.Z < 0 ||
+            !IsUnit(axisX) || !IsUnit(axisZ) || Math.Abs(axisX.Dot(axisZ)) > directionTolerance)
+            return null;
+        return bounds;
+
+        ModelVector3D Vector(int at) => new(Bytes.F64(data, at), Bytes.F64(data, at + 8), Bytes.F64(data, at + 16));
+        static bool IsFinite(ModelVector3D vector) =>
+            double.IsFinite(vector.X) && double.IsFinite(vector.Y) && double.IsFinite(vector.Z);
+        static bool IsUnit(ModelVector3D vector) => IsFinite(vector) && Math.Abs(vector.Dot(vector) - 1) <= directionTolerance;
     }
 
     private static string? ReadIfcTypeName(uint code) => code switch

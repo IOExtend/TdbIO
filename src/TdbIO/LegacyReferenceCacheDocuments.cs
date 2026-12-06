@@ -35,11 +35,19 @@ public sealed class LegacyReferenceInstancesDocument : TdbDocument
 /// <summary>The saved foreign objects of an older reference cache, in file order.</summary>
 public sealed class LegacyReferenceObjectsDocument : TdbDocument
 {
-    internal LegacyReferenceObjectsDocument(IReadOnlyList<LegacyReferenceObject> objects)
-        : base(TdbFileKind.LegacyReferenceObjects, []) => Objects = objects;
+    internal LegacyReferenceObjectsDocument(IReadOnlyList<LegacyReferenceObject> objects,
+        IReadOnlyDictionary<uint, LegacyReferenceOrientedBounds> orientedBounds)
+        : base(TdbFileKind.LegacyReferenceObjects, [])
+    {
+        Objects = objects;
+        OrientedBounds = orientedBounds;
+    }
 
     /// <summary>The object records, identified by their saved keys.</summary>
     public IReadOnlyList<LegacyReferenceObject> Objects { get; }
+
+    /// <summary>Valid nonempty saved oriented bounds, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceOrientedBounds> OrientedBounds { get; }
 }
 
 /// <summary>The saved relationships between foreign objects in an older reference cache, in file order.</summary>
@@ -304,6 +312,22 @@ public readonly record struct LegacyReferenceObject(uint Id, string? IfcGlobalId
 
     /// <summary>The saved storey origin's elevation in metres, when a distinct placement is available.</summary>
     public double? StoreyElevation { get; init; }
+}
+
+/// <summary>A saved oriented bounding box of a foreign object in an older reference cache.</summary>
+/// <param name="Origin">The box frame origin in reference cache coordinates, in metres.</param>
+/// <param name="AxisX">The saved X direction in reference cache coordinates.</param>
+/// <param name="AxisZ">The saved Z direction in reference cache coordinates.</param>
+/// <param name="Minimum">The lower values along the three local axes, in metres.</param>
+/// <param name="Maximum">The upper values along the three local axes, in metres.</param>
+public readonly record struct LegacyReferenceOrientedBounds(ModelVector3D Origin, ModelVector3D AxisX,
+    ModelVector3D AxisZ, ModelVector3D Minimum, ModelVector3D Maximum)
+{
+    /// <summary>The local Y direction in reference cache coordinates, computed as X crossed with Z.</summary>
+    public ModelVector3D AxisY => AxisX.Cross(AxisZ);
+
+    /// <summary>The dimensions along the three local axes, in metres.</summary>
+    public ModelVector3D Size => new(Maximum.X - Minimum.X, Maximum.Y - Minimum.Y, Maximum.Z - Minimum.Z);
 }
 
 /// <summary>A named layer in an older reference cache.</summary>

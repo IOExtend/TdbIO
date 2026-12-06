@@ -57,6 +57,17 @@ internal static partial class Synthetic
             Concat(geometryKeys.Select(Le32).ToArray()), identity));
     }
 
+    internal static byte[] LegacyReferenceOrientedBoundsRecord(uint id, string? ifcGlobalId,
+        LegacyReferenceOrientedBounds bounds, bool extended = false)
+    {
+        byte[] foreign = LegacyReferenceObjectRecord(id, ifcGlobalId, 7, 9);
+        byte[] prefix = extended ? Concat(Le32(0), Le32(124), Le32(2), new byte[120]) : new byte[8];
+        var (origin, axisX, axisZ, min, max) = bounds;
+        return LegacyReferenceRecord(id, Concat(foreign[8..], prefix,
+            LegacyDoubles(origin.X, origin.Y, origin.Z, axisX.X, axisX.Y, axisX.Z, axisZ.X, axisZ.Y, axisZ.Z,
+                min.X, max.X, min.Y, max.Y, min.Z, max.Z), Le32(5)));
+    }
+
     internal static byte[] LegacyReferenceNameRecord(uint id, uint objectId, string name)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(29), LegacyAttributeText(name), new byte[96]));
 

@@ -163,6 +163,8 @@ public static partial class TdbSceneReader
             AddLegacyPortRelations(source, objectIndices, hierarchy.ReadPortRelations(foreignObjects));
         if (attributes != null)
             TrimBimSceneReader.AddCoordinateReferences(source, attributes.CoordinateReferences.Select(entry => entry.Reference));
+        if (foreignObjects != null)
+            AddLegacyOrientedBounds(source, objectIndices, foreignObjects.OrientedBounds);
 
         var gridAttributes = includeGridAxes && attributes is { GridAxes.Count: > 0 } ? attributes : null;
         var definitions = generateGeometry ? Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat")
