@@ -39,16 +39,22 @@ internal static class PolygonCapTriangulation
             }
             if (!AppendTessellatedTriangles(triangles, AddTriangle)) return null;
         }
-        else if (rings.Count == 1 && !useDelaunay)
+        else if ((rings.Count == 1 && !useDelaunay) ||
+                 (rings.Count > 1 && !allowSharedVertices && rings.All(ring => TwiceArea(ring) > 0)))
         {
-            // Use bounded ear clipping for a simple ring, including nearly collinear grid edges.
-            Path64 ring = rings[0];
-            var points = ring.Select(p => new Vector3d(p.X, p.Y, 0)).ToArray();
-            if (PlateBoundaryTriangulation.Triangulate(points, Vector3d.UnitZ, out int winding) is not { } cap ||
-                winding != 1)
+            // A cut can expose separate surfaces on the same plane. Keep their contours independent.
+            if (rings.Count > 1 && !HaveSeparateInteriors(rings))
                 return null;
-            for (int i = 0; i < cap.Length; i += 3)
-                if (!AddTriangle(ring[cap[i]], ring[cap[i + 1]], ring[cap[i + 2]])) return null;
+
+            foreach (Path64 ring in rings)
+            {
+                var points = ring.Select(p => new Vector3d(p.X, p.Y, 0)).ToArray();
+                if (PlateBoundaryTriangulation.Triangulate(points, Vector3d.UnitZ, out int winding) is not { } cap ||
+                    winding != 1)
+                    return null;
+                for (int i = 0; i < cap.Length; i += 3)
+                    if (!AddTriangle(ring[cap[i]], ring[cap[i + 1]], ring[cap[i + 2]])) return null;
+            }
         }
         else
         {
@@ -82,6 +88,28 @@ internal static class PolygonCapTriangulation
             indices.AddRange([a, b, c]);
             return true;
         }
+    }
+
+    private static bool HaveSeparateInteriors(Paths64 rings)
+    {
+        var clipper = new Clipper64 { PreserveCollinear = true };
+        clipper.AddSubject(rings);
+        var union = new Paths64();
+        if (!clipper.Execute(ClipType.Union, FillRule.NonZero, union) || union.Count != rings.Count)
+            return false;
+
+        // A union with the same directed boundary cannot hide an overlap or an enclosed contour.
+        // Compare directed edges so the order of paths and their first vertices are irrelevant.
+        var next = new Dictionary<Point64, Point64>();
+        foreach (var ring in rings)
+            for (int i = 0; i < ring.Count; i++)
+                next.Add(ring[i], ring[(i + 1) % ring.Count]);
+
+        foreach (var ring in union)
+            for (int i = 0; i < ring.Count; i++)
+                if (!next.Remove(ring[i], out Point64 end) || end != ring[(i + 1) % ring.Count])
+                    return false;
+        return next.Count == 0;
     }
 
     internal static bool AppendTessellatedTriangles(IReadOnlyList<(Point64 A, Point64 B, Point64 C)> triangles,

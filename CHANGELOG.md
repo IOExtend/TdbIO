@@ -21,6 +21,7 @@ API between minor releases.
 
 ### Fixed
 
+- Triangulate separate cut cap surfaces independently so their contours do not stall scene export.
 - Read rounded polybeam paths when the stored corner repeats the radius in both parameters.
 - Preserve planar round bolt openings when nearby holes have already changed the face triangulation.
 - Recover confirmed planar bolt openings when a prior solid cut has rounded the surrounding face vertices.
