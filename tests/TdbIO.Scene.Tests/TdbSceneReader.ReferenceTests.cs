@@ -729,6 +729,45 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(25u, false, false, true)]
+    [InlineData(26u, false, false, false)]
+    [InlineData(25u, true, false, false)]
+    [InlineData(25u, false, true, false)]
+    public void RepairsIncompleteLegacyMeshesOnlyFromMatchingZKitTriangles(
+        uint drawableOwner, bool displaced, bool degenerate, bool expectedRepair)
+    {
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
+        WriteTable("definitions.tsfodat", Synthetic.LegacyReferenceCrossedContourMesh(18));
+        WriteTable("instances.tsfodat", Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true };
+        var original = TdbSceneReader.Read(path, options);
+        Assert.Equal(new[] { 4, 5, 6 }, Assert.Single(original.Document.Geometries).Indices);
+        Assert.Contains(original.Diagnostics, item => item.Message.Contains("1 faces", StringComparison.Ordinal));
+
+        WriteTable("objects.tsfodat", Synthetic.LegacyReferenceDrawableRecord(1, 5, 3, drawableOwner));
+        WriteTable("zkit.tsfodat", Synthetic.LegacyReferenceZKitCrossedContourRecord(1, displaced, degenerate));
+        var result = TdbSceneReader.Read(path, options);
+        var before = Assert.Single(original.Document.Geometries);
+        var after = Assert.Single(result.Document.Geometries);
+        Assert.Equal(before.Vertices, after.Vertices);
+        Assert.Equal(original.Document.Instances.Select(instance => (instance.ElementId, instance.Transform, instance.Color)),
+            result.Document.Instances.Select(instance => (instance.ElementId, instance.Transform, instance.Color)));
+        if (expectedRepair)
+        {
+            Assert.Equal(new[] { 4, 5, 6, 0, 3, 2, 3, 1, 2 }, after.Indices);
+            Assert.Empty(result.Diagnostics);
+        }
+        else
+        {
+            Assert.Equal(before.Indices, after.Indices);
+            Assert.Equal(original.Diagnostics.Select(item => item.Message), result.Diagnostics.Select(item => item.Message));
+        }
+
+        void WriteTable(string file, byte[] record) => File.WriteAllBytes(Path.Combine(cache, file), Synthetic.Gzip(record));
+    }
+
+    [Theory]
     [InlineData("definitions.tsfodat")]
     [InlineData("instances.tsfodat")]
     public void UsesPlacedZKitMeshesAndCurvesWhenTheLegacyGeometryPairIsIncomplete(string missingTable)
