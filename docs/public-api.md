@@ -561,6 +561,11 @@ and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
 The task also exposes the saved scenario name and completion percentage.
+Its `Description` and `Url` resolve the saved table 50 string references.
+An empty stored string is preserved and an unresolved initial identifier returns
+null. A damaged referenced chain raises `InvalidDataException`.
+`IsCritical` and `IsLocal` reflect the stored 0 or 1 flags, with null for
+unsupported flag values.
 
 `Db1Document.ReadTaskDependencies()` and `TeklaModel.TaskDependencies` read
 active dependencies from the 36-byte layout of table 88. They expose both
