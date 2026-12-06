@@ -73,6 +73,9 @@ exporter and its public entry points live in `src/TdbIO/Compatibility/Ifc`.
 The regular package carries those entry points in the same assembly and
 namespaces. Keep new native operations with the reader or the model.
 The unit declared in an IFC file belongs to the IFC exporter.
+`Internal/Container` handles bounded input, gzip, file signatures and headers, and the
+physical layout of DB1 and DBV@ sections. It reads the DB1 id map and transaction index
+and exposes the stored table rows without assembling model objects.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
