@@ -661,6 +661,14 @@ Pass the model's `Worktypes.xml` stream to `TaskWorkTypeCatalog.Read()` and use
 and hours, and the linked date attributes. The catalog's quantity per hour is the
 configured rate. A missing catalog entry leaves the saved code available.
 
+Pass the model's `WorkTypeProperties.xml` stream to
+`TaskWorkTypePropertyCatalog.Read()` and call `FindByName(workType.ReportProperty)`
+to retrieve the display label, unit label, property type and visibility.
+The lookup checks exact display and report names in saved order. Calculation
+entries expose the saved expression as text. Repeated entries remain in
+`Properties` in file order.
+
+
 The task also exposes its saved `WorkTypeName`, `WorkQuantity`,
 `PlannedProductionRate`, and `PlannedWorkDuration` from the task manager's
 attributes. These values remain available when the catalog is missing or has
