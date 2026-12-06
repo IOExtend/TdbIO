@@ -55,6 +55,24 @@ public readonly record struct ModelViewVisibility(ModelViewObjectTypes ModelObje
         ModelViewObjectTypes.BoltHoles | ModelViewObjectTypes.ReferenceObjects | ModelViewObjectTypes.ConstructionLines |
         ModelViewObjectTypes.ConstructionPlanes | ModelViewObjectTypes.Reinforcement | ModelViewObjectTypes.Loads |
         ModelViewObjectTypes.SurfaceTreatments | ModelViewObjectTypes.PourBreaks;
+    private static readonly ModelViewObjectTypes ComponentMask = DecodeComponents(uint.MaxValue);
+
+    /// <summary>Checks whether the saved type switches show all requested display types for an object.</summary>
+    /// <param name="objectTypes">The display types to check, such as bolts or their holes.</param>
+    /// <param name="model">The model that resolves saved component ownership.</param>
+    /// <param name="objectId">The native object identifier.</param>
+    /// <remarks>This check does not apply a view filter, work area or object representation.</remarks>
+    public bool IsVisible(ModelViewObjectTypes objectTypes, TeklaModel model, int objectId)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var generalTypes = objectTypes & ~ComponentMask;
+        if ((ModelObjects & generalTypes) != generalTypes) return false;
+
+        var componentTypes = objectTypes & ComponentMask;
+        if ((InsideComponents & componentTypes) == componentTypes) return true;
+        return ((ModelObjects | InsideComponents) & componentTypes) == componentTypes &&
+            model.FindOwningComponent(objectId) is null;
+    }
 
     internal static ModelViewVisibility Decode(ReadOnlySpan<byte> body)
     {
@@ -62,19 +80,20 @@ public readonly record struct ModelViewVisibility(ModelViewObjectTypes ModelObje
         if ((body[604] & 0x03) == 0x03)
             model |= ModelViewObjectTypes.Building;
 
-        uint componentBits = Bytes.U32(body, 608);
-        var components = ComponentFlag(componentBits, 1U << 7, ModelViewObjectTypes.Points) |
-            ComponentFlag(componentBits, 1U << 8, ModelViewObjectTypes.Parts) |
-            ComponentFlag(componentBits, 1U << 9, ModelViewObjectTypes.Components) |
-            ComponentFlag(componentBits, 1U << 10, ModelViewObjectTypes.Bolts) |
-            ComponentFlag(componentBits, 1U << 11, ModelViewObjectTypes.Cuts) |
-            ComponentFlag(componentBits, 1U << 12, ModelViewObjectTypes.Welds) |
-            ComponentFlag(componentBits, 1U << 13, ModelViewObjectTypes.Fittings) |
-            ComponentFlag(componentBits, 1U << 18, ModelViewObjectTypes.BoltHoles) |
-            ComponentFlag(componentBits, 1U << 25, ModelViewObjectTypes.ConstructionPlanes) |
-            ComponentFlag(componentBits, 1U << 26, ModelViewObjectTypes.Reinforcement);
-        return new ModelViewVisibility(model, components);
+        return new ModelViewVisibility(model, DecodeComponents(Bytes.U32(body, 608)));
     }
+
+    private static ModelViewObjectTypes DecodeComponents(uint componentBits) =>
+        ComponentFlag(componentBits, 1U << 7, ModelViewObjectTypes.Points) |
+        ComponentFlag(componentBits, 1U << 8, ModelViewObjectTypes.Parts) |
+        ComponentFlag(componentBits, 1U << 9, ModelViewObjectTypes.Components) |
+        ComponentFlag(componentBits, 1U << 10, ModelViewObjectTypes.Bolts) |
+        ComponentFlag(componentBits, 1U << 11, ModelViewObjectTypes.Cuts) |
+        ComponentFlag(componentBits, 1U << 12, ModelViewObjectTypes.Welds) |
+        ComponentFlag(componentBits, 1U << 13, ModelViewObjectTypes.Fittings) |
+        ComponentFlag(componentBits, 1U << 18, ModelViewObjectTypes.BoltHoles) |
+        ComponentFlag(componentBits, 1U << 25, ModelViewObjectTypes.ConstructionPlanes) |
+        ComponentFlag(componentBits, 1U << 26, ModelViewObjectTypes.Reinforcement);
 
     private static ModelViewObjectTypes ComponentFlag(uint flags, uint mask, ModelViewObjectTypes type) =>
         (flags & mask) == 0 ? ModelViewObjectTypes.None : type;

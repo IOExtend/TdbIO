@@ -119,6 +119,14 @@ and representation. The saved pour view mode remains unresolved. In a controlled
 the `PoursVisible` API setting returned to false after saving with pour management enabled, while
 the separate pour-break setting persisted.
 
+`ModelViewVisibility.IsVisible(types, model, objectId)` evaluates the saved
+type switches using the model's resolved component ownership. Display types
+with separate component switches use those switches inside a component.
+Outside a resolved component, either switch enables the type. Types with
+only a general switch use it throughout the view. All requested types
+must be enabled. Consumers select the display type to check, such as
+`Bolts` for fasteners or `BoltHoles` for their openings.
+
 `Db1Document.ReadNumberingReferences()` returns the saved table 105 rows in file order,
 including superseded associations. Each result exposes the original `TableRow` (marker,
 offset and both TimeIds), the decoded association, and the referenced active entry if its
