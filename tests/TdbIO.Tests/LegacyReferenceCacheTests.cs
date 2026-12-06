@@ -35,7 +35,7 @@ public sealed class LegacyReferenceCacheTests
         byte[] image = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
         using var definitions = new MemoryStream(Gzip(Concat(
             LegacyReferenceMeshRecord(18, type: 4), LegacyReferenceMeshRecord(90, type: 5),
-            LegacyReferenceRecord(8, Concat(Le32(3), Le32(0))))));
+            LegacyReferenceRecord(8, Concat(Le32(99), Le32(0))))));
         using var textures = new MemoryStream(Gzip(LegacyReferenceImageRecord(11, image)));
         using var materials = new MemoryStream(Gzip(LegacyReferenceMaterialRecord(4, [1, 2, 3, 4], texture: 11)));
 
@@ -56,6 +56,33 @@ public sealed class LegacyReferenceCacheTests
         var texture = Assert.Single(Assert.IsType<LegacyReferenceTexturesDocument>(TdbFile.Open(textures, "textures.tsfodat")).Textures);
         Assert.Equal(texture.Id, material.TextureId);
         Assert.Equal(image, texture.ImageBytes.ToArray());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.0028575)]
+    public void RetainsSavedDoublePrecisionCurvesAndTheEnvelope(double? envelope)
+    {
+        using var file = new MemoryStream(Gzip(LegacyReferenceCurvesRecord(25, envelope)));
+        var definitions = Assert.IsType<LegacyReferenceDefinitionsDocument>(TdbFile.Open(file, "definitions.tsfodat"));
+        var set = Assert.Single(definitions.CurveSets);
+        Assert.Equal(25u, set.Id);
+        Assert.Equal(envelope, set.EnvelopeRadius);
+        Assert.Equal(new ModelVector3D(1.234567890123, 0, 0), set.Segments[0].End);
+        Assert.Equal(set.Segments[1].Start, set.Segments[1].End);
+        var arc = Assert.Single(set.Arcs);
+        Assert.Equal(2.34567890123, arc.Radius);
+        Assert.Equal(-Math.PI / 2, arc.SweepRadians);
+        Assert.Equal(new ModelVector3D(0, 0, 1), arc.Normal);
+        Assert.Equal(0, definitions.UnsupportedDefinitionCount);
+    }
+
+    [Fact]
+    public void RejectsAnInvalidLegacyArcLength()
+    {
+        using var file = new MemoryStream(Gzip(LegacyReferenceCurvesRecord(25, arcSize: 80)));
+        var error = Assert.Throws<InvalidDataException>(() => TdbFile.Open(file, "definitions.tsfodat"));
+        Assert.Contains("Invalid reference circular arc length", error.Message);
     }
 
     [Theory]

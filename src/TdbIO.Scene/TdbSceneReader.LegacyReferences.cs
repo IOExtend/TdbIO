@@ -71,7 +71,7 @@ public static partial class TdbSceneReader
                 .ToDictionary(material => material.Id);
             var textures = new Dictionary<uint, int?>();
             var textureTable = new Lazy<Dictionary<uint, LegacyReferenceTexture>>(ReadTextureTable);
-            var geometries = new Dictionary<uint, int>();
+            var geometries = new Dictionary<uint, (int? Mesh, int? Lines, int? Points)>();
             int skippedFaces = 0;
             foreach (var mesh in definitions.Meshes)
             {
@@ -82,17 +82,24 @@ public static partial class TdbSceneReader
                 skippedFaces += skipped;
                 if (indices.Count == 0) continue;
                 int id = source.Geometries.Count + 1;
-                geometries.Add(mesh.Id, id);
+                geometries.Add(mesh.Id, (id, null, null));
                 source.Geometries.Add(new SceneGeometry
                 {
                     Id = id, Topology = SceneTopology.Triangles, Vertices = vertices, Indices = indices, Normals = normals,
                     UVs = mesh.TextureCoordinates?.Select(uv => new Vector2d(uv.U, uv.V)).ToArray(),
                 });
             }
+            foreach (var curves in definitions.CurveSets)
+            {
+                if (curves.EnvelopeRadius != null) continue;
+                var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection, arc.Radius, arc.SweepRadians));
+                var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1);
+                if (lines != null || points != null) geometries.Add(curves.Id, (null, lines, points));
+            }
             int skippedInstances = 0;
             foreach (var instance in instances)
             {
-                if (!geometries.TryGetValue(instance.DefinitionId, out int geometry))
+                if (!geometries.TryGetValue(instance.DefinitionId, out var geometry))
                 {
                     skippedInstances++;
                     continue;
@@ -102,18 +109,23 @@ public static partial class TdbSceneReader
                 var rgba = material.Color;
                 var transform = new Transform3d(ToSceneVector(instance.AxisX), ToSceneVector(instance.AxisY),
                     ToSceneVector(instance.AxisZ), ToSceneVector(instance.Origin));
-                source.Instances.Add(new SceneInstance
+                if (geometry.Mesh is int mesh)
+                    AddInstance(mesh, material.TextureId is uint texture ? AddLegacyTexture(texture) : null);
+                if (geometry.Lines is int lines) AddInstance(lines, null);
+                if (geometry.Points is int points) AddInstance(points, null);
+
+                void AddInstance(int id, int? materialId) => source.Instances.Add(new SceneInstance
                 {
-                    ElementId = objectIds[instance.ObjectId], GeometryId = geometry,
+                    ElementId = objectIds[instance.ObjectId], GeometryId = id,
                     Color = new RgbaColor(rgba.Red, rgba.Green, rgba.Blue, rgba.Alpha),
                     Transform = transform == Transform3d.Identity ? null : transform,
-                    MaterialId = material.TextureId is uint texture ? AddLegacyTexture(texture) : null,
+                    MaterialId = materialId,
                 });
             }
             if (skippedInstances > 0 || skippedFaces > 0)
                 diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-incomplete",
                     string.Create(CultureInfo.InvariantCulture,
-                        $"The older cache omitted {skippedInstances} instances with no supported mesh and {skippedFaces} faces that could not be triangulated.")));
+                        $"The older cache omitted {skippedInstances} instances without supported renderable geometry and {skippedFaces} faces that could not be triangulated.")));
 
             int? AddLegacyTexture(uint textureId)
             {

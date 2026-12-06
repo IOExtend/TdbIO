@@ -7,27 +7,11 @@ public static partial class TrimBimSceneReader
     private static void AddCurves(SceneDocument scene, TrimBimDocument document,
         TrimBimObjectPlacement[] placements, double metresPerUnit)
     {
-        int nextId = (scene.Geometries.LastOrDefault()?.Id ?? 0) + 1;
         var ids = new Dictionary<int, (int? Lines, int? Points)>();
         foreach (var curves in document.ReadCurveSets())
-        {
-            var lines = new List<Vector3d>();
-            var points = new List<Vector3d>();
-            foreach (var segment in curves.Segments)
-            {
-                Vector3d p = Vector(segment.Start) * metresPerUnit;
-                if (segment.Start == segment.End) points.Add(p);
-                else
-                {
-                    lines.Add(p);
-                    lines.Add(Vector(segment.End) * metresPerUnit);
-                }
-            }
-            foreach (var arc in curves.Arcs)
-                AddArc(arc, metresPerUnit, lines, points);
-
-            ids.Add(curves.CurveSetIndex, (AddGeometry(SceneTopology.Lines, lines), AddGeometry(SceneTopology.Points, points)));
-        }
+            ids.Add(curves.CurveSetIndex, AddCurveGeometry(scene, curves.Segments,
+                curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
+                    (double)arc.Radius, (double)arc.SweepRadians)), metresPerUnit));
 
         foreach (var instance in document.ReadCurveSetInstances())
         {
@@ -36,20 +20,44 @@ public static partial class TrimBimSceneReader
             if (points is int pointId) AddInstance(pointId, instance);
         }
 
-        int? AddGeometry(SceneTopology topology, List<Vector3d> vertices)
-        {
-            if (vertices.Count == 0) return null;
-            int id = nextId++;
-            scene.Geometries.Add(new SceneGeometry { Id = id, Topology = topology, Vertices = vertices });
-            return id;
-        }
-
         void AddInstance(int id, TrimBimCurveSetInstance instance)
             => scene.Instances.Add(CreateInstance(id, placements[instance.ObjectIndex], instance.Origin,
                 instance.AxisX, instance.AxisY, instance.Color, metresPerUnit));
     }
 
-    private static void AddArc(TrimBimCircularArc arc, double metresPerUnit, List<Vector3d> lines, List<Vector3d> points)
+    internal static (int? Lines, int? Points) AddCurveGeometry(SceneDocument scene, IEnumerable<TrimBimLineSegment> segments,
+        IEnumerable<(ModelVector3D Center, ModelVector3D Normal, ModelVector3D StartDirection, double Radius, double SweepRadians)> arcs,
+        double metresPerUnit)
+    {
+        var lines = new List<Vector3d>();
+        var points = new List<Vector3d>();
+        foreach (var segment in segments)
+        {
+            Vector3d p = Vector(segment.Start) * metresPerUnit;
+            if (segment.Start == segment.End) points.Add(p);
+            else
+            {
+                lines.Add(p);
+                lines.Add(Vector(segment.End) * metresPerUnit);
+            }
+        }
+        foreach (var arc in arcs)
+            AddArc(arc, metresPerUnit, lines, points);
+
+        return (AddGeometry(SceneTopology.Lines, lines), AddGeometry(SceneTopology.Points, points));
+
+        int? AddGeometry(SceneTopology topology, List<Vector3d> vertices)
+        {
+            if (vertices.Count == 0) return null;
+            int id = (scene.Geometries.LastOrDefault()?.Id ?? 0) + 1;
+            scene.Geometries.Add(new SceneGeometry { Id = id, Topology = topology, Vertices = vertices });
+            return id;
+        }
+    }
+
+    private static void AddArc(
+        (ModelVector3D Center, ModelVector3D Normal, ModelVector3D StartDirection, double Radius, double SweepRadians) arc,
+        double metresPerUnit, List<Vector3d> lines, List<Vector3d> points)
     {
         Vector3d center = Vector(arc.Center) * metresPerUnit;
         Vector3d axisX = Vector(arc.StartDirection) * (arc.Radius * metresPerUnit);
@@ -64,11 +72,11 @@ public static partial class TrimBimSceneReader
         const double maxStep = Math.PI / 36;
         const int maxSegments = 720;
         int segments = (int)Math.Clamp(Math.Ceiling(Math.Abs(arc.SweepRadians) / maxStep), 1, maxSegments);
-        bool closed = MathF.Abs(arc.SweepRadians) == MathF.Tau;
+        bool closed = Math.Abs(arc.SweepRadians) is Math.Tau or MathF.Tau;
         Vector3d previous = start;
         for (int i = 1; i <= segments; i++)
         {
-            var (sin, cos) = Math.SinCos((double)arc.SweepRadians * i / segments);
+            var (sin, cos) = Math.SinCos(arc.SweepRadians * i / segments);
             Vector3d end = closed && i == segments ? start : center + axisX * cos + axisY * sin;
             lines.Add(previous);
             lines.Add(end);

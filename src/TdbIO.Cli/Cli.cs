@@ -529,6 +529,7 @@ internal static class Cli
                 break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);
+                Add("curveSets", definitions.CurveSets.Count);
                 Add("unsupportedDefinitions", definitions.UnsupportedDefinitionCount);
                 break;
             case LegacyReferenceTexturesDocument textures:
