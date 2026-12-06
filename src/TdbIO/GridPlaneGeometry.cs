@@ -14,6 +14,9 @@ public readonly record struct GridPlaneExtensions(double Left, double Right, dou
 /// <param name="Axes">The stored direction vectors, in the order given by the file.</param>
 public readonly record struct GridPlaneGeometry(int Id, string Label, CoordsysRow CoordinateSystem, CoordsysAxesRow Axes)
 {
+    /// <summary>The parent grid object identifier, or null when the saved links do not identify a unique grid.</summary>
+    public int? GridId { get; init; }
+
     /// <summary>The stored span along the second direction, or null when the extent row is absent.
     /// <see cref="CoordsysRow.Length"/> is the span along the first direction.</summary>
     public double? SecondLength { get; init; }
