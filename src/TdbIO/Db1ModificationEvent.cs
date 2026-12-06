@@ -23,6 +23,9 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
     /// <summary>The table 16 pour assignment row updated for this code 4 event, when it resolves uniquely.</summary>
     public TableRow? UpdatedPourAssignmentRow { get; internal init; }
 
+    /// <summary>The table 47 axes written immediately before the resolved reference model placement update.</summary>
+    public TableRow? UpdatedReferenceModelAxesRow { get; internal init; }
+
     /// <summary>The matching table 10000212 rows for a code 54 event, in file order.</summary>
     public IReadOnlyList<TableRow> GroupedDependencyRows
     {
@@ -37,9 +40,10 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
         TimeReference == other.TimeReference && UpdatedPourAssignmentRow == other.UpdatedPourAssignmentRow &&
         PhaseDefinitionTimeReference == other.PhaseDefinitionTimeReference &&
         UpdatedPhaseDefinitionRow == other.UpdatedPhaseDefinitionRow &&
+        UpdatedReferenceModelAxesRow == other.UpdatedReferenceModelAxesRow &&
         GroupedDependencyRows.SequenceEqual(other.GroupedDependencyRows);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Row, Modification, ObjectRow, DependencyTableKey, DependencyRow,
-        TimeReference, UpdatedPourAssignmentRow, (PhaseDefinitionTimeReference, UpdatedPhaseDefinitionRow));
+        TimeReference, UpdatedPourAssignmentRow, (PhaseDefinitionTimeReference, UpdatedPhaseDefinitionRow, UpdatedReferenceModelAxesRow));
 }

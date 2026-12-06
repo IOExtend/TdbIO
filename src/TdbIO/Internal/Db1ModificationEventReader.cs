@@ -17,6 +17,8 @@ internal static class Db1ModificationEventReader
         var groupedEventsByTime = events.Where(row => groupedEventTimes.Contains((row.CreationTimeId, row.Marker)))
             .ToLookup(row => (row.CreationTimeId, row.Marker));
         var timeReferences = Db1ModificationTimeReferenceReader.Create(sections, events);
+        var axes = new Lazy<ILookup<int, TableRow>>(() => TableRowIndex.Create(sections,
+            CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset));
         var phaseRows = Db1PhaseDefinitionReader.ReadRows(sections)
             .Where(row => row.DeletionTimeId > row.CreationTimeId).ToList();
         var phaseDefinitions = phaseRows
@@ -101,8 +103,26 @@ internal static class Db1ModificationEventReader
                     ? FindPhaseDefinitionReference(row, modification, phaseDefinitions) : null,
                 UpdatedPhaseDefinitionRow = phaseUpdates.TryGetValue(row.Offset, out var phaseUpdate) ? phaseUpdate : null,
                 UpdatedPourAssignmentRow = pourAssignment,
+                UpdatedReferenceModelAxesRow = FindUpdatedReferenceModelAxes(row, modification, modelObject, timeReference, axes),
             };
         }
+    }
+
+    private static TableRow? FindUpdatedReferenceModelAxes(TableRow row, ObjectModificationRow modification,
+        TableRow? modelObject, Db1ModificationTimeReference? timeReference, Lazy<ILookup<int, TableRow>> axes)
+    {
+        if (modification is not { ModType: 98, DependencyId: 0 } || !row.IsActive ||
+            row.DeletionTimeId != (long)modification.ModTime + 1 ||
+            timeReference is not { TableKey: CoordsysRow.TableKey, Row: var origin } ||
+            origin.CreationTimeId >= origin.DeletionTimeId || modelObject?.AsObject() is not { Type: 48, Subtype: 0 })
+            return null;
+
+        int axesId = origin.AsCoordsys().AttrId;
+        if (axesId <= 0) return null;
+
+        long axesTimeId = origin.DeletionTimeId - 1;
+        return TableRowIndex.FindUnique(axes.Value, axesId) is { } candidate &&
+            candidate.CreationTimeId == axesTimeId && candidate.DeletionTimeId == axesTimeId ? candidate : null;
     }
 
     private static TableRow? FindPhaseDefinitionReference(TableRow row, ObjectModificationRow modification,

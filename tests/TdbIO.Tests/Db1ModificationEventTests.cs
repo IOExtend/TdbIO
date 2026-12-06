@@ -268,6 +268,62 @@ public sealed class Db1ModificationEventTests
         }
     }
 
+    [Theory]
+    [InlineData(99, 99, 4, 12, 1, true)]
+    [InlineData(90, 90, 4, 12, 1, false)]
+    [InlineData(90, 99, 4, 12, 1, false)]
+    [InlineData(99, 100, 4, 12, 1, false)]
+    [InlineData(99, 99, 12, 12, 1, false)]
+    [InlineData(99, 99, 4, 13, 1, false)]
+    [InlineData(99, 99, 4, 12, 2, false)]
+    public void ResolvesNewAxesFromTheUpdatedReferenceModelPlacement(int axesStart, int axesEnd, int marker,
+        int axesId, int axisCount, bool resolves)
+    {
+        byte[] axes = Body(52, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, axesId);
+        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(8), 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(24), -1);
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(3, 40, [1], (4, Body(40, 30, 12), 80, 100)),
+            Db1Section(47, 52, [1], Enumerable.Repeat(((byte)marker, axes, axesStart, axesEnd), axisCount).ToArray()),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, 0, 101), 60, 102)));
+
+        var change = Assert.Single(document.ReadModificationEvents());
+        Assert.Equal(3, change.TimeReference?.TableKey);
+        Assert.Equal(change, Assert.Single(document.ReadModel().GetModificationEvents(30)));
+        if (resolves)
+        {
+            var updated = Assert.IsType<TableRow>(change.UpdatedReferenceModelAxesRow);
+            Assert.Equal(new CoordsysAxesRow(12, new(0, 1, 0), new(-1, 0, 0)), updated.AsCoordsysAxes());
+            Assert.NotEqual(change, change with { UpdatedReferenceModelAxesRow = null });
+        }
+        else
+        {
+            Assert.Null(change.UpdatedReferenceModelAxesRow);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 80, 0, 102)]
+    [InlineData(48, 100, 0, 102)]
+    [InlineData(48, 80, 6, 102)]
+    [InlineData(48, 80, 0, 103)]
+    public void LeavesAxesUnresolvedWithoutAConfirmedReferenceModelPlacementEvent(int type, int originCreation,
+        int dependency, int eventEnd)
+    {
+        byte[] axes = Body(52);
+        BinaryPrimitives.WriteInt32LittleEndian(axes.AsSpan(48), 12);
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, type), 1, 1)),
+            Db1Section(3, 40, [1], (4, Body(40, 30, 12), originCreation, 100)),
+            Db1Section(47, 52, [1], (4, axes, 99, 99)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, dependency, 101), 60, eventEnd)));
+
+        var change = Assert.Single(document.ReadModificationEvents());
+        Assert.Equal(3, change.TimeReference?.TableKey);
+        Assert.Null(change.UpdatedReferenceModelAxesRow);
+    }
+
     [Fact]
     public void LeavesDeletedReferenceModelRowsAndEventsUnresolved()
     {
