@@ -1,0 +1,100 @@
+using System.Text;
+
+namespace TdbIO.Internal;
+
+internal static class LegacyReferenceCacheReader
+{
+    private const int RecordHeaderSize = 8;
+    private const int LayerFixedSize = 8;
+    private const int MaterialSize = 29;
+    private const int InstanceSize = 120;
+    private static readonly Encoding LayerEncoding = new UnicodeEncoding(false, false, true);
+
+    public static TdbFileKind KindFromName(string? fileName)
+    {
+        string? name = Path.GetFileName(fileName);
+        if (string.Equals(name, "layers.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceLayers;
+        if (string.Equals(name, "materials.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceMaterials;
+        if (string.Equals(name, "instances.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceInstances;
+        return TdbFileKind.Unknown;
+    }
+
+    public static bool HasRecordHeader(ReadOnlySpan<byte> head, TdbFileKind kind)
+    {
+        if (head.Length < RecordHeaderSize) return false;
+        uint size = Bytes.U32(head, 4);
+        if (head.Length < KindDetector.PeekLength && size > head.Length - RecordHeaderSize) return false;
+        return kind switch
+        {
+            TdbFileKind.LegacyReferenceLayers => head.Length >= RecordHeaderSize + sizeof(uint)
+                && size == LayerFixedSize + 2L * Bytes.U32(head, RecordHeaderSize),
+            TdbFileKind.LegacyReferenceMaterials => size == MaterialSize,
+            TdbFileKind.LegacyReferenceInstances => size == InstanceSize,
+            _ => false,
+        };
+    }
+
+    public static LegacyReferenceLayersDocument ReadLayers(byte[] data)
+    {
+        var layers = new List<LegacyReferenceLayer>();
+        var ids = new HashSet<uint>();
+        foreach (var (id, body, size) in ReadRecords(data))
+        {
+            if (size < LayerFixedSize || size != LayerFixedSize + 2L * Bytes.U32(data, body))
+                throw FormatError.At("Invalid reference cache layer name length", body);
+            if (!ids.Add(id)) throw FormatError.At("Duplicate reference cache layer ID", body - RecordHeaderSize);
+            string name = Bytes.LengthDelimitedText(data, body + 4, size - LayerFixedSize, LayerEncoding);
+            layers.Add(new LegacyReferenceLayer(id, name, Bytes.U32(data, body + size - 4)));
+        }
+        return new LegacyReferenceLayersDocument(layers.AsReadOnly());
+    }
+
+    public static LegacyReferenceMaterialsDocument ReadMaterials(byte[] data)
+    {
+        var materials = new List<LegacyReferenceMaterial>();
+        var ids = new HashSet<uint>();
+        foreach (var (id, body, size) in ReadRecords(data))
+        {
+            if (size != MaterialSize) throw FormatError.At("Invalid reference cache material size", body - 4);
+            if (!ids.Add(id)) throw FormatError.At("Duplicate reference cache material ID", body - RecordHeaderSize);
+            materials.Add(new LegacyReferenceMaterial(id, new TrimBimColor(data[body], data[body + 1],
+                data[body + 2], data[body + 3])));
+        }
+        return new LegacyReferenceMaterialsDocument(materials.AsReadOnly());
+    }
+
+    public static LegacyReferenceInstancesDocument ReadInstances(byte[] data)
+    {
+        var instances = new List<LegacyReferenceInstance>();
+        foreach (var (definition, body, size) in ReadRecords(data))
+        {
+            if (size != InstanceSize) throw FormatError.At("Invalid reference cache instance size", body - 4);
+            instances.Add(new LegacyReferenceInstance(definition, Bytes.U32(data, body), Bytes.U32(data, body + 4),
+                Bytes.U32(data, body + 8), ReadVector(data, body + 12), ReadVector(data, body + 36),
+                ReadVector(data, body + 60), ReadVector(data, body + 84)));
+        }
+        return new LegacyReferenceInstancesDocument(instances.AsReadOnly());
+    }
+
+    private static IEnumerable<(uint Id, int Body, int Size)> ReadRecords(byte[] data)
+    {
+        int offset = 0;
+        while (offset < data.Length)
+        {
+            Bytes.Need(offset, RecordHeaderSize, data.Length, "Reference cache record header");
+            uint id = Bytes.U32(data, offset), size = Bytes.U32(data, offset + 4);
+            int body = offset + RecordHeaderSize;
+            Bytes.Need(body, size, data.Length, "Reference cache record");
+            yield return (id, body, (int)size);
+            offset = body + (int)size;
+        }
+    }
+
+    private static ModelVector3D ReadVector(byte[] data, int offset)
+    {
+        double x = Bytes.F64(data, offset), y = Bytes.F64(data, offset + 8), z = Bytes.F64(data, offset + 16);
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z))
+            throw FormatError.At("Non-finite reference cache coordinate", offset);
+        return new ModelVector3D(x, y, z);
+    }
+}

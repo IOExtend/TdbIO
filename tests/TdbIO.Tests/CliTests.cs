@@ -63,6 +63,20 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void InfoShowsSavedLegacyReferenceLayerNames()
+    {
+        string file = File("layers.tsfodat", Gzip(Concat(Le32(1), Le32(22),
+            Le32(7), Encoding.Unicode.GetBytes("Outline"), Le32(1))));
+        var (exit, stdout, stderr) = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var json = JsonDocument.Parse(stdout);
+        Assert.Equal("LegacyReferenceLayers", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, json.RootElement.GetProperty("layers").GetInt32());
+        Assert.Equal("Outline", json.RootElement.GetProperty("geometryLayers")[0].GetString());
+    }
+
+    [Fact]
     public void InfoShowsSavedTrimBimGeometryLayersInOrder()
     {
         string file = File("layers.trb", TrimBimScenePayload(layers: ["Structure", "Слой 样板"], secondLayer: 1));

@@ -11,7 +11,7 @@ public static class TdbFile
     // The size limit for the uncompressed text readers.
     internal const int TextMaxLength = 16 * 1024 * 1024;
 
-    /// <summary>Tells the kind of a file from its first bytes (at most 64 KiB) and, for reports and grid presets,
+    /// <summary>Tells the kind of a file from its first bytes (at most 64 KiB) and, for some formats,
     /// its file name. Never throws
     /// for the content: data that is short, cut or not recognised gives <see cref="TdbFileKind.Unknown"/>.</summary>
     /// <param name="path">The file to examine.</param>
@@ -28,11 +28,11 @@ public static class TdbFile
     }
 
     /// <summary>Tells the kind of the data from its first bytes (at most 64 KiB, read from the current position) and, for
-    /// reports and grid presets, the file name. A seekable stream is moved back to where it was; the stream
+    /// some formats, the file name. A seekable stream is moved back to where it was; the stream
     /// is not disposed. Never throws for
     /// the content: data that is short, cut or not recognised gives <see cref="TdbFileKind.Unknown"/>.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used to recognise reports and distinguish grid preset types.</param>
+    /// <param name="fileName">The file name, used for reports, grid presets and older reference cache files.</param>
     /// <returns>The kind of the data.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not readable.</exception>
@@ -68,7 +68,7 @@ public static class TdbFile
     /// <summary>Reads the data from the current position to the end into the document of its kind. The stream need not be
     /// seekable and is not disposed.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used to recognise reports and distinguish grid preset types.</param>
+    /// <param name="fileName">The file name, used for reports, grid presets and older reference cache files.</param>
     /// <param name="options">Read options; null for the defaults.</param>
     /// <returns>The document; its type depends on <see cref="TdbDocument.Kind"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -97,7 +97,9 @@ public static class TdbFile
                 ? Math.Min(cap, TextMaxLength)
                 : cap;
             byte[] payload = Gzip.Unpack(InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), unpackedCap);
-            return KindDetector.FromUnpacked(payload) switch
+            var unpackedKind = KindDetector.FromUnpacked(payload);
+            if (unpackedKind == TdbFileKind.Unknown) unpackedKind = LegacyReferenceCacheReader.KindFromName(fileName);
+            return unpackedKind switch
             {
                 TdbFileKind.Db1 => Db1Document.Create(payload, options.TextEncoding, options.RoundBarProfileAliases),
                 TdbFileKind.Db2 => Db2Document.Create(payload),
@@ -108,6 +110,9 @@ public static class TdbFile
                 TdbFileKind.ProfileCatalog => ProfileCatalogDocument.Create(payload, options.TextEncoding),
                 TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(payload),
                 TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(payload),
+                TdbFileKind.LegacyReferenceLayers => LegacyReferenceCacheReader.ReadLayers(payload),
+                TdbFileKind.LegacyReferenceMaterials => LegacyReferenceCacheReader.ReadMaterials(payload),
+                TdbFileKind.LegacyReferenceInstances => LegacyReferenceCacheReader.ReadInstances(payload),
                 _ => throw NotRecognised(),
             };
         }

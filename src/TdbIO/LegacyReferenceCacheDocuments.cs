@@ -1,0 +1,54 @@
+namespace TdbIO;
+
+/// <summary>The saved layer table of an older reference cache, in file order.</summary>
+public sealed class LegacyReferenceLayersDocument : TdbDocument
+{
+    internal LegacyReferenceLayersDocument(IReadOnlyList<LegacyReferenceLayer> layers)
+        : base(TdbFileKind.LegacyReferenceLayers, []) => Layers = layers;
+
+    /// <summary>The layer records, identified by their saved keys.</summary>
+    public IReadOnlyList<LegacyReferenceLayer> Layers { get; }
+}
+
+/// <summary>The saved material palette of an older reference cache, in file order.</summary>
+public sealed class LegacyReferenceMaterialsDocument : TdbDocument
+{
+    internal LegacyReferenceMaterialsDocument(IReadOnlyList<LegacyReferenceMaterial> materials)
+        : base(TdbFileKind.LegacyReferenceMaterials, []) => Materials = materials;
+
+    /// <summary>The material records, identified by their saved keys.</summary>
+    public IReadOnlyList<LegacyReferenceMaterial> Materials { get; }
+}
+
+/// <summary>The saved geometry instances of an older reference cache, in file order.</summary>
+public sealed class LegacyReferenceInstancesDocument : TdbDocument
+{
+    internal LegacyReferenceInstancesDocument(IReadOnlyList<LegacyReferenceInstance> instances)
+        : base(TdbFileKind.LegacyReferenceInstances, []) => Instances = instances;
+
+    /// <summary>The saved instances, including repeated uses of the same geometry.</summary>
+    public IReadOnlyList<LegacyReferenceInstance> Instances { get; }
+}
+
+/// <summary>A named layer in an older reference cache.</summary>
+/// <param name="Id">The key referenced by geometry instances from the same cache.</param>
+/// <param name="Name">The saved layer name.</param>
+/// <param name="StateCode">The raw saved layer state code.</param>
+public readonly record struct LegacyReferenceLayer(uint Id, string Name, uint StateCode);
+
+/// <summary>A saved material in an older reference cache.</summary>
+/// <param name="Id">The key referenced by geometry instances from the same cache.</param>
+/// <param name="Color">The saved RGBA channels.</param>
+public readonly record struct LegacyReferenceMaterial(uint Id, TrimBimColor Color);
+
+/// <summary>An older reference cache instance, placed in cache coordinates.</summary>
+/// <param name="DefinitionId">The saved geometry definition key.</param>
+/// <param name="MaterialId">The key in the same cache's material table.</param>
+/// <param name="LayerId">The key in the same cache's layer table.</param>
+/// <param name="ObjectId">The saved foreign object key in this reference cache.</param>
+/// <param name="Origin">The instance origin in the reference cache's coordinates.</param>
+/// <param name="AxisX">The instance X direction.</param>
+/// <param name="AxisY">The instance Y direction.</param>
+/// <param name="AxisZ">The instance Z direction.</param>
+public readonly record struct LegacyReferenceInstance(uint DefinitionId, uint MaterialId, uint LayerId, uint ObjectId,
+    ModelVector3D Origin, ModelVector3D AxisX, ModelVector3D AxisY, ModelVector3D AxisZ);

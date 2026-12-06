@@ -517,6 +517,16 @@ internal static class Cli
                     error = e.Message;
                 }
                 break;
+            case LegacyReferenceLayersDocument layers:
+                Add("layers", layers.Layers.Count);
+                Add("geometryLayers", layers.Layers.Select(layer => layer.Name));
+                break;
+            case LegacyReferenceMaterialsDocument materials:
+                Add("materials", materials.Materials.Count);
+                break;
+            case LegacyReferenceInstancesDocument instances:
+                Add("instances", instances.Instances.Count);
+                break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
                 Add("ranges", ranges.Ranges.Count);
