@@ -96,6 +96,7 @@ and reinforcement. `BoltModelReader` resolves bolt groups and hole rows, and
 `ModelCoordinateRows` shares the active origin and axis indexes across coordinate readers.
 `GridPlaneGeometryReader` resolves saved grid labels, coordinate systems, extents and parent grids.
 It joins rectangular grid definitions to their saved placement and members.
+`GridPlaneGeometry` resolves the finite perimeter from the saved frame and spans.
 The grid and attribute-choice readers use `TableRowIndex.ReadActiveRows` when the public
 read requires unexpected row sizes to produce a format error.
 `Db1OwnerRecordReader`, `Db1DrawingTableReader` and `Db1AttributeChoiceReader` handle the

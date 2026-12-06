@@ -385,6 +385,8 @@ view bounds. Pass a coordinate system and matching bounds from `ReadViewGeometry
 `GridPlaneGeometry.SecondLength` gives the optional span along the second stored direction from
 table 138. `CoordinateSystem.Length` gives the first span. With both spans available,
 `IntersectFiniteView(frame, bounds)` also clips the result to the saved grid plane rectangle.
+`GetBoundary()` returns the four saved plane corners in model millimetres, in perimeter order.
+The saved origin and spans already include the plane extensions.
 `GridPlaneGeometry.Extensions` gives the four stored grid-plane extensions. For a vertical plane,
 `GetPlanAxis()` gives the horizontal segment at the unextended base elevation, including the
 left and right extensions.
