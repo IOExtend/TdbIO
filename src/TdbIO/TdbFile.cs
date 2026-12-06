@@ -11,8 +11,8 @@ public static class TdbFile
     // The size limit for the uncompressed text readers.
     internal const int TextMaxLength = 16 * 1024 * 1024;
 
-    /// <summary>Tells the kind of a file from its first bytes (at most 64 KiB) and, for reports and rectangular grid
-    /// presets, its file name. Never throws
+    /// <summary>Tells the kind of a file from its first bytes (at most 64 KiB) and, for reports and grid presets,
+    /// its file name. Never throws
     /// for the content: data that is short, cut or not recognised gives <see cref="TdbFileKind.Unknown"/>.</summary>
     /// <param name="path">The file to examine.</param>
     /// <returns>The kind of the file.</returns>
@@ -28,11 +28,11 @@ public static class TdbFile
     }
 
     /// <summary>Tells the kind of the data from its first bytes (at most 64 KiB, read from the current position) and, for
-    /// reports and rectangular grid presets, the file name. A seekable stream is moved back to where it was; the stream
+    /// reports and grid presets, the file name. A seekable stream is moved back to where it was; the stream
     /// is not disposed. Never throws for
     /// the content: data that is short, cut or not recognised gives <see cref="TdbFileKind.Unknown"/>.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used to recognise reports (<c>.xsr</c>) and rectangular grid presets (<c>.grd</c>).</param>
+    /// <param name="fileName">The file name, used to recognise reports and distinguish grid preset types.</param>
     /// <returns>The kind of the data.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not readable.</exception>
@@ -68,7 +68,7 @@ public static class TdbFile
     /// <summary>Reads the data from the current position to the end into the document of its kind. The stream need not be
     /// seekable and is not disposed.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used to recognise reports (<c>.xsr</c>) and rectangular grid presets (<c>.grd</c>).</param>
+    /// <param name="fileName">The file name, used to recognise reports and distinguish grid preset types.</param>
     /// <param name="options">Read options; null for the defaults.</param>
     /// <returns>The document; its type depends on <see cref="TdbDocument.Kind"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -126,6 +126,8 @@ public static class TdbFile
             TdbFileKind.ObjectGroup => ObjectGroupDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ObjectRepresentation => ObjectRepresentationDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.RectangularGridPreset => RectangularGridPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.RadialGridPreset => RadialGridPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.GridLinePreset => GridLinePresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(ReadText(stream, head, cap)),
             TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(ReadText(stream, head, cap)),
             _ => throw NotRecognised(),

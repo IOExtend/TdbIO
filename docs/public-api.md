@@ -41,6 +41,8 @@ The kind of each document:
 | `ObjectGroup` | `ObjectGroupDocument` | uncompressed text starting with `TITLE_OBJECT_GROUP`, after an optional UTF-8 byte order mark and blank lines |
 | `ObjectRepresentation` | `ObjectRepresentationDocument` | uncompressed text starting with `REPRESENTATIONS`, after an optional UTF-8 byte order mark and blank lines |
 | `RectangularGridPreset` | `RectangularGridPresetDocument` | a `.grd` file with rectangular grid property fields |
+| `RadialGridPreset` | `RadialGridPresetDocument` | a `.rgrd` file with grid property fields |
+| `GridLinePreset` | `GridLinePresetDocument` | a `.grdp` file with grid line property fields |
 
 An `Xsteel` file with any other type byte is `Unknown` for `DetectKind`; `Open` throws `InvalidDataException` naming the
 type byte. Gzip data is never a report, whatever its file name.
@@ -399,6 +401,14 @@ rules as the DB1 grid definition. `Settings` retains the stored value tokens, in
 style values and switches. A preset describes the values available to apply in Tekla.
 When opening a stream, pass a `.grd` file name so the reader can distinguish a rectangular
 preset from a radial one with the same structure.
+
+`RadialGridPresetDocument` reads radius, angle and elevation expressions and their labels
+from `.rgrd`. `GetRadii()` and `GetAngles()` sum relative increments. Angles use degrees.
+`GetElevations()` uses the absolute elevations relative to the grid origin.
+`GridLinePresetDocument` reads `.grdp` and exposes the label, depth, left/below and right/above
+extension pairs in file order, magnetism, and drawing visibility. The enable switches for
+magnetism and drawing visibility are available separately. Pass the corresponding file name
+when opening either format from a stream.
 
 `Db1Document.ReadModelPlanes()` reads the active plane records in table 138, including planes
 without a row in table 139. Each `ModelPlaneRow` has the object ID, the stored name and the second

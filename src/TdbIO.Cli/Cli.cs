@@ -571,6 +571,33 @@ internal static class Cli
                     Add("extensions", new[] { extensions.LeftX, extensions.RightX, extensions.LeftY,
                         extensions.RightY, extensions.LeftZ, extensions.RightZ });
                 break;
+            case RadialGridPresetDocument radial:
+                Add("encoding", radial.EncodingName);
+                Add("name", radial.Name);
+                Add("radialCoordinates", radial.RadialCoordinates);
+                Add("angularCoordinates", radial.AngularCoordinates);
+                Add("elevationCoordinates", radial.ElevationCoordinates);
+                Add("radialLabels", radial.RadialLabels);
+                Add("angularLabels", radial.AngularLabels);
+                Add("elevationLabels", radial.ElevationLabels);
+                Add("magnetic", radial.IsMagnetic);
+                Add("magneticEnabled", radial.MagneticEnabled);
+                if (radial.Origin is { } radialOrigin)
+                    Add("origin", new[] { radialOrigin.X, radialOrigin.Y, radialOrigin.Z });
+                break;
+            case GridLinePresetDocument line:
+                Add("encoding", line.EncodingName);
+                Add("label", line.Label);
+                Add("depthInViewPlane", line.DepthInViewPlane);
+                if (line.LeftBelow is { } leftBelow)
+                    Add("leftBelow", new[] { leftBelow.First, leftBelow.Second });
+                if (line.RightAbove is { } rightAbove)
+                    Add("rightAbove", new[] { rightAbove.First, rightAbove.Second });
+                Add("magnetic", line.IsMagnetic);
+                Add("magneticEnabled", line.MagneticEnabled);
+                Add("drawingVisibility", line.DrawingVisibility);
+                Add("drawingVisibilityEnabled", line.DrawingVisibilityEnabled);
+                break;
             case ObjectGroupDocument objectGroup:
                 Add("encoding", objectGroup.EncodingName);
                 Add("version", objectGroup.Version);

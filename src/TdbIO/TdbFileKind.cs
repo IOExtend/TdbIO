@@ -66,4 +66,10 @@ public enum TdbFileKind
 
     /// <summary>A saved rectangular grid property file (<c>.grd</c>).</summary>
     RectangularGridPreset,
+
+    /// <summary>A saved radial grid property file (<c>.rgrd</c>).</summary>
+    RadialGridPreset,
+
+    /// <summary>A saved property file for an individual model grid line (<c>.grdp</c>).</summary>
+    GridLinePreset,
 }

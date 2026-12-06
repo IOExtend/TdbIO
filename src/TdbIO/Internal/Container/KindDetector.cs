@@ -28,7 +28,7 @@ internal static class KindDetector
     }
 
     /// <summary>The kind of a file from its first bytes as stored. Gzip data is classified by its unpacked head.
-    /// Reports and rectangular grid presets also require a file name.</summary>
+    /// Reports and grid presets also require a file name.</summary>
     public static TdbFileKind FromRaw(ReadOnlySpan<byte> head, string? fileName)
     {
         TdbFileKind kind;
@@ -49,6 +49,10 @@ internal static class KindDetector
         // Modern rectangular and radial presets share the same text structure.
         else if (fileName?.EndsWith(".grd", StringComparison.OrdinalIgnoreCase) == true &&
             RectangularGridPresetDocument.HasHeader(head)) kind = TdbFileKind.RectangularGridPreset;
+        else if (fileName?.EndsWith(".rgrd", StringComparison.OrdinalIgnoreCase) == true &&
+            GridPresetFields.HasLayoutHeader(head)) kind = TdbFileKind.RadialGridPreset;
+        else if (fileName?.EndsWith(".grdp", StringComparison.OrdinalIgnoreCase) == true &&
+            GridLinePresetDocument.HasHeader(head)) kind = TdbFileKind.GridLinePreset;
         else kind = ShapeXmlKind(head);
 
         // Gzip data is never a report: Open unpacks it and rejects what it does not recognise.

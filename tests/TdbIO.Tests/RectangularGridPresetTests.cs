@@ -90,7 +90,6 @@ public class RectangularGridPresetTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("grid.rgrd")]
     [InlineData("grid.rgd")]
     public void RequiresTheRectangularPresetFileName(string? name)
     {

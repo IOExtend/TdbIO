@@ -1,5 +1,3 @@
-using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Text;
 using TdbIO.Internal;
 
@@ -10,34 +8,32 @@ public sealed class RectangularGridPresetDocument : TdbDocument
 {
     private const string LegacyPrefix = "dia_grid_dialog.";
 
-    private RectangularGridPresetDocument(string encodingName, Dictionary<string, string> settings)
+    private RectangularGridPresetDocument(GridPresetFields fields)
         : base(TdbFileKind.RectangularGridPreset, [])
     {
-        EncodingName = encodingName;
-        Settings = new ReadOnlyDictionary<string, string>(settings);
-        if (settings.TryGetValue("Type", out string? type) && type != "0")
+        EncodingName = fields.EncodingName;
+        Settings = fields.Settings;
+        if (fields.Settings.TryGetValue("Type", out string? type) && type != "0")
             throw new NotSupportedException("Only rectangular grid presets (Type 0) are supported.");
 
-        Name = ReadText("Name");
-        IsMagnetic = ReadSwitch("Magnetic");
-        MagneticEnabled = ReadSwitch("MagneticEnabled");
-        double? x = ReadNumber("x0"), y = ReadNumber("y0"), z = ReadNumber("z0");
-        if (x is double px && y is double py && z is double pz)
-            Origin = new(px, py, pz);
+        Name = fields.ReadText("Name");
+        IsMagnetic = fields.ReadSwitch("Magnetic");
+        MagneticEnabled = fields.ReadSwitch("MagneticEnabled");
+        Origin = fields.ReadOrigin();
 
-        double? leftX = ReadNumber("xleft"), rightX = ReadNumber("xright");
-        double? leftY = ReadNumber("yleft"), rightY = ReadNumber("yright");
-        double? leftZ = ReadNumber("zleft"), rightZ = ReadNumber("zright");
+        double? leftX = fields.ReadNumber("xleft"), rightX = fields.ReadNumber("xright");
+        double? leftY = fields.ReadNumber("yleft"), rightY = fields.ReadNumber("yright");
+        double? leftZ = fields.ReadNumber("zleft"), rightZ = fields.ReadNumber("zright");
         if (leftX is double lx && rightX is double rx && leftY is double ly && rightY is double ry &&
             leftZ is double lz && rightZ is double rz)
             Extensions = new(lx, rx, ly, ry, lz, rz);
 
-        CoordinateX = ReadText("xcoord") ?? throw Missing("xcoord");
-        CoordinateY = ReadText("ycoord") ?? throw Missing("ycoord");
-        CoordinateZ = ReadText("zcoord") ?? throw Missing("zcoord");
-        LabelX = ReadText("xtext") ?? "";
-        LabelY = ReadText("ytext") ?? "";
-        LabelZ = ReadText("ztext") ?? "";
+        CoordinateX = fields.RequireText("xcoord");
+        CoordinateY = fields.RequireText("ycoord");
+        CoordinateZ = fields.RequireText("zcoord");
+        LabelX = fields.ReadText("xtext") ?? "";
+        LabelY = fields.ReadText("ytext") ?? "";
+        LabelZ = fields.ReadText("ztext") ?? "";
     }
 
     /// <summary>The encoding used to read the file.</summary>
@@ -71,94 +67,19 @@ public sealed class RectangularGridPresetDocument : TdbDocument
     /// <remarks>X and Y use cumulative distances. Z uses the stored elevations from the origin.</remarks>
     public IEnumerable<GridAxisPosition> GetAxisPositions(GridAxis axis) => axis switch
     {
-        GridAxis.X => GridDefinitionRow.ExpandAxis(CoordinateX, LabelX, axis),
-        GridAxis.Y => GridDefinitionRow.ExpandAxis(CoordinateY, LabelY, axis),
-        GridAxis.Z => GridDefinitionRow.ExpandAxis(CoordinateZ, LabelZ, axis),
+        GridAxis.X => GridDefinitionRow.ExpandAxis(CoordinateX, LabelX, absolute: false),
+        GridAxis.Y => GridDefinitionRow.ExpandAxis(CoordinateY, LabelY, absolute: false),
+        GridAxis.Z => GridDefinitionRow.ExpandAxis(CoordinateZ, LabelZ, absolute: true),
         _ => throw new ArgumentOutOfRangeException(nameof(axis)),
     };
 
     internal static bool HasHeader(ReadOnlySpan<byte> data)
     {
-        var head = data.StartsWith(Utf8Bom) ? data[3..] : data;
-        head = head.TrimStart(" \t\r\n"u8);
-        if (head.StartsWith("dia_grid_dialog.xcoord "u8) || head.StartsWith("dia_grid_dialog.xcoord\t"u8))
-            return true;
-        if (!head.StartsWith("encoding "u8)) return false;
-        var layout = AfterLine(head);
-        var coordinates = AfterLine(layout);
-        return layout.StartsWith("Type "u8) && (coordinates.StartsWith("xcoord "u8) || coordinates.StartsWith("xcoord\t"u8));
+        var head = GridPresetFields.ContentStart(data);
+        return head.StartsWith("dia_grid_dialog.xcoord "u8) || head.StartsWith("dia_grid_dialog.xcoord\t"u8) ||
+            GridPresetFields.HasLayoutHeader(data);
     }
 
-    internal static RectangularGridPresetDocument Create(byte[] data, Encoding? encoding)
-    {
-        ReadOnlySpan<byte> head = data.AsSpan().TrimStart(" \t\r\n"u8);
-        if (encoding is null && head.StartsWith("encoding "u8))
-        {
-            int end = head.IndexOfAny((byte)'\r', (byte)'\n');
-            if (end < 0 || !int.TryParse(Encoding.ASCII.GetString(head[9..end].Trim(" \t"u8)),
-                NumberStyles.None, CultureInfo.InvariantCulture, out int codePage) || codePage is <= 0 or > ushort.MaxValue)
-                throw FormatError.At("invalid grid preset encoding", 0);
-
-            encoding = codePage switch
-            {
-                65001 => new UTF8Encoding(false, true),
-                20127 => TextDecoding.StrictAscii,
-                _ => CodePagesEncodingProvider.Instance.GetEncoding(codePage,
-                    EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
-            };
-            if (encoding is null || !encoding.IsSingleByte && codePage != 65001)
-                throw new NotSupportedException($"Grid preset code page {codePage} is not supported.");
-        }
-
-        string text = TextDecoding.Decode(data, encoding, out string encodingName);
-        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var reader = new StringReader(text);
-        for (int lineNumber = 1; reader.ReadLine() is { } line; lineNumber++)
-        {
-            line = line.Trim();
-            if (line.Length == 0) continue;
-            int split = line.AsSpan().IndexOfAny(' ', '\t');
-            if (split <= 0 || split == line.Length - 1)
-                throw new InvalidDataException($"Invalid grid preset field on line {lineNumber}.");
-            string key = line[..split];
-            if (key.StartsWith(LegacyPrefix, StringComparison.Ordinal)) key = key[LegacyPrefix.Length..];
-            if (key.Length == 0 || !settings.TryAdd(key, line[(split + 1)..].TrimStart()))
-                throw new InvalidDataException($"Empty or repeated grid preset field on line {lineNumber}.");
-        }
-        return new(encodingName, settings);
-    }
-
-    private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
-
-    private static ReadOnlySpan<byte> AfterLine(ReadOnlySpan<byte> bytes)
-    {
-        int end = bytes.IndexOfAny((byte)'\r', (byte)'\n');
-        return end < 0 ? [] : bytes[(end + 1)..].TrimStart(" \t\r\n"u8);
-    }
-
-    private string? ReadText(string key)
-    {
-        if (!Settings.TryGetValue(key, out string? value)) return null;
-        if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
-            throw new InvalidDataException($"Grid preset field '{key}' must be quoted.");
-        return value[1..^1];
-    }
-
-    private double? ReadNumber(string key)
-    {
-        if (!Settings.TryGetValue(key, out string? value)) return null;
-        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double result) || !double.IsFinite(result))
-            throw new InvalidDataException($"Grid preset field '{key}' must be finite.");
-        return result;
-    }
-
-    private bool? ReadSwitch(string key) => Settings.GetValueOrDefault(key) switch
-    {
-        null => null,
-        "0" => false,
-        "1" => true,
-        _ => throw new InvalidDataException($"Grid preset field '{key}' must be 0 or 1."),
-    };
-
-    private static InvalidDataException Missing(string key) => new($"Missing grid preset field '{key}'.");
+    internal static RectangularGridPresetDocument Create(byte[] data, Encoding? encoding) =>
+        new(GridPresetFields.Read(data, encoding, LegacyPrefix));
 }

@@ -5,7 +5,7 @@
 TdbIO is a .NET library and command line tool that reads Tekla Structures files directly from disk, without Tekla
 Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawings (`.dg`),
 drawing snapshots (`.dg.dpm`), drawing layouts (`.lay`), shape definitions and geometries (`.xml`, `.tez`), DBV@ files, id range and GUID map files,
-`history.db`, version 10 profile catalogs (`profdb.bin`), rectangular grid presets (`.grd`),
+`history.db`, version 10 profile catalogs (`profdb.bin`), grid presets (`.grd`, `.rgrd`, `.grdp`),
 DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
 
 ## What it does
@@ -212,8 +212,8 @@ The documentation site with the API reference is at <https://ioextend.github.io/
 
 ## Supported files
 
-File detection checks the content. Reports use the `.xsr` extension, and rectangular grid presets require the
-`.grd` extension and matching property fields.
+File detection checks the content. Reports use the `.xsr` extension. Grid preset detection checks both the
+extension and the property fields.
 
 | Files | Kind | Read | Given raw, not decoded |
 | --- | --- | --- | --- |
@@ -228,6 +228,8 @@ File detection checks the content. Reports use the `.xsr` extension, and rectang
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
 | `.grd` | `RectangularGridPreset` | Coordinate expressions, labels, origin, extensions and magnetism settings | Other saved value tokens, including style values |
+| `.rgrd` | `RadialGridPreset` | Radius, angle and elevation expressions, labels, origin and magnetism settings | Other saved value tokens, including style values |
+| `.grdp` | `GridLinePreset` | Label, depth, extension pairs, magnetism, drawing visibility and their enable switches | Other saved value tokens, including style values |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
 | Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, views, ordered graphic commands and native JSON |
