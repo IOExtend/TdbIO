@@ -781,6 +781,12 @@ against `Db1ReferenceModel.ObjectGuid`. This visibility belongs to the
 selected user settings file. The reader accepts both explicit hidden entries
 and files containing no reference visibility entries.
 
+`XsUserSettings.ReadCurrentPhaseNumber()` reads the number saved in `PHAS` from
+an explicitly supplied `xs_user.*` file. It returns null when the record is
+absent and reports the offset and line of an invalid or repeated record.
+Match the number against `Db1PhaseDefinition.PhaseNumber` to look up the
+corresponding definition in the model.
+
 `Db1Document.ReadPhaseDefinitions()` reads the phase ID, number and name from
 the supported 992-byte rows of an unkeyed section. Each definition retains
 its original row. Table 141 references the phase number in object assignments.
