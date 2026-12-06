@@ -301,7 +301,7 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void ExportsLegacyLinesAndPointsWithoutSubstitutingAPathForRadiusBearingGeometry()
+    public void ExportsSavedLegacyAxesAsLinesAndPointsWithAnAxisOnlyWarning()
     {
         string db = File("host.db1", ReferenceScenePayload());
         string cache = Path.Combine("RefCacheFolders", $"7_{ReferenceSceneHash}");
@@ -315,21 +315,21 @@ public sealed class CliTests : IDisposable
 
         var export = Run("export", db, "--scene-json", "--reference-models");
         Assert.Equal(Cli.ExitOk, export.Exit);
-        Assert.Contains("omitted 1 instances", export.Err);
+        Assert.Contains("saved axes where surfaces are unavailable (instance count 1)", export.Err);
         using var json = JsonDocument.Parse(export.Out);
         var root = json.RootElement;
-        Assert.Equal(4, root.GetProperty("Instances").GetArrayLength());
-        Assert.Collection(root.GetProperty("Geometries").EnumerateArray(),
-            lines =>
-            {
-                Assert.Equal((int)IOScene.SceneTopology.Lines, lines.GetProperty("Topology").GetInt32());
-                Assert.Equal(114, lines.GetProperty("Vertices").GetArrayLength());
-            },
-            point =>
-            {
-                Assert.Equal((int)IOScene.SceneTopology.Points, point.GetProperty("Topology").GetInt32());
-                Assert.Equal(new[] { 3d, 4d, 5d }, point.GetProperty("Vertices").EnumerateArray().Select(v => v.GetDouble()));
-            });
+        Assert.Equal(8, root.GetProperty("Instances").GetArrayLength());
+        var geometries = root.GetProperty("Geometries").EnumerateArray().ToArray();
+        Assert.Equal(4, geometries.Length);
+        for (int index = 0; index < geometries.Length; index += 2)
+        {
+            var lines = geometries[index];
+            var point = geometries[index + 1];
+            Assert.Equal((int)IOScene.SceneTopology.Lines, lines.GetProperty("Topology").GetInt32());
+            Assert.Equal(114, lines.GetProperty("Vertices").GetArrayLength());
+            Assert.Equal((int)IOScene.SceneTopology.Points, point.GetProperty("Topology").GetInt32());
+            Assert.Equal(new[] { 3d, 4d, 5d }, point.GetProperty("Vertices").EnumerateArray().Select(v => v.GetDouble()));
+        }
     }
 
     [Fact]
