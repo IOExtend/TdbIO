@@ -119,7 +119,9 @@ public sealed class CliTests : IDisposable
             LegacyReferenceISectionExtrusionRecord(10, 28),
             LegacyReferenceAngleExtrusionRecord(11, 29),
             LegacyReferenceChannelExtrusionRecord(12, 30),
-            LegacyReferenceCustomExtrusionRecord(13, 31))));
+            LegacyReferenceCustomExtrusionRecord(13, 31),
+            LegacyReferenceCoordinateReferenceRecord(14, 32, new(default, default, 1, 0, 1,
+                null, null, null, null, null, null, null, 1)))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
@@ -136,6 +138,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1, json.RootElement.GetProperty("angleExtrusions").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("channelExtrusions").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("customExtrusions").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("coordinateReferences").GetInt32());
     }
 
     [Fact]

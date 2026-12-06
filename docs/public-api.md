@@ -815,6 +815,14 @@ are in cache coordinates. An instance also exposes the saved geometry
 definition and foreign object keys. `tdbio info` reports the table row count
 and lists the layer names for a layer table.
 
+`LegacyReferenceAttributesDocument.CoordinateReferences` returns saved project
+coordinate references from `attributes.tsfodat` in table order. Each entry
+contains the owning foreign object key, the world origin in metres and the map
+origin in its saved map unit. The axis components retain their stored values.
+The scene attaches coordinate reference properties to the linked model root
+and converts map coordinates to metres when the map unit is known. Geometry
+positions continue to use the saved model coordinates and reference placement.
+
 `LegacyReferenceDefinitionsDocument.Meshes` returns stored polygon meshes
 with 32-bit vertex indices, including hole contours and their outer contour
 indices. Mesh vertices and normal vectors are read as saved doubles. UVs

@@ -255,6 +255,46 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsCoordinateReferencesInFileOrderAndKeepsSavedMapUnits()
+    {
+        var stored = new TrimBimCoordinateReference(new(8.125, -2.75, 3.625), new(531.5, -122.25, 15.875),
+            0.6, -0.8, 0.009125, "Местная система 🟦", "Description", "Datum", "Vertical datum", "Projection",
+            "Zone", "foot", 0.3048);
+        var originOnly = new TrimBimCoordinateReference(new(-1.5, 2.375, 4), default, 1, 0, 1,
+            null, null, null, null, null, null, null, 1);
+        var defaultAxis = stored with { XAxisAbscissa = 0, XAxisOrdinate = 0 };
+        using var file = new MemoryStream(Gzip(Concat(LegacyReferenceCoordinateReferenceRecord(8, 29, stored),
+            LegacyReferenceCoordinateReferenceRecord(9, 29, originOnly), LegacyReferenceCoordinateReferenceRecord(10, 41, defaultAxis))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+
+        Assert.Collection(document.CoordinateReferences, entry => Assert.Equal(new(29, stored), entry),
+            entry => Assert.Equal(new(29, originOnly), entry), entry => Assert.Equal(new(41, defaultAxis), entry));
+    }
+
+    [Fact]
+    public void RejectsMalformedCoordinateReferences()
+    {
+        var reference = new TrimBimCoordinateReference(default, default, 1, 0, 1, "Map", null, null, null,
+            null, null, "metre", 1);
+        byte[] valid = LegacyReferenceCoordinateReferenceRecord(1, 25, reference);
+        byte[] invalidNameLength = valid.ToArray();
+        Le32(uint.MaxValue).CopyTo(invalidNameLength, 8 + 56);
+        Reject(LegacyReferenceRecord(1, valid[8..42]));
+        Reject(LegacyReferenceRecord(1, valid[8..^1]));
+        Reject(LegacyReferenceRecord(1, Concat(valid[8..], [0])));
+        Reject(invalidNameLength);
+        Reject(LegacyReferenceCoordinateReferenceRecord(1, 25, reference with { Scale = double.NaN }));
+        Reject(LegacyReferenceCoordinateReferenceRecord(1, 25, reference with { MetresPerMapUnit = double.PositiveInfinity }));
+        Reject(LegacyReferenceCoordinateReferenceRecord(1, 25, reference with { WorldOrigin = new(0, double.NegativeInfinity, 0) }));
+
+        static void Reject(byte[] bytes)
+        {
+            using var file = new MemoryStream(Gzip(bytes));
+            Assert.Throws<InvalidDataException>(() => TdbFile.Open(file, "attributes.tsfodat"));
+        }
+    }
+
+    [Fact]
     public void RejectsMalformedCalculatedGeometry()
     {
         byte[] valid = LegacyReferenceCalculatedGeometryRecord(1, 25, 0, 1, 0, 0, 0, 0);

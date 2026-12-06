@@ -85,7 +85,7 @@ public static partial class TrimBimSceneReader
         AddLevels(scene, parents, spatialParents, index => ReadLevelElevation(placements[index], metresPerUnit));
         AddPropertySets(scene, document);
         AddGroupMemberships(scene, groupMembers);
-        AddCoordinateReferences(scene, document);
+        AddCoordinateReferences(scene, document.ReadCoordinateReferences());
         AddImportMetadata(scene, document, diagnostics);
 
         if (!generateGeometry)

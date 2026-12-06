@@ -5,10 +5,10 @@ namespace TdbIO.Scene;
 
 public static partial class TrimBimSceneReader
 {
-    private static void AddCoordinateReferences(SceneDocument scene, TrimBimDocument document)
+    internal static void AddCoordinateReferences(SceneDocument scene, IEnumerable<TrimBimCoordinateReference> references)
     {
         const string key = "trimbim:coordinate-reference";
-        foreach (var reference in document.ReadCoordinateReferences())
+        foreach (var reference in references)
         {
             var properties = new ScenePropertySet { Id = scene.PropertySets.Count + 1, Name = "Coordinate reference", Key = key };
             AddNumber("World origin X", "world-x", reference.WorldOrigin.X, SceneUnits.Metre);
@@ -26,7 +26,9 @@ public static partial class TrimBimSceneReader
                 AddMapCoordinate("Eastings", "eastings", reference.MapOrigin.X);
                 AddMapCoordinate("Northings", "northings", reference.MapOrigin.Y);
                 AddMapCoordinate("Orthogonal height", "height", reference.MapOrigin.Z);
-                AddNumber("X axis abscissa", "x-axis-abscissa", reference.XAxisAbscissa);
+                double abscissa = reference.XAxisAbscissa == 0 && reference.XAxisOrdinate == 0
+                    ? 1 : reference.XAxisAbscissa;
+                AddNumber("X axis abscissa", "x-axis-abscissa", abscissa);
                 AddNumber("X axis ordinate", "x-axis-ordinate", reference.XAxisOrdinate);
                 AddNumber("Map scale", "map-scale", reference.Scale);
             }
