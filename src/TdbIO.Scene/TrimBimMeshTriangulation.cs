@@ -7,7 +7,8 @@ namespace TdbIO.Scene;
 internal static class TrimBimMeshTriangulation
 {
     internal static List<int> TriangulateMesh(Vector3d[] vertices, Vector3d[]? normals,
-        IEnumerable<(IEnumerable<int> Indices, int? Parent)> polygons, out int faces, out int skipped)
+        IEnumerable<(IEnumerable<int> Indices, int? Parent)> polygons, out int faces, out int skipped,
+        bool recoverRetracedBoundaries = true)
     {
         var outer = new List<int[]>();
         var holes = new Dictionary<int, List<int[]>>();
@@ -28,7 +29,7 @@ internal static class TrimBimMeshTriangulation
         for (int i = 0; i < outer.Count; i++)
         {
             holes.TryGetValue(i, out var rings);
-            if (Triangulate(vertices, outer[i], rings) is { } face)
+            if (Triangulate(vertices, outer[i], rings, recoverRetracedBoundaries) is { } face)
             {
                 if (normals != null) OrientFace(face, vertices, normals, outer[i]);
                 triangles.AddRange(face);
@@ -65,7 +66,8 @@ internal static class TrimBimMeshTriangulation
             (face[i + 1], face[i + 2]) = (face[i + 2], face[i + 1]);
     }
 
-    private static int[]? Triangulate(Vector3d[] vertices, int[] outer, IReadOnlyList<int[]>? holes)
+    private static int[]? Triangulate(Vector3d[] vertices, int[] outer, IReadOnlyList<int[]>? holes,
+        bool recoverRetracedBoundaries)
     {
         if (outer.Length < 3 || holes?.Any(ring => ring.Length < 3) == true) return null;
         var boundary = outer.Select(index => vertices[index]).ToArray();
@@ -78,9 +80,11 @@ internal static class TrimBimMeshTriangulation
         if (holes == null)
         {
             int[]? triangles = PlateBoundaryTriangulation.Triangulate(boundary, normal, out int winding);
-            return winding == 1 && triangles != null
-                ? triangles.Select(index => outer[index]).ToArray()
-                : TriangulateRetracedBoundary(PlateBoundaryTriangulation.Project(boundary, normal), outer);
+            if (winding == 1 && triangles != null)
+                return triangles.Select(index => outer[index]).ToArray();
+            return recoverRetracedBoundaries
+                ? TriangulateRetracedBoundary(PlateBoundaryTriangulation.Project(boundary, normal), outer)
+                : null;
         }
 
         var sourceRings = new[] { outer }.Concat(holes).ToArray();
