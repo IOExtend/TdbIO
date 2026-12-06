@@ -67,6 +67,37 @@ public sealed class GridPlaneGeometryTests
     }
 
     [Fact]
+    public void ReadsRectangularGridsWithPlacementAndSavedMemberPlanes()
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250)), Row(CoordinateSystem(101, 401))),
+            Axes(Row(Direction(250)), Row(Direction(401, -0.8))),
+            additionalSections:
+            [
+                Db1Section(14, GridDefinitionRow.ExpectedRowSize, [1], Row(Definition(102)), Row(Definition(101))),
+                Db1Section(1, 72, [1], Row(Concat(Le32(101), new byte[24], Le32(7), new byte[40]))),
+                Db1Section(16, 60, [1], Row(Concat(Le32(301), Le32(7), Le32(101), Le32(81), new byte[44]))),
+            ]);
+
+        Assert.Collection(document.ReadRectangularGridGeometry(),
+            grid =>
+            {
+                Assert.Equal(102, grid.Definition.Id);
+                Assert.Null(grid.CoordinateSystem);
+                Assert.Null(grid.Axes);
+                Assert.Empty(grid.Planes);
+            },
+            grid =>
+            {
+                Assert.Equal(101, grid.Definition.Id);
+                Assert.Equal(new CoordsysRow(101, 401, 4.5, -12, 7, 20), grid.CoordinateSystem);
+                Assert.Equal(new CoordsysAxesRow(401, new(-0.8, 0.6, 0), new(0, 0, 1)), grid.Axes);
+                Assert.Equal(Assert.Single(document.ReadGridPlaneGeometry()), Assert.Single(grid.Planes));
+            });
+
+        static byte[] Definition(uint id) => Concat(Le32(id), new byte[GridDefinitionRow.ExpectedRowSize - 4]);
+    }
+
+    [Fact]
     public void InvalidGridExtensionReportsItsOffset()
     {
         var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250))),

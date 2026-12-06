@@ -167,9 +167,16 @@ public sealed partial class Db1Document
     /// <summary>Reads active rectangular grid definitions from table 14, in file order.</summary>
     /// <returns>The active grid definitions, or an empty list when the file has no grid rows.</returns>
     /// <exception cref="InvalidDataException">The tables are malformed, the grid table has rows of an unexpected size,
-    /// or a text value cannot be decoded.</exception>
+    /// a text value cannot be decoded, or a grid extension is nonfinite.</exception>
     public IReadOnlyList<GridDefinitionRow> ReadGridDefinitions() =>
         ReadActiveRows(GridDefinitionRow.TableKey, GridDefinitionRow.ExpectedRowSize, "grid definition", row => row.AsGridDefinition());
+
+    /// <summary>Reads rectangular grid definitions with their saved placement and member planes.</summary>
+    /// <returns>Rectangular grids in active definition table order.</returns>
+    /// <exception cref="InvalidDataException">The table data, a grid definition or a plane cannot be decoded.</exception>
+    public IReadOnlyList<RectangularGridGeometry> ReadRectangularGridGeometry() => HoldsOnlyTextSections()
+        ? []
+        : GridPlaneGeometryReader.ReadRectangularGrids(ReadTables());
 
     /// <summary>Reads the saved geometry of model grid planes with active rows in table 139.</summary>
     /// <returns>The grid planes in label table order, with their coordinate systems from tables 3 and 47.</returns>

@@ -20,6 +20,16 @@ public enum GridAxis
 /// <param name="Label">The label at this position, or null when the definition has no corresponding label.</param>
 public readonly record struct GridAxisPosition(double Coordinate, string? Label);
 
+/// <summary>The saved default line extensions of a rectangular grid, in millimetres.</summary>
+/// <param name="LeftX">Extension along negative grid X.</param>
+/// <param name="RightX">Extension along positive grid X.</param>
+/// <param name="LeftY">Extension along negative grid Y.</param>
+/// <param name="RightY">Extension along positive grid Y.</param>
+/// <param name="LeftZ">Extension along negative grid Z.</param>
+/// <param name="RightZ">Extension along positive grid Z.</param>
+public readonly record struct RectangularGridExtensions(double LeftX, double RightX, double LeftY,
+    double RightY, double LeftZ, double RightZ);
+
 /// <summary>A stored rectangular grid definition in a model database.</summary>
 /// <param name="Id">The model object identifier of the grid in table 1.</param>
 /// <param name="CoordinateX">The stored X coordinate expression.</param>
@@ -39,6 +49,10 @@ public readonly record struct GridDefinitionRow(int Id, string CoordinateX, stri
 
     private const int TextOffset = 36;
     private const int TextWidth = 1025;
+    private const int ExtensionsOffset = 6192;
+
+    /// <summary>The line extension defaults for the three grid axes.</summary>
+    public RectangularGridExtensions Extensions { get; init; }
 
     /// <summary>Expands the stored positions and their labels on one axis in definition order.</summary>
     /// <param name="axis">The axis whose positions are returned.</param>
@@ -111,6 +125,18 @@ public readonly record struct GridDefinitionRow(int Id, string CoordinateX, stri
             Bytes.Text(body, TextOffset + 2 * TextWidth, TextWidth, textEncoding, codePage),
             Bytes.Text(body, TextOffset + 3 * TextWidth, TextWidth, textEncoding, codePage),
             Bytes.Text(body, TextOffset + 4 * TextWidth, TextWidth, textEncoding, codePage),
-            Bytes.Text(body, TextOffset + 5 * TextWidth, TextWidth, textEncoding, codePage));
+            Bytes.Text(body, TextOffset + 5 * TextWidth, TextWidth, textEncoding, codePage))
+        {
+            Extensions = new(ReadExtension(body, ExtensionsOffset), ReadExtension(body, ExtensionsOffset + 8),
+                ReadExtension(body, ExtensionsOffset + 16), ReadExtension(body, ExtensionsOffset + 24),
+                ReadExtension(body, ExtensionsOffset + 32), ReadExtension(body, ExtensionsOffset + 40)),
+        };
+    }
+
+    private static double ReadExtension(ReadOnlySpan<byte> body, int offset)
+    {
+        double value = Bytes.F64(body, offset);
+        if (!double.IsFinite(value)) throw FormatError.At("rectangular grid extension must be finite", offset);
+        return value;
     }
 }
