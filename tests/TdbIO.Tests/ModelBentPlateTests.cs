@@ -117,6 +117,7 @@ public sealed class ModelBentPlateTests
         {
             Assert.Empty(geometry.SlotRims);
             if (hasExtra) Assert.Empty(bolt.Penetrations);
+            else if (!selected) Assert.Equal(ModelBoltPassageSource.BentPlateCrease, Assert.Single(geometry.RoundHoleRims).Passage.Source);
             return;
         }
 

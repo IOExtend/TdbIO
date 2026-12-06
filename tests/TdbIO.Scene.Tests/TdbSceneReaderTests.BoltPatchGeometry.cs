@@ -50,6 +50,29 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CutsTheWebDepthWithoutRemovingTheSurroundingFillet(bool slotted)
+    {
+        var part = Assert.Single(SinglePartModel("SECTION", null, null).Parts);
+        var member = new ModelISectionMemberGeometry(new(200, 100, 6, 10, 10), default, new(200, 0, 0),
+            new(1, 0, 0), new(0, 0, 1), new(0, 1, 0));
+        var mesh = Assert.IsType<SceneGeometry>(CatalogISectionMesh.Create(1, member));
+        double stock = ClosedVolume(mesh, Vector3d.UnitX);
+        var passage = new ModelBoltPassage(0, part, new(75, -3, 90.25), new(75, 3, 90.25),
+            ModelBoltPassageSource.ISectionWebFillet);
+        var round = new ModelBoltRoundHoleRim(passage, new(3, 0, 0), new(0, 0, 3));
+        var cut = slotted
+            ? ConvexPrismCuts.ApplyBoltHoles(mesh, [], member, [new(passage, round.RadiusX, round.RadiusY, new(4, 0, 0))])
+            : ConvexPrismCuts.ApplyBoltHoles(mesh, [(1, round)], member);
+        const double radius = 0.003;
+        double area = 12 * radius * radius * Math.Sin(Math.Tau / 24);
+        if (slotted) area += 2 * radius * 0.008;
+        double expected = area * 0.006;
+        Assert.InRange(stock - ClosedVolume(cut, Vector3d.UnitX), expected - 1e-10, expected + 1e-10);
+    }
+
+    [Theory]
     [InlineData(85, false, true, 0)]
     [InlineData(85, true, true, 0)]
     [InlineData(3, false, false, 0)]

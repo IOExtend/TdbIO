@@ -4,14 +4,14 @@ namespace TdbIO.Scene;
 
 internal static partial class ConvexPrismCuts
 {
-    private static SceneGeometry ApplySlotsAtBentPlateCrease(SceneGeometry mesh, IReadOnlyList<BoltSweep> sweeps,
+    private static SceneGeometry ApplyBoresAtBentPlateCrease(SceneGeometry mesh, IReadOnlyList<BoltSweep> sweeps,
         ModelBentPlateGeometry plate, HashSet<int> applied)
     {
         var cuts = new List<CutPlane[]>();
         var indices = new List<int>();
         for (int i = 0; i < sweeps.Count; i++)
         {
-            if (ReadBentPlateSlot(sweeps[i], plate) is not { } cut) continue;
+            if (ReadBentPlateCutter(sweeps[i], plate) is not { } cut) continue;
             cuts.Add(cut);
             indices.Add(i);
         }
@@ -24,11 +24,12 @@ internal static partial class ConvexPrismCuts
         return result;
     }
 
-    private static CutPlane[]? ReadBentPlateSlot(BoltSweep sweep, ModelBentPlateGeometry plate)
+    private static CutPlane[]? ReadBentPlateCutter(BoltSweep sweep, ModelBentPlateGeometry plate)
     {
         const double tolerance = BoltHoleOutline.FaceToleranceMetres;
         var widthAxis = new Vector3d(plate.WidthAxis.X, plate.WidthAxis.Y, plate.WidthAxis.Z);
-        if (sweep.Extension == default || !sweep.IsNormal || Math.Abs(Vector3d.Dot(sweep.Axis, widthAxis)) > tolerance)
+        if ((sweep.Extension == default && !sweep.AtBentPlateCrease) || !sweep.IsNormal ||
+            Math.Abs(Vector3d.Dot(sweep.Axis, widthAxis)) > tolerance)
             return null;
 
         var side = plate.NegativeSide;
@@ -47,17 +48,8 @@ internal static partial class ConvexPrismCuts
         if (!CrossesInnerCrease(0, 5) && !CrossesInnerCrease(2, 3))
             return null;
 
-        var planes = new CutPlane[startRing.Length + 2];
-        for (int i = 0; i < startRing.Length; i++)
-        {
-            var edge = startRing[(i + 1) % startRing.Length] - startRing[i];
-            planes[i] = new(startRing[i], Vector3d.Cross(edge, sweep.Axis).Normalized());
-        }
-
         // Keep the nominal leg planes for matching and use the stored cutter depth when it extends past the leg.
-        planes[^2] = new(sweep.Start, -sweep.Axis);
-        planes[^1] = new(sweep.ExtendedEnd ?? sweep.End, sweep.Axis);
-        return planes;
+        return CreateBoundedBoltCutter(sweep, startRing, sweep.Axis);
 
         bool CrossesInnerCrease(int outerEndIndex, int innerEndIndex)
         {

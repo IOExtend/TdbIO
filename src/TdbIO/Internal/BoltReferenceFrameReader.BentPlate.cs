@@ -25,7 +25,7 @@ internal static partial class BoltReferenceFrameReader
 
             return allowCrease &&
                 IntersectPlate(frame, reference.FirstLocalPoint!.Value with { Z = 0 }, leg, creasePlate: bent) is
-                    { AtBentPlateCrease: true } segment &&
+                    { Source: ModelBoltPassageSource.BentPlateCrease } segment &&
                 MatchesAnchor(segment.First, reference.FirstLocalPoint.Value) &&
                 MatchesAnchor(segment.Second, reference.SecondLocalPoint!.Value);
         }
@@ -59,7 +59,7 @@ internal static partial class BoltReferenceFrameReader
         return bolt.Penetrations.Where(IsBentPlateReference).Select(reference =>
         {
             var part = reference.First.Part!;
-            bool allowCrease = HasCenteredSlot(slots, part.Id);
+            bool allowCrease = AllowsCreaseOpening(bolt, reference, slots);
             return new PassagePart(part, Plate: MatchBentPlateLeg(frame, reference, allowCrease), AllowBentPlateCrease: allowCrease);
         }).Where(part => part.Plate is not null).DistinctBy(part => part.Part.Id);
     }
@@ -75,10 +75,15 @@ internal static partial class BoltReferenceFrameReader
         var bent = references[0].First.Part!.BentPlateGeometry!;
         return ResolveCandidates(origin, x, position, [bent.FirstLeg.Normal, bent.SecondLeg.Normal],
             frame => references.All(reference => MatchBentPlateLeg(frame, reference,
-                    HasCenteredSlot(slots, reference.First.PartId)) is not null) &&
+                    AllowsCreaseOpening(bolt, reference, slots)) is not null) &&
                 plates.All(reference => Matches(frame, reference)));
     }
 
-    private static bool HasCenteredSlot(Dictionary<int, BoltHoleSettingsRow>? settings, int partId) =>
-        settings?.GetValueOrDefault(partId).TryGetCenteredSlot(out _, out _) == true;
+    private static bool AllowsCreaseOpening(ModelBolt bolt, ModelBoltPenetration reference,
+        Dictionary<int, BoltHoleSettingsRow>? settings)
+    {
+        if (settings?.TryGetValue(reference.First.PartId, out var setting) == true)
+            return setting.TryGetCenteredSlot(out _, out _);
+        return bolt.StoredAttributes?.RoundHoleDiameter is > 0 && IsRound(reference.First) && IsRound(reference.Second);
+    }
 }
