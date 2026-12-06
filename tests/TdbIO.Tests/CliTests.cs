@@ -77,12 +77,12 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void InfoCountsOlderReferenceObjectsIdentitiesStoreysAndBounds()
+    public void InfoCountsOlderReferenceObjectMetadata()
     {
         var bounds = new LegacyReferenceOrientedBounds(default, new(1, 0, 0), new(0, 0, 1), default, new(1, 2, 3));
         string file = File("foreignobjects.tsfodat", Gzip(Concat(
             LegacyTypedReferenceObjectRecord(8, "0000000000000000000001", 69, 10),
-            LegacyReferenceOrientedBoundsRecord(9, null, bounds))));
+            LegacyReferenceOrientedBoundsRecord(9, null, bounds, extended: true, measurements: new(3.125, new(4, 5, 6), new(7, 8, 9))))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
@@ -93,6 +93,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1, json.RootElement.GetProperty("ifcTypes").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("storeys").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("orientedBounds").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("objectMeasurements").GetInt32());
     }
 
     [Fact]

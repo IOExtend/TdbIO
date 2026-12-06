@@ -36,11 +36,13 @@ public sealed class LegacyReferenceInstancesDocument : TdbDocument
 public sealed class LegacyReferenceObjectsDocument : TdbDocument
 {
     internal LegacyReferenceObjectsDocument(IReadOnlyList<LegacyReferenceObject> objects,
-        IReadOnlyDictionary<uint, LegacyReferenceOrientedBounds> orientedBounds)
+        IReadOnlyDictionary<uint, LegacyReferenceOrientedBounds> orientedBounds,
+        IReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements> measurements)
         : base(TdbFileKind.LegacyReferenceObjects, [])
     {
         Objects = objects;
         OrientedBounds = orientedBounds;
+        Measurements = measurements;
     }
 
     /// <summary>The object records, identified by their saved keys.</summary>
@@ -48,6 +50,9 @@ public sealed class LegacyReferenceObjectsDocument : TdbDocument
 
     /// <summary>Valid nonempty saved oriented bounds, keyed by foreign object.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceOrientedBounds> OrientedBounds { get; }
+
+    /// <summary>Measurements from extended foreign object records, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements> Measurements { get; }
 }
 
 /// <summary>The saved relationships between foreign objects in an older reference cache, in file order.</summary>
@@ -329,6 +334,13 @@ public readonly record struct LegacyReferenceOrientedBounds(ModelVector3D Origin
     /// <summary>The dimensions along the three local axes, in metres.</summary>
     public ModelVector3D Size => new(Maximum.X - Minimum.X, Maximum.Y - Minimum.Y, Maximum.Z - Minimum.Z);
 }
+
+/// <summary>The measurements saved with a foreign object's geometry in an older reference cache.</summary>
+/// <param name="Volume">The stored volume in cubic metres.</param>
+/// <param name="VolumeCentroid">The stored volume centroid in cache coordinates, in metres.</param>
+/// <param name="AxisAlignedBoundsCenter">The center of the cache-aligned bounds, in metres.</param>
+public readonly record struct LegacyReferenceObjectMeasurements(double Volume, ModelVector3D VolumeCentroid,
+    ModelVector3D AxisAlignedBoundsCenter);
 
 /// <summary>A named layer in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>
