@@ -56,16 +56,17 @@ public sealed class Db1TaskDependencyTests
     [Theory]
     [InlineData(87, 332, 80)]
     [InlineData(88, 36, 81)]
+    [InlineData(90, 276, 83)]
     public void LinksOnlyMatchingActivePlanningRowsInTheModificationJournal(int key, int size, int type)
     {
         var doc = Open(
             Db1Section(key, size, [1], (4, PlanningRow(10, type, size), 4, 8),
                 (4, PlanningRow(11, type, size), 4, 8), (4, PlanningRow(12, type, size), 4, 7),
-                (4, PlanningRow(13, 83, size), 4, 8), (12, PlanningRow(14, type, size), 4, 8),
+                (4, PlanningRow(13, 84, size), 4, 8), (12, PlanningRow(14, type, size), 4, 8),
                 (4, PlanningRow(15, type, size), 4, 8), (4, PlanningRow(15, type, size), 5, 8),
                 (4, PlanningRow(0, type, size), 4, 8), (4, PlanningRow(16, type, size), 9, 8),
                 (4, PlanningRow(17, type, size), 4, 8), (4, PlanningRow(18, type, size), 8, 8)),
-            Db1Section(1, 72, [1], (4, Object(10, type, Guid.Empty), 1, 2), (4, Object(11, 83, Guid.Empty), 1, 2),
+            Db1Section(1, 72, [1], (4, Object(10, type, Guid.Empty), 1, 2), (4, Object(11, 84, Guid.Empty), 1, 2),
                 (4, Object(12, type, Guid.Empty), 1, 2), (4, Object(13, type, Guid.Empty), 1, 2),
                 (12, Object(14, type, Guid.Empty), 1, 4), (4, Object(15, type, Guid.Empty), 1, 2),
                 (4, Object(0, type, Guid.Empty), 1, 2), (4, Object(16, type, Guid.Empty), 1, 2),
