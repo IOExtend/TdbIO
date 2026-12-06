@@ -637,6 +637,49 @@ public sealed class TdbSceneReferenceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShowsCoordinatesOnLinkedRootsWithoutChangingPlacedGeometry(bool generateGeometry)
+    {
+        string input = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceProjectRecord(17, "0000000000000000000017"),
+            Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, GenerateGeometry = generateGeometry };
+        var before = TdbSceneReader.Read(input, options).Document;
+        var map = new TrimBimCoordinateReference(new(9.125, -4.75, 3.625), new(125.5, -62.5, 18.25),
+            0, 0, 0.125, "Local CRS", null, null, null, null, null, "foot", 0.3048);
+        var local = new TrimBimCoordinateReference(new(9.125, -4.75, 13), default, 1, 0, 1,
+            null, null, null, null, null, null, null, 1);
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceCoordinateReferenceRecord(1, 17, map),
+            Synthetic.LegacyReferenceCoordinateReferenceRecord(2, 17, local));
+
+        var result = TdbSceneReader.Read(input, options);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(before.Geometries.Select(g => g.Vertices), scene.Geometries.Select(g => g.Vertices));
+        Assert.Equal(before.Instances.Select(i => i.Transform), scene.Instances.Select(i => i.Transform));
+        var coordinates = scene.PropertySets.Where(set => set.Key == "trimbim:coordinate-reference").ToArray();
+        Assert.Equal(2, coordinates.Length);
+        var roots = scene.Elements.Where(item => item.Kind == SceneNodeKind.Model &&
+            coordinates.Any(set => item.PropertySetIds.Contains(set.Id))).ToArray();
+        Assert.Equal(2, roots.Length);
+        Assert.All(roots, root => Assert.All(coordinates, set => Assert.Contains(set.Id, root.PropertySetIds)));
+        Assert.DoesNotContain(scene.Elements, item => item.Kind != SceneNodeKind.Model &&
+            coordinates.Any(set => item.PropertySetIds.Contains(set.Id)));
+
+        var values = coordinates[0].Properties.ToDictionary(property => property.Name, property => property.Value);
+        Assert.Equal(SceneValue.FromText("Local CRS"), values["CRS"]);
+        Assert.Equal(SceneValue.FromNumber(125.5 * 0.3048, SceneUnits.Metre, "125.5 foot"), values["Eastings"]);
+        Assert.Equal(SceneValue.FromNumber(-62.5 * 0.3048, SceneUnits.Metre, "-62.5 foot"), values["Northings"]);
+        Assert.Equal(SceneValue.FromNumber(3.625, SceneUnits.Metre, "3.625 m"), values["World origin Z"]);
+        Assert.Equal(SceneValue.FromNumber(1, null, "1"), values["X axis abscissa"]);
+        Assert.Equal(SceneValue.FromNumber(0.125, null, "0.125"), values["Map scale"]);
+        Assert.Equal(3, coordinates[1].Properties.Count);
+        Assert.Contains(coordinates[1].Properties, property => property.Name == "World origin Z" &&
+            property.Value == SceneValue.FromNumber(13, SceneUnits.Metre, "13 m"));
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)

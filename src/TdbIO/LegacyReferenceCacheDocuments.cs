@@ -117,7 +117,8 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         IReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion> iSectionExtrusions,
         IReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion> angleExtrusions,
         IReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion> channelExtrusions,
-        IReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion> customExtrusions)
+        IReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion> customExtrusions,
+        IReadOnlyList<LegacyReferenceCoordinateReference> coordinateReferences)
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
@@ -131,6 +132,7 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         AngleExtrusions = angleExtrusions;
         ChannelExtrusions = channelExtrusions;
         CustomExtrusions = customExtrusions;
+        CoordinateReferences = coordinateReferences;
     }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
@@ -165,6 +167,9 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Saved custom profile extrusions, keyed by foreign object.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion> CustomExtrusions { get; }
+
+    /// <summary>Saved project coordinate references in attribute table order.</summary>
+    public IReadOnlyList<LegacyReferenceCoordinateReference> CoordinateReferences { get; }
 
     /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
     public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
@@ -263,6 +268,11 @@ public readonly record struct LegacyReferenceChannelExtrusion(ModelVector3D Orig
 /// <param name="ProfileName">The saved profile name, when present.</param>
 public readonly record struct LegacyReferenceCustomExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
     ModelVector3D Displacement, string? ProfileName = null);
+
+/// <summary>The saved coordinate reference of a project in an older reference cache.</summary>
+/// <param name="ObjectId">The saved foreign object key of the project.</param>
+/// <param name="Reference">The saved world origin and map coordinates, including the stored axis components.</param>
+public readonly record struct LegacyReferenceCoordinateReference(uint ObjectId, TrimBimCoordinateReference Reference);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>

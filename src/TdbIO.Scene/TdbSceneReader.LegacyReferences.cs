@@ -161,6 +161,8 @@ public static partial class TdbSceneReader
             AddLegacyCustomExtrusions(source, objectIndices, customExtrusions);
         if (foreignObjects != null && hierarchy != null)
             AddLegacyPortRelations(source, objectIndices, hierarchy.ReadPortRelations(foreignObjects));
+        if (attributes != null)
+            TrimBimSceneReader.AddCoordinateReferences(source, attributes.CoordinateReferences.Select(entry => entry.Reference));
 
         if (generateGeometry)
         {

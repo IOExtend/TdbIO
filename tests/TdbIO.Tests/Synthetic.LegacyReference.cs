@@ -71,6 +71,16 @@ internal static partial class Synthetic
         double x, double y, double z, byte isSolid)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(39), LegacyDoubles(volume, area, x, y, z), [isSolid]));
 
+    internal static byte[] LegacyReferenceCoordinateReferenceRecord(uint id, uint objectId, TrimBimCoordinateReference reference)
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(40),
+            LegacyDoubles(reference.MapOrigin.X, reference.MapOrigin.Y, reference.MapOrigin.Z, reference.XAxisAbscissa,
+                reference.XAxisOrdinate, reference.Scale),
+            LegacyAttributeText(reference.CrsName ?? ""), LegacyAttributeText(reference.Description ?? ""),
+            LegacyAttributeText(reference.GeodeticDatum ?? ""), LegacyAttributeText(reference.VerticalDatum ?? ""),
+            LegacyAttributeText(reference.MapProjection ?? ""), LegacyAttributeText(reference.MapZone ?? ""),
+            LegacyAttributeText(reference.MapUnit ?? ""),
+            LegacyDoubles(reference.MetresPerMapUnit, reference.WorldOrigin.X, reference.WorldOrigin.Y, reference.WorldOrigin.Z)));
+
     internal static byte[] LegacyReferenceCircularHollowExtrusionRecord(uint id, uint objectId, double radius = 125,
         double thickness = 2, string profileName = "")
         => LegacyReferenceExtrusionRecord(id, objectId, 4, profileName, radius, thickness);

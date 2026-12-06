@@ -19,6 +19,7 @@ internal static partial class LegacyReferenceCacheReader
     private const uint ObjectMetadataAttribute = 31;
     private const uint ObjectMaterialAttribute = 33;
     private const uint CalculatedGeometryAttribute = 39;
+    private const uint CoordinateReferenceAttribute = 40;
     private const int CalculatedGeometryValueSize = 5 * sizeof(double) + sizeof(byte);
     private const int ObjectMaterialTailSize = 5;
     private const int ObjectNameTailSize = 96;
@@ -37,6 +38,7 @@ internal static partial class LegacyReferenceCacheReader
         var angleExtrusions = new Dictionary<uint, LegacyReferenceAngleExtrusion>();
         var channelExtrusions = new Dictionary<uint, LegacyReferenceChannelExtrusion>();
         var customExtrusions = new Dictionary<uint, LegacyReferenceCustomExtrusion>();
+        var coordinateReferences = new List<LegacyReferenceCoordinateReference>();
         var seen = new HashSet<(uint ObjectId, uint Kind)>();
         var propertySets = new List<LegacyReferencePropertySet>();
         var propertySetIds = new HashSet<uint>();
@@ -104,6 +106,12 @@ internal static partial class LegacyReferenceCacheReader
                     throw FormatError.At("Duplicate reference cache calculated geometry attribute", body);
                 continue;
             }
+            if (kind == CoordinateReferenceAttribute)
+            {
+                var reference = ReadCoordinateReference(data, body + AttributeHeaderSize, body + size);
+                coordinateReferences.Add(new LegacyReferenceCoordinateReference(objectId, reference));
+                continue;
+            }
 
             if (kind is not (ObjectNameAttribute or ObjectMetadataAttribute or ObjectMaterialAttribute)) continue;
             if (!seen.Add((objectId, kind)))
@@ -148,7 +156,39 @@ internal static partial class LegacyReferenceCacheReader
             new ReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion>(iSectionExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion>(angleExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion>(channelExtrusions),
-            new ReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion>(customExtrusions));
+            new ReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion>(customExtrusions), coordinateReferences.AsReadOnly());
+    }
+
+    private static TrimBimCoordinateReference ReadCoordinateReference(byte[] data, int offset, int end)
+    {
+        const int mapValuesSize = 6 * sizeof(double);
+        const int tailSize = 4 * sizeof(double);
+        int textEnd = end - tailSize;
+        Bytes.Need(offset, mapValuesSize, textEnd, "Reference cache coordinate reference");
+        var mapOrigin = ReadVector(data, offset);
+        double abscissa = ReadCoordinateReferenceNumber(data, offset + 3 * sizeof(double));
+        double ordinate = ReadCoordinateReferenceNumber(data, offset + 4 * sizeof(double));
+        double scale = ReadCoordinateReferenceNumber(data, offset + 5 * sizeof(double));
+        offset += mapValuesSize;
+        string? name = ReadAttributeText(data, ref offset, textEnd);
+        string? description = ReadAttributeText(data, ref offset, textEnd);
+        string? geodeticDatum = ReadAttributeText(data, ref offset, textEnd);
+        string? verticalDatum = ReadAttributeText(data, ref offset, textEnd);
+        string? projection = ReadAttributeText(data, ref offset, textEnd);
+        string? zone = ReadAttributeText(data, ref offset, textEnd);
+        string? unit = ReadAttributeText(data, ref offset, textEnd);
+        if (offset != textEnd) throw FormatError.At("Invalid reference cache coordinate reference length", offset);
+        double metresPerUnit = ReadCoordinateReferenceNumber(data, offset);
+        var worldOrigin = ReadVector(data, offset + sizeof(double));
+        return new TrimBimCoordinateReference(worldOrigin, mapOrigin, abscissa, ordinate, scale, name, description,
+            geodeticDatum, verticalDatum, projection, zone, unit, metresPerUnit);
+    }
+
+    private static double ReadCoordinateReferenceNumber(byte[] data, int offset)
+    {
+        double value = Bytes.F64(data, offset);
+        if (!double.IsFinite(value)) throw FormatError.At("Non-finite reference cache coordinate reference", offset);
+        return value;
     }
 
     private static LegacyReferenceGeometryValues ReadCalculatedGeometry(byte[] data, int offset, int size)
