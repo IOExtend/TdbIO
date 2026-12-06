@@ -176,7 +176,7 @@ public class ModelViewTests
         Assert.Contains("unsupported size", Assert.Throws<InvalidDataException>(() => document.ReadModelViews()).Message);
     }
 
-    private static byte[] ViewRow(int size, int id, string name)
+    internal static byte[] ViewRow(int size, int id, string name)
     {
         var body = new byte[size];
         BinaryPrimitives.WriteInt32LittleEndian(body, 251);

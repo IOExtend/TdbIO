@@ -38,6 +38,40 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Fact]
+    public void RestoresIncludedReferenceObjectsFromEachSavedView()
+    {
+        const ModelViewObjectTypes references = ModelViewObjectTypes.ReferenceObjects;
+        string path = CreateInput();
+        var view = new ModelViewRow(27, "References hidden", 2000, 500, new(1, 0, 0), new(0, 1, 0),
+            new(1, 0, 0), new(0, 1, 0), new(0, 0, 0), new(10000, 6000, 8000))
+        {
+            Visibility = new(default, references),
+        };
+        var result = TdbSceneReader.Read(path, new()
+        {
+            IncludeReferenceModels = true,
+            VisibleReferenceModelGuids = new HashSet<Guid> { Synthetic.FirstReferenceGuid },
+            ModelViews =
+            [
+                view,
+                view with { Id = 28, Name = "References shown", Visibility = new(references, default) },
+                view with { Id = 29, Name = "Unknown switches", Visibility = null },
+            ],
+        });
+
+        Assert.Empty(result.Diagnostics);
+        var linkedModel = Assert.Single(result.Document.Models.Skip(1));
+        long[] linkedIds = result.Document.Elements.Where(element => element.ModelId == linkedModel.Id)
+            .Select(element => element.Id).ToArray();
+        Assert.NotEmpty(linkedIds);
+        Assert.Equal(2, result.Document.Instances.Count);
+        Assert.All(result.Document.Instances, instance => Assert.Contains(instance.ElementId, linkedIds));
+        Assert.Equal(linkedIds, result.ViewpointHiddenElements["27"]);
+        Assert.Empty(result.ViewpointHiddenElements["28"]);
+        Assert.False(result.ViewpointHiddenElements.ContainsKey("29"));
+    }
+
+    [Fact]
     public void ReportsAnInvalidPlacementAndKeepsTheOtherInsertion()
     {
         string path = CreateInput(host: Synthetic.ReferenceScenePayload(secondScale: 0));

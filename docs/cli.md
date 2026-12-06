@@ -73,6 +73,7 @@ With `--model-views` in HTML export, an exact saved filter name selects a local
 rules with each view's object-type visibility. A missing local `standard` file
 uses the saved type visibility. Missing custom files and unsupported groups
 produce warnings. Scene JSON carries the saved viewpoint cameras.
+With `--reference-models`, a saved view also hides or shows the included reference objects.
 
 When all named views share one representation, the export loads the matching
 `attributes/<name>.rep` and its local `.PObjGrp` files. Supported custom RGB and

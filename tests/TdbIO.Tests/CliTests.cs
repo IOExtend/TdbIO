@@ -142,6 +142,43 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void AppliesSavedReferenceVisibilityToHtmlViewpoints()
+    {
+        byte[] hidden = ModelViewTests.ViewRow(1416, 45, "References hidden");
+        byte[] shown = ModelViewTests.ViewRow(1416, 46, "References shown");
+        shown[602] = 1 << 3;
+        string input = File("views.db1", ReferenceScenePayload(additionalSections:
+        [
+            Db1Section(ModelViewRow.TableKey, hidden.Length, [1], (0x04, hidden, 1, 1), (0x04, shown, 1, 1)),
+        ]));
+        Directory.CreateDirectory(Path.Combine(_folder, "datastorage", "ref"));
+        File(Path.Combine("datastorage", "ref", $"{ReferenceSceneHash}.trb"), TrimBimScenePayload());
+
+        var scene = Run("export", input, "--scene-json", "--model-views", "--reference-models");
+        Assert.Equal(Cli.ExitOk, scene.Exit);
+        using var document = JsonDocument.Parse(scene.Out);
+        var hostId = document.RootElement.GetProperty("Models")[0].GetProperty("Id").GetInt32();
+        int[] linkedIndices = document.RootElement.GetProperty("Elements").EnumerateArray()
+            .Select((element, index) => (ModelId: element.GetProperty("ModelId").GetInt32(), Index: index))
+            .Where(element => element.ModelId != hostId)
+            .Select(element => element.Index).ToArray();
+        Assert.NotEmpty(linkedIndices);
+
+        string output = Path.Combine(_folder, "views.html");
+        var export = Run("export", input, output, "--model-views", "--reference-models");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        Assert.Empty(export.Err);
+        string html = System.IO.File.ReadAllText(output);
+        const string tag = "<script id=\"ioviewer-meta\" type=\"application/json\">";
+        int start = html.IndexOf(tag, StringComparison.Ordinal) + tag.Length;
+        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+        using var meta = JsonDocument.Parse(html[start..end]);
+        var views = meta.RootElement.GetProperty("viewpoints");
+        Assert.Equal(linkedIndices, views[0].GetProperty("hiddenElements").EnumerateArray().Select(index => index.GetInt32()));
+        Assert.Empty(views[1].GetProperty("hiddenElements").EnumerateArray());
+    }
+
+    [Fact]
     public void HistoryJsonIncludesLinksAndKeepsPrivateColumnsOut()
     {
         string file = File("history.db", HistoryChangeTests.Database());
