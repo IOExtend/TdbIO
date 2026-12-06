@@ -1,8 +1,8 @@
 namespace TdbIO;
 
 /// <summary>Two consecutive hole records describing a bolt penetration through one part.</summary>
-/// <param name="First">The first boundary in stored hole-number order.</param>
-/// <param name="Second">The second boundary in stored hole-number order.</param>
+/// <param name="First">The stored boundary at greater local Z.</param>
+/// <param name="Second">The stored boundary at smaller local Z.</param>
 public readonly record struct ModelBoltPenetration(ModelBoltHole First, ModelBoltHole Second)
 {
     /// <summary>The positive distance between the two stored offsets along the bolt axis.</summary>

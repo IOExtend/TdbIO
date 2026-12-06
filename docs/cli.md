@@ -188,7 +188,9 @@ with the fold leg thickness. The cut uses the reconstructed face positions.
 Confirmed openings that reach the crease use the nominal leg planes to place the cutter.
 When a validated additional hole boundary extends past the inner leg plane, it sets the end of the cutter.
 For supported I-section holes at the web-to-flange fillet, the cutter uses the nominal web thickness.
-A flange slot uses the flange identified by its saved boundary pair.
+A slot across the I-section width at the flange-to-web junction uses the two
+nominal width faces. A slot directed through the flange thickness uses the
+flange identified by its saved boundary pair.
 The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.

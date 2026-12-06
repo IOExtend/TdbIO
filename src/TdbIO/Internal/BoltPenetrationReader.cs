@@ -39,9 +39,16 @@ internal static class BoltPenetrationReader
         {
             var first = ordered[i];
             var second = ordered[i + 1];
-            double length = first.PointZ - second.PointZ;
-            if (first.No != i + 1 || second.No != i + 2 || first.PartId != second.PartId || first.PartId <= 0 ||
-                !double.IsFinite(length) || length <= 0 || length != -second.Length)
+            if (first.No != i + 1 || second.No != i + 2 || first.PartId != second.PartId || first.PartId <= 0)
+                return [];
+
+            double spanLength = first.PointZ - second.PointZ;
+            if (!double.IsFinite(spanLength))
+                return [];
+            // An ascending pair writes its negative length on the lower point.
+            if (spanLength < 0 && first.Length == spanLength && second.Length == 0)
+                (first, second) = (second, first);
+            else if (!(spanLength > 0 && spanLength == -second.Length))
                 return [];
 
             var penetration = new ModelBoltPenetration(first, second);

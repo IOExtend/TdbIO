@@ -70,7 +70,7 @@ internal static partial class BoltReferenceFrameReader
                 {
                     bool limitSlotToReference = slots?.GetValueOrDefault(part.Id).TryGetCenteredSlot(out _, out _) == true;
                     foreach (var iSegment in iSection.Intersect(frame, point.Position, FaceTolerance,
-                        includeNominalWeb: includeNominalPassages, limitSlotToReference: limitSlotToReference))
+                        includeNominalPassages: includeNominalPassages, limitSlotToReference: limitSlotToReference))
                         yield return (index, part, iSegment, frame);
                     continue;
                 }
@@ -89,6 +89,7 @@ internal static partial class BoltReferenceFrameReader
     {
         var parts = new List<PassagePart>();
         var includedIds = new HashSet<int>();
+        var slotSettings = catalog is null ? null : ReadSlotSettings(bolt);
         foreach (var reference in bolt.Penetrations)
         {
             if (reference.First.Part is not { IsCuttingOperand: false } part || includedIds.Contains(part.Id))
@@ -104,7 +105,7 @@ internal static partial class BoltReferenceFrameReader
                 angle.Matches(frame, FaceTolerance, AxisTolerance))
                 parts.Add(new(part, Angle: angle));
             else if (catalog is not null &&
-                ISectionBoltReference.Read(reference, catalog, bolt.StoredAttributes?.RoundHoleDiameter) is { } iSection &&
+                ReadISectionReference(bolt, reference, catalog, slotSettings) is { } iSection &&
                 iSection.Matches(frame, FaceTolerance, AxisTolerance))
                 parts.Add(new(part, ISection: iSection));
             else
@@ -176,8 +177,8 @@ internal static partial class BoltReferenceFrameReader
     private static ModelBoltFrame? ResolveWithCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,
         ModelVector3D origin, ModelVector3D x, PositioningRow position, ProfileCatalogDocument catalog)
     {
-        double? roundDiameter = bolt.StoredAttributes?.RoundHoleDiameter;
-        var sections = bolt.Penetrations.Select(pass => ISectionBoltReference.Read(pass, catalog, roundDiameter))
+        var slotSettings = ReadSlotSettings(bolt);
+        var sections = bolt.Penetrations.Select(pass => ReadISectionReference(bolt, pass, catalog, slotSettings))
             .OfType<ISectionBoltReference>().ToArray();
         var angles = bolt.Penetrations.Select(pass => AngleBoltReference.Read(pass, catalog)).OfType<AngleBoltReference>().ToArray();
         if (sections.Length == 0 && angles.Length == 0)
@@ -192,6 +193,16 @@ internal static partial class BoltReferenceFrameReader
                 plates.All(pass => Matches(frame, pass)) &&
                 members.All(member => member.Matches(frame, FaceTolerance, AxisTolerance)) &&
                 angles.All(angle => angle.Matches(frame, FaceTolerance, AxisTolerance)));
+    }
+
+    private static ISectionBoltReference? ReadISectionReference(ModelBolt bolt, ModelBoltPenetration reference,
+        ProfileCatalogDocument catalog, Dictionary<int, BoltHoleSettingsRow>? slots)
+    {
+        var section = ISectionBoltReference.Read(reference, catalog, bolt.StoredAttributes?.RoundHoleDiameter);
+        if (section is null || slots?.GetValueOrDefault(reference.First.PartId).TryGetCenteredSlot(out _, out _) != true)
+            return section;
+
+        return section.WithFullWidthSlot(bolt.Penetrations.Where(pair => pair.First.PartId == reference.First.PartId));
     }
 
     private static ModelBoltFrame? ResolveCandidates(ModelVector3D origin, ModelVector3D x, PositioningRow position,

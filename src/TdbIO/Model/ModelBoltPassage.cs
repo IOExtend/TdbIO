@@ -14,6 +14,9 @@ public enum ModelBoltPassageSource
 
     /// <summary>The nominal web boundaries of a bolt opening at an I-section root fillet.</summary>
     ISectionWebFillet,
+
+    /// <summary>The full width of an I-section flange at its junction with the web.</summary>
+    ISectionFlangeWidth,
 }
 
 /// <summary>A resolved interval along one point of a stored bolt pattern.</summary>

@@ -77,17 +77,18 @@ internal static partial class BoltReferenceFrameReader
 
     private static Dictionary<int, BoltHoleSettingsRow>? ReadSlotSettings(ModelBolt bolt)
     {
-        if (bolt.HoleSettings.Count == 0 || bolt.Penetrations.Count > bolt.HoleSettings.Count ||
-            !bolt.HoleSettings.Any(setting => setting.IsSelected && setting.Definition is { TypeCode: 0 }))
+        if (!bolt.HoleSettings.Any(setting => setting.IsSelected && setting.Definition is { TypeCode: 0 }))
             return null;
 
-        // Each confirmed boundary pair occupies one settings index in hole-number order.
+        // The first pair for each part determines its settings index in stored hole-number order.
         var parts = new HashSet<int>();
         var slots = new Dictionary<int, BoltHoleSettingsRow>();
-        for (int i = 0; i < bolt.Penetrations.Count; i++)
+        foreach (var penetration in bolt.Penetrations)
         {
-            int id = bolt.Penetrations[i].First.PartId;
-            if (!parts.Add(id)) return null;
+            int id = penetration.First.PartId;
+            if (!parts.Add(id)) continue;
+            int i = parts.Count - 1;
+            if (i >= bolt.HoleSettings.Count) return null;
             if (bolt.HoleSettings[i] is { IsSelected: true, Definition: { TypeCode: 0 } setting } &&
                 (setting.LongHoleX != 0 || setting.LongHoleY != 0 || setting.Raw16 != 0 || setting.Raw20 != 0 || setting.Raw24 != 0))
                 slots.Add(id, setting);
