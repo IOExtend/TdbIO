@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read labeled straight grid axes from older reference caches and include matching axes in scene and HTML exports.
 - Read the saved IFC project origin and map conversion in older reference caches and show them on the reference scene root.
 - Read custom profile names and extrusion frames from older reference caches and expose them as scene properties.
 - Read nominal channel extrusion dimensions and placement from older reference caches and expose them as scene properties.

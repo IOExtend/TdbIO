@@ -823,6 +823,13 @@ The scene attaches coordinate reference properties to the linked model root
 and converts map coordinates to metres when the map unit is known. Geometry
 positions continue to use the saved model coordinates and reference placement.
 
+`LegacyReferenceAttributesDocument.GridAxes` returns labeled straight axes
+with their foreign object keys and geometry-local endpoints in millimetres.
+Set `TdbSceneOptions.IncludeReferenceGridAxes` when including reference models
+to display the labels in a scene. When the axes match a complete straight-line
+definition, the scene draws them as grid lines at the saved instance and
+reference placements.
+
 `LegacyReferenceDefinitionsDocument.Meshes` returns stored polygon meshes
 with 32-bit vertex indices, including hole contours and their outer contour
 indices. Mesh vertices and normal vectors are read as saved doubles. UVs

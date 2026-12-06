@@ -71,6 +71,18 @@ internal static partial class Synthetic
         double x, double y, double z, byte isSolid)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(39), LegacyDoubles(volume, area, x, y, z), [isSolid]));
 
+    internal static byte[] LegacyReferenceGridAxisRecord(uint id, uint objectId, string label, ModelVector3D start, ModelVector3D end)
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(35), LegacyAttributeText(label),
+            Le32(0), Le32(1), LegacyDoubles(start.X, start.Y, start.Z, end.X, end.Y, end.Z)));
+
+    internal static byte[] LegacyReferenceGridDefinitionRecord(uint id, params TrimBimLineSegment[] segments)
+    {
+        byte[] lines = Concat(segments.Select(segment => Concat(Le32(2), Le32(48),
+            LegacyDoubles(segment.Start.X, segment.Start.Y, segment.Start.Z, segment.End.X, segment.End.Y, segment.End.Z))).ToArray());
+        byte[] body = Concat(Le32(1), Le32(lines.Length), lines, Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(2), Le32(body.Length), body));
+    }
+
     internal static byte[] LegacyReferenceCoordinateReferenceRecord(uint id, uint objectId, TrimBimCoordinateReference reference)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(40),
             LegacyDoubles(reference.MapOrigin.X, reference.MapOrigin.Y, reference.MapOrigin.Z, reference.XAxisAbscissa,

@@ -680,6 +680,54 @@ public sealed class TdbSceneReferenceTests : IDisposable
             property.Value == SceneValue.FromNumber(13, SceneUnits.Metre, "13 m"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlacesLabeledLegacyGridAxesAndKeepsOtherCurveInstances(bool generateGeometry)
+    {
+        string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(firstZ: 1000, secondZ: 3000));
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"),
+            Synthetic.LegacyReferenceObjectRecord(26, "0000000000000000000026"));
+        File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceGridDefinitionRecord(18,
+            new(new(1, 2, 0), new(4, 2, 0)), new(new(2, 1, 0), new(2, 3, 0)))));
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceNameRecord(5, 25, "Named reference grid"),
+            Synthetic.LegacyReferenceGridAxisRecord(1, 25, "A", new(4000, 2000, 0), new(1000, 2000, 0)),
+            Synthetic.LegacyReferenceGridAxisRecord(2, 25, "1", new(2000, 1000, 0), new(2000, 3000, 0)),
+            Synthetic.LegacyReferenceGridAxisRecord(3, 26, "Different", new(1000, 2000, 0), new(4000, 2100, 0)),
+            Synthetic.LegacyReferenceGridAxisRecord(4, 26, "1", new(2000, 1000, 0), new(2000, 3000, 0)));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, GenerateGeometry = generateGeometry };
+        var before = TdbSceneReader.Read(path, options).Document;
+        Assert.Empty(before.Grids);
+        Assert.Equal(generateGeometry ? 4 : 0, before.Instances.Count);
+
+        options.IncludeReferenceGridAxes = true;
+        var result = TdbSceneReader.Read(path, options);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(generateGeometry ? 2 : 0, scene.Instances.Count);
+        Assert.All(scene.Instances, instance => Assert.Contains(scene.Elements,
+            item => item.Id == instance.ElementId && item.SourceId == "0000000000000000000026"));
+        Assert.Collection(scene.Grids,
+            first => Check(first, Synthetic.FirstReferenceGuid, new(8, 0.5, 27), new(14, 0.5, 27)),
+            second => Check(second, Synthetic.SecondReferenceGuid, new(-4.375, 3.25, 9.5), new(-4.375, 1.75, 9.5)));
+
+        options.VisibleReferenceModelGuids = new HashSet<Guid> { Synthetic.SecondReferenceGuid };
+        var visible = TdbSceneReader.Read(path, options).Document;
+        var remaining = Assert.Single(visible.Grids);
+        Assert.EndsWith(Synthetic.SecondReferenceGuid.ToString("D"), visible.Models.Single(item => item.Id == remaining.ModelId).Key);
+
+        void Check(SceneGridSystem grid, Guid referenceGuid, Vector3d start, Vector3d end)
+        {
+            Assert.Equal("Named reference grid", grid.Name);
+            Assert.EndsWith(referenceGuid.ToString("D"), scene.Models.Single(item => item.Id == grid.ModelId).Key);
+            Assert.Equal(new[] { "A", "1" }, grid.Lines.Select(line => line.Name));
+            var line = grid.Lines[0];
+            Assert.Equal(start, line.Start);
+            Assert.Equal(end, line.End);
+            Assert.Equal(start.Z, line.Elevation);
+        }
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)

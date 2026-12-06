@@ -25,7 +25,7 @@ public static partial class TdbSceneReader
     }
 
     private static TrimBimSceneResult ReadLegacyReference(string directory, string name, bool generateGeometry,
-        HashSet<string> cacheFiles)
+        HashSet<string> cacheFiles, bool includeGridAxes = false)
     {
         var source = new SceneDocument { Title = name };
         var diagnostics = new List<SceneDiagnostic>();
@@ -164,9 +164,15 @@ public static partial class TdbSceneReader
         if (attributes != null)
             TrimBimSceneReader.AddCoordinateReferences(source, attributes.CoordinateReferences.Select(entry => entry.Reference));
 
-        if (generateGeometry)
+        var gridAttributes = includeGridAxes && attributes is { GridAxes.Count: > 0 } ? attributes : null;
+        var definitions = generateGeometry ? Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat")
+            : gridAttributes != null ? ReadOptional<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+                "legacy-reference-grid", "grid definitions") : null;
+        var gridInstances = gridAttributes != null && definitions != null
+            ? AddLegacyGridAxes(source, gridAttributes.GridAxes, instances, definitions.CurveSets, gridAttributes.Labels) : [];
+
+        if (generateGeometry && definitions != null)
         {
-            var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat");
             var materials = Open<LegacyReferenceMaterialsDocument>("materials.tsfodat").Materials
                 .ToDictionary(material => material.Id);
             var textures = new Dictionary<uint, int?>();
@@ -199,6 +205,7 @@ public static partial class TdbSceneReader
             int skippedInstances = 0;
             foreach (var instance in instances)
             {
+                if (gridInstances.Contains(instance)) continue;
                 if (!geometries.TryGetValue(instance.DefinitionId, out var geometry))
                 {
                     skippedInstances++;
