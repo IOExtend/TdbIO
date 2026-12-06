@@ -18,6 +18,7 @@ public sealed class GridPlaneGeometryTests
         Assert.Equal(new CoordsysRow(81, 250, 4.5, -12, 7, 20), plane.CoordinateSystem);
         Assert.Equal(new CoordsysAxesRow(250, new(-0.8, 0.6, 0), new(0, 0, 1)), plane.Axes);
         Assert.Null(plane.SecondLength);
+        Assert.Null(plane.GridId);
         Assert.Equal(3, document.ReadTables()[2].AsCoordsysAxes().Count);
     }
 
@@ -28,6 +29,28 @@ public sealed class GridPlaneGeometryTests
             Extents(Row(Extent(81, 30), 0x0C), Row(Extent(81, 48))));
 
         Assert.Equal(48, Assert.Single(document.ReadGridPlaneGeometry()).SecondLength);
+    }
+
+    [Theory]
+    [InlineData(0x0C, 7, 101)]
+    [InlineData(0x04, 2, 101)]
+    [InlineData(0x04, 7, null)]
+    public void ResolvesAUniqueActiveGridOwner(byte otherMarker, uint otherType, int? expected)
+    {
+        var document = Open(Origins(Row(CoordinateSystem(81, 250))), Axes(Row(Direction(250))),
+            additionalSections:
+            [
+                Db1Section(1, 72, [1], Row(Object(101, 7)), Row(Object(102, otherType)), Row(Object(103, 7), 0x0C)),
+                Db1Section(16, 60, [1], Row(Relation(301, 7, 101, 81)), Row(Relation(302, 7, 101, 81)),
+                    Row(Relation(303, 7, 102, 81), otherMarker), Row(Relation(304, 7, 103, 81)),
+                    Row(Relation(305, 8, 102, 81)), Row(Relation(306, 7, 81, 102))),
+            ]);
+
+        Assert.Equal(expected, Assert.Single(document.ReadGridPlaneGeometry()).GridId);
+
+        static byte[] Object(uint id, uint type) => Concat(Le32(id), new byte[24], Le32(type), new byte[40]);
+        static byte[] Relation(uint id, uint type, uint from, uint to) =>
+            Concat(Le32(id), Le32(type), Le32(from), Le32(to), new byte[44]);
     }
 
     [Fact]
@@ -193,14 +216,15 @@ public sealed class GridPlaneGeometryTests
         new(81, "X1", new CoordsysRow(81, 250, x, y, z, 20), new CoordsysAxesRow(250, first, second));
 
     private static Db1Document Open(byte[] origins, byte[] axes, byte[]? extents = null,
-        GridPlaneExtensions extensions = default)
+        GridPlaneExtensions extensions = default, params byte[][] additionalSections)
     {
         byte[] unkeyed = Db1Section(null, 4, [1]);
         byte[] labels = Db1Section(139, 100, [1], Row(Concat(Le32(81), Ascii("X1"), new byte[34],
             Double(extensions.Left), Double(extensions.Right), Double(extensions.Below), Double(extensions.Above), new byte[28])));
-        return Db1Document.Create(Db1TablesPayload(extents is null
+        byte[][] geometrySections = extents is null
             ? [unkeyed, origins, axes, labels]
-            : [unkeyed, origins, axes, extents, labels]));
+            : [unkeyed, origins, axes, extents, labels];
+        return Db1Document.Create(Db1TablesPayload([.. geometrySections, .. additionalSections]));
     }
 
     private static byte[] Origins(params (byte Marker, byte[] Body, int A, int B)[] rows) => Db1Section(3, 40, [1], rows);

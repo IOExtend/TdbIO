@@ -2,6 +2,9 @@ namespace TdbIO.Internal;
 
 internal static class GridPlaneGeometryReader
 {
+    private const int GridObjectType = 7;
+    private const int GridPlaneRelationType = 7;
+
     internal static IReadOnlyList<GridPlaneGeometry> Read(IReadOnlyList<TableSection> sections)
     {
         TableRow[] labels = TableRowIndex.ReadActiveRows(sections, GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize,
@@ -14,6 +17,7 @@ internal static class GridPlaneGeometryReader
             "coordinate system directions").ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
         var extents = TableRowIndex.ReadActiveRows(sections, ModelPlaneRow.TableKey, ModelPlaneRow.ExpectedRowSize,
             "grid plane extent").ToLookup(row => Bytes.I32(row.Body.Span, 0));
+        var gridOwners = ReadGridOwners(sections);
 
         var planes = new List<GridPlaneGeometry>(labels.Length);
         foreach (var labelRow in labels)
@@ -34,11 +38,30 @@ internal static class GridPlaneGeometryReader
             }
             planes.Add(new GridPlaneGeometry(label.Id, label.Label, coordinateSystem, axes)
             {
+                GridId = gridOwners.GetValueOrDefault(label.Id),
                 SecondLength = secondLength,
                 Extensions = GridPlaneLabelRow.ReadExtensions(labelRow),
             });
         }
         return planes;
+    }
+
+    private static Dictionary<int, int?> ReadGridOwners(IReadOnlyList<TableSection> sections)
+    {
+        var links = sections.Where(section => section.Key == RelationRow.TableKey &&
+                section.RowSize == RelationRow.ExpectedRowSize)
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) == GridPlaneRelationType)
+            .Select(row => (Grid: Bytes.I32(row.Body.Span, 8), Plane: Bytes.I32(row.Body.Span, 12)))
+            .Distinct().ToArray();
+        if (links.Length == 0) return [];
+
+        var gridIds = links.Select(link => link.Grid).ToHashSet();
+        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize,
+            includeId: gridIds.Contains);
+        return links.Where(link => TableRowIndex.FindUnique(objects, link.Grid)?.AsObject().Type == GridObjectType)
+            .GroupBy(link => link.Plane).Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => (int?)group.First().Grid);
     }
 
     private static TableRow ReadSingleGridCoordinateRow(IEnumerable<TableRow> rows, long offset, string name)

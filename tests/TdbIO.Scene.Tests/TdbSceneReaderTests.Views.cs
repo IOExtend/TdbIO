@@ -103,6 +103,44 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void PreservesGridMembershipForAxesWithTheSameLabel()
+    {
+        var model = SinglePartModel("IPE200", new(1, 0, 0, 0), new(2, 6000, 0, 0));
+        var plane = new GridPlaneGeometry(12, "A", new(12, 13, 0, 0, 0, 5000), new(13, new(1, 0, 0), new(0, 0, 1)))
+        {
+            GridId = 101,
+            Extensions = new(0, 0, 0, 0),
+        };
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions
+        {
+            GridPlanes =
+            [
+                plane,
+                plane with { GridId = 102, CoordinateSystem = plane.CoordinateSystem with { Y = 3000 } },
+                plane with { Label = "B", CoordinateSystem = plane.CoordinateSystem with { Y = 6000 } },
+                plane with { GridId = null },
+            ],
+        });
+
+        Assert.Collection(result.Document.Grids,
+            grid =>
+            {
+                Assert.Equal("Grid 101", grid.Name);
+                Assert.Equal(["A", "B"], grid.Lines.Select(line => line.Name));
+            },
+            grid =>
+            {
+                Assert.Equal("Grid 102", grid.Name);
+                Assert.Equal(new Vector3d(0, 3, 0), Assert.Single(grid.Lines).Start);
+            },
+            grid =>
+            {
+                Assert.Equal("Grids", grid.Name);
+                Assert.Single(grid.Lines);
+            });
+    }
+
+    [Fact]
     public void RestoresPartAndBoltHoleVisibilityFromEachSavedView()
     {
         const ModelViewObjectTypes parts = ModelViewObjectTypes.Parts;

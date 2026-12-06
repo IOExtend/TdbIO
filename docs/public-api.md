@@ -372,6 +372,8 @@ from these values. Match the model grid's object ID to `GridDefinitionRow.Id`.
 It joins the plane ID to table 3 and the coordinate system's `AttrId` to table 47. The result includes the
 origin and both stored direction vectors of each plane. Resolve the GUID of a `DrawingGridLine` through
 `TeklaModel.FindObject(Guid)` and match the object's `Id` to `GridPlaneGeometry.Id`.
+`GridPlaneGeometry.GridId` identifies the parent grid through an active type-7 relation in table 16.
+It is null when the active links and grid objects do not resolve to a unique parent.
 `GridPlaneGeometry.IntersectView(frame, bounds)` returns the geometric intersection clipped to the supplied
 view bounds. Pass a coordinate system and matching bounds from `ReadViewGeometry()`.
 `GridPlaneGeometry.SecondLength` gives the optional span along the second stored direction from
@@ -1719,7 +1721,8 @@ An empty list clears that restriction when the user selects another saved view w
 settings. A category remains visible when either of its switches is on.
 
 Pass the result of `Db1Document.ReadGridPlaneGeometry()` as `TdbSceneOptions.GridPlanes` to include
-labeled straight grid axes in the scene. IOViewer displays them in its grid overlay.
+labeled straight grid axes in the scene. Scene groups the axes by parent grid and puts axes
+with unresolved parents in a shared group. IOViewer displays the axes in its grid overlay.
 
 Bolt passages are displayed as blue axis segments.
 Set `TdbSceneOptions.TransparentParts` to display model parts at 50% opacity while keeping reinforcement opaque.
