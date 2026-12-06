@@ -1725,6 +1725,7 @@ the bounds also apply the saved view depth. The viewer framing is calculated fro
 when the saved visibility settings exclude them. Objects whose stored parent chain reaches a decoded connection or macro component use the component settings.
 `TeklaModel.FindOwningComponent(id)` returns the nearest recognized component through that chain.
 Other objects are hidden when both switches for that type are off. Bolt passages use the bolt hole switches.
+Included reference models use the general reference-object switch. Hidden reference geometry and properties remain in the scene.
 An empty list clears that restriction when the user selects another saved view with available visibility
 settings. A category remains visible when either of its switches is on.
 

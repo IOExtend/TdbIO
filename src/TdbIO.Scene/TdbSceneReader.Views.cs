@@ -29,6 +29,11 @@ public static partial class TdbSceneReader
             }
         }
         bool hasFilters = hiddenByFilter.Values.Any(hidden => hidden is not null);
+        const ModelViewObjectTypes nativeTypes = ModelViewObjectTypes.Parts | ModelViewObjectTypes.BoltHoles |
+            ModelViewObjectTypes.Welds | ModelViewObjectTypes.Reinforcement;
+        const ModelViewObjectTypes referenceType = ModelViewObjectTypes.ReferenceObjects;
+        var modelTypes = scene.Models.Count > 1 ? nativeTypes | referenceType : nativeTypes;
+        long[]? referenceElementIds = null;
         foreach (var view in views)
         {
             if (string.IsNullOrWhiteSpace(view.Name)) continue;
@@ -52,14 +57,19 @@ public static partial class TdbSceneReader
             IReadOnlyList<long>? typeHidden = null;
             if (view.Visibility is { } visibility && viewObjects is not null)
             {
-                const ModelViewObjectTypes supported = ModelViewObjectTypes.Parts | ModelViewObjectTypes.BoltHoles |
-                    ModelViewObjectTypes.Welds | ModelViewObjectTypes.Reinforcement;
-                var flags = new ModelViewVisibility(visibility.ModelObjects & supported, visibility.InsideComponents & supported);
+                var flags = new ModelViewVisibility(visibility.ModelObjects & modelTypes, visibility.InsideComponents & nativeTypes);
                 if (!hiddenByType.TryGetValue(flags, out var elementIds))
                 {
-                    elementIds = (flags.ModelObjects & flags.InsideComponents) == supported ? [] : Array.AsReadOnly(viewObjects
+                    IEnumerable<long> ids = (flags.ModelObjects & flags.InsideComponents & nativeTypes) == nativeTypes ? [] : viewObjects
                         .Where(entry => !flags.IsVisible(GetVisibilityType(entry.Value), model, entry.Value.Id))
-                        .Select(entry => entry.Key).ToArray());
+                        .Select(entry => entry.Key);
+                    if ((modelTypes & referenceType) != 0 && (flags.ModelObjects & referenceType) == 0)
+                    {
+                        referenceElementIds ??= scene.Elements.Where(element => element.ModelId != ModelId)
+                            .Select(element => element.Id).ToArray();
+                        ids = ids.Concat(referenceElementIds);
+                    }
+                    elementIds = Array.AsReadOnly(ids.ToArray());
                     hiddenByType.Add(flags, elementIds);
                 }
                 typeHidden = elementIds;
