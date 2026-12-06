@@ -293,7 +293,7 @@ public sealed partial class TeklaModel
 
     /// <summary>Serializes the decoded model to a JSON string.</summary>
     /// <param name="indented">Whether to format the JSON with indentation.</param>
-    /// <param name="includeProjectMetadata">Whether to include saved project information, phases, base points and reference models.</param>
+    /// <param name="includeProjectMetadata">Whether to include saved project information, phases, base points, reference models and planning data.</param>
     /// <returns>A JSON string representation of the model.</returns>
     public string ToJson(bool indented, bool includeProjectMetadata) =>
         Internal.ModelJsonWriter.ToJson(this, indented, includeProjectMetadata);
@@ -306,7 +306,7 @@ public sealed partial class TeklaModel
     /// <summary>Writes the decoded model as JSON to a stream.</summary>
     /// <param name="stream">The output stream.</param>
     /// <param name="indented">Whether to format the JSON with indentation.</param>
-    /// <param name="includeProjectMetadata">Whether to include saved project information, phases, base points and reference models.</param>
+    /// <param name="includeProjectMetadata">Whether to include saved project information, phases, base points, reference models and planning data.</param>
     public void WriteJson(Stream stream, bool indented, bool includeProjectMetadata) =>
         Internal.ModelJsonWriter.Write(this, stream, indented, includeProjectMetadata);
 
@@ -316,7 +316,7 @@ public sealed partial class TeklaModel
 
     /// <summary>Writes the decoded model as JSON using a <see cref="System.Text.Json.Utf8JsonWriter"/>.</summary>
     /// <param name="writer">The UTF-8 JSON writer.</param>
-    /// <param name="includeProjectMetadata">Whether to include saved project information, phases, base points and reference models.</param>
+    /// <param name="includeProjectMetadata">Whether to include saved project information, phases, base points, reference models and planning data.</param>
     public void WriteJson(System.Text.Json.Utf8JsonWriter writer, bool includeProjectMetadata) =>
         Internal.ModelJsonWriter.Write(this, writer, includeProjectMetadata);
 
