@@ -549,6 +549,7 @@ internal static class Cli
                 Add("channelExtrusions", attributes.ChannelExtrusions.Count);
                 Add("customExtrusions", attributes.CustomExtrusions.Count);
                 Add("coordinateReferences", attributes.CoordinateReferences.Count);
+                Add("gridAxes", attributes.GridAxes.Count);
                 break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);
@@ -948,6 +949,7 @@ internal static class Cli
         if (cmd.IncludeReferenceModels)
         {
             options.IncludeReferenceModels = true;
+            options.IncludeReferenceGridAxes = cmd.IncludeGridAxes;
             options.ReferenceModelDirectory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path));
             if (cmd.ReferenceVisibilityPath is { } visibility)
                 options.VisibleReferenceModelGuids = ReferenceModelVisibility.ReadVisibleGuids(File.ReadAllBytes(visibility));

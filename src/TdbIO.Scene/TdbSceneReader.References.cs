@@ -88,6 +88,7 @@ public static partial class TdbSceneReader
                 Producer = Producer,
             };
             scene.Models.Add(linkedModel);
+            AddPlacedReferenceGridAxes(scene, cached.Source.Grids, linkedModel.Id, transform);
             var levels = new Dictionary<int, int>();
             foreach (var level in cached.Source.Levels)
             {
@@ -172,7 +173,7 @@ public static partial class TdbSceneReader
             {
                 string? legacy = FindLegacyReferenceCache(modelDirectory, hash);
                 if (legacy == null) throw;
-                return ReadLegacyReference(legacy, name, options.GenerateGeometry, cacheFiles);
+                return ReadLegacyReference(legacy, name, options.GenerateGeometry, cacheFiles, options.IncludeReferenceGridAxes);
             }
         }
 

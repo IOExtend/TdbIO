@@ -255,6 +255,40 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsGridAxesInFileOrderWithRepeatedObjectKeys()
+    {
+        var start = new ModelVector3D(1000, -250, 18.25);
+        var end = new ModelVector3D(4500, 5400, 18.25);
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceGridAxisRecord(9, 25, "Аа 🟦", start, end),
+            LegacyReferenceGridAxisRecord(10, 25, "Aa", end, start),
+            LegacyReferenceGridAxisRecord(11, 27, "", start, end))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+
+        Assert.Equal(new LegacyReferenceGridAxis[] { new(25, "Аа 🟦", start, end), new(25, "Aa", end, start),
+            new(27, null, start, end) }, document.GridAxes);
+    }
+
+    [Fact]
+    public void RejectsMalformedGridAxes()
+    {
+        byte[] valid = LegacyReferenceGridAxisRecord(1, 25, "X", default, new(5000, 100, 0));
+        byte[] invalidLabelLength = valid.ToArray();
+        Le32(uint.MaxValue).CopyTo(invalidLabelLength, 16);
+
+        Reject(LegacyReferenceRecord(1, valid[8..^1]));
+        Reject(LegacyReferenceRecord(1, Concat(valid[8..], [0])));
+        Reject(invalidLabelLength);
+        Reject(LegacyReferenceGridAxisRecord(1, 25, "X", default, new(double.NaN, 0, 0)));
+
+        static void Reject(byte[] bytes)
+        {
+            using var file = new MemoryStream(Gzip(bytes));
+            Assert.Throws<InvalidDataException>(() => TdbFile.Open(file, "attributes.tsfodat"));
+        }
+    }
+
+    [Fact]
     public void ReadsCoordinateReferencesInFileOrderAndKeepsSavedMapUnits()
     {
         var stored = new TrimBimCoordinateReference(new(8.125, -2.75, 3.625), new(531.5, -122.25, 15.875),

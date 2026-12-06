@@ -18,6 +18,7 @@ internal static partial class LegacyReferenceCacheReader
     private const int MinimumScalarPropertySize = 17;
     private const uint ObjectMetadataAttribute = 31;
     private const uint ObjectMaterialAttribute = 33;
+    private const uint GridAxisAttribute = 35;
     private const uint CalculatedGeometryAttribute = 39;
     private const uint CoordinateReferenceAttribute = 40;
     private const int CalculatedGeometryValueSize = 5 * sizeof(double) + sizeof(byte);
@@ -39,6 +40,7 @@ internal static partial class LegacyReferenceCacheReader
         var channelExtrusions = new Dictionary<uint, LegacyReferenceChannelExtrusion>();
         var customExtrusions = new Dictionary<uint, LegacyReferenceCustomExtrusion>();
         var coordinateReferences = new List<LegacyReferenceCoordinateReference>();
+        var gridAxes = new List<LegacyReferenceGridAxis>();
         var seen = new HashSet<(uint ObjectId, uint Kind)>();
         var propertySets = new List<LegacyReferencePropertySet>();
         var propertySetIds = new HashSet<uint>();
@@ -112,6 +114,11 @@ internal static partial class LegacyReferenceCacheReader
                 coordinateReferences.Add(new LegacyReferenceCoordinateReference(objectId, reference));
                 continue;
             }
+            if (kind == GridAxisAttribute)
+            {
+                gridAxes.Add(ReadGridAxis(data, objectId, body + AttributeHeaderSize, body + size));
+                continue;
+            }
 
             if (kind is not (ObjectNameAttribute or ObjectMetadataAttribute or ObjectMaterialAttribute)) continue;
             if (!seen.Add((objectId, kind)))
@@ -156,7 +163,18 @@ internal static partial class LegacyReferenceCacheReader
             new ReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion>(iSectionExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion>(angleExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion>(channelExtrusions),
-            new ReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion>(customExtrusions), coordinateReferences.AsReadOnly());
+            new ReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion>(customExtrusions), coordinateReferences.AsReadOnly(),
+            gridAxes.AsReadOnly());
+    }
+
+    private static LegacyReferenceGridAxis ReadGridAxis(byte[] data, uint objectId, int offset, int end)
+    {
+        const int axisBodySize = 2 * sizeof(uint) + 6 * sizeof(double);
+        string? label = ReadAttributeText(data, ref offset, end - axisBodySize);
+        if (end - offset != axisBodySize) throw FormatError.At("Invalid reference cache grid axis length", offset);
+        int start = offset + 2 * sizeof(uint);
+        return new LegacyReferenceGridAxis(objectId, label, ReadVector(data, start),
+            ReadVector(data, start + 3 * sizeof(double)));
     }
 
     private static TrimBimCoordinateReference ReadCoordinateReference(byte[] data, int offset, int end)
