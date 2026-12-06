@@ -22,14 +22,14 @@ internal sealed class Db1ModificationTimeReferenceReader
         return new Db1ModificationTimeReferenceReader(ReadCandidates(sections, requested));
     }
 
-    internal Db1ModificationTimeReference? Find(TableRow row, ObjectModificationRow modification)
+    internal Db1ModificationTimeReference? Find(TableRow row, ObjectModificationRow modification, TableRow? modelObject)
     {
         if (!UsesTimeReference(row, modification)) return null;
         long timeId = (long)modification.ModTime - 1;
         Db1ModificationTimeReference? match = null;
         foreach (var candidate in _rows[new ReferenceKey(modification.Id, row.Marker, timeId)])
         {
-            if (!Matches(modification.ModType, candidate, timeId)) continue;
+            if (!Matches(row, modification, modelObject, candidate, timeId)) continue;
             if (match.HasValue) return null;
             match = candidate;
         }
@@ -43,10 +43,11 @@ internal sealed class Db1ModificationTimeReferenceReader
         _ => false,
     };
 
-    private static bool Matches(int code, Db1ModificationTimeReference target, long timeId)
+    private static bool Matches(TableRow row, ObjectModificationRow modification, TableRow? modelObject,
+        Db1ModificationTimeReference target, long timeId)
     {
         int key = target.TableKey;
-        return code switch
+        return modification.ModType switch
         {
             1 => key is NumAttrRow.TableKey or StrAttrRow.TableKey,
             2 => key == ObjectPhaseRow.TableKey,
@@ -55,6 +56,10 @@ internal sealed class Db1ModificationTimeReferenceReader
             50 => target.Row.DeletionTimeId == timeId &&
                 key is WeldingRow.TableKey or PartRow.TableKey or NumAttrRow.TableKey or CoordsysRow.TableKey,
             52 => key == WeldingRow.TableKey &&
+                target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId < timeId,
+            98 when key == Db1ReferenceModelReader.TableKey =>
+                row.IsActive && modification.DependencyId == 0 && row.DeletionTimeId == timeId + 2 &&
+                modelObject?.AsObject() is { Type: 48, Subtype: 0 } &&
                 target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId < timeId,
             98 => target.Row.DeletionTimeId == timeId &&
                 key is ObjectRow.TableKey or AssemblyRow.TableKey or CoordsysRow.TableKey or PointRow.TableKey or
@@ -79,6 +84,7 @@ internal sealed class Db1ModificationTimeReferenceReader
                 (ObjectRow.TableKey, ObjectRow.ExpectedRowSize) or (AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize) or
                 (CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize) or (PartRow.TableKey, PartRow.ExpectedRowSize) or
                 (PointRow.TableKey, PointRow.ExpectedRowSize) or (WeldingRow.TableKey, WeldingRow.ExpectedRowSize) or
+                (Db1ReferenceModelReader.TableKey, Db1ReferenceModelReader.ExpectedRowSize) or
                 (ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize) or
                 (ReinforcementPathReader.DefinitionTableKey, ReinforcementPathReader.DefinitionRowSize) or
                 (6, 104) or (37, 36) or (92, 96) or (113, 28) or (122, 16) or (136, 48)))

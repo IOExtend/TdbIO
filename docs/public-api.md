@@ -154,7 +154,11 @@ Code 1 can match either TimeId of an attribute. Codes 2, 3 and 5 match the trail
 TimeId of a phase, object or coordinate-system row, respectively. Codes 50 and 98
 match the trailing TimeId of supported model tables. Initialization codes 103, 104,
 105 and 107 match attribute creation. Each match requires a unique row for the
-saved identifier, marker and applicable TimeId. For codes 52 and 53, the resolved
+saved identifier, marker and applicable TimeId. An active code 98 event can also match an
+updated reference-model row in table 55. The owner must be a reference model and the
+dependency ID must be zero. The table 55 trailing TimeId must be later than its creation
+TimeId, and the event's trailing TimeId must be one greater than its saved time.
+For codes 52 and 53, the resolved
 dependency is also the time reference when one of its TimeIds matches. A code 52
 event for a weld can also resolve the trailing TimeId of a table 20 row with an
 earlier creation TimeId. This requires the stored time to be two less than the

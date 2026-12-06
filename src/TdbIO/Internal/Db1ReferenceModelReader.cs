@@ -4,8 +4,8 @@ namespace TdbIO.Internal;
 
 internal static class Db1ReferenceModelReader
 {
-    private const int TableKey = 55;
-    private const int ExpectedRowSize = 361;
+    internal const int TableKey = 55;
+    internal const int ExpectedRowSize = 361;
     private const int ObjectIdentityTableKey = 75;
     private const int ObjectIdentityRowSize = 140;
     private const int RevisionTableKey = 123;
