@@ -139,11 +139,29 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                     return true;
 
                 // Require the same straight intervals in the source projection and in baked coordinates.
-                var x = Math.Abs(normal.X);
-                var y = Math.Abs(normal.Y);
-                var z = Math.Abs(normal.Z);
-                int projectionAxis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
-                return RestoreAxisBoundaryVertices(source, normal, boundary, faceTriangles, start, projectionAxis, ReadSavedPositions);
+                int projectionAxis = DominantAxis(normal);
+                return RestoreAxisBoundaryVertices(source, normal, boundary, faceTriangles, start, projectionAxis, ReadSavedPositions) ||
+                    RestoreStraightBoundaryVertices(source, normal, boundary, faceTriangles, start, MatchesSavedCorner);
+            }
+
+            bool MatchesSavedCorner(int a, int p, int b)
+            {
+                var positions = ReadSavedPositions();
+                if (positions == null || AxisLine(positions[a], positions[b]) is not { } line ||
+                    AxisLine(positions[a], positions[p]) != line ||
+                    !IsStrictlyBetween(positions[a], positions[p], positions[b])) return false;
+
+                bool first = false, second = false;
+                foreach (var edge in saved.FirstEdges.Concat(saved.SecondEdges))
+                {
+                    int x = Match(edge.FirstVertexIndex), y = Match(edge.SecondVertexIndex);
+                    if (x == p) (x, y) = (y, x);
+                    if (y != p) continue;
+                    first |= x == a;
+                    second |= x == b;
+                    if (first && second) return true;
+                }
+                return false;
             }
 
             Dictionary<int, ModelVector3D>? ReadSavedPositions()
@@ -188,10 +206,28 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 int shared = savedNormals.GetValueOrDefault(TriangleKey(a, b, c), -1);
                 if (shared < 0 || savedNormals.GetValueOrDefault(TriangleKey(b, a, d), -1) != shared) return false;
                 var stored = saved.Normals[shared];
-                var local = new ModelVector3D(instance.AxisX.Dot(stored), instance.AxisY.Dot(stored), instance.AxisZ.Dot(stored));
-                return TriangleNormal(source[a], source[d], source[c]).Dot(local) > 0 &&
-                    TriangleNormal(source[d], source[b], source[c]).Dot(local) > 0 &&
-                    FitsRoundedPlane(local, [source[a], source[b], source[c], source[d]]);
+                if (SupportsPlane(stored)) return true;
+                if (!TryRoundingCell(stored.X, out var xRange) || !TryRoundingCell(stored.Y, out var yRange) ||
+                    !TryRoundingCell(stored.Z, out var zRange)) return false;
+
+                // Test directions just inside the stored normal's rounding cell.
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    var direction = new ModelVector3D(
+                        (corner & 1) == 0 ? Math.BitIncrement(xRange.Lower) : Math.BitDecrement(xRange.Upper),
+                        (corner & 2) == 0 ? Math.BitIncrement(yRange.Lower) : Math.BitDecrement(yRange.Upper),
+                        (corner & 4) == 0 ? Math.BitIncrement(zRange.Lower) : Math.BitDecrement(zRange.Upper));
+                    if (SupportsPlane(direction)) return true;
+                }
+                return false;
+
+                bool SupportsPlane(ModelVector3D direction)
+                {
+                    var local = new ModelVector3D(instance.AxisX.Dot(direction), instance.AxisY.Dot(direction), instance.AxisZ.Dot(direction));
+                    return TriangleNormal(source[a], source[d], source[c]).Dot(local) > 0 &&
+                        TriangleNormal(source[d], source[b], source[c]).Dot(local) > 0 &&
+                        FitsRoundedPlane(local, [source[a], source[b], source[c], source[d]]);
+                }
             }
         }
 
@@ -290,12 +326,20 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         static bool ProjectRoundingCell(double value, double normal, out (double Lower, double Upper) interval)
         {
             interval = default;
-            float rounded = (float)value, before = MathF.BitDecrement(rounded), after = MathF.BitIncrement(rounded);
-            if (value != rounded || !float.IsFinite(before) || !float.IsFinite(after)) return false;
-            double left = ((double)before - value) * normal / 2, right = ((double)after - value) * normal / 2;
+            if (!TryRoundingCell(value, out var cell)) return false;
+            double left = (cell.Lower - value) * normal, right = (cell.Upper - value) * normal;
             interval = (Math.Min(left, right), Math.Max(left, right));
             return true;
         }
+    }
+
+    private static bool TryRoundingCell(double value, out (double Lower, double Upper) cell)
+    {
+        cell = default;
+        float rounded = (float)value, before = MathF.BitDecrement(rounded), after = MathF.BitIncrement(rounded);
+        if (value != rounded || !float.IsFinite(before) || !float.IsFinite(after)) return false;
+        cell = ((before + value) / 2, (after + value) / 2);
+        return true;
     }
 
     private static bool RestoreAxisBoundaryVertices(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
@@ -450,8 +494,15 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         _ => point.Z,
     };
 
+    private static int DominantAxis(ModelVector3D normal)
+    {
+        double x = Math.Abs(normal.X), y = Math.Abs(normal.Y), z = Math.Abs(normal.Z);
+        return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    }
+
     private static bool RestoreStraightBoundaryVertices(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
-        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart)
+        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart,
+        Func<int, int, int, bool>? matchesSavedCorner = null)
     {
         if (remaining.Count < 3) return false;
         var following = new Dictionary<int, int>();
@@ -488,10 +539,16 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         if (chain.Length > 3 &&
             (direction.X != 0 ? 1 : 0) + (direction.Y != 0 ? 1 : 0) + (direction.Z != 0 ? 1 : 0) != 1)
             return false;
+        int projectionAxis = -1;
         for (int i = 1; i < chain.Length - 1; i++)
         {
             var point = vertices[chain[i]];
-            if (!IsStrictlyBetween(vertices[chain[i - 1]], point, vertices[end])) return false;
+            if (!IsStrictlyBetween(vertices[chain[i - 1]], point, vertices[end]))
+            {
+                if (chain.Length != 3 || matchesSavedCorner == null || !matchesSavedCorner(start, chain[i], end))
+                    return false;
+                projectionAxis = DominantAxis(normal);
+            }
             if (chain.Length > 3 && ((direction.X == 0 && point.X != vertices[start].X) ||
                 (direction.Y == 0 && point.Y != vertices[start].Y) ||
                 (direction.Z == 0 && point.Z != vertices[start].Z))) return false;
@@ -516,7 +573,10 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         for (int i = 1; i < chain.Length; i++)
         {
             int a = chain[i - 1], b = chain[i];
-            if (!(TriangleNormal(vertices[a], vertices[b], vertices[opposite]).Dot(normal) > 0)) return false;
+            var cross = TriangleNormal(vertices[a], vertices[b], vertices[opposite]);
+            if (!(cross.Dot(normal) > 0) || (projectionAxis >= 0 &&
+                !(Coordinate(cross, projectionAxis) * Coordinate(normal, projectionAxis) > 0)))
+                return false;
             replacement.Add(a);
             replacement.Add(b);
             replacement.Add(opposite);

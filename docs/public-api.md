@@ -916,6 +916,9 @@ If the vertices differ perpendicular to the face projection, the lookup
 can apply the same check in that projection and in the stored ZKit positions.
 Both must describe the same ordered straight chains. The result retains
 the original three-dimensional coordinates and UV indices.
+For one omitted corner where the source projection is also bent, the
+lookup can use the shorter edges when both are present in the ZKit edge
+table and their saved positions subdivide the straight triangle edge.
 If a following contour shares the same vertex indices as a hole, the
 lookup can close the first face before consuming triangles that belong
 to the following contour. Each face must match its own directed boundary.
@@ -926,7 +929,8 @@ For a folded pair of triangles, the lookup can replace their shared diagonal
 when the replacement preserves the boundary and both triangles face the
 same way as the source contour. The four vertices must share a constant
 source coordinate or admit a common plane within their single-precision rounding cells.
-In the second case, the stored corners must agree on that plane's normal.
+In the second case, all stored corners must share a normal and its
+single-precision rounding cell must contain a direction that supports the plane.
 When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.

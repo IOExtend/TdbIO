@@ -93,13 +93,15 @@ internal static partial class Synthetic
         return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body, uvs));
     }
 
-    internal static byte[] LegacyReferenceZKitTexturedSeamRecord(uint id, ushort[] indices) =>
+    internal static byte[] LegacyReferenceZKitTexturedSeamRecord(uint id, ushort[] indices, ushort[]? sourceEdges = null) =>
         LegacyReferenceRecord(id, Concat(
             Le32(1), LegacyDoubles(1.25, -7.5, 13),
-            Le32(4), Le32(1), Le32(4), Le32(indices.Length), Le32(0), Le32(0), Le32(0),
+            Le32(sourceEdges == null ? 4 : 5), Le32(1), Le32(4), Le32(indices.Length), Le32(0),
+            Le32((sourceEdges?.Length ?? 0) / 2), Le32(0),
             Floats(0, 0, 0, 0, 1, 0, -1, 0, 0, -1, 1, 0),
+            sourceEdges == null ? [] : Floats(0, .5f, 0),
             Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3), U16Values(indices),
-            new byte[12]));
+            U16Values(sourceEdges ?? []), new byte[12]));
 
     internal static byte[] LegacyReferenceTexturedConcaveMesh(uint id, double cornerHeight, bool tilted = false)
     {
@@ -114,13 +116,13 @@ internal static partial class Synthetic
     }
 
     internal static byte[] LegacyReferenceZKitConcaveMesh(uint id, float cornerHeight, bool tilted = false,
-        bool matchesNormal = true)
+        float normalX = .3f)
     {
         float baseHeight = tilted ? 1 : 0, lowHeight = tilted ? .7f : 0;
         return LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
             Le32(5), Le32(1), Le32(5), Le32(9), Le32(0), Le32(0), Le32(0),
             Floats(0, 0, baseHeight, 0, 2, baseHeight, .25f, 1, cornerHeight, 1, 1, lowHeight, 0, 1, baseHeight + 1),
-            Floats(tilted && matchesNormal ? .3f : 0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4),
+            Floats(tilted ? normalX : 0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4),
             U16Values(0, 1, 2, 1, 0, 3, 0, 1, 4), new byte[12]));
     }
 

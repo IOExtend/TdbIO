@@ -216,17 +216,18 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
-    [InlineData(.925f, true, true)]
-    [InlineData(.95f, true, false)]
-    [InlineData(.925f, false, false)]
-    public void RepairsARoundedObliqueFoldOnlyWhenTheSavedNormalSupportsThePlane(float height, bool normal, bool resolves)
+    [InlineData(.925f, .3f, true)]
+    [InlineData(.925f, .29999992f, true)]
+    [InlineData(.95f, .3f, false)]
+    [InlineData(.925f, 0f, false)]
+    public void RepairsARoundedObliqueFoldOnlyWhenTheSavedNormalSupportsThePlane(float height, float normalX, bool resolves)
     {
         var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
             LegacyReferenceTexturedConcaveMesh(18, height, tilted: true));
         var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
         var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
         var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat",
-            LegacyReferenceZKitConcaveMesh(1, height, tilted: true, matchesNormal: normal));
+            LegacyReferenceZKitConcaveMesh(1, height, tilted: true, normalX: normalX));
         var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
 
         if (resolves)
@@ -307,15 +308,24 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
-    [InlineData(0, true)]
-    [InlineData(0.000001, false)]
-    public void RestoresAnOmittedStraightUvVertexOnlyOnItsSourceEdge(double boundaryVertexY, bool resolves)
+    [InlineData(0, 0, true)]
+    [InlineData(0.000001, 0, false)]
+    [InlineData(1e-9, 1, false)]
+    [InlineData(1e-9, 2, true)]
+    public void RestoresAnOmittedUvCornerWithAStraightChainOrTwoSavedEdges(double boundaryVertexY, int edgeCount, bool resolves)
     {
         var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
             LegacyReferenceTexturedSeamRecord(18, boundaryVertexY));
         var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
         var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
-        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitTexturedSeamRecord(1, [0, 1, 2, 1, 3, 2]));
+        ushort[]? sourceEdges = edgeCount switch
+        {
+            1 => [0, 0, 4, 0],
+            2 => [0, 0, 4, 0, 4, 0, 1, 0],
+            _ => null,
+        };
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat",
+            LegacyReferenceZKitTexturedSeamRecord(1, [0, 1, 2, 1, 3, 2], sourceEdges));
         var definition = Assert.Single(definitions.Meshes);
         var topology = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(definition);
 
@@ -323,7 +333,7 @@ public sealed class LegacyReferenceCacheTests
         {
             var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(topology);
             Assert.Equal(new[] { 0, 6, 2, 6, 1, 2, 3, 5, 4 }, triangles.Item1);
-            Assert.Equal(1, triangles.Item2);
+            Assert.Equal(1 - .5 * boundaryVertexY, triangles.Item2, 12);
             Assert.Equal(new TrimBimTextureCoordinate(.1f, .1f), definition.TextureCoordinates![6]);
         }
         else
