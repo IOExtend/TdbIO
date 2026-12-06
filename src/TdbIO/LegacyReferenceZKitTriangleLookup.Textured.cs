@@ -37,7 +37,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 double winding = TriangleNormal(source[a], source[b], source[c]).Dot(normal);
                 if (winding < 0)
                 {
-                    if (RestoreStraightBoundaryVertices(source, normal, boundary, resolved, faceStart))
+                    if (RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
                     {
                         boundary.Clear();
                         break;
@@ -56,7 +56,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 SkipCollapsedTriangles();
             }
 
-            if (boundary.Count > 0 && !RestoreStraightBoundaryVertices(source, normal, boundary, resolved, faceStart))
+            if (boundary.Count > 0 && !RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
                 return null;
             if (hasReversedTriangle && !RepairPlanarTriangleWinding(source, normal, resolved, faceStart))
                 return null;
@@ -163,6 +163,121 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         (a.X == b.X && a.X == c.X && a.X == d.X) ||
         (a.Y == b.Y && a.Y == c.Y && a.Y == d.Y) ||
         (a.Z == b.Z && a.Z == c.Z && a.Z == d.Z);
+
+    private static bool RestoreStraightBoundary(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
+        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart) =>
+        RestoreStraightBoundaryVertices(vertices, normal, remaining, triangles, faceStart) ||
+        RestoreAxisBoundaryVertices(vertices, normal, remaining, triangles, faceStart);
+
+    private static bool RestoreAxisBoundaryVertices(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
+        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart)
+    {
+        if (remaining.Count < 4) return false;
+        var lines = new Dictionary<(int Axis, double First, double Second), Dictionary<int, int>>();
+        var directed = new Dictionary<(int From, int To), (int Axis, double First, double Second)>();
+        foreach (var ((a, b), count) in remaining)
+        {
+            if (AxisLine(vertices[a], vertices[b]) is not { } line) return false;
+            if (!lines.TryGetValue(line, out var endpoints)) lines.Add(line, endpoints = []);
+            endpoints[a] = endpoints.GetValueOrDefault(a) + count;
+            endpoints[b] = endpoints.GetValueOrDefault(b) - count;
+            directed.Add(count > 0 ? (a, b) : (b, a), line);
+        }
+
+        // Zero endpoint balance on each line proves that the directed intervals cancel after subdivision.
+        var nodes = new Dictionary<(int Axis, double First, double Second), int[]>();
+        var positions = new Dictionary<((int Axis, double First, double Second) Line, int Vertex), int>();
+        var requiredVertices = new HashSet<int>();
+        foreach (var (line, endpoints) in lines)
+        {
+            if (endpoints.Values.Any(count => count != 0)) return false;
+            int[] ordered = endpoints.Keys.OrderBy(index => Coordinate(vertices[index], line.Axis)).ToArray();
+            for (int i = 0; i < ordered.Length; i++)
+            {
+                if (i > 0 && Coordinate(vertices[ordered[i - 1]], line.Axis) == Coordinate(vertices[ordered[i]], line.Axis))
+                    return false;
+                positions.Add((line, ordered[i]), i);
+                requiredVertices.Add(ordered[i]);
+            }
+            nodes.Add(line, ordered);
+        }
+
+        var occurrences = new Dictionary<(int From, int To), int>();
+        for (int start = faceStart; start < triangles.Count; start += 3)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                int a = triangles[start + i], b = triangles[start + (i + 1) % 3];
+                if (directed.ContainsKey((a, b)) || directed.ContainsKey((b, a)))
+                    occurrences[(a, b)] = occurrences.GetValueOrDefault((a, b)) + 1;
+            }
+        }
+
+        var output = new List<int>();
+        for (int start = faceStart; start < triangles.Count; start += 3)
+        {
+            var pieces = new List<(int A, int B, int C)> { (triangles[start], triangles[start + 1], triangles[start + 2]) };
+            for (int i = 0; i < 3; i++)
+            {
+                int a = triangles[start + i], b = triangles[start + (i + 1) % 3];
+                if (!directed.TryGetValue((a, b), out var line) || occurrences[(a, b)] != 1 ||
+                    occurrences.ContainsKey((b, a))) continue;
+                var ordered = nodes[line];
+                int from = positions[(line, a)], to = positions[(line, b)];
+                if (Math.Abs(from - to) < 2) continue;
+                int owner = pieces.FindIndex(triangle => Opposite(triangle, a, b) >= 0);
+                if (owner < 0) return false;
+                int opposite = Opposite(pieces[owner], a, b);
+                var replacement = new List<(int A, int B, int C)>();
+                int step = Math.Sign(to - from);
+                for (int k = from; k != to; k += step)
+                {
+                    int x = ordered[k], y = ordered[k + step];
+                    if (!(TriangleNormal(vertices[x], vertices[y], vertices[opposite]).Dot(normal) > 0))
+                        return false;
+                    replacement.Add((x, y, opposite));
+                }
+                pieces.RemoveAt(owner);
+                pieces.InsertRange(owner, replacement);
+            }
+            foreach (var (a, b, c) in pieces)
+            {
+                output.Add(a);
+                output.Add(b);
+                output.Add(c);
+                requiredVertices.Remove(a);
+                requiredVertices.Remove(b);
+                requiredVertices.Remove(c);
+            }
+        }
+        if (output.Count <= triangles.Count - faceStart || requiredVertices.Count > 0) return false;
+        triangles.RemoveRange(faceStart, triangles.Count - faceStart);
+        triangles.AddRange(output);
+        return true;
+
+        static int Opposite((int A, int B, int C) triangle, int a, int b)
+        {
+            var (x, y, z) = triangle;
+            if (x == a && y == b) return z;
+            if (y == a && z == b) return x;
+            return z == a && x == b ? y : -1;
+        }
+    }
+
+    private static (int Axis, double First, double Second)? AxisLine(ModelVector3D a, ModelVector3D b)
+    {
+        if (a.Y == b.Y && a.Z == b.Z && a.X != b.X) return (0, a.Y, a.Z);
+        if (a.X == b.X && a.Z == b.Z && a.Y != b.Y) return (1, a.X, a.Z);
+        if (a.X == b.X && a.Y == b.Y && a.Z != b.Z) return (2, a.X, a.Y);
+        return null;
+    }
+
+    private static double Coordinate(ModelVector3D point, int axis) => axis switch
+    {
+        0 => point.X,
+        1 => point.Y,
+        _ => point.Z,
+    };
 
     private static bool RestoreStraightBoundaryVertices(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
         Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart)
