@@ -903,7 +903,9 @@ that texture coordinates are unavailable. Use the ZKit document's
 same cache to match saved triangles to a mesh definition. `ResolveTriangles`
 returns definition vertex indices in triangle order and their surface area in
 square metres. It requires matching drawable identities and placed vertices,
-and agreement across all instances. When contour triangulation omits faces
+and agreement across all instances. Near the rebased origin it also accepts
+rounding at the scale of the saved axis span if the saved edge buffers match
+the complete source contour edge set. When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.
 `UnsupportedDrawableCount` counts
