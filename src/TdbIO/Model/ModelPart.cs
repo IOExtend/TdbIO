@@ -240,10 +240,10 @@ public sealed class ModelPart : ModelObject
     public ModelRectangularPolybeamGeometry? ResolveRectangularPolybeamGeometry(bool applyFittings = true) =>
         Internal.RectangularPolybeamGeometryReader.Read(this, applyFittings);
 
-    /// <summary>The supported placement of a straight UPE channel, or null when unresolved.</summary>
+    /// <summary>The supported placement of a straight UPE or MC channel, or null when unresolved.</summary>
     public ModelChannelSectionPlacement? ChannelSectionPlacement { get; internal init; }
 
-    /// <summary>Resolves a straight channel using an exact parallel-flange section from the supplied catalog.</summary>
+    /// <summary>Resolves a straight channel using an exact section from the supplied catalog.</summary>
     /// <returns>The base geometry in model millimetres, or null when the section or placement is unresolved.</returns>
     public ModelChannelMemberGeometry? ResolveChannelMemberGeometry(ProfileCatalogDocument? profileCatalog) =>
         Internal.StraightMemberFrameReader.ReadChannel(this, profileCatalog);

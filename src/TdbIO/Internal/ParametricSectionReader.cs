@@ -302,9 +302,14 @@ internal static class ParametricSectionReader
         ObjectRow part, PartAttrRow attributes, string parameters, PositioningRow? positioning)
     {
         if (part is not { Type: 2, Subtype: 0 } ||
-            attributes is not { ObjType: 2, Profile: "UPE", FormType: 0 or 10 } ||
-            !ReadPositiveNumber(parameters.AsSpan(), out _) ||
             ReadSectionOffsets(positioning) is not { Depth: 1, Start: 0, End: 0, Height: 0, Width: 0 } offsets)
+            return null;
+
+        if (attributes is { ObjType: 2, Profile: "MC", FormType: 0 } && parameters.Length > 0 && offsets.Plane == 2)
+            return new(-0.5);
+
+        if (attributes is not { ObjType: 2, Profile: "UPE", FormType: 0 or 10 } ||
+            !ReadPositiveNumber(parameters.AsSpan(), out _))
             return null;
 
         return offsets.Plane switch

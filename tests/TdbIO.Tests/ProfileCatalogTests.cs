@@ -280,6 +280,33 @@ public sealed class ProfileCatalogTests
     }
 
     [Theory]
+    [InlineData(23, 20, 0.1, 0, true)]
+    [InlineData(24, 20, 0.1, 0, false)]
+    [InlineData(23, 20, 1, 0, false)]
+    [InlineData(23, 20, 0, 0, false)]
+    [InlineData(23, 20, 0.1, 2, false)]
+    [InlineData(23, 21, 0.1, 0, false)]
+    public void RecognizesSlopedChannelsWithConsistentFilletDimensions(
+        int entryKind, double filletDistance, double slope, double toeRadius, bool resolved)
+    {
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload(
+            [CatalogName(5, Ascii("MC-TEST"), field12: entryKind)],
+            [CatalogProperty(5, 2, 8), CatalogProperty(5, 3, 12), CatalogProperty(5, 4, 10),
+                CatalogProperty(5, 5, 70), CatalogProperty(5, 6, 120), CatalogProperty(5, 123, toeRadius),
+                CatalogProperty(5, 475006, slope), CatalogProperty(5, 939869, filletDistance)],
+            [CatalogDefinition("MC-TEST", 9, 9001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        Assert.False(catalog.TryGetParallelChannel("MC-TEST", out _));
+        Assert.False(catalog.TryGetChannelSection("mc-test", out _));
+        Assert.Equal(resolved, catalog.TryGetChannelSection("MC-TEST", out var section));
+        if (!resolved) return;
+        Assert.Equal(new ProfileCatalogChannelSection(120, 70, 10, 12, 8) { FlangeSlope = 0.1 }, section);
+        Assert.Equal(51.5, section.InnerFlangeTipHeight, 10);
+        Assert.Equal(38.2600995031, section.InnerWebTangentHeight, 9);
+    }
+
+    [Theory]
     [InlineData(20, 30, true)]
     [InlineData(19, 30, false)]
     [InlineData(20, 31, false)]

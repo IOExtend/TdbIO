@@ -11,7 +11,7 @@ internal static class ProfileCatalogSections
         var definitionsByName = definitions.ToLookup(definition => definition.Name, StringComparer.Ordinal);
         var propertiesById = properties.Where(property => property.Field4 == 1 && property.Field12 == 0 &&
             (property.Code is >= 2 and <= 8 or 10 or 11 or 14 or 123 or 177 or 227 or 228 or 486 or 588 or 651
-                or 1519 or 1520 or 939941)).ToLookup(property => property.ProfileId);
+                or 1519 or 1520 or 475006 or 939869 or 939941)).ToLookup(property => property.ProfileId);
         var iSections = new Dictionary<string, ProfileCatalogISection>(StringComparer.Ordinal);
         var circularHollowSections = new Dictionary<string, ModelRoundSection>(StringComparer.Ordinal);
         var angleSections = new Dictionary<string, ProfileCatalogAngleSection>(StringComparer.Ordinal);
@@ -44,10 +44,16 @@ internal static class ProfileCatalogSections
                     (entry.Field12 == 24 ? ReadImperialAngle(values.Where(property =>
                         property.Code is 2 or 5 or 6 or 14 or 123 or 1519 or 1520)) : null)) is { } angle)
                 angleSections.Add(names.Key, angle);
-            if (definition is { FamilyCode: 4, ShapeCode: 4001 } &&
-                ReadParallelChannel(values.Where(property => property.Code is >= 2 and <= 8 or 10 or 123 or 177))
-                    is { } channel)
-                channelSections.Add(names.Key, channel);
+            var channel = definition switch
+            {
+                { FamilyCode: 4, ShapeCode: 4001 } =>
+                    ReadParallelChannel(values.Where(property => property.Code is >= 2 and <= 8 or 10 or 123 or 177)),
+                { FamilyCode: 9, ShapeCode: 9001 } when entry.Field12 == 23 =>
+                    ReadSlopedChannel(values.Where(property => property.Code is >= 2 and <= 6 or 123 or 475006 or 939869)),
+                _ => null,
+            };
+            if (channel is { } channelSection)
+                channelSections.Add(names.Key, channelSection);
         }
         return (iSections, circularHollowSections, rectangularHollowSections, angleSections, channelSections);
     }
@@ -109,6 +115,22 @@ internal static class ProfileCatalogSections
             MatchesRoundedProperty(perimeter * coverLength, savedCoverArea) && MatchesRoundedProperty(moment, savedMoment)
             ? new(height, width, web, flange, radius)
             : null;
+    }
+
+    private static ProfileCatalogChannelSection? ReadSlopedChannel(IEnumerable<ProfileCatalogProperty> properties)
+    {
+        var values = IndexUniqueProperties(properties);
+        if (values is null || values.GetValueOrDefault(123) != 0 ||
+            !values.TryGetValue(2, out double radius) || !values.TryGetValue(3, out double flange) ||
+            !values.TryGetValue(4, out double web) || !values.TryGetValue(5, out double width) ||
+            !values.TryGetValue(6, out double height) || !values.TryGetValue(475006, out double slope) ||
+            !values.TryGetValue(939869, out double filletDistance) ||
+            !(slope > 0 && web > 0 && flange > 0 && radius > 0 && web + radius < width &&
+              Math.Abs(filletDistance - (flange + radius)) <= 0.0001))
+            return null;
+
+        var section = new ProfileCatalogChannelSection(height, width, web, flange, radius) { FlangeSlope = slope };
+        return section.InnerWebTangentHeight > 0 && section.InnerFlangeTipHeight < height / 2 ? section : null;
     }
 
     private static ModelRoundSection? ReadCircularHollowSection(IEnumerable<ProfileCatalogProperty> properties)

@@ -13,13 +13,32 @@ internal static class CatalogChannelSectionMesh
 
         double h = section.Height / 2;
         double b = section.Width;
-        double inner = h - section.FlangeThickness;
+        double tip = section.InnerFlangeTipHeight;
         double root = section.RootRadius;
         double rootX = section.WebThickness + root;
-        var contour = new List<Vector2d> { new(0, h), new(0, -h), new(b, -h), new(b, -inner) };
-        SectionOutline.AddQuarterArc(contour, rootX, root - inner, root, 0, -1, -1);
-        SectionOutline.AddQuarterArc(contour, rootX, inner - root, root, -1, 0, -1);
-        contour.AddRange([new(b, inner), new(b, h)]);
+        double rootY = section.InnerWebTangentHeight;
+        var contour = new List<Vector2d> { new(0, h), new(0, -h), new(b, -h), new(b, -tip) };
+        if (section.FlangeSlope == 0)
+        {
+            SectionOutline.AddQuarterArc(contour, rootX, -rootY, root, 0, -1, -1);
+            SectionOutline.AddQuarterArc(contour, rootX, rootY, root, -1, 0, -1);
+        }
+        else
+        {
+            const int steps = 18;
+            double sweep = section.RootFilletSweepRadians;
+            for (int step = steps; step >= 0; step--)
+                AddRootPoint(step, -1);
+            for (int step = 0; step <= steps; step++)
+                AddRootPoint(step, 1);
+
+            void AddRootPoint(int step, int side)
+            {
+                var (sin, cos) = Math.SinCos(sweep * step / steps);
+                contour.Add(new(rootX - root * cos, side * (rootY + root * sin)));
+            }
+        }
+        contour.AddRange([new(b, tip), new(b, h)]);
 
         Vector3d[] front = contour.Select(point => frame.At(frame.End, point)).ToArray();
         Vector3d[] back = contour.Select(point => frame.At(frame.Start, point)).ToArray();
