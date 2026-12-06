@@ -1271,6 +1271,24 @@ public sealed partial class TdbSceneReaderTests
             ClosedVolume(mesh, Vector3d.UnitY), 12);
     }
 
+    [Fact]
+    public void ExtrudesACenteredCatalogRingWithAThroughHole()
+    {
+        var axes = new CoordsysAxesRow(3, new(1, 0, 0), new(0, 1, 0));
+        var model = SinglePartModel(Synthetic.CenteredOutlineProfileName, new(1, 0, 0, 0), new(2, 1000, 0, 0),
+            type: 2, frame: new(default, axes), catalogOutlinePosition: (0, 0));
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.CenteredOutlinePayload()));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        var mesh = Assert.Single(result.Document.Geometries);
+
+        Assert.Equal(1, result.CatalogOutlineCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        double area = 18 * (20 * 20 - 8 * 8) * Math.Sin(Math.Tau / 36) * 1e-6;
+        Assert.Equal(area, ClosedVolume(mesh, Vector3d.UnitX), 12);
+    }
+
     [Theory]
     [InlineData(0, 0d)]
     [InlineData(1, 40d)]
@@ -1278,7 +1296,7 @@ public sealed partial class TdbSceneReaderTests
     {
         var axes = new CoordsysAxesRow(3, new(1, 0, 0), new(0, 1, 0));
         var model = SinglePartModel(Synthetic.OutlineProfileName, new(1, 0, 0, 0), new(2, 1000, 0, 0),
-            type: 2, frame: new(new(0, 30, centerDepth), axes), catalogOutlineDepthMode: depth);
+            type: 2, frame: new(new(0, 30, centerDepth), axes), catalogOutlinePosition: (0.5, depth / 2.0));
         using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.CatalogOutlinePayload()));
         var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
         var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
@@ -2952,7 +2970,7 @@ public sealed partial class TdbSceneReaderTests
         ModelPolybeamPath? polybeamPath = null, ModelPolybeamRectangularPlacement? sweptPlacement = null,
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
         ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null, int id = 101,
-        int? subtypeOverride = null, double? roundDepthOffset = null, int? catalogOutlineDepthMode = null,
+        int? subtypeOverride = null, double? roundDepthOffset = null, (double HeightFactor, double WidthFactor)? catalogOutlinePosition = null,
         int partClass = 3)
     {
         var part = new ModelPart(
@@ -2982,7 +3000,7 @@ public sealed partial class TdbSceneReaderTests
             LocalFrame = frame,
             CatalogShapeId = catalogShape?.Id,
             CatalogShapeFrame = catalogShape?.Frame,
-            CatalogOutlineDepthMode = catalogOutlineDepthMode,
+            CatalogOutlinePosition = catalogOutlinePosition,
             ISectionPlacement = placement,
             TaperedISection = taperedISection,
             RoundSection = roundSection,
