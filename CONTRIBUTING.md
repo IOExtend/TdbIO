@@ -122,6 +122,8 @@ Table 119 is decoded through `PositioningRow` before placement rules interpret t
 `TrimBimObjectPlacement` composes the stored object and local geometry placements for
 TrimBIM meshes and curve sets. The scene adapter selects its coordinate scale and
 converts the resolved placement to an IOScene transform.
+`Db1ReferenceModel` resolves a linked model's saved origin and scaled directions.
+The adapter converts the origin to metres and places the cached geometry in the scene.
 `Internal/Json` serializes the native model. Native object group rules evaluate against
 `ModelObject`. The scene adapter uses the native objects and their scene IDs to
 apply both saved type visibility and object group rules. The CLI locates local

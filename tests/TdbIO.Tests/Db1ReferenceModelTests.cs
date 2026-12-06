@@ -36,8 +36,41 @@ public sealed class Db1ReferenceModelTests
         Assert.Equal(7, reference.PhaseNumber);
         Assert.Equal(new ModelVector3D(1500, -2400, 325), reference.ModelLocation);
         Assert.Equal(new CoordsysAxesRow(21, new(0, 1, 0), new(-1, 0, 0)), reference.Axes);
+        Assert.True(reference.TryGetPlacement(out var placement));
+        Assert.Equal(new Db1ReferencePlacement(new(1500, -2400, 325),
+            new(0, 1.25, 0), new(-1.25, 0, 0), new(0, 0, 1.25)), placement);
         Assert.Equal(8L, reference.Row.DeletionTimeId);
         Assert.Equal(reference, Assert.Single(doc.ReadModel().ReferenceModels));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.MaxValue)]
+    public void RejectsInvalidOrOverflowingReferenceScale(double scale)
+    {
+        var reference = new Db1ReferenceModel(default, 1, null, "site.ifc", scale, null,
+            new(3, 4, 5), new(7, new(2, 0, 0), new(0, 1, 0)));
+
+        Assert.False(reference.TryGetPlacement(out var placement));
+        Assert.Equal(default, placement);
+    }
+
+    [Fact]
+    public void RejectsDegenerateDirectionsAndNonFiniteOrigins()
+    {
+        var reference = new Db1ReferenceModel(default, 1, null, "site.ifc", 1, null,
+            new(3, 4, 5), new(7, new(1, 0, 0), new(2, 0, 0)));
+        Assert.False(reference.TryGetPlacement(out _));
+
+        var invalidOrigin = reference with
+        {
+            Axes = new CoordsysAxesRow(7, new(1, 0, 0), new(0, 1, 0)),
+            ModelLocation = new(double.NaN, 4, 5),
+        };
+        Assert.False(invalidOrigin.TryGetPlacement(out _));
     }
 
     [Fact]
@@ -146,6 +179,7 @@ public sealed class Db1ReferenceModelTests
             Assert.Null(item.BasePointGuid);
             Assert.Null(item.ModelLocation);
             Assert.Null(item.Axes);
+            Assert.False(item.TryGetPlacement(out _));
         });
     }
 

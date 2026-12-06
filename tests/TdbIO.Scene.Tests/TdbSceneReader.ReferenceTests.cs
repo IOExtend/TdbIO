@@ -38,6 +38,20 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Fact]
+    public void ReportsAnInvalidPlacementAndKeepsTheOtherInsertion()
+    {
+        string path = CreateInput(host: Synthetic.ReferenceScenePayload(secondScale: 0));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+
+        Assert.Equal("reference-placement", Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(2, result.Document.Models.Count);
+        Assert.EndsWith(Synthetic.FirstReferenceGuid.ToString("D"), result.Document.Models[1].Key);
+        Assert.Single(result.Document.Geometries);
+        Assert.Equal(2, result.Document.Instances.Count);
+    }
+
+    [Fact]
     public void AttachesItsOwnTeklaGuidToEachPlacementOfTheSameIfcObject()
     {
         const string ifcId = "0000000000000000000001";
