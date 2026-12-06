@@ -7,6 +7,43 @@ namespace TdbIO.Scene.Tests;
 
 public sealed partial class TdbSceneReaderTests
 {
+    [Fact]
+    public void HtmlRequiresOneScenarioAndExportsTheSelectedSchedule()
+    {
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        string folder = Directory.CreateTempSubdirectory("tdbio-schedule-").FullName;
+        try
+        {
+            string model = Path.Combine(folder, "model.db1");
+            string html = Path.Combine(folder, "model.html");
+            byte[] db = TdbIO.Tests.Synthetic.Db1TablesPayload(
+                [TdbIO.Tests.Synthetic.Db1Section(null, 4, [1]), .. ScheduleSections([(201, 301, []), (202, 302, [])])]);
+            File.WriteAllBytes(model, TdbIO.Tests.Synthetic.Gzip(db));
+
+            Assert.Equal(Cli.ExitUsage, Cli.Run(["export", model, html, "--html", "--task-schedule"], output, errors));
+            Assert.Contains("301, 302", errors.ToString(), StringComparison.Ordinal);
+            Assert.False(File.Exists(html));
+            Assert.Equal(Cli.ExitUsage, Cli.Run(["export", model, html, "--html", "--task-scenario", "399"], output, errors));
+            Assert.False(File.Exists(html));
+            Assert.Equal(Cli.ExitOk, Cli.Run(["export", model, html, "--html", "--task-scenario", "302"], output, errors));
+
+            string page = File.ReadAllText(html);
+            int start = page.IndexOf("<script id=\"ioviewer-meta\"", StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            start = page.IndexOf('>', start) + 1;
+            int end = page.IndexOf("</script>", start, StringComparison.Ordinal);
+            using var meta = JsonDocument.Parse(page.AsMemory(start, end - start));
+            var timeline = meta.RootElement.GetProperty("timeliner");
+            Assert.Equal("Scenario 302", timeline.GetProperty("name").GetString());
+            Assert.Equal("202", Assert.Single(timeline.GetProperty("tasks").EnumerateArray()).GetProperty("id").GetString());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(250, 7, "B256")]
     [InlineData(1, 7, "B7")]

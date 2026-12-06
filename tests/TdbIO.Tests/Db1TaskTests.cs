@@ -63,6 +63,34 @@ public sealed class Db1TaskTests
         Assert.Equal(offset + 10, error.Data["Offset"]);
     }
 
+    [Theory]
+    [InlineData(96, 80, 0, 0)]
+    [InlineData(272, 256, 100, 100)]
+    [InlineData(272, 256, 101, null)]
+    public void BoundsScenarioNamesAndReportsCompletionWithinItsRange(int rowSize, int width, int completion, int? expected)
+    {
+        var task = Task(10, "Task");
+        Put(task, 264, completion);
+        var scenario = RowWithId(30, rowSize);
+        string name = new('A', width - 1);
+        Encoding.ASCII.GetBytes(name).CopyTo(scenario, 4);
+        scenario[4 + width] = (byte)'!';
+        var invalid = RowWithId(31, rowSize);
+        invalid.AsSpan(4, width).Fill((byte)'X');
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, task, 1, 8), (4, Task(11, "Second task"), 1, 8)),
+            Db1Section(91, 224, [1], (4, Definition(20, 4), 1, 8)),
+            Db1Section(92, rowSize, [1], (4, scenario, 1, 8), (4, invalid, 1, 8)),
+            Db1Section(16, 60, [1], (4, Link(1, 86, 20, 30), 1, 8), (4, Link(2, 86, 20, 31), 1, 8),
+                (4, Link(3, 87, 30, 10), 1, 8), (4, Link(4, 87, 31, 11), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Equal(name, tasks[0].ScenarioName);
+        Assert.Equal(expected, tasks[0].CompletionPercentage);
+        Assert.Equal(31, tasks[1].ScenarioId);
+        Assert.Null(tasks[1].ScenarioName);
+    }
+
     [Fact]
     public void IgnoresUnsupportedOrAmbiguousTasksAndLeavesAmbiguousScenariosUnresolved()
     {

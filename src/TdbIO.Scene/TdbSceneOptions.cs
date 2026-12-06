@@ -49,6 +49,12 @@ public sealed class TdbSceneOptions
     /// <summary>Includes external reference models from their saved TrimBIM caches. Default is false.</summary>
     public bool IncludeReferenceModels { get; set; }
 
+    /// <summary>Includes saved construction planning tasks and their scene elements. Default is false.</summary>
+    public bool IncludeTaskSchedule { get; set; }
+
+    /// <summary>Includes only the tasks of this saved scenario and enables schedule export. Zero selects tasks without a resolved scenario.</summary>
+    public int? TaskScenarioId { get; set; }
+
     /// <summary>
     /// Folder containing the reference model cache directory. Null uses the DB1 input folder.
     /// Supply a folder when reading references from an in-memory model.

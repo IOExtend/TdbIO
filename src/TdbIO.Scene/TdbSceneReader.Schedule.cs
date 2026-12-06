@@ -1,0 +1,146 @@
+using System.Globalization;
+using IOScene;
+
+namespace TdbIO.Scene;
+
+public static partial class TdbSceneReader
+{
+    private static void AddTaskSchedules(SceneDocument scene, TeklaModel model, IReadOnlyList<Db1Task> tasks,
+        IReadOnlyDictionary<long, ModelObject> nativeElements, IReadOnlyDictionary<int, long> assemblies,
+        IReadOnlyList<(int ObjectId, long ElementId)>? linkedElements, List<SceneDiagnostic> diagnostics)
+    {
+        var taskIds = model.Tasks.Select(task => task.Id).ToHashSet();
+        var members = tasks.SelectMany(task => task.MemberIds).Where(id => !taskIds.Contains(id)).ToHashSet();
+        var attachments = TaskAttachments(scene, model, nativeElements, assemblies, linkedElements, members);
+        int unresolved = 0;
+        int omittedParents = 0;
+        foreach (var group in tasks.GroupBy(task => task.ScenarioId))
+        {
+            var schedule = new SceneSchedule
+            {
+                Name = group.First().ScenarioName ?? (group.Key is int id
+                    ? string.Create(CultureInfo.InvariantCulture, $"Tekla scenario {id}") : "Tekla planning tasks"),
+            };
+            var byId = group.ToDictionary(task => task.Id);
+            var parentLinks = group.SelectMany(parent => parent.MemberIds.Distinct()
+                .Where(taskIds.Contains).Select(child => (Parent: parent.Id, Child: child))).ToArray();
+            var parents = parentLinks.Where(link => link.Parent != link.Child && byId.ContainsKey(link.Child))
+                .GroupBy(link => link.Child).Where(links => links.Count() == 1)
+                .ToDictionary(links => links.Key, links => links.First().Parent);
+            var children = parentLinks.Where(link => parents.TryGetValue(link.Child, out int parent) && link.Parent == parent)
+                .ToLookup(link => link.Parent, link => link.Child);
+            var emitted = new HashSet<int>();
+            var deferred = new Queue<int>();
+            int nested = 0;
+            foreach (var task in group.Where(task => !parents.ContainsKey(task.Id)))
+                AddRoot(task);
+            foreach (var task in group)
+                if (!emitted.Contains(task.Id))
+                    AddRoot(task);
+            omittedParents += parentLinks.Length - nested;
+            scene.Schedules.Add(schedule);
+
+            void AddRoot(Db1Task task)
+            {
+                schedule.Tasks.Add(Convert(task, 1));
+                while (deferred.TryDequeue(out int child))
+                    if (!emitted.Contains(child))
+                        schedule.Tasks.Add(Convert(byId[child], 1));
+            }
+
+            SceneTask Convert(Db1Task task, int depth)
+            {
+                emitted.Add(task.Id);
+                var elementIds = new SortedSet<long>();
+                foreach (int member in task.MemberIds.Distinct().Where(id => !taskIds.Contains(id)))
+                {
+                    if (attachments.TryGetValue(member, out var elements))
+                        elementIds.UnionWith(elements);
+                    else unresolved++;
+                }
+                var result = new SceneTask
+                {
+                    Id = task.Id.ToString(CultureInfo.InvariantCulture), Name = task.Name,
+                    PlannedStart = task.PlannedStart.GetValueOrDefault(), PlannedEnd = task.PlannedEnd.GetValueOrDefault(),
+                    ActualStart = task.ActualStart, ActualEnd = task.ActualEnd,
+                    Progress = task.CompletionPercentage.GetValueOrDefault() / 100.0,
+                    ElementIds = elementIds.ToList(),
+                };
+                // IOScene counts the root as the first of its 30 supported levels.
+                foreach (int child in children[task.Id])
+                {
+                    if (emitted.Contains(child)) continue;
+                    if (depth == 30)
+                    {
+                        deferred.Enqueue(child);
+                        continue;
+                    }
+                    result.Children.Add(Convert(byId[child], depth + 1));
+                    nested++;
+                }
+                return result;
+            }
+        }
+        if (unresolved > 0)
+            diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-member", string.Create(CultureInfo.InvariantCulture,
+                $"{unresolved} saved task assignments have no matching element in the scene.")));
+        if (omittedParents > 0)
+            diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-hierarchy", string.Create(CultureInfo.InvariantCulture,
+                $"{omittedParents} saved task hierarchy links could not be represented in the schedule tree.")));
+    }
+
+    private static Dictionary<int, HashSet<long>> TaskAttachments(SceneDocument scene, TeklaModel model,
+        IReadOnlyDictionary<long, ModelObject> nativeElements, IReadOnlyDictionary<int, long> assemblies,
+        IReadOnlyList<(int ObjectId, long ElementId)>? linkedElements, HashSet<int> members)
+    {
+        var result = new Dictionary<int, HashSet<long>>();
+        var components = members.Where(id => model.FindObject(id) is ModelMacroComponent or ModelConnection).ToHashSet();
+        var visitedOwners = new HashSet<int>();
+        var assemblyIds = assemblies.Values.ToHashSet();
+        var children = scene.Elements.ToLookup(element => element.ParentId, element => element.Id);
+        var expanded = new Dictionary<long, HashSet<long>>();
+        foreach (var (id, element) in nativeElements)
+            AddNative(element.Id, id);
+        foreach (var (id, element) in assemblies)
+            AddNative(id, element);
+        if (linkedElements is not null)
+            foreach (var (id, element) in linkedElements)
+                if (members.Contains(id))
+                    Add(id, element);
+        return result;
+
+        void AddNative(int id, long element)
+        {
+            if (members.Contains(id))
+                Add(id, element);
+            if (components.Count == 0) return;
+            visitedOwners.Clear();
+            for (var owner = model.FindOwningComponent(id); owner is not null && visitedOwners.Add(owner.Id);
+                owner = model.FindOwningComponent(owner.Id))
+                if (components.Contains(owner.Id))
+                    Add(owner.Id, element);
+        }
+
+        void Add(int id, long element)
+        {
+            if (!result.TryGetValue(id, out var targets))
+                result.Add(id, targets = []);
+            if (!assemblyIds.Contains(element))
+            {
+                targets.Add(element);
+                return;
+            }
+            if (!expanded.TryGetValue(element, out var descendants))
+            {
+                expanded.Add(element, descendants = []);
+                var pending = new Stack<long>();
+                pending.Push(element);
+                while (pending.TryPop(out long current))
+                    if (descendants.Add(current))
+                        foreach (long child in children[current])
+                            pending.Push(child);
+            }
+            targets.UnionWith(descendants);
+        }
+    }
+}

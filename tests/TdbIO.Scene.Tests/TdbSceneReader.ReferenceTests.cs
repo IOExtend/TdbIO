@@ -209,6 +209,29 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.All(result.Diagnostics, d => Assert.Equal("reference-cache", d.Code));
     }
 
+    [Fact]
+    public void AssignsAReferenceObjectOnlyToItsSavedInsertion()
+    {
+        const string ifcId = "0000000000000000000001";
+        string path = CreateInput(currentCache: Synthetic.TrimBimLabelPayload(),
+            host: Synthetic.ReferenceScenePayload(identities: [(11, Guid.NewGuid(), ifcId), (12, Guid.Empty, ifcId)],
+                additionalSections: TdbSceneReaderTests.ScheduleSections([(201, 301, [102])])));
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, IncludeTaskSchedule = true });
+        var scene = result.Document;
+        var task = Assert.Single(Assert.Single(scene.Schedules).Tasks);
+        Assert.Equal(2, scene.Elements.Count(element => element.IfcGuid == ifcId));
+        var selected = Assert.Single(scene.Elements, element => element.Id == Assert.Single(task.ElementIds));
+        Assert.Equal(ifcId, selected.IfcGuid);
+        Assert.Equal(scene.Models[2].Id, selected.ModelId);
+        Assert.DoesNotContain(scene.PropertySets,
+            set => selected.PropertySetIds.Contains(set.Id) && set.Key == "tekla:reference-object");
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code.StartsWith("task-schedule-", StringComparison.Ordinal));
+
+        var nativeOnly = TdbSceneReader.Read(path, new() { IncludeTaskSchedule = true });
+        Assert.Empty(Assert.Single(Assert.Single(nativeOnly.Document.Schedules).Tasks).ElementIds);
+        Assert.Equal("task-schedule-member", Assert.Single(nativeOnly.Diagnostics).Code);
+    }
+
     private string CreateInput(bool writeCurrent = true, byte[]? currentCache = null, byte[]? host = null)
     {
         string path = Path.Combine(_directory, "host.db1");

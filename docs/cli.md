@@ -17,6 +17,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
               [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
               [--rebar-model-options <file>] [--transparent-parts] [--model-views] [--grid-axes]
+              [--task-schedule] [--task-scenario <id>]
        tdbio --help | -h | --version
 ```
 
@@ -48,11 +49,19 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--round-bar-alias <prefix>` | DB1 JSON and HTML exports | Uses an exact additional profile prefix for a solid round bar with a single diameter in millimetres. Repeat for other aliases. Use the definitions from the model's environment. |
 | `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity unless the saved representation hides them. Other objects retain their own opacity. |
 | `--grid-axes` | DB1 scene JSON and HTML export | Includes labeled straight grid axes at their saved base elevations. |
+| `--task-schedule` | DB1 scene JSON and HTML export | Includes saved planning tasks and their assignments to scene elements. HTML requires a single scenario for playback. |
+| `--task-scenario <id>` | DB1 scene JSON and HTML export | Enables schedule export and selects a saved scenario by ID. Use 0 to select tasks without a resolved scenario. |
 | `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and restores saved part, bolt passage, weld and reinforcement visibility. Objects with a decoded connection or macro component in their parent chain use the component switches. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 
 Options other than `--shape-catalog` and `--round-bar-alias` can be given once.
+
+Use `tdbio export model.db1 viewer.html --task-schedule --reference-models` to
+inspect the 4D schedule and the assignments it makes to external model
+objects. When the DB1 contains more than one scenario, the HTML exporter
+lists the available IDs for `--task-scenario`. Scene JSON keeps each
+scenario as a separate schedule.
 
 Use `--encoding cp1252` for a model saved with a Western European code page when detection reports `cp1251`.
 A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a

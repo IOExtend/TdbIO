@@ -1,0 +1,144 @@
+using TdbIO.Tests;
+using Xunit;
+
+namespace TdbIO.Scene.Tests;
+
+public sealed partial class TdbSceneReaderTests
+{
+    [Fact]
+    public void MapsAnAssemblyAndANestedComponentToRealSceneElements()
+    {
+        var doc = ScheduledModel([(201, 301, [10, 12, 202, 9999]), (202, 301, [101])]);
+        var assembly = new ModelAssembly(10, Guid.Empty, 1, 0, 1, null, "Assembly", "", 0, 0, 0, 0);
+        var nested = new ModelAssembly(11, Guid.Empty, 1, 0, 1, null, "Nested", "", 0, 0, 0, 0)
+        {
+            ParentAssembly = assembly,
+        };
+        var part = new ModelPart(101, Guid.Empty, 2, 0, 1, null, 11, "BEAM", "HEA300", "S355", "B",
+            1, 1, 1, "", new(1, 0, 0, 0), new(2, 1000, 0, 0), 1000, null) { Assembly = nested };
+        var outer = Macro(12, 0);
+        var inner = Macro(13, 12);
+        var weld = new ModelWeld(102, Guid.Empty, 13, 0, 1, 13, null, 0);
+        var unrelated = new ModelWeld(103, Guid.Empty, 13, 0, 1, null, null, 0);
+        var model = new TeklaModel(doc, Guid.Empty, [assembly, nested], [part], [], [weld, unrelated],
+            [assembly, nested, part, weld, unrelated, outer, inner]);
+
+        Assert.Empty(TdbSceneReader.Read(model, new() { GenerateGeometry = false }).Document.Schedules);
+        var result = TdbSceneReader.Read(model, new() { GenerateGeometry = false, IncludeTaskSchedule = true });
+        var schedule = Assert.Single(result.Document.Schedules);
+        Assert.Equal("Scenario 301", schedule.Name);
+        var parent = Assert.Single(schedule.Tasks);
+        Assert.Equal("201", parent.Id);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(120), parent.PlannedStart);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(360), parent.PlannedEnd);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(180), parent.ActualStart);
+        Assert.Equal(0.37, parent.Progress, 12);
+        var byId = result.Document.Elements.ToDictionary(element => element.Id);
+        Assert.Equal(["asm:10", "asm:11", "part:101", "weld:102"],
+            parent.ElementIds.Select(id => byId[id].SourceId));
+        var child = Assert.Single(parent.Children);
+        Assert.Equal("202", child.Id);
+        Assert.Equal("part:101", byId[Assert.Single(child.ElementIds)].SourceId);
+        Assert.Equal("task-schedule-member", Assert.Single(result.Diagnostics).Code);
+        Assert.Empty(result.Document.Validate());
+    }
+
+    [Fact]
+    public void ExportsScenariosIndependentlyAndKeepsTasksInACyclicHierarchy()
+    {
+        var model = ScheduledModel([(201, 301, [202]), (202, 301, [201]), (203, 302, [202]),
+            (204, 0, [])]).ReadModel();
+        var result = TdbSceneReader.Read(model, new() { IncludeTaskSchedule = true });
+        Assert.Equal(["Scenario 301", "Scenario 302", "Tekla planning tasks"],
+            result.Document.Schedules.Select(schedule => schedule.Name));
+        var first = Assert.Single(result.Document.Schedules[0].Tasks);
+        Assert.Equal("201", first.Id);
+        Assert.Equal("202", Assert.Single(first.Children).Id);
+        var second = Assert.Single(result.Document.Schedules[1].Tasks);
+        Assert.Equal("203", second.Id);
+        Assert.Empty(second.Children);
+        Assert.Equal("task-schedule-hierarchy", Assert.Single(result.Diagnostics).Code);
+        Assert.Empty(result.Document.Validate());
+
+        var selected = TdbSceneReader.Read(model, new() { TaskScenarioId = 302 });
+        Assert.Equal("Scenario 302", Assert.Single(selected.Document.Schedules).Name);
+        var withoutScenario = TdbSceneReader.Read(model, new() { TaskScenarioId = 0 });
+        Assert.Equal("204", Assert.Single(Assert.Single(withoutScenario.Document.Schedules).Tasks).Id);
+    }
+
+    [Fact]
+    public void StartsTheNextRootAtTheDepthCutRatherThanAnEarlierStoredChild()
+    {
+        var tasks = Enumerable.Range(501, 32).Reverse()
+            .Select(id => (id, 301, id < 532 ? new[] { id + 1 } : Array.Empty<int>())).ToArray();
+        var model = ScheduledModel(tasks).ReadModel();
+        var result = TdbSceneReader.Read(model, new() { IncludeTaskSchedule = true });
+
+        var roots = Assert.Single(result.Document.Schedules).Tasks;
+        Assert.Equal(["501", "531"], roots.Select(task => task.Id));
+        Assert.Equal("532", Assert.Single(roots[1].Children).Id);
+        Assert.Equal("task-schedule-hierarchy", Assert.Single(result.Diagnostics).Code);
+        Assert.Empty(result.Document.Validate());
+    }
+
+    private static ModelMacroComponent Macro(int id, int parent) => new(new ObjectRow(id, parent, 0, Guid.Empty,
+        4, 0, Guid.Empty, 0, 0, 0, 0, 0), 1, 30_000_076, 897, null, null);
+
+    private static Db1Document ScheduledModel((int Id, int Scenario, int[] Members)[] tasks) =>
+        Db1Document.Create(Synthetic.Db1TablesPayload(
+            [Synthetic.Db1Section(null, 4, [1]), .. ScheduleSections(tasks)]));
+
+    internal static byte[][] ScheduleSections((int Id, int Scenario, int[] Members)[] tasks)
+    {
+        var links = new List<byte[]>();
+        var groups = tasks.Select(task => task.Scenario).Where(id => id > 0).Distinct().ToArray();
+        foreach (int group in groups) AddLink(86, 400, group);
+        foreach (var task in tasks)
+        {
+            if (task.Scenario != 0) AddLink(87, task.Scenario, task.Id);
+            foreach (int member in task.Members) AddLink(80, task.Id, member);
+        }
+        return
+        [
+            Synthetic.Db1Section(87, 332, [1], tasks.Select(task => Active(TaskRow(task.Id))).ToArray()),
+            Synthetic.Db1Section(91, 224, [1], Active(DefinitionRow())),
+            Synthetic.Db1Section(92, 96, [1], groups.Select(id => Active(ScenarioRow(id))).ToArray()),
+            Synthetic.Db1Section(16, 60, [1], links.Select(Active).ToArray()),
+        ];
+
+        void AddLink(int kind, int from, int to) => links.Add(
+            [.. Synthetic.Le32(1000 + links.Count), .. Synthetic.Le32(kind), .. Synthetic.Le32(from),
+                .. Synthetic.Le32(to), .. new byte[44]]);
+    }
+
+    private static (byte, byte[], int, int) Active(byte[] row) => (4, row, 5, 8);
+
+    private static byte[] TaskRow(int id)
+    {
+        var row = new byte[332];
+        Synthetic.Le32(id).CopyTo(row, 0);
+        Synthetic.Le32(80).CopyTo(row, 4);
+        Synthetic.Ascii("Construction task").CopyTo(row, 8);
+        Synthetic.Le32(37).CopyTo(row, 264);
+        Synthetic.Le32(120).CopyTo(row, 284);
+        Synthetic.Le32(360).CopyTo(row, 288);
+        Synthetic.Le32(180).CopyTo(row, 292);
+        return row;
+    }
+
+    private static byte[] DefinitionRow()
+    {
+        var row = new byte[224];
+        Synthetic.Le32(400).CopyTo(row, 0);
+        Synthetic.Le32(4).CopyTo(row, 204);
+        return row;
+    }
+
+    private static byte[] ScenarioRow(int id)
+    {
+        var row = new byte[96];
+        Synthetic.Le32(id).CopyTo(row, 0);
+        Synthetic.Ascii($"Scenario {id}").CopyTo(row, 4);
+        return row;
+    }
+}

@@ -110,7 +110,10 @@ public static partial class TdbSceneReader
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var componentPropertySets = new Dictionary<int, int>();
-        var viewObjects = options.ModelViews is { Count: > 0 }
+        IReadOnlyList<Db1Task> scheduleTasks = options.IncludeTaskSchedule || options.TaskScenarioId.HasValue ? model.Tasks : [];
+        if (options.TaskScenarioId is int scenarioId)
+            scheduleTasks = scheduleTasks.Where(task => task.ScenarioId.GetValueOrDefault() == scenarioId).ToArray();
+        var sceneObjects = options.ModelViews is { Count: > 0 } || scheduleTasks.Count > 0
             ? new Dictionary<long, ModelObject>()
             : null;
         var asmElementMap = new Dictionary<int, long>(model.Assemblies.Count);
@@ -302,7 +305,7 @@ public static partial class TdbSceneReader
             AddComponentProperties(partElement, part);
 
             scene.Elements.Add(partElement);
-            viewObjects?.Add(partId, part);
+            sceneObjects?.Add(partId, part);
 
             // Material
             string matKey = $"{part.Class}_{part.Material}";
@@ -624,7 +627,7 @@ public static partial class TdbSceneReader
                 AddComponentProperties(boltElement, bolt);
 
                 scene.Elements.Add(boltElement);
-                viewObjects?.Add(boltId, bolt);
+                sceneObjects?.Add(boltId, bolt);
                 if (options.GenerateGeometry)
                     boltElements.Add((boltId, bolt));
             }
@@ -686,7 +689,7 @@ public static partial class TdbSceneReader
                 AddComponentProperties(weldElement, weld);
 
                 scene.Elements.Add(weldElement);
-                viewObjects?.Add(weldId, weld);
+                sceneObjects?.Add(weldId, weld);
                 if (options.GenerateGeometry)
                 {
                     if (weld.SeamSegments.Count > 0 || weld.SeamPath is not null || weld.ReferenceSegment.HasValue)
@@ -1037,7 +1040,7 @@ public static partial class TdbSceneReader
             AddComponentProperties(reinforcementElement, item);
             scene.Elements.Add(reinforcementElement);
             convertedElements++;
-            viewObjects?.Add(elementId, item);
+            sceneObjects?.Add(elementId, item);
             var color = ResolveColor(item, reinforcementClass is int colorClass ? ColorForClass(colorClass) : null);
             if (color is not { A: 0 }) elementsWithGeometry++;
             return (elementId, color);
@@ -1154,10 +1157,15 @@ public static partial class TdbSceneReader
             elementsWithGeometry++;
         }
 
+        var referenceTaskElements = scheduleTasks.Count > 0 && options.IncludeReferenceModels
+            ? new List<(int ObjectId, long ElementId)>()
+            : null;
         if (options.IncludeReferenceModels)
-            AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics);
+            AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics, referenceTaskElements);
+        if (scheduleTasks.Count > 0)
+            AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
-        var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, viewObjects, diagnostics);
+        var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, sceneObjects, diagnostics);
         diagnostics.AddRange(scene.Validate());
         return new TdbSceneResult(scene, diagnostics, geometryDiagnostics, convertedElements, elementsWithGeometry,
             partCount, proxyBoxCount, centeredPlateCount, catalogISectionCount, roundSectionCount, rectangularHollowSectionCount,
