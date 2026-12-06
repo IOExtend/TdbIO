@@ -75,8 +75,9 @@ namespaces. Keep new native operations with the reader or the model.
 The unit declared in an IFC file belongs to the IFC exporter.
 `Internal/Container` handles bounded input, gzip, file signatures and headers, and the
 physical layout of DB1 and DBV@ sections. It reads the DB1 id map and transaction index
-and exposes the stored table rows without assembling model objects. `ShapeCatalogFiles` indexes the
-shape definitions and geometry files in the supplied folder order.
+and exposes the stored table rows without assembling model objects. `ShapeCatalogArchive` reads the
+single-shape `.tsc` container. `ShapeCatalogFiles` indexes shape definitions and geometry by GUID in the
+supplied catalog order.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source

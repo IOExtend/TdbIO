@@ -1662,10 +1662,12 @@ matches `ShapeId` for supported catalog items.
 each face's zero-based outer and inner loops, and the explicit stored edges. Both document types expose the
 unpacked XML and can write native JSON with `ToJson()` or `WriteJson()`.
 
-`ShapeCatalog.Open(modelFolder)` resolves that folder's definitions and geometry files.
-`ShapeCatalog.OpenSearchPath(folders)` searches existing folders in the supplied order. The first entry for each
-shape GUID and each geometry GUID takes precedence. A definition can refer to a geometry file in another folder.
-Missing subfolders are skipped. An ambiguous entry in the first matching folder remains unresolved.
+`ShapeCatalog.Open(path)` reads a model folder or a Tekla `.tsc` export of a single shape. The archive links the
+shape GUID to the geometry GUID and supplies a `Polymesh` document. Entries are read in memory and the gzip wrapper
+is bounded by `TdbReadOptions.MaxUnpackedLength`.
+`ShapeCatalog.OpenSearchPath(paths)` searches folders and `.tsc` files in the supplied order. The first entry for each
+shape GUID and each geometry GUID takes precedence. A definition can refer to a geometry from another source.
+Missing subfolders are skipped. An ambiguous entry in the first matching source remains unresolved.
 The `TryGetGeometry` overload that takes a `ModelPart` returns the exact catalogue geometry together with its model placement.
 It accepts the stored `CatalogShapeFrame` or checks depth code 2 with neutral positioning fields. In that
 case, the shape must be centred along local Z and the K10 origin must lie half the shape depth behind

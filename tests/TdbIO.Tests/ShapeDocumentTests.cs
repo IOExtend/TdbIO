@@ -7,6 +7,9 @@ namespace TdbIO.Tests;
 
 public sealed class ShapeDocumentTests
 {
+    private const string ArchiveShapeId = "d682c4b0-9364-47e7-8003-d65430ab4bfe";
+    private const string ArchiveGeometryId = "e2a016f7-c480-4c34-8db9-c89d8f9b2164";
+
     internal const string Geometry = """
         <?xml version="1.0" encoding="utf-8"?>
         <Polymesh Guid="e2a016f7-c480-4c34-8db9-c89d8f9b2164">
@@ -216,10 +219,119 @@ public sealed class ShapeDocumentTests
     }
 
     [Fact]
+    public void ReadsACompositeSearchPathWithAnArchiveAndFolder()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            string archive = Path.Combine(root.FullName, "shape.TSC");
+            var model = root.CreateSubdirectory("model.tsc");
+            WritePlacementCatalog(model);
+            File.WriteAllBytes(archive, Gzip(ShapeArchivePayload()));
+            var shapeId = new Guid(ArchiveShapeId);
+            var resolved = ShapeCatalog.Open(archive);
+            Assert.True(resolved.TryGetGeometry(shapeId, out var geometry));
+            Assert.False(resolved.TryGetGeometry(new Guid(ArchiveGeometryId), out _));
+            Assert.Equal(Encoding.UTF8.GetBytes(Geometry), geometry.Payload.ToArray());
+            Assert.Equal(new ModelVector3D(2.5, 0, 0), geometry.Points[1]);
+
+            var folderFirst = ShapeCatalog.OpenSearchPath([model.FullName, archive]);
+            Assert.True(folderFirst.TryGetGeometry(shapeId, out var folderGeometry));
+            Assert.Equal(new ModelVector3D(2.5, 0, 3), folderGeometry.Points[1]);
+
+            var archiveFirst = ShapeCatalog.OpenSearchPath([archive, model.FullName]);
+            Assert.True(archiveFirst.TryGetGeometry(shapeId, out var archiveGeometry));
+            Assert.Equal(new ModelVector3D(2.5, 0, 0), archiveGeometry.Points[1]);
+
+            model.CreateSubdirectory("ShapeGeometries").Delete(recursive: true);
+            Assert.True(ShapeCatalog.OpenSearchPath([model.FullName, archive]).TryGetGeometry(shapeId, out _));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("<Name>INFO</Name>", "<Name>../INFO</Name>", "expected shape archive entry")]
+    [InlineData("<Compressed>0</Compressed>", "<Compressed>1</Compressed>", "compressed entries")]
+    [InlineData("<Size>88</Size>", "<Size>-1</Size>", "outside the text limit")]
+    [InlineData("<Size>88</Size>", "<Size>16777217</Size>", "outside the text limit")]
+    [InlineData("<Guid>" + ArchiveShapeId, "<Guid>" + ArchiveGeometryId, "definition shape GUID")]
+    [InlineData("<BrepStorageId>" + ArchiveGeometryId, "<BrepStorageId>" + ArchiveShapeId, "definition geometry GUID")]
+    [InlineData("Polymesh Guid=\"" + ArchiveGeometryId, "Polymesh Guid=\"" + ArchiveShapeId, "geometry GUID disagrees")]
+    [InlineData("</Polymesh>", "</Polymesh>surplus", "trailing data")]
+    [InlineData("</Polymesh>", "", "runs past the end")]
+    public void RejectsAMalformedShapeArchive(string find, string replacement, string message)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string archive = Path.Combine(folder.FullName, "shape.tsc");
+            string payload = Encoding.UTF8.GetString(ShapeArchivePayload());
+            Assert.Contains(find, payload);
+            File.WriteAllBytes(archive, Gzip(Encoding.UTF8.GetBytes(payload.Replace(find, replacement))));
+            var error = Assert.Throws<InvalidDataException>(() => ShapeCatalog.Open(archive));
+            Assert.Contains(message, error.Message);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ShapeArchivesHonorTheUnpackedLengthLimit()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            string archive = Path.Combine(folder.FullName, "shape.tsc");
+            byte[] payload = ShapeArchivePayload();
+            File.WriteAllBytes(archive, Gzip(payload));
+            var options = new TdbReadOptions { MaxUnpackedLength = payload.Length - 1 };
+            var error = Assert.Throws<InvalidDataException>(() => ShapeCatalog.Open(archive, options));
+            Assert.Contains("unpacked size", error.Message);
+
+            byte[] forged = Gzip(payload);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(forged.AsSpan(^4), 97 * 1024 * 1024);
+            File.WriteAllBytes(archive, forged);
+            var oversized = Assert.Throws<InvalidDataException>(() => ShapeCatalog.Open(archive));
+            Assert.Contains("unpacked size", oversized.Message);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void ShapeDetectionRequiresTheWholeRootName()
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<PolymeshTable />"));
         Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(stream));
+    }
+
+    internal static byte[] ShapeArchivePayload()
+    {
+        const string displayName = "Форма";
+        return Concat(Entry("INFO", $"{displayName}\r\n{ArchiveShapeId}\r\n{ArchiveGeometryId}\r\n"),
+            Entry($"{ArchiveShapeId}.xml", $"""
+                <ImportPart><Info>
+                  <Name>{displayName}</Name>
+                  <BrepStorageId>{ArchiveGeometryId}</BrepStorageId>
+                  <Guid>{ArchiveShapeId}</Guid>
+                </Info></ImportPart>
+                """),
+            Entry($"{ArchiveGeometryId}.xml", Geometry));
+
+        static byte[] Entry(string name, string text)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            byte[] header = Ascii(FormattableString.Invariant(
+                $"<FileInfo><Name>{name}</Name><Size>{bytes.Length}</Size><Compressed>0</Compressed></FileInfo>\n"));
+            return Concat(header, bytes);
+        }
     }
 
     private static ModelPart Item(ModelPartFrame frame, int depth) =>

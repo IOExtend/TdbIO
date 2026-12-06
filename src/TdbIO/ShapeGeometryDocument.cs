@@ -2,7 +2,7 @@ using TdbIO.Internal;
 
 namespace TdbIO;
 
-/// <summary>A <c>Polymesh</c> from the shape catalog's <c>ShapeGeometries</c> directory.</summary>
+/// <summary>A <c>Polymesh</c> from <c>ShapeGeometries</c> or a Tekla shape archive.</summary>
 public sealed class ShapeGeometryDocument : TdbDocument
 {
     private ShapeGeometryDocument(byte[] payload, Guid? geometryId, ModelVector3D[] points,

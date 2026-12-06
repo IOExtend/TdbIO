@@ -1195,6 +1195,24 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Export_AcceptsShapeArchivesAndProtectsTheArchiveFile()
+    {
+        string input = File("fixture.db1", StraightReinforcementDb1());
+        byte[] data = Gzip(ShapeDocumentTests.ShapeArchivePayload());
+        string archive = File("shape.tsc", data);
+
+        var export = Run("export", input, "--scene-json", "--shape-catalog", archive);
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var scene = JsonDocument.Parse(export.Out);
+        Assert.Equal("ioscene", scene.RootElement.GetProperty("Kind").GetString());
+
+        var overwrite = Run("export", input, archive, "--scene-json", "--shape-catalog", archive);
+        Assert.Equal(Cli.ExitUsage, overwrite.Exit);
+        Assert.Contains("same as a shape catalog file", overwrite.Err);
+        Assert.Equal(data, System.IO.File.ReadAllBytes(archive));
+    }
+
+    [Fact]
     public void Export_ReinforcementCatalogIsOnlyForSceneAndRemainsAnInput()
     {
         string input = File("fixture.db1", StraightReinforcementDb1());

@@ -24,7 +24,7 @@ internal static class Cli
                tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-                      [--shape-catalog <folder>] [--rebar-catalog <file>]
+                      [--shape-catalog <path>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                       [--transparent-parts] [--model-views] [--grid-axes]
                tdbio --help | -h | --version
@@ -58,7 +58,7 @@ internal static class Cli
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
-          --shape-catalog <folder>  Search Shapes and ShapeGeometries for scene JSON or HTML. Repeat for ordered folders.
+          --shape-catalog <path>  Read a model folder or .tsc archive for scene JSON or HTML. Repeat in priority order.
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
           --rebar-model-options <file>    Use the model's options_model.db for supported plane-cut bars.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
@@ -269,7 +269,7 @@ internal static class Cli
             else if (arg == "--shape-catalog" && name == "export")
             {
                 if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
-                    throw new UsageException("Option '--shape-catalog' needs a folder.");
+                    throw new UsageException("Option '--shape-catalog' needs a folder or .tsc archive.");
                 shapeCatalogPaths.Add(args[++i]);
             }
             else if (arg == "--rebar-catalog" && name == "export")
@@ -1052,8 +1052,9 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as a reference cache or visibility file.");
             if (viewAttributeInputs?.Any(path => AreSameFile(path, outputPath)) == true)
                 throw new UsageException("The output file path must not be the same as a model view attribute file.");
-            if (File.Exists(outputPath) && shapeCatalogPaths?.Any(root =>
-                OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")) == true)
+            if (File.Exists(outputPath) && shapeCatalogPaths?.Any(root => Directory.Exists(root)
+                ? OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")
+                : AreSameFile(root, outputPath)) == true)
                 throw new UsageException("The output file path must not be the same as a shape catalog file.");
         }
 

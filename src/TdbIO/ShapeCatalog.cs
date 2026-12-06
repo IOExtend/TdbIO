@@ -3,7 +3,7 @@ using TdbIO.Internal;
 
 namespace TdbIO;
 
-/// <summary>The resolved definitions and geometries from an explicitly supplied model's shape catalog.</summary>
+/// <summary>Geometries resolved by shape GUID from explicitly supplied catalog folders or archives.</summary>
 public sealed class ShapeCatalog
 {
     private readonly Dictionary<Guid, ShapeGeometryDocument> geometries;
@@ -71,23 +71,23 @@ public sealed class ShapeCatalog
         return double.Hypot(double.Hypot(dx, dy), dz) <= toleranceMm ? frame : null;
     }
 
-    /// <summary>Reads the <c>Shapes</c> and <c>ShapeGeometries</c> directories in the supplied model folder.
-    /// Only unambiguous definitions with a matching geometry file are indexed.</summary>
+    /// <summary>Reads a Tekla <c>.tsc</c> shape archive or the <c>Shapes</c> and <c>ShapeGeometries</c>
+    /// directories in a model folder. Only unambiguous definitions with a matching geometry are indexed.</summary>
     public static ShapeCatalog Open(string modelDirectory, TdbReadOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(modelDirectory);
         return new(ShapeCatalogFiles.Read([modelDirectory], options, requireBothSubfolders: true));
     }
 
-    /// <summary>Reads shape definitions and meshes from an ordered list of existing catalog folders.</summary>
-    /// <remarks>For each shape or geometry GUID, the first folder containing that GUID takes precedence.
-    /// A definition can resolve to a geometry file in another folder. Missing subfolders are skipped.
-    /// Ambiguous entries in the first matching folder remain unresolved.</remarks>
+    /// <summary>Reads shape definitions and meshes from ordered catalog folders and Tekla <c>.tsc</c> archives.</summary>
+    /// <remarks>For each shape or geometry GUID, the first source containing that GUID takes precedence.
+    /// A definition can resolve to geometry from another source. Missing subfolders are skipped.
+    /// Ambiguous entries in the first matching source remain unresolved.</remarks>
     public static ShapeCatalog OpenSearchPath(IReadOnlyList<string> directories, TdbReadOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(directories);
         if (directories.Count == 0)
-            throw new ArgumentException("At least one shape catalog folder is required.", nameof(directories));
+            throw new ArgumentException("At least one shape catalog path is required.", nameof(directories));
         return new(ShapeCatalogFiles.Read(directories, options, requireBothSubfolders: false));
     }
 }
