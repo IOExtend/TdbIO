@@ -530,6 +530,8 @@ internal static class Cli
             case LegacyReferenceObjectsDocument objects:
                 Add("objects", objects.Objects.Count);
                 Add("ifcGlobalIds", objects.Objects.Count(item => item.IfcGlobalId is not null));
+                Add("ifcTypes", objects.Objects.Count(item => item.IfcTypeName is not null));
+                Add("storeys", objects.Objects.Count(item => item.IfcTypeName == "IFCBUILDINGSTOREY"));
                 break;
             case LegacyReferenceHierarchyDocument hierarchy:
                 Add("relationships", hierarchy.Relations.Count);

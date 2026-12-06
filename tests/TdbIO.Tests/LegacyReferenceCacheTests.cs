@@ -42,6 +42,38 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(new[] { new LegacyReferenceObject(25, ifcId), new LegacyReferenceObject(8, null) }, objects.Objects);
     }
 
+    [Fact]
+    public void ReadsKnownIfcTypesAndUsesDistinctStoreyPlacementsOnly()
+    {
+        const string ifcId = "0000000000000000000001";
+        byte[] otherFamily = LegacyTypedReferenceObjectRecord(6, ifcId, 69, 8);
+        otherFamily[8 + 52] = 1;
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyTypedReferenceObjectRecord(1, ifcId, 69, -1.25),
+            LegacyTypedReferenceObjectRecord(2, ifcId, 69, 0, x: 1),
+            LegacyTypedReferenceObjectRecord(3, ifcId, 69, 0),
+            LegacyTypedReferenceObjectRecord(4, ifcId, 69),
+            LegacyTypedReferenceObjectRecord(5, null, 69, 8),
+            otherFamily,
+            LegacyTypedReferenceObjectRecord(7, ifcId, 999),
+            LegacyTypedReferenceObjectRecord(8, ifcId, 29))));
+        var document = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+
+        Assert.Equal(new[] { "IFCBUILDINGSTOREY", "IFCBUILDINGSTOREY", "IFCBUILDINGSTOREY", "IFCBUILDINGSTOREY",
+            null, null, null, "IFCWALL" }, document.Objects.Select(item => item.IfcTypeName));
+        Assert.Equal(new double?[] { -1.25, 0, null, null, null, null, null, null },
+            document.Objects.Select(item => item.StoreyElevation));
+        Assert.Equal(ifcId, document.Objects[6].IfcGlobalId);
+    }
+
+    [Fact]
+    public void RejectsNonFiniteStoreyPlacement()
+    {
+        using var file = new MemoryStream(Gzip(LegacyTypedReferenceObjectRecord(1, "0000000000000000000001", 69, double.NaN)));
+        Assert.Contains("Non-finite reference cache coordinate", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(file, "foreignobjects.tsfodat")).Message);
+    }
+
     [Theory]
     [InlineData(68, 255, "geometry key count")]
     [InlineData(84, '4', "IFC GlobalId")]

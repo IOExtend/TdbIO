@@ -68,11 +68,16 @@ internal static partial class Synthetic
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(33), LegacyAttributeText(name), [0], Le32(-1)));
 
     internal static byte[] LegacyReferenceProjectRecord(uint id, string ifcGlobalId)
+        => LegacyTypedReferenceObjectRecord(id, ifcGlobalId, 91);
+
+    internal static byte[] LegacyTypedReferenceObjectRecord(uint id, string? ifcGlobalId, uint type,
+        double? elevation = null, double x = 0)
     {
         byte[] record = LegacyReferenceObjectRecord(id, ifcGlobalId);
         Le32(2).CopyTo(record, 8 + 52);
-        Le32(91).CopyTo(record, 8 + 56);
-        return record;
+        Le32(type).CopyTo(record, 8 + 56);
+        return elevation.HasValue ? LegacyReferenceRecord(id, Concat(record[8..], new byte[8],
+            LegacyDoubles(x, 0, elevation.Value, 1, 0, 0, 0, 0, 1), new byte[52])) : record;
     }
 
     internal static byte[] LegacyReferencePropertySetRecord(uint id, uint objectId, string name, params byte[][] properties)

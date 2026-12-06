@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Restore recognized IFC classes, storey elevations and spatial containment in scenes from older reference caches.
 - Read saved property sets from older reference caches and export typed values using the IFC project's declared units.
 - Read saved object material names from older reference caches and show them in scene metadata.
 - Show saved object names, descriptions and object type text from older reference caches.
