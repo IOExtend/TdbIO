@@ -107,7 +107,11 @@ internal static partial class LegacyReferenceCacheReader
             long identity = (long)body + ObjectFixedSize + sizeof(uint) * (long)Bytes.U32(data, countOffset);
             int end = body + size;
             if (identity > end) throw FormatError.At("Invalid reference cache object geometry key count", countOffset);
-            objects.Add(new LegacyReferenceObject(id, ReadObjectIfcGlobalId(data, (int)identity, end)));
+            string? ifcGlobalId = ReadObjectIfcGlobalId(data, (int)identity, end);
+            objects.Add(new LegacyReferenceObject(id, ifcGlobalId)
+            {
+                IsIfcProject = ifcGlobalId != null && Bytes.U32(data, body + 52) == 2 && Bytes.U32(data, body + 56) == 91,
+            });
         }
         return new LegacyReferenceObjectsDocument(objects.AsReadOnly());
     }

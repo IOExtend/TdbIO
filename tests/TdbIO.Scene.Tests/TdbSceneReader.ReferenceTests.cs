@@ -304,6 +304,53 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Empty(scene.Materials);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UsesOnlyTheLegacyIfcProjectForMeasurementsInBothPlacements(bool hasProjectMarker)
+    {
+        const string projectGuid = "0000000000000000000099";
+        string input = CreateInput(writeCurrent: false);
+        byte[] project = hasProjectMarker ? Synthetic.LegacyReferenceProjectRecord(99, projectGuid)
+            : Synthetic.LegacyReferenceObjectRecord(99, projectGuid);
+        string cache = CreateLegacyCache(project, Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
+        WriteLegacyAttributes(cache,
+            Synthetic.LegacyReferencePropertySetRecord(1, 99, "UnitsInContext",
+                Synthetic.LegacyReferenceTextProperty("LENGTHUNIT.Name", "METRE"),
+                Synthetic.LegacyReferenceNumberProperty("LENGTHUNIT.ScaleFactor", 4, 0.001)),
+            Synthetic.LegacyReferencePropertySetRecord(2, 25, "UnitsInContext",
+                Synthetic.LegacyReferenceTextProperty("LENGTHUNIT.Name", "Other"),
+                Synthetic.LegacyReferenceNumberProperty("LENGTHUNIT.ScaleFactor", 4, 50),
+                Synthetic.LegacyReferenceTextProperty("MASSUNIT.Name", "Other"),
+                Synthetic.LegacyReferenceNumberProperty("MASSUNIT.ScaleFactor", 4, 1)),
+            Synthetic.LegacyReferencePropertySetRecord(3, 25, "Measurements",
+                Synthetic.LegacyReferenceNumberProperty("Length", 5, 1250),
+                Synthetic.LegacyReferenceNumberProperty("Mass", 7, 4),
+                Synthetic.LegacyReferenceProperty("In use", 2, [0])),
+            Synthetic.LegacyReferencePropertySetRecord(4, 25, "Measurements",
+                Synthetic.LegacyReferenceTextProperty("Comment", "Second occurrence")));
+
+        var result = TdbSceneReader.Read(input, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(2, scene.Elements.Count(item => item.IfcGuid == projectGuid));
+        Assert.All(scene.Elements.Where(item => item.IfcGuid == projectGuid),
+            item => Assert.Contains(scene.PropertySets, set => set.Name == "UnitsInContext" && item.PropertySetIds.Contains(set.Id)));
+        var objects = scene.Elements.Where(item => item.IfcGuid == "0000000000000000000025").ToArray();
+        Assert.Equal(2, objects.Length);
+        Assert.All(objects, item =>
+        {
+            var measurements = scene.PropertySets.Where(set => set.Name == "Measurements" && item.PropertySetIds.Contains(set.Id)).ToArray();
+            Assert.Equal(2, measurements.Length);
+            var values = measurements.SelectMany(set => set.Properties).ToDictionary(property => property.Name, property => property.Value);
+            Assert.Equal(hasProjectMarker ? SceneValue.FromNumber(1.25, SceneUnits.Metre, "1.25 m")
+                : SceneValue.FromText("1250"), values["Length"]);
+            Assert.Equal(SceneValue.FromText("4"), values["Mass"]);
+            Assert.Equal(SceneValue.FromBoolean(false, "False"), values["In use"]);
+            Assert.Equal(SceneValue.FromText("Second occurrence"), values["Comment"]);
+        });
+    }
+
     [Fact]
     public void KeepsOlderReferenceGeometryWhenTheAttributeTableIsMalformed()
     {

@@ -108,7 +108,8 @@ public sealed class CliTests : IDisposable
     {
         string file = File("attributes.tsfodat", Gzip(Concat(LegacyReferenceNameRecord(1, 25, "Post"),
             LegacyReferenceLabelRecord(2, 25, "Post", "Steel post", "Post type"),
-            LegacyReferenceObjectMaterialRecord(3, 25, "Steel"), LegacyReferenceObjectMaterialRecord(4, 26, "Concrete"))));
+            LegacyReferenceObjectMaterialRecord(3, 25, "Steel"), LegacyReferenceObjectMaterialRecord(4, 26, "Concrete"),
+            LegacyReferencePropertySetRecord(5, 25, "Properties"))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
@@ -116,6 +117,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal("LegacyReferenceAttributes", json.RootElement.GetProperty("kind").GetString());
         Assert.Equal(1, json.RootElement.GetProperty("objectLabels").GetInt32());
         Assert.Equal(2, json.RootElement.GetProperty("materialNames").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("propertySets").GetInt32());
     }
 
     [Fact]

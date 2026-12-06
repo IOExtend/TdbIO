@@ -33,8 +33,9 @@ public static partial class TdbSceneReader
         source.Elements.Add(new SceneElement { Id = 1, ModelId = 1, Kind = SceneNodeKind.Model, Name = name });
         var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat").Instances;
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
-        var identities = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
-            "legacy-reference-identity", "object identities")?.Objects.ToDictionary(item => item.Id, item => item.IfcGlobalId) ?? [];
+        var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
+            "legacy-reference-identity", "object identities");
+        var identities = foreignObjects?.Objects.ToDictionary(item => item.Id, item => item.IfcGlobalId) ?? [];
         var savedRelations = ReadOptional<LegacyReferenceHierarchyDocument>("hierarchy.tsfodat",
             "legacy-reference-hierarchy", "object relationships")?.Relations ?? [];
         var attributes = ReadOptional<LegacyReferenceAttributesDocument>("attributes.tsfodat",
@@ -57,9 +58,11 @@ public static partial class TdbSceneReader
             diagnostics.Add(new(SceneSeverity.Warning, "legacy-reference-hierarchy",
                 string.Create(CultureInfo.InvariantCulture, $"The older cache omitted {invalidRelations} relationships with invalid endpoints.")));
 
-        // Keep the instance objects in their original order, then add related objects without instances.
+        // Keep instance objects in their original order, then add objects reached by relations or properties.
+        var propertySets = attributes?.PropertySets ?? [];
         uint[] objectKeys = instances.Select(instance => instance.ObjectId)
-            .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId })).ToArray();
+            .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
+            .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId)).ToArray();
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
@@ -105,6 +108,14 @@ public static partial class TdbSceneReader
             source.Elements.Add(element);
         }
         TrimBimSceneReader.AddGroupMemberships(source, groupMembers);
+        var units = (attributes != null && foreignObjects != null ? attributes.ReadPropertyUnits(foreignObjects) : [])
+            .ToDictionary(unit => unit.Kind);
+        foreach (var set in propertySets)
+        {
+            if (objectIndices.TryGetValue(set.ObjectId, out int index) &&
+                TrimBimSceneReader.AddSavedPropertySet(source, set.Name, set.Properties, units) is int setId)
+                source.Elements[index + 1].PropertySetIds.Add(setId);
+        }
 
         if (generateGeometry)
         {

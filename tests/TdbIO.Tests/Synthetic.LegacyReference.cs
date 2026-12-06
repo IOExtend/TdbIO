@@ -67,6 +67,27 @@ internal static partial class Synthetic
     internal static byte[] LegacyReferenceObjectMaterialRecord(uint id, uint objectId, string name)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(33), LegacyAttributeText(name), [0], Le32(-1)));
 
+    internal static byte[] LegacyReferenceProjectRecord(uint id, string ifcGlobalId)
+    {
+        byte[] record = LegacyReferenceObjectRecord(id, ifcGlobalId);
+        Le32(2).CopyTo(record, 8 + 52);
+        Le32(91).CopyTo(record, 8 + 56);
+        return record;
+    }
+
+    internal static byte[] LegacyReferencePropertySetRecord(uint id, uint objectId, string name, params byte[][] properties)
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(30), new byte[22],
+            LegacyAttributeText(name), Le32(0), Le32(properties.Length), Concat(properties)));
+
+    internal static byte[] LegacyReferenceProperty(string name, uint kind, byte[] value, string description = "")
+        => Concat(Le32(1), LegacyAttributeText(name), LegacyAttributeText(description), Le32(kind), value);
+
+    internal static byte[] LegacyReferenceTextProperty(string name, string value)
+        => LegacyReferenceProperty(name, 1, LegacyAttributeText(value));
+
+    internal static byte[] LegacyReferenceNumberProperty(string name, uint kind, double value)
+        => LegacyReferenceProperty(name, kind, LegacyDoubles(value));
+
     private static byte[] LegacyAttributeText(string value) => Concat(Le32(value.Length), Encoding.Unicode.GetBytes(value));
 
     internal static byte[] LegacyReferenceRelationRecord(uint id, uint kind, uint parent, uint child)

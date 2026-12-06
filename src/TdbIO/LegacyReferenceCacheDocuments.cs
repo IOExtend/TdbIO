@@ -1,3 +1,5 @@
+using TdbIO.Internal;
+
 namespace TdbIO;
 
 /// <summary>The saved layer table of an older reference cache, in file order.</summary>
@@ -57,15 +59,16 @@ public sealed class LegacyReferenceHierarchyDocument : TdbDocument
 /// <param name="KindCode">The raw saved relationship code.</param>
 public readonly record struct LegacyReferenceRelation(uint Id, uint ParentObjectId, uint ChildObjectId, uint KindCode);
 
-/// <summary>The saved object labels and material names from a legacy reference attribute table.</summary>
+/// <summary>The saved object labels, material names and property sets from a legacy reference attribute table.</summary>
 public sealed class LegacyReferenceAttributesDocument : TdbDocument
 {
     internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels,
-        IReadOnlyDictionary<uint, string> materialNames)
+        IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets)
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
         MaterialNames = materialNames;
+        PropertySets = propertySets;
     }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
@@ -73,7 +76,29 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Nonempty saved material names by foreign object key.</summary>
     public IReadOnlyDictionary<uint, string> MaterialNames { get; }
+
+    /// <summary>Saved property sets in file order, including empty sets and sets with repeated names.</summary>
+    public IReadOnlyList<LegacyReferencePropertySet> PropertySets { get; }
+
+    /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
+    public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        var projects = objects.Objects.Where(item => item.IsIfcProject).Take(2).ToArray();
+        if (projects.Length != 1) return [];
+        var contexts = PropertySets.Where(set => set.ObjectId == projects[0].Id && set.Name == "UnitsInContext").Take(2).ToArray();
+        return contexts.Length == 1 ? TrimBimPropertyUnitReader.Read(contexts[0].Properties) : [];
+    }
 }
+
+/// <summary>A stored set of properties belonging to a foreign object in an older cache.</summary>
+/// <param name="Id">The saved attribute table key.</param>
+/// <param name="ObjectId">The key of the object in the same reference cache.</param>
+/// <param name="Name">The saved set name.</param>
+/// <param name="Description">The saved description, when present.</param>
+/// <param name="Properties">The stored property values in file order.</param>
+public sealed record LegacyReferencePropertySet(uint Id, uint ObjectId, string Name, string? Description,
+    IReadOnlyList<TrimBimProperty> Properties);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>
@@ -84,7 +109,11 @@ public readonly record struct LegacyReferenceObjectLabel(string? Name, string? D
 /// <summary>A saved foreign object in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>
 /// <param name="IfcGlobalId">The saved IFC GlobalId when present in a known identity record, otherwise null.</param>
-public readonly record struct LegacyReferenceObject(uint Id, string? IfcGlobalId);
+public readonly record struct LegacyReferenceObject(uint Id, string? IfcGlobalId)
+{
+    /// <summary>Whether the cache identifies the object as an IFC project.</summary>
+    public bool IsIfcProject { get; init; }
+}
 
 /// <summary>A named layer in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>

@@ -6,6 +6,9 @@ internal static partial class LegacyReferenceCacheReader
 {
     private const int AttributeHeaderSize = 8;
     private const uint ObjectNameAttribute = 29;
+    private const uint PropertySetAttribute = 30;
+    private const int PropertySetHeaderSize = 22;
+    private const int MinimumScalarPropertySize = 17;
     private const uint ObjectMetadataAttribute = 31;
     private const uint ObjectMaterialAttribute = 33;
     private const int ObjectMaterialTailSize = 5;
@@ -18,11 +21,20 @@ internal static partial class LegacyReferenceCacheReader
         var labels = new Dictionary<uint, LegacyReferenceObjectLabel>();
         var materialNames = new Dictionary<uint, string>();
         var seen = new HashSet<(uint ObjectId, uint Kind)>();
-        foreach (var (_, body, size) in ReadRecords(data))
+        var propertySets = new List<LegacyReferencePropertySet>();
+        var propertySetIds = new HashSet<uint>();
+        foreach (var (id, body, size) in ReadRecords(data))
         {
             if (size < AttributeHeaderSize) throw FormatError.At("Invalid reference cache attribute size", body - 4);
             uint objectId = Bytes.U32(data, body);
             uint kind = Bytes.U32(data, body + sizeof(uint));
+            if (kind == PropertySetAttribute)
+            {
+                if (!propertySetIds.Add(id)) throw FormatError.At("Duplicate reference cache property set ID", body);
+                propertySets.Add(ReadPropertySet(data, id, objectId, body + AttributeHeaderSize, body + size));
+                continue;
+            }
+
             if (kind is not (ObjectNameAttribute or ObjectMetadataAttribute or ObjectMaterialAttribute)) continue;
             if (!seen.Add((objectId, kind)))
                 throw FormatError.At(kind == ObjectMaterialAttribute ? "Duplicate reference cache object material attribute"
@@ -58,7 +70,76 @@ internal static partial class LegacyReferenceCacheReader
             labels[objectId] = label;
         }
         return new LegacyReferenceAttributesDocument(new ReadOnlyDictionary<uint, LegacyReferenceObjectLabel>(labels),
-            new ReadOnlyDictionary<uint, string>(materialNames));
+            new ReadOnlyDictionary<uint, string>(materialNames), propertySets.AsReadOnly());
+    }
+
+    private static LegacyReferencePropertySet ReadPropertySet(byte[] data, uint id, uint objectId, int offset, int end)
+    {
+        Bytes.Need(offset, PropertySetHeaderSize, end, "Reference cache property set header");
+        offset += PropertySetHeaderSize;
+        string name = ReadAttributeText(data, ref offset, end) ?? string.Empty;
+        string? description = ReadAttributeText(data, ref offset, end);
+        Bytes.Need(offset, sizeof(uint), end, "Reference cache property count");
+        uint count = Bytes.U32(data, offset);
+        offset += sizeof(uint);
+        Bytes.Need(offset, MinimumScalarPropertySize * (long)count, end, "Reference cache properties");
+        var properties = new TrimBimProperty[count];
+        for (int i = 0; i < properties.Length; i++)
+        {
+            Bytes.Need(offset, sizeof(uint), end, "Reference cache property layout");
+            if (Bytes.U32(data, offset) != 1)
+                throw FormatError.At("Unsupported reference cache property layout", offset);
+            offset += sizeof(uint);
+            string propertyName = ReadAttributeText(data, ref offset, end) ?? string.Empty;
+            string? propertyDescription = ReadAttributeText(data, ref offset, end);
+            Bytes.Need(offset, sizeof(uint), end, "Reference cache property kind");
+            TrimBimPropertyKind kind = Bytes.U32(data, offset) switch
+            {
+                1 => TrimBimPropertyKind.Text,
+                2 => TrimBimPropertyKind.Boolean,
+                3 => TrimBimPropertyKind.Integer,
+                4 => TrimBimPropertyKind.Number,
+                5 => TrimBimPropertyKind.Length,
+                6 => TrimBimPropertyKind.Volume,
+                7 => TrimBimPropertyKind.Mass,
+                8 => TrimBimPropertyKind.Area,
+                9 => TrimBimPropertyKind.Angle,
+                _ => throw FormatError.At("Unsupported reference cache property kind", offset),
+            };
+            offset += sizeof(uint);
+            properties[i] = new TrimBimProperty(propertyName, kind, ReadLegacyPropertyValue(data, kind, ref offset, end))
+            {
+                Description = propertyDescription,
+            };
+        }
+
+        if (offset != end) throw FormatError.At("Invalid reference cache property set record length", offset);
+        return new LegacyReferencePropertySet(id, objectId, name, description, Array.AsReadOnly(properties));
+    }
+
+    private static object ReadLegacyPropertyValue(byte[] data, TrimBimPropertyKind kind, ref int offset, int end)
+    {
+        if (kind == TrimBimPropertyKind.Text) return ReadAttributeText(data, ref offset, end) ?? string.Empty;
+        int width = kind switch
+        {
+            TrimBimPropertyKind.Boolean => sizeof(byte),
+            TrimBimPropertyKind.Integer => sizeof(int),
+            _ => sizeof(double),
+        };
+        int start = offset;
+        Bytes.Need(start, width, end, "Reference cache property value");
+        offset += width;
+        if (kind == TrimBimPropertyKind.Boolean)
+            return data[start] switch
+            {
+                0 => false,
+                1 => true,
+                _ => throw FormatError.At("Invalid reference cache boolean property", start),
+            };
+        if (kind == TrimBimPropertyKind.Integer) return Bytes.I32(data, start);
+        double value = Bytes.F64(data, start);
+        if (!double.IsFinite(value)) throw FormatError.At("Non-finite reference cache property value", start);
+        return value;
     }
 
     private static string? ReadAttributeText(byte[] data, ref int offset, int end)

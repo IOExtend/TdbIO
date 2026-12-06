@@ -11,7 +11,11 @@ public sealed record TrimBimPropertySet(string Name, IReadOnlyList<int> ObjectIn
 /// <param name="Kind">The stored value kind. Future kinds can have unnamed codes.</param>
 /// <param name="Value">The stored string, <see cref="int"/>, <see cref="bool"/> or <see cref="double"/>.
 /// For an unrecognized kind, the encoded word is returned as a <see cref="uint"/>.</param>
-public readonly record struct TrimBimProperty(string Name, TrimBimPropertyKind Kind, object Value);
+public readonly record struct TrimBimProperty(string Name, TrimBimPropertyKind Kind, object Value)
+{
+    /// <summary>The saved description, when the cache records one.</summary>
+    public string? Description { get; init; }
+}
 
 /// <summary>Identifies the storage and measurement kind of a TrimBIM property.</summary>
 public enum TrimBimPropertyKind : uint
@@ -26,7 +30,7 @@ public enum TrimBimPropertyKind : uint
     Mass = 3,
     /// <summary>An angle in the cache's property units.</summary>
     Angle = 4,
-    /// <summary>UTF-8 text.</summary>
+    /// <summary>Text.</summary>
     Text = 5,
     /// <summary>A signed integer.</summary>
     Integer = 6,

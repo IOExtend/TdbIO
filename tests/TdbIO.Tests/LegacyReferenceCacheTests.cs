@@ -114,6 +114,50 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsLegacyScalarPropertyKindsAndPreservesSavedOccurrences()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferencePropertySetRecord(8, 25, "Probe",
+                LegacyReferenceTextProperty("Identifier", "Часть 🟦"), LegacyReferenceTextProperty("Empty", ""),
+                LegacyReferenceProperty("Flag", 2, [1]), LegacyReferenceProperty("Count", 3, Le32(-7), "Signed"),
+                LegacyReferenceNumberProperty("Number", 4, 2.5), LegacyReferenceNumberProperty("Length", 5, 1000),
+                LegacyReferenceNumberProperty("Volume", 6, 3), LegacyReferenceNumberProperty("Mass", 7, 4),
+                LegacyReferenceNumberProperty("Area", 8, 5), LegacyReferenceNumberProperty("Angle", 9, 90)),
+            LegacyReferencePropertySetRecord(9, 25, "Probe"))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        Assert.Equal(2, document.PropertySets.Count);
+        var set = document.PropertySets[0];
+        Assert.Equal(8u, set.Id);
+        Assert.Equal(25u, set.ObjectId);
+        Assert.Equal("Probe", set.Name);
+        Assert.Equal(new[]
+        {
+            new TrimBimProperty("Identifier", TrimBimPropertyKind.Text, "Часть 🟦"),
+            new TrimBimProperty("Empty", TrimBimPropertyKind.Text, ""),
+            new TrimBimProperty("Flag", TrimBimPropertyKind.Boolean, true),
+            new TrimBimProperty("Count", TrimBimPropertyKind.Integer, -7) { Description = "Signed" },
+            new TrimBimProperty("Number", TrimBimPropertyKind.Number, 2.5),
+            new TrimBimProperty("Length", TrimBimPropertyKind.Length, 1000d),
+            new TrimBimProperty("Volume", TrimBimPropertyKind.Volume, 3d),
+            new TrimBimProperty("Mass", TrimBimPropertyKind.Mass, 4d),
+            new TrimBimProperty("Area", TrimBimPropertyKind.Area, 5d),
+            new TrimBimProperty("Angle", TrimBimPropertyKind.Angle, 90d),
+        }, set.Properties);
+        Assert.Equal("Probe", document.PropertySets[1].Name);
+        Assert.Empty(document.PropertySets[1].Properties);
+    }
+
+    [Fact]
+    public void RejectsAPropertyCountThatWouldReadBeyondTheRecord()
+    {
+        byte[] body = Concat(Le32(25), Le32(30), new byte[22], Le32(0), Le32(0), Le32(uint.MaxValue));
+        using var file = new MemoryStream(Gzip(Concat(LegacyReferenceRecord(1, body),
+            LegacyReferencePropertySetRecord(2, 26, "Other"))));
+        Assert.Contains("Reference cache properties", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(file, "attributes.tsfodat")).Message);
+    }
+
+    [Fact]
     public void ReadsMaterialNamesByObjectKeyIndependentlyOfObjectLabels()
     {
         using var file = new MemoryStream(Gzip(Concat(LegacyReferenceObjectMaterialRecord(1, 25, "Сталь 🟦"),
