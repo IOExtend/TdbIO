@@ -40,6 +40,23 @@ public sealed class LegacyReferenceObjectsDocument : TdbDocument
     public IReadOnlyList<LegacyReferenceObject> Objects { get; }
 }
 
+/// <summary>The saved relationships between foreign objects in an older reference cache, in file order.</summary>
+public sealed class LegacyReferenceHierarchyDocument : TdbDocument
+{
+    internal LegacyReferenceHierarchyDocument(IReadOnlyList<LegacyReferenceRelation> relations)
+        : base(TdbFileKind.LegacyReferenceHierarchy, []) => Relations = relations;
+
+    /// <summary>The relationship records, including unrecognised relationship codes.</summary>
+    public IReadOnlyList<LegacyReferenceRelation> Relations { get; }
+}
+
+/// <summary>A saved relationship between two foreign objects in an older reference cache.</summary>
+/// <param name="Id">The key of the relationship record.</param>
+/// <param name="ParentObjectId">The foreign object key of the parent or group.</param>
+/// <param name="ChildObjectId">The foreign object key of the child or group member.</param>
+/// <param name="KindCode">The raw saved relationship code.</param>
+public readonly record struct LegacyReferenceRelation(uint Id, uint ParentObjectId, uint ChildObjectId, uint KindCode);
+
 /// <summary>A saved foreign object in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>
 /// <param name="IfcGlobalId">The saved IFC GlobalId when present in a known identity record, otherwise null.</param>

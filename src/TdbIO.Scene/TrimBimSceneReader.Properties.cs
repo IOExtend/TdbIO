@@ -31,7 +31,7 @@ public static partial class TrimBimSceneReader
         scene.Elements[0].PropertySetIds.Add(set.Id);
     }
 
-    private static void AddGroupMemberships(SceneDocument scene, ILookup<int, int> groupMembers)
+    internal static void AddGroupMemberships(SceneDocument scene, ILookup<int, int> groupMembers)
     {
         foreach (var members in groupMembers)
         {

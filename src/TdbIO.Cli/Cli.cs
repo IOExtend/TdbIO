@@ -531,6 +531,9 @@ internal static class Cli
                 Add("objects", objects.Objects.Count);
                 Add("ifcGlobalIds", objects.Objects.Count(item => item.IfcGlobalId is not null));
                 break;
+            case LegacyReferenceHierarchyDocument hierarchy:
+                Add("relationships", hierarchy.Relations.Count);
+                break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);
                 Add("curveSets", definitions.CurveSets.Count);

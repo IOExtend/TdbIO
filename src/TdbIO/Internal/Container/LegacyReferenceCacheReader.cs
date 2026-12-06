@@ -8,6 +8,7 @@ internal static partial class LegacyReferenceCacheReader
     private const int LayerFixedSize = 8;
     private const int MaterialSize = 29;
     private const int InstanceSize = 120;
+    private const int RelationSize = 12;
     private const int ObjectGeometryKeyCountOffset = 60;
     private const int ObjectFixedSize = ObjectGeometryKeyCountOffset + sizeof(uint);
     private const int IfcIdentitySize = 96;
@@ -23,6 +24,7 @@ internal static partial class LegacyReferenceCacheReader
         if (string.Equals(name, "definitions.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceDefinitions;
         if (string.Equals(name, "textures.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceTextures;
         if (string.Equals(name, "foreignobjects.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceObjects;
+        if (string.Equals(name, "hierarchy.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceHierarchy;
         return TdbFileKind.Unknown;
     }
 
@@ -41,6 +43,7 @@ internal static partial class LegacyReferenceCacheReader
             TdbFileKind.LegacyReferenceTextures => head.Length >= 16 && size >= 8 && Bytes.U32(head, 12) == size - 8,
             TdbFileKind.LegacyReferenceObjects => head.Length >= RecordHeaderSize + ObjectFixedSize
                 && ObjectFixedSize + sizeof(uint) * (long)Bytes.U32(head, RecordHeaderSize + ObjectGeometryKeyCountOffset) <= size,
+            TdbFileKind.LegacyReferenceHierarchy => size == RelationSize,
             _ => false,
         };
     }
@@ -105,6 +108,20 @@ internal static partial class LegacyReferenceCacheReader
             objects.Add(new LegacyReferenceObject(id, ReadObjectIfcGlobalId(data, (int)identity, end)));
         }
         return new LegacyReferenceObjectsDocument(objects.AsReadOnly());
+    }
+
+    public static LegacyReferenceHierarchyDocument ReadHierarchy(byte[] data)
+    {
+        var relations = new List<LegacyReferenceRelation>();
+        var ids = new HashSet<uint>();
+        foreach (var (id, body, size) in ReadRecords(data))
+        {
+            if (size != RelationSize) throw FormatError.At("Invalid reference cache relationship size", body - 4);
+            if (!ids.Add(id)) throw FormatError.At("Duplicate reference cache relationship ID", body - RecordHeaderSize);
+            relations.Add(new LegacyReferenceRelation(id, Bytes.U32(data, body + 4), Bytes.U32(data, body + 8),
+                Bytes.U32(data, body)));
+        }
+        return new LegacyReferenceHierarchyDocument(relations.AsReadOnly());
     }
 
     private static string? ReadObjectIfcGlobalId(byte[] data, int identity, int end)

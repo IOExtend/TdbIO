@@ -57,6 +57,9 @@ internal static partial class Synthetic
             Concat(geometryKeys.Select(Le32).ToArray()), identity));
     }
 
+    internal static byte[] LegacyReferenceRelationRecord(uint id, uint kind, uint parent, uint child)
+        => LegacyReferenceRecord(id, Concat(Le32(kind), Le32(parent), Le32(child)));
+
     internal static byte[] LegacyReferenceRecord(uint id, byte[] body) => Concat(Le32(id), Le32(body.Length), body);
 
     private static byte[] LegacyDoubles(params double[] coordinates)

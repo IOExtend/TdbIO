@@ -33,19 +33,53 @@ public static partial class TdbSceneReader
         source.Elements.Add(new SceneElement { Id = 1, ModelId = 1, Kind = SceneNodeKind.Model, Name = name });
         var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat").Instances;
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
-        var identities = ReadObjectIdentities();
-        var layerProperties = new Dictionary<uint, int>();
-        var objectIds = new Dictionary<uint, long>();
-        foreach (var group in instances.GroupBy(instance => instance.ObjectId))
+        var identities = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
+            "legacy-reference-identity", "object identities")?.Objects.ToDictionary(item => item.Id, item => item.IfcGlobalId) ?? [];
+        var savedRelations = ReadOptional<LegacyReferenceHierarchyDocument>("hierarchy.tsfodat",
+            "legacy-reference-hierarchy", "object relationships")?.Relations ?? [];
+        var instancesByObject = instances.ToLookup(instance => instance.ObjectId);
+        var usableRelations = new List<LegacyReferenceRelation>();
+        int invalidRelations = 0;
+        foreach (var relation in savedRelations)
         {
-            string id = group.Key.ToString(CultureInfo.InvariantCulture);
-            identities.TryGetValue(group.Key, out string? ifcGlobalId);
+            if (relation.KindCode is < 1 or > 6) continue;
+            if (!HasObject(relation.ParentObjectId) || !HasObject(relation.ChildObjectId) ||
+                (relation.KindCode is 5 or 6 && relation.ParentObjectId == relation.ChildObjectId))
+            {
+                invalidRelations++;
+                continue;
+            }
+            usableRelations.Add(relation);
+        }
+        if (invalidRelations > 0)
+            diagnostics.Add(new(SceneSeverity.Warning, "legacy-reference-hierarchy",
+                string.Create(CultureInfo.InvariantCulture, $"The older cache omitted {invalidRelations} relationships with invalid endpoints.")));
+
+        // Keep the instance objects in their original order, then add related objects without instances.
+        uint[] objectKeys = instances.Select(instance => instance.ObjectId)
+            .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId })).ToArray();
+        var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
+        var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
+            objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
+        int[] parents = TrimBimSceneReader.ReadParents(relations, objectKeys.Length, out _, out int discardedParents);
+        if (discardedParents > 0)
+            diagnostics.Add(new(SceneSeverity.Warning, "legacy-reference-parent",
+                string.Create(CultureInfo.InvariantCulture, $"The older cache left {discardedParents} objects at the scene root after encountering conflicting or cyclic parents.")));
+        var groupMembers = relations.Where(relation => relation.IsGroupMembership)
+            .ToLookup(relation => relation.ParentObjectIndex, relation => relation.ChildObjectIndex);
+        var layerProperties = new Dictionary<uint, int>();
+        for (int index = 0; index < objectKeys.Length; index++)
+        {
+            uint objectKey = objectKeys[index];
+            string id = objectKey.ToString(CultureInfo.InvariantCulture);
+            identities.TryGetValue(objectKey, out string? ifcGlobalId);
             var element = new SceneElement
             {
-                Id = source.Elements.Count + 1, ModelId = 1, ParentId = 1, SourceId = ifcGlobalId ?? id,
-                IfcGuid = ifcGlobalId, Kind = SceneNodeKind.Element, Name = $"Object {id}",
+                Id = ElementId(index), ModelId = 1, ParentId = parents[index] < 0 ? 1 : ElementId(parents[index]),
+                SourceId = ifcGlobalId ?? id, IfcGuid = ifcGlobalId,
+                Kind = groupMembers.Contains(index) ? SceneNodeKind.Group : SceneNodeKind.Element, Name = $"Object {id}",
             };
-            foreach (uint layerId in group.Select(instance => instance.LayerId).Distinct())
+            foreach (uint layerId in instancesByObject[objectKey].Select(instance => instance.LayerId).Distinct())
             {
                 if (!layerProperties.TryGetValue(layerId, out int propertySetId))
                 {
@@ -62,9 +96,9 @@ public static partial class TdbSceneReader
                 }
                 element.PropertySetIds.Add(propertySetId);
             }
-            objectIds.Add(group.Key, element.Id);
             source.Elements.Add(element);
         }
+        TrimBimSceneReader.AddGroupMemberships(source, groupMembers);
 
         if (generateGeometry)
         {
@@ -118,7 +152,7 @@ public static partial class TdbSceneReader
 
                 void AddInstance(int id, int? materialId) => source.Instances.Add(new SceneInstance
                 {
-                    ElementId = objectIds[instance.ObjectId], GeometryId = id,
+                    ElementId = ElementId(objectIndices[instance.ObjectId]), GeometryId = id,
                     Color = new RgbaColor(rgba.Red, rgba.Green, rgba.Blue, rgba.Alpha),
                     Transform = transform == Transform3d.Identity ? null : transform,
                     MaterialId = materialId,
@@ -159,22 +193,25 @@ public static partial class TdbSceneReader
             return TdbFile.Open(path) as T ?? throw new InvalidDataException($"Invalid older cache file '{fileName}'.");
         }
 
-        Dictionary<uint, string?> ReadObjectIdentities()
+        bool HasObject(uint key) => instancesByObject.Contains(key) || identities.ContainsKey(key);
+
+        static long ElementId(int index) => index + 2L;
+
+        T? ReadOptional<T>(string fileName, string code, string description) where T : TdbDocument
         {
             try
             {
-                return Open<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat").Objects
-                    .ToDictionary(item => item.Id, item => item.IfcGlobalId);
+                return Open<T>(fileName);
             }
             catch (FileNotFoundException)
             {
-                return [];
+                return null;
             }
             catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-identity",
-                    $"The older cache object identities could not be read. {error.Message}"));
-                return [];
+                diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, code,
+                    $"The older cache {description} could not be read. {error.Message}"));
+                return null;
             }
         }
 
