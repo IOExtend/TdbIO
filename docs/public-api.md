@@ -555,6 +555,12 @@ same saved metadata on the decoded model. The `ToJson` and `WriteJson`
 overloads with `includeProjectMetadata: true` include available
 `projectInfo`, `phaseDefinitions`, `basePoints` and `referenceModels` in native model JSON.
 
+`Db1Document.ReadTasks()` and `TeklaModel.Tasks` read the active planning tasks
+from the 332-byte layout of table 87. They expose names, planned and actual dates,
+and directly assigned objects, including child tasks. Dates use the stored Unix
+seconds and return null for a zero value. A task's scenario resolves through its
+table 16 membership and a hierarchy definition of the task scenario kind.
+
 `Db1Document.ReadReferenceModels()` and `TeklaModel.ReferenceModels` read the
 active 361-byte records in table 55. A record exposes the saved source path,
 scale and base point GUID. The active table 1 object supplies the reference
