@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Reconstruct supported rectangular pile caps and square strip footings from native section and positioning records.
 - Search multiple shape catalog folders in priority order for scene and HTML exports.
 - Resolve supported MC channels with sloped flanges and circular root fillets from the profile catalog.
 - Reconstruct supported straight PCTRI footing profiles as six-sided solids in native JSON and scene export.
