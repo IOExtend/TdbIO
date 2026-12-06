@@ -912,6 +912,9 @@ than one intermediate vertex must follow a source coordinate axis.
 For several such edges, the lookup checks that the directed intervals cancel
 on each exact coordinate line and retains every original boundary vertex
 involved in the subdivision.
+If a following contour shares the same vertex indices as a hole, the
+lookup can close the first face before consuming triangles that belong
+to the following contour. Each face must match its own directed boundary.
 If the boundary is still incomplete, the lookup can retain a stored
 zero-area triangle whose original vertices give it positive face winding.
 The recovered mesh must still pass contour and placement checks.

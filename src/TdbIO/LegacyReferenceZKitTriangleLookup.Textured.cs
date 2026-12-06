@@ -9,11 +9,13 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         var placed = source.Select(point => PlaceOffset(instance, point, saved.Origin)).ToArray();
         var holes = definition.Polygons.Where(polygon => polygon.OuterContourIndex.HasValue)
             .ToLookup(polygon => polygon.OuterContourIndex.GetValueOrDefault());
+        var outerFaces = definition.Polygons.Where(polygon => !polygon.OuterContourIndex.HasValue).ToArray();
         var resolved = new List<int>(triangles.Count);
-        int index = 0, face = 0;
+        int index = 0;
         skippedCollapsed = false;
-        foreach (var outer in definition.Polygons.Where(polygon => !polygon.OuterContourIndex.HasValue))
+        for (int face = 0; face < outerFaces.Length; face++)
         {
+            var outer = outerFaces[face];
             if (outer.VertexIndices.Count < 3) return null;
             var normal = RingNormal(source, outer.VertexIndices);
             if (normal == default) return null;
@@ -21,9 +23,16 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             var boundary = new Dictionary<(int First, int Second), int>();
             var faceVertices = new HashSet<int>();
             AppendRing(outer.VertexIndices, false);
-            foreach (var hole in holes[face++])
+            foreach (var hole in holes[face])
                 AppendRing(hole.VertexIndices, RingNormal(source, hole.VertexIndices).Dot(normal) > 0);
             if (boundary.Count == 0) return null;
+
+            IReadOnlyList<int>? following = null;
+            if (face + 1 < outerFaces.Length && !holes.Contains(face + 1))
+            {
+                var next = outerFaces[face + 1].VertexIndices;
+                if (next.Count >= 3 && next.All(faceVertices.Contains)) following = next;
+            }
 
             // Baked triangles follow the source contour order. Close each directed boundary before advancing.
             var matches = new Dictionary<int, int>();
@@ -31,6 +40,8 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             int savedFaceStart = index;
             Dictionary<(int, int, int), int>? savedNormals = null;
             bool hasReversedTriangle = false;
+            List<int>? sharedFacePrefix = null;
+            int followingStart = 0;
             while (boundary.Count > 0)
             {
                 if (index == triangles.Count) break;
@@ -60,6 +71,17 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 }
                 else if (!(winding > 0)) break;
 
+                if (sharedFacePrefix == null && following != null && winding > 0 && resolved.Count > faceStart &&
+                    following.Contains(a) && following.Contains(b) && following.Contains(c))
+                {
+                    var prefix = resolved.GetRange(faceStart, resolved.Count - faceStart);
+                    if (RestoreStraightBoundary(source, normal, boundary, prefix, 0))
+                    {
+                        sharedFacePrefix = prefix;
+                        followingStart = index;
+                    }
+                }
+
                 AccumulateBoundaryEdge(boundary, a, b);
                 AccumulateBoundaryEdge(boundary, b, c);
                 AccumulateBoundaryEdge(boundary, c, a);
@@ -70,7 +92,13 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             }
 
             if (boundary.Count > 0 && !RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
-                return null;
+            {
+                if (sharedFacePrefix == null) return null;
+                // Leave triangles shared with the following contour for that face's own boundary check.
+                resolved.RemoveRange(faceStart, resolved.Count - faceStart);
+                resolved.AddRange(sharedFacePrefix);
+                index = followingStart;
+            }
             if (hasReversedTriangle && !RepairPlanarTriangleWinding(source, normal, resolved, faceStart, MatchesSavedPlane))
                 return null;
 

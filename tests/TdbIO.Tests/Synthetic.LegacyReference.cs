@@ -174,6 +174,30 @@ internal static partial class Synthetic
             Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4),
             U16Values(0, 3, 1, 0, 1, 2, 0, 1, 4), new byte[12]));
 
+    internal static byte[] LegacyReferenceTexturedCoveredHole(uint id)
+    {
+        byte[] body = Concat(Le32(9), Le32(0),
+            LegacyDoubles(0, 0, 0, 4, 0, 0, 4, 4, 0, 0, 4, 0, 1, 1, 0, 3, 1, 0, 3, 3, 0, 1, 3, 0, 2, 1, 0),
+            Le32(2), Le32(0),
+            Le32(4), Le32(0), Le32(0), Le32(1), Le32(2), Le32(3),
+            Le32(5), Le32(0), Le32(4), Le32(8), Le32(5), Le32(6), Le32(7),
+            Le32(1), Le32(0), Le32(0), Le32(0), Le32(1), Le32(0),
+            Le32(5), Le32(0), Le32(4), Le32(8), Le32(5), Le32(6), Le32(7));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, 1, 0, 1, 1, 0, 1, .25f, .25f, .75f, .25f, .75f, .75f, .25f, .75f, .6f, .3f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitCoveredHole(uint id, bool reversed)
+    {
+        ushort[] cover = reversed ? [4, 6, 5, 4, 7, 6] : [4, 5, 6, 4, 6, 7];
+        return LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(8), Le32(1), Le32(8), Le32(30), Le32(0), Le32(0), Le32(0),
+            Floats(0, 0, 0, 0, 4, 0, -4, 4, 0, -4, 0, 0, -1, 1, 0, -1, 3, 0, -3, 3, 0, -3, 1, 0),
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7),
+            U16Values(0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7),
+            U16Values(cover), new byte[12]));
+    }
+
     internal static byte[] LegacyReferenceZKitPathRecord(uint id)
         => LegacyReferenceRecord(id, Concat(Le32(3), Le32(1), Le32(2),
             Le32(1), LegacyDoubles(1, 0, 0, 4, 0, 0),

@@ -186,6 +186,36 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeepsHoleAndFollowingCoverAsSeparateSourceFaces(bool reversed)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat", LegacyReferenceTexturedCoveredHole(18));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitCoveredHole(1, reversed));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (reversed)
+        {
+            Assert.Null(result);
+        }
+        else
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 1, 5, 5, 8, 0, 8, 4, 0, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4,
+                3, 4, 7, 4, 8, 6, 8, 5, 6, 4, 6, 7 }, triangles.Item1);
+            Assert.Equal(16, triangles.Item2);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData(.925f, true, true)]
     [InlineData(.95f, true, false)]
     [InlineData(.925f, false, false)]
