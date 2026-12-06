@@ -181,6 +181,21 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(ifcId, document.Objects[6].IfcGlobalId);
     }
 
+    [Theory]
+    [InlineData(9u, "IFCREINFORCINGBAR")]
+    [InlineData(10u, "IFCREINFORCINGMESH")]
+    [InlineData(63u, "IFCGRID")]
+    public void ReadsSavedReinforcementAndGridClasses(uint code, string expected)
+    {
+        const string ifcId = "0000000000000000000001";
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyTypedReferenceObjectRecord(1, ifcId, code),
+            LegacyTypedReferenceObjectRecord(2, null, code))));
+        var document = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+
+        Assert.Equal(new[] { expected, null }, document.Objects.Select(item => item.IfcTypeName));
+    }
+
     [Fact]
     public void RejectsNonFiniteStoreyPlacement()
     {
