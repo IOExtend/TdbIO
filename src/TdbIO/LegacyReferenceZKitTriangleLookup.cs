@@ -29,7 +29,7 @@ public sealed class LegacyReferenceZKitTriangleLookup
         {
             if (!linksById.TryGetValue(drawableId, out var link) || link.ObjectId != instance.ObjectId ||
                 link.LayerId != instance.LayerId || link.MaterialId != instance.MaterialId ||
-                !meshesById.TryGetValue(drawableId, out var saved) || !MatchesVertices(instance, vertices, saved))
+                !meshesById.TryGetValue(drawableId, out var saved) || !MatchesDefinition(instance, definition, saved))
                 return null;
 
             var indices = saved.TriangleCornerIndices;
@@ -56,17 +56,70 @@ public sealed class LegacyReferenceZKitTriangleLookup
         return resolved is null ? null : (resolved.AsReadOnly(), surfaceArea);
     }
 
-    private static bool MatchesVertices(LegacyReferenceInstance instance, IReadOnlyList<ModelVector3D> vertices,
+    private static bool MatchesDefinition(LegacyReferenceInstance instance, LegacyReferenceMesh definition,
         LegacyReferenceZKitMesh saved)
     {
-        if (saved.Vertices.Count != vertices.Count) return false;
+        if (saved.Vertices.Count != definition.Vertices.Count) return false;
+        if (MatchesVertices(instance, definition.Vertices, saved, default)) return true;
+
+        // Near the rebased origin, the stored component can be much smaller than the mesh span.
+        // Allow one single-precision rounding unit at that span only with corroborating contour indices.
+        return saved.FirstEdges.Count + saved.SecondEdges.Count > 0 &&
+            MatchesVertices(instance, definition.Vertices, saved, SpanRoundingAllowance(saved.Vertices)) &&
+            MatchesContourEdges(definition, saved);
+    }
+
+    private static ModelVector3D SpanRoundingAllowance(IReadOnlyList<ModelVector3D> vertices)
+    {
+        ModelVector3D min = vertices[0], max = min;
+        foreach (var vertex in vertices)
+        {
+            min = new(Math.Min(min.X, vertex.X), Math.Min(min.Y, vertex.Y), Math.Min(min.Z, vertex.Z));
+            max = new(Math.Max(max.X, vertex.X), Math.Max(max.Y, vertex.Y), Math.Max(max.Z, vertex.Z));
+        }
+
+        double unitRoundoff = Math.ScaleB(1d, -24);
+        return new((max.X - min.X) * unitRoundoff, (max.Y - min.Y) * unitRoundoff, (max.Z - min.Z) * unitRoundoff);
+    }
+
+    private static bool MatchesContourEdges(LegacyReferenceMesh definition, LegacyReferenceZKitMesh saved)
+    {
+        if (definition.Polygons is null) return false;
+        var edges = new HashSet<(int First, int Second)>();
+        var usedVertices = new HashSet<int>();
+        foreach (var polygon in definition.Polygons)
+        {
+            var indices = polygon.VertexIndices;
+            for (int i = 0; i < indices.Count; i++)
+            {
+                int a = indices[i], b = indices[(i + 1) % indices.Count];
+                if ((uint)a >= (uint)definition.Vertices.Count || (uint)b >= (uint)definition.Vertices.Count)
+                    return false;
+                if (a == b) continue;
+                usedVertices.Add(a);
+                usedVertices.Add(b);
+                edges.Add(OrderedEdge(a, b));
+            }
+        }
+
+        return usedVertices.Count == definition.Vertices.Count &&
+            edges.SetEquals(saved.FirstEdges.Concat(saved.SecondEdges)
+                .Where(edge => edge.FirstVertexIndex != edge.SecondVertexIndex)
+                .Select(edge => OrderedEdge(edge.FirstVertexIndex, edge.SecondVertexIndex)));
+
+        static (int, int) OrderedEdge(int a, int b) => (Math.Min(a, b), Math.Max(a, b));
+    }
+
+    private static bool MatchesVertices(LegacyReferenceInstance instance, IReadOnlyList<ModelVector3D> vertices,
+        LegacyReferenceZKitMesh saved, ModelVector3D spanRoundingAllowance)
+    {
         for (int index = 0; index < vertices.Count; index++)
         {
             var point = vertices[index];
             var actual = saved.Vertices[index];
-            if (!Matches(Placed(instance.AxisX.X, instance.AxisY.X, instance.AxisZ.X, instance.Origin.X) - saved.Origin.X, actual.X) ||
-                !Matches(Placed(instance.AxisX.Y, instance.AxisY.Y, instance.AxisZ.Y, instance.Origin.Y) - saved.Origin.Y, actual.Y) ||
-                !Matches(Placed(instance.AxisX.Z, instance.AxisY.Z, instance.AxisZ.Z, instance.Origin.Z) - saved.Origin.Z, actual.Z))
+            if (!Matches(Placed(instance.AxisX.X, instance.AxisY.X, instance.AxisZ.X, instance.Origin.X) - saved.Origin.X, actual.X, spanRoundingAllowance.X) ||
+                !Matches(Placed(instance.AxisX.Y, instance.AxisY.Y, instance.AxisZ.Y, instance.Origin.Y) - saved.Origin.Y, actual.Y, spanRoundingAllowance.Y) ||
+                !Matches(Placed(instance.AxisX.Z, instance.AxisY.Z, instance.AxisZ.Z, instance.Origin.Z) - saved.Origin.Z, actual.Z, spanRoundingAllowance.Z))
                 return false;
 
             double Placed(double x, double y, double z, double origin) =>
@@ -75,8 +128,8 @@ public sealed class LegacyReferenceZKitTriangleLookup
         return true;
 
         // ZKit stores float offsets after placement. Allow single-precision rounding and 10 nm near zero.
-        static bool Matches(double expected, double stored) =>
-            Math.Abs(expected - stored) <= 1e-8 + Math.Abs(stored) * Math.ScaleB(1d, -22);
+        static bool Matches(double expected, double stored, double spanRoundingAllowance) =>
+            Math.Abs(expected - stored) <= 1e-8 + Math.Max(Math.Abs(stored) * Math.ScaleB(1d, -22), spanRoundingAllowance);
     }
 
     private static double TriangleArea(ModelVector3D a, ModelVector3D b, ModelVector3D c)

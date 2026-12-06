@@ -186,6 +186,49 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData(0.00000002f, "same", true)]
+    [InlineData(0.00000002f, "missing", false)]
+    [InlineData(0.00000002f, "different", false)]
+    [InlineData(0.000002f, "same", false)]
+    public void ResolvesNearOriginZKitOffsetsOnlyWithMatchingContourEdges(float firstVertexX, string boundary, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat", LegacyReferenceCrossedContourMesh(18));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        ushort[] contourEdges =
+        [
+            4, 0, 5, 0, 5, 0, 6, 0, 6, 0, 4, 0,
+            0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 3, 0, 3, 0, 0, 0,
+        ];
+        ushort[] edges = boundary switch
+        {
+            "same" => contourEdges,
+            "different" => contourEdges[..^4],
+            _ => [],
+        };
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat",
+            LegacyReferenceZKitCrossedContourRecord(1, firstVertexX: firstVertexX, definitionEdges: edges));
+        var topology = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(topology);
+            Assert.Equal(new[] { 4, 5, 6, 0, 3, 2, 3, 1, 2 }, triangles.Item1);
+            Assert.Equal(6, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(topology);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData("matching", true)]
     [InlineData("different owner", false)]
     [InlineData("displaced vertices", false)]
