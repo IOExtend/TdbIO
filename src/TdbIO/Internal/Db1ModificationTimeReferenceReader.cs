@@ -65,7 +65,7 @@ internal sealed class Db1ModificationTimeReferenceReader
                 key is WeldingRow.TableKey or PartRow.TableKey or NumAttrRow.TableKey or CoordsysRow.TableKey,
             52 => key == WeldingRow.TableKey &&
                 target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId < timeId,
-            98 when key == Db1ReferenceModelReader.TableKey =>
+            98 when key == ReferenceModelRow.TableKey =>
                 row.IsActive && modification.DependencyId == 0 && row.DeletionTimeId == timeId + 2 &&
                 modelObject?.AsObject() is { Type: 48, Subtype: 0 } &&
                 target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId < timeId,
@@ -141,7 +141,7 @@ internal sealed class Db1ModificationTimeReferenceReader
                 (ObjectRow.TableKey, ObjectRow.ExpectedRowSize) or (AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize) or
                 (CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize) or (PartRow.TableKey, PartRow.ExpectedRowSize) or
                 (PointRow.TableKey, PointRow.ExpectedRowSize) or (WeldingRow.TableKey, WeldingRow.ExpectedRowSize) or
-                (Db1ReferenceModelReader.TableKey, Db1ReferenceModelReader.ExpectedRowSize) or
+                (ReferenceModelRow.TableKey, ReferenceModelRow.ExpectedRowSize) or
                 (Db1TaskReader.TaskTable, Db1TaskReader.TaskSize) or
                 (Db1TaskDependencyReader.TableKey, Db1TaskDependencyReader.RowSize) or
                 (Db1TaskWorkTypeReader.TableKey, Db1TaskWorkTypeReader.RowSize) or

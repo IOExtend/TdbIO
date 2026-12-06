@@ -26,6 +26,12 @@ public readonly record struct Db1ModificationEvent(TableRow Row, ObjectModificat
     /// <summary>The table 47 axes written immediately before the resolved reference model placement update.</summary>
     public TableRow? UpdatedReferenceModelAxesRow { get; internal init; }
 
+    /// <summary>Reads the stored reference model row matched by this event's time reference.</summary>
+    /// <returns>The decoded table 55 row when resolved, otherwise null.</returns>
+    /// <exception cref="InvalidDataException">A stored text field or base point GUID is invalid.</exception>
+    public ReferenceModelRow? ReadUpdatedReferenceModel() =>
+        TimeReference is { TableKey: ReferenceModelRow.TableKey } reference ? reference.Row.AsReferenceModel() : null;
+
     /// <summary>The matching table 10000212 rows for a code 54 event, in file order.</summary>
     public IReadOnlyList<TableRow> GroupedDependencyRows
     {

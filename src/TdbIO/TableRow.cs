@@ -108,6 +108,11 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>Decodes the row body as a <see cref="StringPoolRow"/> (table 50, size 45).</summary>
     public StringPoolRow AsStringPool() => StringPoolRow.Decode(this);
 
+    /// <summary>Decodes the row body as a <see cref="ReferenceModelRow"/> (table 55, size 361).</summary>
+    /// <exception cref="ArgumentException">The body has a different size.</exception>
+    /// <exception cref="InvalidDataException">A stored text field or base point GUID is invalid.</exception>
+    public ReferenceModelRow AsReferenceModel() => ReferenceModelRow.Decode(this);
+
     /// <summary>Decodes the row body as a <see cref="PartNumberingRow"/> (table 94, size 68).</summary>
     public PartNumberingRow AsPartNumbering() => PartNumberingRow.Decode(this);
 

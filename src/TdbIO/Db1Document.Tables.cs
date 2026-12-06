@@ -54,7 +54,7 @@ public sealed partial class Db1Document
     /// <exception cref="InvalidDataException">The tables or reference model data cannot be read.</exception>
     public IReadOnlyList<Db1ReferenceModel> ReadReferenceModels() => HoldsOnlyTextSections()
         ? []
-        : Db1ReferenceModelReader.Read(Payload.Span, ReadTables());
+        : Db1ReferenceModelReader.Read(ReadTables());
 
     /// <summary>Reads saved reference object identities from tables 1 and 75 and resolves their owners through table 16.</summary>
     /// <returns>The identities in table 75 order.</returns>

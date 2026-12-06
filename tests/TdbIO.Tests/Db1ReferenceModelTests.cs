@@ -36,6 +36,8 @@ public sealed class Db1ReferenceModelTests
         Assert.Equal(7, reference.PhaseNumber);
         Assert.Equal(new ModelVector3D(1500, -2400, 325), reference.ModelLocation);
         Assert.Equal(new CoordsysAxesRow(21, new(0, 1, 0), new(-1, 0, 0)), reference.Axes);
+        Assert.Equal(new ReferenceModelRow(reference.Row, 11, source, 1.25, 0, null, BasePointGuid),
+            reference.Row.AsReferenceModel());
         Assert.True(reference.TryGetPlacement(out var placement));
         Assert.Equal(new Db1ReferencePlacement(new(1500, -2400, 325),
             new(0, 1.25, 0), new(-1.25, 0, 0), new(0, 0, 1.25)), placement);
@@ -192,6 +194,19 @@ public sealed class Db1ReferenceModelTests
         var error = Assert.Throws<InvalidDataException>(() => doc.ReadReferenceModels());
 
         Assert.Equal(row.Offset + 323, error.Data[FormatError.OffsetKey]);
+        var directError = Assert.Throws<InvalidDataException>(() => row.AsReferenceModel());
+        Assert.Equal(error.Message, directError.Message);
+    }
+
+    [Fact]
+    public void ReadsRevisionsEvenWhenAnUnrelatedReferenceFieldIsMalformed()
+    {
+        string hash = new('a', 39);
+        var doc = Open(
+            Db1Section(55, 361, [1], (4, Reference(11, "site.ifc", "invalid", revisionList: 51, currentHash: hash), 5, 8)),
+            Db1Section(102, 60, [1], (4, ListBlock(51, 0, 31), 5, 8)),
+            Db1Section(123, 142, [1], (4, Revision(31, hash), 5, 8)));
+        Assert.True(Assert.Single(doc.ReadReferenceModelRevisions()).IsCurrentRevision);
     }
 
     [Fact]

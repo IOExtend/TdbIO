@@ -248,9 +248,15 @@ public sealed class Db1ModificationEventTests
     public void ResolvesOnlyConfirmedCodeNinetyEightReferenceModelUpdates(int type, int subtype, int marker,
         int referenceCreation, int eventEnd, int dependency, bool resolves)
     {
+        byte[] body = Body(361, 30);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(8), 1.625);
+        Ascii("campus.ifc").CopyTo(body, 20);
+        Le32(41).CopyTo(body, 276);
+        string hash = new('a', 40);
+        Ascii(hash).CopyTo(body, 280);
         var document = Model(
             Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, type, subtype), 1, 1)),
-            Db1Section(55, 361, [1], ((byte)marker, Body(361, 30), referenceCreation, 100)),
+            Db1Section(55, 361, [1], ((byte)marker, body, referenceCreation, 100)),
             Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, dependency, 101), 60, eventEnd)));
 
         var change = Assert.Single(document.ReadModificationEvents());
@@ -260,12 +266,31 @@ public sealed class Db1ModificationEventTests
             Assert.Equal(55, reference.TableKey);
             Assert.Equal(referenceCreation, reference.Row.CreationTimeId);
             Assert.Equal(100, reference.Row.DeletionTimeId);
+            Assert.Equal(new ReferenceModelRow(reference.Row, 30, "campus.ifc", 1.625, 41, hash, null),
+                change.ReadUpdatedReferenceModel());
             Assert.Equal(change, Assert.Single(document.ReadModel().GetModificationEvents(30)));
         }
         else
         {
             Assert.Null(change.TimeReference);
+            Assert.Null(change.ReadUpdatedReferenceModel());
         }
+    }
+
+    [Fact]
+    public void ReportsTheSavedTextOffsetWhenReadingAMalformedReferenceUpdate()
+    {
+        byte[] body = Body(361, 30);
+        Ascii("invalid").CopyTo(body, 322);
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(55, 361, [1], (4, body, 80, 100)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, 0, 101), 60, 102)));
+
+        var change = Assert.Single(document.ReadModificationEvents());
+        var matched = Assert.IsType<Db1ModificationTimeReference>(change.TimeReference);
+        var error = Assert.Throws<InvalidDataException>(() => change.ReadUpdatedReferenceModel());
+        Assert.Equal(matched.Row.Offset + 323, error.Data["Offset"]);
     }
 
     [Fact]
@@ -375,6 +400,7 @@ public sealed class Db1ModificationEventTests
 
         var change = Assert.Single(document.ReadModificationEvents());
         Assert.Equal(3, change.TimeReference?.TableKey);
+        Assert.Null(change.ReadUpdatedReferenceModel());
         Assert.Equal(change, Assert.Single(document.ReadModel().GetModificationEvents(30)));
         if (resolves)
         {

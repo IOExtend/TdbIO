@@ -60,7 +60,7 @@ public sealed partial class TeklaModel
         _tasks = new(() => Internal.Db1TaskReader.Read(Document.Payload.Span, metadataSections.Value));
         _taskDependencies = new(() => Internal.Db1TaskDependencyReader.Read(metadataSections.Value));
         _taskWorkTypes = new(() => Internal.Db1TaskWorkTypeReader.Read(Document.Payload.Span, metadataSections.Value));
-        _referenceModels = new(() => Internal.Db1ReferenceModelReader.Read(Document.Payload.Span, metadataSections.Value));
+        _referenceModels = new(() => Internal.Db1ReferenceModelReader.Read(metadataSections.Value));
         _referenceModelObjectIdentities = new(() => Internal.Db1ReferenceModelReader.ReadObjectIdentities(metadataSections.Value));
         _referenceModelObjectsByOwner = new(() => ReferenceModelObjectIdentities
             .Where(identity => identity.ReferenceModelId.HasValue)
