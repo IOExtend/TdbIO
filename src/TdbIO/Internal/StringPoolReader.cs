@@ -10,6 +10,7 @@ internal sealed class StringPoolReader
     private readonly HashSet<int> childIds = [];
     private readonly RowText? text;
     private readonly long? duplicateOffset;
+    private readonly HashSet<int>? duplicateIds;
 
     internal StringPoolReader(IReadOnlyList<TableSection> sections)
     {
@@ -24,6 +25,7 @@ internal sealed class StringPoolReader
             if (!chunks.TryAdd(id, row))
             {
                 duplicateOffset ??= row.Offset + 1;
+                (duplicateIds ??= []).Add(id);
                 // Model reading has historically used the last active row for a repeated ID.
                 chunks[id] = row;
             }
@@ -57,18 +59,22 @@ internal sealed class StringPoolReader
         void ReadValue(int id, long sourceOffset)
         {
             Join(id, sourceOffset, buffer, chain, visited);
-            try
-            {
-                values[id] = TextDecoding.DecodeUnmarked(CollectionsMarshal.AsSpan(buffer), text?.Encoding, out _, text?.CodePage);
-            }
-            catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)
-            {
-                // The offset within the joined bytes does not identify one position in the file.
-                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                    $"string pool chain {id}: {FormatError.WithoutOffset(e.Message)} at byte {inner} of the joined chunks"),
-                    e.InnerException ?? e);
-            }
+            values[id] = Decode(id, buffer);
         }
+    }
+
+    internal Dictionary<int, string> ReadReferencedTextValues(IReadOnlySet<int> ids)
+    {
+        var values = new Dictionary<int, string>(ids.Count);
+        var chain = new HashSet<int>();
+        var buffer = new List<byte>(128);
+        foreach (int id in ids)
+        {
+            if (id <= 0 || !chunks.TryGetValue(id, out var row)) continue;
+            Join(id, row.Offset + 1, buffer, chain, visited: null, requireUnique: true);
+            values.Add(id, Decode(id, buffer));
+        }
+        return values;
     }
 
     internal IReadOnlyList<PoolSaveStamp> ReadSaveStamps()
@@ -90,7 +96,8 @@ internal sealed class StringPoolReader
         return stamps.AsReadOnly();
     }
 
-    private void Join(int id, long sourceOffset, List<byte> buffer, HashSet<int> chain, HashSet<int>? visited)
+    private void Join(int id, long sourceOffset, List<byte> buffer, HashSet<int> chain, HashSet<int>? visited,
+        bool requireUnique = false)
     {
         buffer.Clear();
         chain.Clear();
@@ -99,11 +106,28 @@ internal sealed class StringPoolReader
             if (!chain.Add(id)) throw FormatError.At($"Cycle detected in string pool chain at id {id}", sourceOffset);
             if (!chunks.TryGetValue(id, out var row))
                 throw FormatError.At($"Missing string pool chunk link {id}", sourceOffset);
+            if (requireUnique && duplicateIds?.Contains(id) == true)
+                throw FormatError.At("duplicate active string pool chunk ID", row.Offset + 1);
 
             visited?.Add(id);
             buffer.AddRange(ChunkBytes(row));
             id = Bytes.I32(row.Body.Span, 4);
             sourceOffset = row.Offset + 1 + sizeof(int);
+        }
+    }
+
+    private string Decode(int id, List<byte> buffer)
+    {
+        try
+        {
+            return TextDecoding.DecodeUnmarked(CollectionsMarshal.AsSpan(buffer), text?.Encoding, out _, text?.CodePage);
+        }
+        catch (InvalidDataException e) when (e.Data[FormatError.OffsetKey] is long inner)
+        {
+            // The offset within the joined bytes does not identify one position in the file.
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"string pool chain {id}: {FormatError.WithoutOffset(e.Message)} at byte {inner} of the joined chunks"),
+                e.InnerException ?? e);
         }
     }
 

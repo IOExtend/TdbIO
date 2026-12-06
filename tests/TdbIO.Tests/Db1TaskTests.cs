@@ -290,6 +290,72 @@ public sealed class Db1TaskTests
         Assert.Null(decoded.PlannedWorkDuration);
     }
 
+    [Fact]
+    public void ReadsTextThroughThePoolAndKeepsTheSavedFlagsIndependent()
+    {
+        const string url = "https://example.invalid/1234é/finish";
+        byte[] urlBytes = Encoding.UTF8.GetBytes(url);
+        var doc = OpenUtf8(
+            Db1Section(87, 332, [1],
+                (4, TaskWithProperties(10, description: 51, url: 52, critical: 1, local: 0), 1, 8),
+                (4, TaskWithProperties(11, description: 54, url: 99, critical: 0, local: 1), 1, 8),
+                (4, TaskWithProperties(12, description: 0, url: -1, critical: 2, local: -1), 1, 8)),
+            Db1Section(50, 45, [1], (4, StringPoolChunk(51, 0, "Description"u8), 1, 8),
+                (4, StringPoolChunk(53, 0, urlBytes.AsSpan(29)), 1, 8),
+                (4, StringPoolChunk(52, 53, urlBytes.AsSpan(0, 29)), 1, 8),
+                (4, StringPoolChunk(54, 0, []), 1, 8),
+                (12, StringPoolChunk(99, 0, "Deleted URL"u8), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Collection(tasks,
+            task => Assert.Equal(("Description", url, (bool?)true, (bool?)false), Properties(task)),
+            task => Assert.Equal((string.Empty, null, (bool?)false, (bool?)true), Properties(task)),
+            task => Assert.Equal((null, null, null, null), Properties(task)));
+        Assert.Equal(tasks.Select(Properties), doc.ReadModel().Tasks.Select(Properties));
+
+        static (string?, string?, bool?, bool?) Properties(Db1Task task) =>
+            (task.Description, task.Url, task.IsCritical, task.IsLocal);
+    }
+
+    [Theory]
+    [InlineData(51, "Cycle")]
+    [InlineData(53, "Missing")]
+    public void BrokenReferencedTextNamesThePoolLinkField(int next, string message)
+    {
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, TaskWithProperties(10, description: 51), 1, 8)),
+            Db1Section(50, 45, [1], (4, StringPoolChunk(51, next, "First"u8), 1, 8)));
+        long field = Assert.Single(doc.ReadTables().Single(table => table.Key == 50).Rows).Offset + 5;
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadTasks());
+        Assert.Contains(message, error.Message);
+        Assert.Equal(field, error.Data["Offset"]);
+    }
+
+    [Fact]
+    public void RejectsAmbiguousChunksOnlyInTheReferencedText()
+    {
+        var pool = Db1Section(50, 45, [1],
+            (4, StringPoolChunk(51, 52, "First"u8), 1, 8),
+            (4, StringPoolChunk(52, 0, "Second"u8), 1, 8),
+            (4, StringPoolChunk(52, 0, "Ambiguous"u8), 1, 8),
+            (4, StringPoolChunk(53, 0, "Separate"u8), 1, 8));
+        var ambiguous = Open(Db1Section(87, 332, [1], (4, TaskWithProperties(10, description: 51), 1, 8)), pool);
+        Assert.Contains("duplicate active string pool chunk ID",
+            Assert.Throws<InvalidDataException>(() => ambiguous.ReadTasks()).Message);
+        var separate = Open(Db1Section(87, 332, [1], (4, TaskWithProperties(10, description: 53), 1, 8)), pool);
+        Assert.Equal("Separate", Assert.Single(separate.ReadTasks()).Description);
+    }
+
+    private static byte[] TaskWithProperties(int id, int description, int url = 0, int critical = 0, int local = 0)
+    {
+        byte[] row = Task(id, "Task");
+        Put(row, 268, critical);
+        Put(row, 272, local);
+        Put(row, 276, description);
+        Put(row, 280, url);
+        return row;
+    }
+
     private static byte[] Assignment(int id, int value, int father) =>
         [.. Le32(id), .. Le32(value), .. Le32(father), .. Le32(11), .. new byte[8]];
 

@@ -16,6 +16,8 @@ internal static class Db1TaskReader
     private const int DefinitionRelation = 86;
     private const int HierarchyMemberRelation = 87;
     private const int ScenarioKind = 4;
+    private const int DescriptionOffset = 276;
+    private const int UrlOffset = 280;
 
     internal static IReadOnlyList<Db1Task> Read(ReadOnlySpan<byte> payload, IReadOnlyList<TableSection> sections)
     {
@@ -31,6 +33,7 @@ internal static class Db1TaskReader
             .ToLookup(row => Bytes.I32(row.Body.Span, 8), row => Bytes.I32(row.Body.Span, 12));
         var scenarioRows = ReadScenarioRows(sections, relations);
         var attributes = Db1TaskAttributeReader.Read(payload, sections, tasks);
+        var taskText = ReadTaskText(sections, tasks);
         var scenarioNames = new Dictionary<int, string?>();
         var scenarios = relations.Where(row => Bytes.I32(row.Body.Span, 4) == HierarchyMemberRelation &&
                 scenarioRows.ContainsKey(Bytes.I32(row.Body.Span, 8)))
@@ -66,6 +69,10 @@ internal static class Db1TaskReader
                 WorkQuantity = attributes.ReadNumber(id, Db1TaskAttributeReader.Field.WorkQuantity),
                 PlannedProductionRate = attributes.ReadNumber(id, Db1TaskAttributeReader.Field.PlannedProductionRate),
                 PlannedWorkDuration = attributes.ReadNumber(id, Db1TaskAttributeReader.Field.PlannedWorkDuration),
+                Description = taskText.GetValueOrDefault(Bytes.I32(body, DescriptionOffset)),
+                Url = taskText.GetValueOrDefault(Bytes.I32(body, UrlOffset)),
+                IsCritical = ReadFlag(body, 268),
+                IsLocal = ReadFlag(body, 272),
             });
         }
         return result.AsReadOnly();
@@ -73,6 +80,28 @@ internal static class Db1TaskReader
 
     internal static TableRow? FindTask(ILookup<int, TableRow> tasks, int id) =>
         TableRowIndex.FindUnique(tasks, id) is { } row && Bytes.I32(row.Body.Span, 4) == TaskType ? row : null;
+
+    private static Dictionary<int, string> ReadTaskText(IReadOnlyList<TableSection> sections, ILookup<int, TableRow> tasks)
+    {
+        var ids = new HashSet<int>();
+        foreach (var group in tasks)
+        {
+            if (FindTask(tasks, group.Key) is not { } row) continue;
+            var body = row.Body.Span;
+            int description = Bytes.I32(body, DescriptionOffset);
+            int url = Bytes.I32(body, UrlOffset);
+            if (description > 0) ids.Add(description);
+            if (url > 0) ids.Add(url);
+        }
+        return ids.Count == 0 ? [] : new StringPoolReader(sections).ReadReferencedTextValues(ids);
+    }
+
+    private static bool? ReadFlag(ReadOnlySpan<byte> body, int offset) => Bytes.I32(body, offset) switch
+    {
+        0 => false,
+        1 => true,
+        _ => null,
+    };
 
     private static double? ReadAmount(ReadOnlySpan<byte> body, int offset)
     {

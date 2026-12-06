@@ -40,4 +40,16 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
 
     /// <summary>The native planned work duration saved by the task manager, when present.</summary>
     public double? PlannedWorkDuration { get; internal init; }
+
+    /// <summary>The saved description, or null when its string pool identifier cannot be resolved.</summary>
+    public string? Description { get; internal init; }
+
+    /// <summary>The saved link text, or null when its string pool identifier cannot be resolved.</summary>
+    public string? Url { get; internal init; }
+
+    /// <summary>The saved criticality flag, or null when the stored value is unsupported.</summary>
+    public bool? IsCritical { get; internal init; }
+
+    /// <summary>The saved locality flag, or null when the stored value is unsupported.</summary>
+    public bool? IsLocal { get; internal init; }
 }
