@@ -404,6 +404,63 @@ public class ModelBoltFrameTests
         Assert.True(physical.First.Z > rim.Passage.First.Z && physical.Second.Z < rim.Passage.Second.Z);
     }
 
+    [Theory]
+    [InlineData(false, 0, true)]
+    [InlineData(true, 0, true)]
+    [InlineData(true, 1, false)]
+    public void UsesTheOpposingFlangeFacesForAConfirmedFullWidthSlot(bool split, double extraGap, bool matches)
+    {
+        var part = CatalogMember();
+        var high = Assert.Single(Bolt(part, default, split ? 53 + extraGap : 0, 100, 5, 90).Penetrations);
+        var low = Assert.Single(Bolt(part, default, 0, 47, 5, 90).Penetrations);
+        var reference = Assert.IsType<ISectionBoltReference>(ISectionBoltReference.Read(high, ISectionCatalog(), 16))
+            .WithFullWidthSlot(split ? [high, low] : [high]);
+        var frame = new ModelBoltFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+
+        Assert.Equal(matches, reference.FullWidthSlot);
+        Assert.Equal(matches, reference.Matches(frame, 0.00001, 0.000001));
+        if (!matches) return;
+
+        var cut = Assert.Single(reference.Intersect(frame, new(5, 90, 0), 0.00001, includeNominalPassages: true));
+        Assert.Equal(ModelBoltPassageSource.ISectionFlangeWidth, cut.Source);
+        Assert.Equal(new ModelVector3D(5, 90, 100), cut.First);
+        Assert.Equal(new ModelVector3D(5, 90, 0), cut.Second);
+        Assert.All(reference.Intersect(frame, new(5, 90, 0), 0.00001),
+            passage => Assert.Equal(ModelBoltPassageSource.BaseGeometry, passage.Source));
+    }
+
+    [Fact]
+    public void AppliesSlotSettingsInDistinctPartOrderWhenAnISectionHasTwoPairs()
+    {
+        var part = CatalogMember();
+        var upper = Assert.Single(Bolt(part, default, 53, 100, 5, 90).Penetrations);
+        var lower = Assert.Single(Bolt(part, default, 0, 47, 5, 90).Penetrations);
+        var plate = Assert.Single(Bolt(default, 105, 110, 2, 8, 87, 93, 5, 90).Penetrations);
+        var bolt = new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [], [])
+        {
+            StoredPositioning = default(PositioningRow),
+            StoredPointList = new ModelBoltPointList(30, [new(new(5, 90, 0), 0)]),
+            StoredAttributes = new BoltAttrRow(2, 1, "", "", "", 4),
+            HoleSettings = [new(true, 1, new(1, 0, 0, 5, 0, 0, 0)), new(true, 2, new(2, 0, 0, 7, 0, 0, 0))],
+            Penetrations = [upper, lower, plate],
+        };
+
+        var holes = bolt.ResolveHoleGeometry(ISectionCatalog());
+        Assert.Empty(holes.RoundHoleRims);
+        Assert.Collection(holes.SlotRims,
+            section =>
+            {
+                Assert.Equal(part, section.Passage.Part);
+                Assert.Equal(ModelBoltPassageSource.ISectionFlangeWidth, section.Passage.Source);
+                Assert.Equal(new ModelVector3D(0, 2.5, 0), section.HalfExtension);
+            },
+            adjacent =>
+            {
+                Assert.Equal(plate.First.Part, adjacent.Passage.Part);
+                Assert.Equal(new ModelVector3D(0, 3.5, 0), adjacent.HalfExtension);
+            });
+    }
+
     [Fact]
     public void AppliesACenteredSlotOnlyToTheReferencedFlange()
     {

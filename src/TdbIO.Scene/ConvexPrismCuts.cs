@@ -6,6 +6,7 @@ internal static partial class ConvexPrismCuts
 {
     private const double Metres = SectionExtrusionFrame.MetresPerMillimetre;
     private const double PlaneTolerance = 1e-9;
+    private const double AssemblyGridUnitsPerMetre = 1_000_000_000;
     private const int StitchingTolerance = 2;
 
     internal static SceneGeometry? ApplyThroughContours(SceneGeometry mesh, IReadOnlyList<ModelPartGeometryOperation> operations,
@@ -110,7 +111,7 @@ internal static partial class ConvexPrismCuts
         // An unresolvable combined boundary can still have independently applicable cuts.
         foreach (var planes in cutters)
         {
-            if (!TrySubtract(mesh, [planes], bounded, out result)) continue;
+            if (!TrySubtract(mesh, [planes], bounded, out result, repairRoundBoundary)) continue;
             if (result is null) return null;
             mesh = result;
         }
@@ -121,7 +122,7 @@ internal static partial class ConvexPrismCuts
         new(ToMetres(plane.Origin), new(plane.Normal.X, plane.Normal.Y, plane.Normal.Z));
 
     private static bool TrySubtract(SceneGeometry mesh, IReadOnlyList<CutPlane[]> cutters, bool bounded,
-        out SceneGeometry? result, bool repairRoundBoundary = false)
+        out SceneGeometry? result, bool repairRoundBoundary = false, int weldTolerance = StitchingTolerance)
     {
         result = mesh;
         var facets = new List<Facet>();
@@ -161,7 +162,9 @@ internal static partial class ConvexPrismCuts
         return TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result) ||
             TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result, weldAdjacentPoints: true) ||
             (repairRoundBoundary && TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result,
-                weldAdjacentPoints: true, removeRetracedSpikes: true));
+                weldAdjacentPoints: true, removeRetracedSpikes: true)) ||
+            (weldTolerance > StitchingTolerance && TryAssemble(mesh.Id, mesh.Vertices[0], facets, out result,
+                weldAdjacentPoints: true, removeRetracedSpikes: true, weldTolerance: weldTolerance));
     }
 
     private static bool SubtractFacet(Facet facet, CutPlane[] planes, List<Facet> outside, bool removeSharedWall,
@@ -237,9 +240,9 @@ internal static partial class ConvexPrismCuts
     }
 
     private static bool TryAssemble(int id, Vector3d origin, IReadOnlyList<Facet> facets, out SceneGeometry? mesh,
-        bool weldAdjacentPoints = false, bool removeRetracedSpikes = false)
+        bool weldAdjacentPoints = false, bool removeRetracedSpikes = false, int weldTolerance = StitchingTolerance)
     {
-        const double grid = 1_000_000_000;
+        const double grid = AssemblyGridUnitsPerMetre;
         const double maximum = 1e14;
         mesh = null;
         var rings = new List<(GridPoint[] Points, Vector3d Normal)>(facets.Count);
@@ -261,7 +264,7 @@ internal static partial class ConvexPrismCuts
         GridPoint[] nodes = rings.SelectMany(ring => ring.Points).Distinct().ToArray();
         if (weldAdjacentPoints)
         {
-            var replacements = FindAdjacentPoints(nodes);
+            var replacements = FindAdjacentPoints(nodes, weldTolerance);
             if (replacements.Count == 0 && !removeRetracedSpikes) return false;
             nodes = nodes.Where(point => !replacements.ContainsKey(point)).ToArray();
             for (int i = 0; i < rings.Count; i++)
@@ -351,7 +354,7 @@ internal static partial class ConvexPrismCuts
         }
     }
 
-    private static Dictionary<GridPoint, GridPoint> FindAdjacentPoints(IEnumerable<GridPoint> nodes)
+    private static Dictionary<GridPoint, GridPoint> FindAdjacentPoints(IEnumerable<GridPoint> nodes, int tolerance)
     {
         // Independently clipped edges can place the same intersection a few grid cells apart.
         // Map directly to a retained point so a chain of close points cannot move distant vertices together.
@@ -368,9 +371,9 @@ internal static partial class ConvexPrismCuts
 
         GridPoint? FindRetained(GridPoint point)
         {
-            for (int x = -StitchingTolerance; x <= 0; x++)
-            for (int y = -StitchingTolerance; y <= StitchingTolerance; y++)
-            for (int z = -StitchingTolerance; z <= StitchingTolerance; z++)
+            for (int x = -tolerance; x <= 0; x++)
+            for (int y = -tolerance; y <= tolerance; y++)
+            for (int z = -tolerance; z <= tolerance; z++)
             {
                 var candidate = new GridPoint(point.X + x, point.Y + y, point.Z + z);
                 if (retained.Contains(candidate)) return candidate;

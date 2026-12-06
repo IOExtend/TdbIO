@@ -842,8 +842,9 @@ X/Y allowances. They do not identify a particular penetration or rim.
 `ModelBolt.HoleSpans` preserves the endpoints and the boundary record count from
 table 142. `Penetrations` pairs the table 140 entries in hole-number order when
 one span accounts for all the records and each pair has a matching part and
-axial length. Each pair retains both original hole records. A part can occur in
-more than one pair. `FirstLocalPoint` and `SecondLocalPoint` give the boundaries
+axial length. Each pair retains both original hole records and exposes the greater
+Z endpoint first. Ascending pairs store the negative span on their lower record.
+A part can occur in more than one pair. `FirstLocalPoint` and `SecondLocalPoint` give the boundaries
 along the reference axis in the bolt group's stored local frame. They use X
 and Y from the first table 36 point when both table 142 endpoints agree within
 1e-8 mm, and Z from the table 140 offsets when their range matches table 142.
@@ -928,9 +929,9 @@ split-plate passages it uses the confirmed stock, cutter or adjacent plate face
 at the ordered endpoint. Rims are not clipped against face boundaries. Unsupported
 boundary tags and ambiguous faces retain their confirmed passages and omit rims
 at unsupported endpoints. The table 140 boundary words alone cannot distinguish
-every slotted hole from a round one. For groups with one stored penetration per
-part in hole-number order, the corresponding selected table 152 setting can
-identify a centered slot with a positive X or Y allowance. `SlotRims` and
+every slotted hole from a round one. The first table 140 pair for each distinct
+part, in hole-number order, identifies its table 152 setting. A selected setting
+can identify a centered slot with a positive X or Y allowance. `SlotRims` and
 `SlotExitRims` carry the projected circular radius vectors and the half extension
 along the slot. The scene adapter uses paired rims to cut the slot into supported
 parts. Settings with simultaneous X and Y allowances or unrecognized offset
@@ -943,6 +944,9 @@ gives that cutter endpoint in model millimetres.
 `ModelBoltPassageSource.ISectionWebFillet` uses confirmed nominal web planes as cutter bounds
 when the bolt bore overlaps the web-to-flange fillet. A centered slot with a verified flange
 pair is placed on the flange identified by that pair.
+`ModelBoltPassageSource.ISectionFlangeWidth` describes the centered slot cutter
+across both nominal width faces where a verified interval, or two side intervals
+separated by the nominal web, lies at the flange-to-web junction.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.

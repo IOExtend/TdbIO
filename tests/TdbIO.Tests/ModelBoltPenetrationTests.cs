@@ -25,6 +25,32 @@ public class ModelBoltPenetrationTests
         Assert.Equal(new ModelVector3D(2, 0, -5), bolt.Penetrations[1].SecondLocalPoint);
     }
 
+    [Fact]
+    public void NormalizesAnAscendingPairWithoutChangingItsRawRowsOrPairOrder()
+    {
+        var bolt = Read(4, 2, Hole(1, 70, 0, 0), Hole(2, 70, -1, -1),
+            Hole(3, 71, -5, -2), Hole(4, 71, -3, 0));
+
+        Assert.Equal([1, 2, 3, 4], bolt.Holes.Select(record => record.No));
+        Assert.Equal([1, 4], bolt.Penetrations.Select(pair => pair.First.No));
+        var ascending = bolt.Penetrations[1];
+        Assert.Equal(3, ascending.Second.No);
+        Assert.Equal(-2, ascending.Second.Length);
+        Assert.Equal(new ModelVector3D(2, 0, -3), ascending.FirstLocalPoint);
+        Assert.Equal(new ModelVector3D(2, 0, -5), ascending.SecondLocalPoint);
+    }
+
+    [Theory]
+    [InlineData(-4, 0)]
+    [InlineData(-5, -1)]
+    public void RejectsAnAscendingPairWithAnInconsistentLength(double lowerLength, double upperLength)
+    {
+        var bolt = Read(2, 2, Hole(1, 70, -5, lowerLength), Hole(2, 70, 0, upperLength));
+
+        Assert.Empty(bolt.Penetrations);
+        Assert.Equal(2, bolt.Holes.Count);
+    }
+
     [Theory]
     [InlineData(4, 2, 70, -5)]
     [InlineData(2, 3, 70, -5)]

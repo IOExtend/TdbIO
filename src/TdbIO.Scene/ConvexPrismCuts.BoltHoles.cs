@@ -11,6 +11,7 @@ internal static partial class ConvexPrismCuts
         var original = mesh;
         var filletCutters = new List<CutPlane[]>();
         var webFilletCutters = new List<CutPlane[]>();
+        var widthSlotCutters = new List<CutPlane[]>();
         var planarRims = new List<ModelBoltRoundHoleRim>();
         var unresolved = new List<(Vector3d[] Entry, Vector3d[] Exit, Vector3d Axis)>();
         foreach (var group in rims.GroupBy(entry => (entry.BoltId, entry.Rim.Passage.PatternPointIndex)))
@@ -54,6 +55,23 @@ internal static partial class ConvexPrismCuts
             }
         }
 
+        if (widthSlotCutters.Count > 0)
+        {
+            // At a tangent fillet, the two sloping slot chords can separate near-plane points
+            // by up to one clipping tolerance on each side, projected along the tangent.
+            int tangentWeld = (int)Math.Ceiling(2 * PlaneTolerance * AssemblyGridUnitsPerMetre /
+                Math.Tan(Math.PI / BoltHoleOutline.Segments));
+            var crosswise = widthSlotCutters.Select(planes => OpposingSlotPlanes(planes, alternateQuadrants: true)).ToArray();
+            if (!TrySubtract(mesh, crosswise, bounded: true, out var cut, repairRoundBoundary: true))
+            {
+                // Reordering the same planes can keep a tangent sliver from being split by both chords.
+                var consecutive = widthSlotCutters.Select(planes => OpposingSlotPlanes(planes, alternateQuadrants: false)).ToArray();
+                if (!TrySubtract(mesh, consecutive, bounded: true, out cut, repairRoundBoundary: true,
+                        weldTolerance: tangentWeld))
+                    cut = Apply(mesh, crosswise, bounded: true, repairRoundBoundary: true);
+            }
+            mesh = cut ?? mesh;
+        }
         if (webFilletCutters.Count > 0)
             mesh = Apply(mesh, webFilletCutters, bounded: true, repairRoundBoundary: true) ?? mesh;
 
@@ -124,7 +142,7 @@ internal static partial class ConvexPrismCuts
 
         void AddSweep(BoltSweep sweep, ModelBoltPassageSource source)
         {
-            if (source != ModelBoltPassageSource.ISectionWebFillet)
+            if (source is not (ModelBoltPassageSource.ISectionWebFillet or ModelBoltPassageSource.ISectionFlangeWidth))
             {
                 sweeps.Add(sweep);
                 return;
@@ -133,22 +151,38 @@ internal static partial class ConvexPrismCuts
             if (section is not { } member) return;
             var widthAxis = new Vector3d(member.WidthAxis.X, member.WidthAxis.Y, member.WidthAxis.Z);
             if (Vector3d.Dot(sweep.Axis, widthAxis) < 0) widthAxis = -widthAxis;
-            webFilletCutters.Add(CreateBoundedBoltCutter(sweep, sweep.ReadRing(sweep.Start), widthAxis));
+            if (source == ModelBoltPassageSource.ISectionFlangeWidth)
+                widthSlotCutters.Add(CreateBoltCutter(sweep, sweep.ReadRing(sweep.Start), capNormal: null));
+            else
+                webFilletCutters.Add(CreateBoltCutter(sweep, sweep.ReadRing(sweep.Start), widthAxis));
         }
     }
 
-    private static CutPlane[] CreateBoundedBoltCutter(BoltSweep sweep, Vector3d[] entryRing, Vector3d capNormal)
+    private static CutPlane[] CreateBoltCutter(BoltSweep sweep, Vector3d[] entryRing, Vector3d? capNormal)
     {
-        var planes = new CutPlane[entryRing.Length + 2];
+        var planes = new CutPlane[entryRing.Length + (capNormal.HasValue ? 2 : 0)];
         for (int i = 0; i < entryRing.Length; i++)
         {
             var edge = entryRing[(i + 1) % entryRing.Length] - entryRing[i];
             planes[i] = new(entryRing[i], Vector3d.Cross(edge, sweep.Axis).Normalized());
         }
 
-        planes[^2] = new(sweep.Start, -capNormal);
-        planes[^1] = new(sweep.ExtendedEnd ?? sweep.End, capNormal);
+        if (capNormal is { } normal)
+        {
+            planes[^2] = new(sweep.Start, -normal);
+            planes[^1] = new(sweep.ExtendedEnd ?? sweep.End, normal);
+        }
         return planes;
+    }
+
+    private static CutPlane[] OpposingSlotPlanes(CutPlane[] planes, bool alternateQuadrants)
+    {
+        // Clip opposing pairs before working around the slot outline.
+        int half = planes.Length / 2;
+        var sides = Enumerable.Range(0, half);
+        if (alternateQuadrants)
+            sides = sides.OrderBy(i => i % (half / 2));
+        return sides.SelectMany(i => new[] { planes[i], planes[i + half] }).ToArray();
     }
 
     private static CutPlane[]? ReadFlangeFilletCutter(ModelISectionMemberGeometry member,

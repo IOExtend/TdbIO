@@ -72,6 +72,55 @@ public sealed partial class TdbSceneReaderTests
         Assert.InRange(stock - ClosedVolume(cut, Vector3d.UnitX), expected - 1e-10, expected + 1e-10);
     }
 
+    [Fact]
+    public void OpensOpposingFullWidthSlotsAtTangentRootFillets()
+    {
+        const double inner = 69.85, halfWidth = 77.7875;
+        const double radius = 10.31874942779541, halfExtension = 2.3812499046325684;
+        var part = Assert.Single(SinglePartModel("SECTION", null, null).Parts);
+        var member = new ModelISectionMemberGeometry(new(161.925, 155.575, 7.9375, 11.1125, 12.7),
+            new(0, 0, 0), new(0, 0, 300), new(0, 0, 1), new(1, 0, 0), new(0, -1, 0));
+        var stock = Assert.IsType<SceneGeometry>(CatalogISectionMesh.Create(1, member));
+        var slots = new List<ModelBoltSlotRim>();
+        foreach (double side in new[] { -1d, 1d })
+        foreach (double station in new[] { 175d, 251.2 })
+        {
+            var passage = new ModelBoltPassage(slots.Count, part, new(side * inner, -side * halfWidth, station),
+                new(side * inner, side * halfWidth, station), ModelBoltPassageSource.ISectionFlangeWidth);
+            slots.Add(new(passage, new(side * radius, 0, 0), new(0, 0, radius), new(side * halfExtension, 0, 0)));
+        }
+
+        var cut = ConvexPrismCuts.ApplyBoltHoles(stock, [], member, slots);
+        Assert.True(ClosedVolume(cut) < ClosedVolume(stock));
+        foreach (var slot in slots)
+        {
+            var position = slot.Passage.First;
+            double x = (position.X + Math.CopySign(5, position.X)) * 0.001;
+            double z = (position.Z + 0.5) * 0.001;
+            Assert.True(CrossesWidth(stock, x, z));
+            Assert.False(CrossesWidth(cut, x, z));
+            Assert.True(CrossesWidth(cut, x, z - 0.025));
+        }
+
+        static bool CrossesWidth(SceneGeometry mesh, double x, double z)
+        {
+            for (int i = 0; i < mesh.Indices.Count; i += 3)
+            {
+                var a = mesh.Vertices[mesh.Indices[i]];
+                var b = mesh.Vertices[mesh.Indices[i + 1]];
+                var c = mesh.Vertices[mesh.Indices[i + 2]];
+                double ab = Side(a, b, x, z), bc = Side(b, c, x, z), ca = Side(c, a, x, z);
+                if ((ab >= 0 && bc >= 0 && ca >= 0 || ab <= 0 && bc <= 0 && ca <= 0) &&
+                    Side(a, b, c.X, c.Z) != 0)
+                    return true;
+            }
+            return false;
+
+            static double Side(Vector3d a, Vector3d b, double x, double z) =>
+                (b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X);
+        }
+    }
+
     [Theory]
     [InlineData(85, false, true, 0)]
     [InlineData(85, true, true, 0)]

@@ -49,7 +49,7 @@ internal static partial class ConvexPrismCuts
             return null;
 
         // Keep the nominal leg planes for matching and use the stored cutter depth when it extends past the leg.
-        return CreateBoundedBoltCutter(sweep, startRing, sweep.Axis);
+        return CreateBoltCutter(sweep, startRing, sweep.Axis);
 
         bool CrossesInnerCrease(int outerEndIndex, int innerEndIndex)
         {
