@@ -1164,7 +1164,8 @@ public static partial class TdbSceneReader
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics, referenceTaskElements, referenceCacheFiles);
         if (scheduleTasks.Count > 0)
-            AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements, diagnostics);
+            AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements,
+                options.GenerateGeometry && reinforcementCatalog is null, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
         var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, sceneObjects, diagnostics);
         diagnostics.AddRange(scene.Validate());
