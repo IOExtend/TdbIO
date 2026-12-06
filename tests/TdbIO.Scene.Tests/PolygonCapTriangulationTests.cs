@@ -1,10 +1,50 @@
 using Clipper2Lib;
+using IOScene;
 using Xunit;
 
 namespace TdbIO.Scene.Tests;
 
 public sealed class PolygonCapTriangulationTests
 {
+    [Fact]
+    public void ReferenceFaceKeepsTwoOpeningsAndUsesOnlySourceVertices()
+    {
+        Vector3d[] vertices =
+        [
+            new(0, 0, 0), new(9, 0, 0), new(10, 1, 0), new(10, 6, 0), new(0, 6, 0),
+            new(1, 1, 0), new(4, 1, 0), new(4, 5, 0), new(1, 5, 0),
+            new(6, 1, 0), new(8, 1, 0), new(9, 2, 0), new(9, 5, 0), new(6, 5, 0),
+        ];
+        (IEnumerable<int> Indices, int? Parent)[] rings =
+        [
+            ([0, 1, 2, 3, 4], null),
+            ([5, 6, 7, 8], 0),
+            ([9, 10, 11, 12, 13], 0),
+        ];
+
+        var triangles = TrimBimMeshTriangulation.TriangulateMesh(vertices, null, rings, out int faces, out int skipped);
+
+        Assert.Equal(1, faces);
+        Assert.Equal(0, skipped);
+        Assert.Equal(Enumerable.Range(0, vertices.Length), triangles.Distinct().Order());
+
+        double area = 0;
+        foreach (var triangle in triangles.Chunk(3))
+        {
+            var a = vertices[triangle[0]];
+            var b = vertices[triangle[1]];
+            var c = vertices[triangle[2]];
+            double twiceArea = Vector3d.Cross(b - a, c - a).Z;
+            Assert.True(twiceArea > 0);
+            var center = (a + b + c) / 3;
+            Assert.False(center.X is > 1 and < 4 && center.Y is > 1 and < 5);
+            Assert.False(center.X is > 6 and < 9 && center.Y is > 1 and < 5 && center.X - center.Y < 7);
+            area += twiceArea / 2;
+        }
+        Assert.Equal(36, area);
+    }
+
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
