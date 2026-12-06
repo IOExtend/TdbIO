@@ -105,18 +105,20 @@ public enum LegacyReferencePortRelationKind
     PortConnection,
 }
 
-/// <summary>The saved object metadata, property sets and calculated geometry from a legacy reference attribute table.</summary>
+/// <summary>The saved object metadata, property sets and geometry attributes from a legacy reference attribute table.</summary>
 public sealed class LegacyReferenceAttributesDocument : TdbDocument
 {
     internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels,
         IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets,
-        IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> calculatedGeometryValues)
+        IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> calculatedGeometryValues,
+        IReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion> circularHollowExtrusions)
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
         MaterialNames = materialNames;
         PropertySets = propertySets;
         CalculatedGeometryValues = calculatedGeometryValues;
+        CircularHollowExtrusions = circularHollowExtrusions;
     }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
@@ -130,6 +132,9 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Geometry measurements written by the importer, keyed by foreign object.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> CalculatedGeometryValues { get; }
+
+    /// <summary>Recognized circular hollow extrusions, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion> CircularHollowExtrusions { get; }
 
     /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
     public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
@@ -157,6 +162,16 @@ public sealed record LegacyReferencePropertySet(uint Id, uint ObjectId, string N
 /// <param name="CenterOfGravity">The stored center in cache coordinates, in millimetres.</param>
 /// <param name="IsSolid">The importer's saved solid classification.</param>
 public readonly record struct LegacyReferenceGeometryValues(double Volume, double Area, ModelVector3D CenterOfGravity, bool IsSolid);
+
+/// <summary>The stored placement and section of a circular hollow extrusion in an older reference cache.</summary>
+/// <param name="Origin">Center of the starting profile in cache coordinates, in millimetres.</param>
+/// <param name="AxisX">The stored local X direction of the profile.</param>
+/// <param name="Displacement">The vector from the start to the end of the extrusion, in millimetres.</param>
+/// <param name="Radius">The outer profile radius in millimetres.</param>
+/// <param name="WallThickness">The profile wall thickness in millimetres.</param>
+/// <param name="ProfileName">The saved profile name, when present.</param>
+public readonly record struct LegacyReferenceCircularHollowExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
+    ModelVector3D Displacement, double Radius, double WallThickness, string? ProfileName = null);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>
