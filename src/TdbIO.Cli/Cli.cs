@@ -24,7 +24,7 @@ internal static class Cli
                tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-                      [--shape-catalog <model-folder>] [--rebar-catalog <file>]
+                      [--shape-catalog <folder>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                       [--transparent-parts] [--model-views] [--grid-axes]
                tdbio --help | -h | --version
@@ -58,7 +58,7 @@ internal static class Cli
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
-          --shape-catalog <model-folder>  Use Shapes and ShapeGeometries to draw items in scene JSON or HTML.
+          --shape-catalog <folder>  Search Shapes and ShapeGeometries for scene JSON or HTML. Repeat for ordered folders.
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
           --rebar-model-options <file>    Use the model's options_model.db for supported plane-cut bars.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
@@ -85,7 +85,7 @@ internal static class Cli
         bool Html,
         Encoding? Encoding,
         string? ProfileCatalogPath,
-        string? ShapeCatalogPath,
+        string[] ShapeCatalogPaths,
         string? ReinforcementCatalogPath,
         string? ReinforcementModelOptionsPath,
         bool PoolSaveStamps,
@@ -178,7 +178,7 @@ internal static class Cli
         string? outputPath = null;
         string? encodingName = null;
         string? profileCatalogPath = null;
-        string? shapeCatalogPath = null;
+        var shapeCatalogPaths = new List<string>();
         string? reinforcementCatalogPath = null;
         string? reinforcementModelOptionsPath = null;
         string? referenceVisibilityPath = null;
@@ -268,10 +268,9 @@ internal static class Cli
             }
             else if (arg == "--shape-catalog" && name == "export")
             {
-                if (shapeCatalogPath != null) throw new UsageException("Option '--shape-catalog' is repeated.");
                 if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
-                    throw new UsageException("Option '--shape-catalog' needs a model folder.");
-                shapeCatalogPath = args[++i];
+                    throw new UsageException("Option '--shape-catalog' needs a folder.");
+                shapeCatalogPaths.Add(args[++i]);
             }
             else if (arg == "--rebar-catalog" && name == "export")
             {
@@ -338,7 +337,7 @@ internal static class Cli
             throw new UsageException("Option '--profile-catalog' applies to scene JSON and HTML exports.");
         if (profileCatalogPath != null && outputPath != null && AreSameFile(profileCatalogPath, outputPath))
             throw new UsageException("The output file path must not be the same as the profile catalog.");
-        if (shapeCatalogPath != null && !sceneJson && !html)
+        if (shapeCatalogPaths.Count > 0 && !sceneJson && !html)
             throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
 
         if (reinforcementCatalogPath != null && !sceneJson && !html)
@@ -362,7 +361,7 @@ internal static class Cli
             throw new UsageException("The output file path must not be the same as the reference visibility file.");
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
-            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPath,
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPaths.ToArray(),
             reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
             modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath);
     }
@@ -735,7 +734,7 @@ internal static class Cli
     {
         if (!cmd.SceneJson && !cmd.Html)
             throw new WrongKindException("TrimBIM export supports scene JSON and HTML.");
-        if (cmd.ProfileCatalogPath != null || cmd.ShapeCatalogPath != null || cmd.ReinforcementCatalogPath != null ||
+        if (cmd.ProfileCatalogPath != null || cmd.ShapeCatalogPaths.Length > 0 || cmd.ReinforcementCatalogPath != null ||
             cmd.ReinforcementModelOptionsPath != null)
             throw new UsageException("Model catalogs and reinforcement options apply to model databases (.db1).");
         RequireSceneOutputPath(cmd);
@@ -784,7 +783,7 @@ internal static class Cli
                     System.Text.Json.JsonSerializer.Serialize(fs, scene, options);
                 }
                 else SceneJson.Save(scene, tmp);
-            }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPath, cmd.ReinforcementCatalogPath,
+            }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPaths, cmd.ReinforcementCatalogPath,
                 cmd.ReinforcementModelOptionsPath, referenceInputs, viewAttributeInputs);
         }
         else if (cmd.Indent)
@@ -816,8 +815,10 @@ internal static class Cli
         if (cmd.ProfileCatalogPath is { } path)
             options.ProfileCatalog = TdbFile.Open(path) as ProfileCatalogDocument
                 ?? throw new WrongKindException("Option '--profile-catalog' needs a supported profile catalog.");
-        if (cmd.ShapeCatalogPath is { } modelFolder)
-            options.ShapeCatalog = ShapeCatalog.Open(modelFolder);
+        if (cmd.ShapeCatalogPaths.Length == 1)
+            options.ShapeCatalog = ShapeCatalog.Open(cmd.ShapeCatalogPaths[0]);
+        else if (cmd.ShapeCatalogPaths.Length > 1)
+            options.ShapeCatalog = ShapeCatalog.OpenSearchPath(cmd.ShapeCatalogPaths);
         if (cmd.ReinforcementCatalogPath is { } rebarCatalog)
             options.ReinforcementCatalog = ReinforcementCatalog.Read(rebarCatalog);
         if (cmd.ReinforcementModelOptionsPath is { } rebarOptions)
@@ -998,7 +999,7 @@ internal static class Cli
     private static string Noun(int count, string singular, string plural) => count == 1 ? singular : plural;
 
     private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
-        string? catalogPath = null, string? shapeCatalogPath = null, string? reinforcementCatalogPath = null,
+        string? catalogPath = null, IReadOnlyList<string>? shapeCatalogPaths = null, string? reinforcementCatalogPath = null,
         string? reinforcementModelOptionsPath = null, IReadOnlyList<string>? referenceInputs = null,
         IReadOnlyList<string>? viewAttributeInputs = null)
     {
@@ -1051,13 +1052,22 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as a reference cache or visibility file.");
             if (viewAttributeInputs?.Any(path => AreSameFile(path, outputPath)) == true)
                 throw new UsageException("The output file path must not be the same as a model view attribute file.");
-            if (shapeCatalogPath is { } root && File.Exists(outputPath) &&
-                (OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")))
+            if (File.Exists(outputPath) && shapeCatalogPaths?.Any(root =>
+                OverwritesShapeFile(root, "Shapes") || OverwritesShapeFile(root, "ShapeGeometries")) == true)
                 throw new UsageException("The output file path must not be the same as a shape catalog file.");
         }
 
-        bool OverwritesShapeFile(string root, string folder) =>
-            Directory.EnumerateFiles(Path.Combine(root, folder)).Any(path => AreSameFile(path, outputPath));
+        bool OverwritesShapeFile(string root, string folder)
+        {
+            try
+            {
+                return Directory.EnumerateFiles(Path.Combine(root, folder)).Any(file => AreSameFile(file, outputPath));
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return false;
+            }
+        }
     }
 
     internal static string ResolveCanonicalPath(string path)

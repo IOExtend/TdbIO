@@ -15,7 +15,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio history <file> [--json]
        tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-              [--shape-catalog <model-folder>] [--rebar-catalog <file>]
+              [--shape-catalog <folder>] [--rebar-catalog <file>]
               [--rebar-model-options <file>] [--transparent-parts] [--model-views] [--grid-axes]
        tdbio --help | -h | --version
 ```
@@ -44,14 +44,14 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, active base points and reference models with their saved source paths and revisions when available. |
-| `--shape-catalog <model-folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from the `Shapes` and `ShapeGeometries` directories in the supplied folder. |
+| `--shape-catalog <folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from `Shapes` and `ShapeGeometries`. Repeat the option to search folders in priority order, starting with the model folder. |
 | `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity unless the saved representation hides them. Other objects retain their own opacity. |
 | `--grid-axes` | DB1 scene JSON and HTML export | Includes labeled straight grid axes at their saved base elevations. |
 | `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and restores saved part, bolt passage, weld and reinforcement visibility. Objects with a decoded connection or macro component in their parent chain use the component switches. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 
-An option given twice is a usage error.
+Options other than `--shape-catalog` can be given once.
 
 Use `--encoding cp1252` for a model saved with a Western European code page when detection reports `cp1251`.
 A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a

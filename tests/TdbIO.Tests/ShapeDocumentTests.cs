@@ -144,6 +144,78 @@ public sealed class ShapeDocumentTests
     }
 
     [Fact]
+    public void ResolvesTheFirstDefinitionAndGeometryIndependentlyAcrossFolders()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var model = root.CreateSubdirectory("model");
+            var firm = root.CreateSubdirectory("firm");
+            var system = root.CreateSubdirectory("system");
+            WritePlacementCatalog(model);
+            WritePlacementCatalog(firm);
+            WritePlacementCatalog(system);
+            string shapeFile = Path.Combine(model.FullName, "Shapes", "definition.xml");
+            string definition = File.ReadAllText(shapeFile);
+            File.WriteAllText(Path.Combine(firm.FullName, "Shapes", "definition.xml"),
+                definition.Replace("e2a016f7-c480-4c34-8db9-c89d8f9b2164", "5cb98465-e075-4cba-b435-fd06fa60a43a"));
+
+            // Only the firm and system folders have a file for the model's chosen geometry GUID.
+            model.CreateSubdirectory("ShapeGeometries").Delete(recursive: true);
+            string firmMesh = Path.Combine(firm.FullName, "ShapeGeometries", "e2a016f7-c480-4c34-8db9-c89d8f9b2164.xml");
+            File.WriteAllText(firmMesh, Geometry.Replace("<X>2.5</X>", "<X>4.25</X>"));
+
+            var shapeId = new Guid("d682c4b0-9364-47e7-8003-d65430ab4bfe");
+            var catalog = ShapeCatalog.OpenSearchPath([model.FullName, firm.FullName, system.FullName]);
+            Assert.True(catalog.TryGetGeometry(shapeId, out var mesh));
+            Assert.Equal(new ModelVector3D(4.25, 0, 0), mesh.Points[1]);
+
+            var fromSystem = ShapeCatalog.OpenSearchPath([model.FullName, system.FullName, firm.FullName]);
+            Assert.True(fromSystem.TryGetGeometry(shapeId, out var systemMesh));
+            Assert.Equal(new ModelVector3D(2.5, 0, 3), systemMesh.Points[1]);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAmbiguousFirstEntryDoesNotSelectADifferentCatalog(bool duplicateDefinition)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var first = root.CreateSubdirectory("first");
+            var second = root.CreateSubdirectory("second");
+            WritePlacementCatalog(first);
+            WritePlacementCatalog(second);
+            if (duplicateDefinition)
+            {
+                string folder = Path.Combine(first.FullName, "Shapes");
+                string definition = File.ReadAllText(Path.Combine(folder, "definition.xml"));
+                File.WriteAllText(Path.Combine(folder, "conflict.xml"),
+                    definition.Replace("e2a016f7-c480-4c34-8db9-c89d8f9b2164", "5cb98465-e075-4cba-b435-fd06fa60a43a"));
+            }
+            else
+            {
+                string folder = Path.Combine(first.FullName, "ShapeGeometries");
+                File.WriteAllBytes(Path.Combine(folder, "e2a016f7-c480-4c34-8db9-c89d8f9b2164.tez"), Gzip(Ascii(Geometry)));
+            }
+
+            var shapeId = new Guid("d682c4b0-9364-47e7-8003-d65430ab4bfe");
+            Assert.False(ShapeCatalog.OpenSearchPath([first.FullName, second.FullName]).TryGetGeometry(shapeId, out _));
+            Assert.True(ShapeCatalog.OpenSearchPath([second.FullName, first.FullName]).TryGetGeometry(shapeId, out _));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void ShapeDetectionRequiresTheWholeRootName()
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<PolymeshTable />"));
