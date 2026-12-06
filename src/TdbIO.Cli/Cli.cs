@@ -527,6 +527,10 @@ internal static class Cli
             case LegacyReferenceInstancesDocument instances:
                 Add("instances", instances.Instances.Count);
                 break;
+            case LegacyReferenceObjectsDocument objects:
+                Add("objects", objects.Objects.Count);
+                Add("ifcGlobalIds", objects.Objects.Count(item => item.IfcGlobalId is not null));
+                break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);
                 Add("curveSets", definitions.CurveSets.Count);

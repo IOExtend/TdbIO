@@ -30,6 +30,44 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsOnlyTaggedIfcGlobalIdsAfterTheGeometryKeys()
+    {
+        const string ifcId = "3Aa_$00000000000000001";
+        byte[] anotherKind = LegacyReferenceObjectRecord(8, ifcId);
+        anotherKind[8 + 64 + 4] = 1;
+        using var file = new MemoryStream(Gzip(Concat(LegacyReferenceObjectRecord(25, ifcId, 18, 32), anotherKind)));
+        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(file, "objects.tsfodat"));
+        Assert.Equal(TdbFileKind.LegacyReferenceObjects, TdbFile.DetectKind(file, "FOREIGNOBJECTS.TSFODAT"));
+        var objects = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+        Assert.Equal(new[] { new LegacyReferenceObject(25, ifcId), new LegacyReferenceObject(8, null) }, objects.Objects);
+    }
+
+    [Theory]
+    [InlineData(68, 255, "geometry key count")]
+    [InlineData(84, '4', "IFC GlobalId")]
+    [InlineData(85, '?', "IFC GlobalId")]
+    [InlineData(106, 'A', "IFC GlobalId")]
+    public void RejectsInvalidForeignObjectFields(int offset, int value, string expected)
+    {
+        byte[] bytes = LegacyReferenceObjectRecord(25, "0000000000000000000001");
+        bytes[offset] = (byte)value;
+        using var file = new MemoryStream(Gzip(bytes));
+        Assert.Contains(expected, Assert.Throws<InvalidDataException>(() => TdbFile.Open(file, "foreignobjects.tsfodat")).Message);
+    }
+
+    [Fact]
+    public void RejectsATruncatedIfcIdentityAndDuplicateForeignObjectKeys()
+    {
+        byte[] record = LegacyReferenceObjectRecord(25, "0000000000000000000001");
+        using var truncated = new MemoryStream(Gzip(LegacyReferenceRecord(25, record[8..^1])));
+        using var duplicate = new MemoryStream(Gzip(Concat(record, record)));
+        Assert.Contains("Reference cache IFC identity", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(truncated, "foreignobjects.tsfodat")).Message);
+        Assert.Contains("Duplicate reference cache object ID", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(duplicate, "foreignobjects.tsfodat")).Message);
+    }
+
+    [Fact]
     public void ReadsMeshContoursImagesAndOptionalVertexFields()
     {
         byte[] image = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

@@ -33,15 +33,17 @@ public static partial class TdbSceneReader
         source.Elements.Add(new SceneElement { Id = 1, ModelId = 1, Kind = SceneNodeKind.Model, Name = name });
         var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat").Instances;
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
+        var identities = ReadObjectIdentities();
         var layerProperties = new Dictionary<uint, int>();
         var objectIds = new Dictionary<uint, long>();
         foreach (var group in instances.GroupBy(instance => instance.ObjectId))
         {
             string id = group.Key.ToString(CultureInfo.InvariantCulture);
+            identities.TryGetValue(group.Key, out string? ifcGlobalId);
             var element = new SceneElement
             {
-                Id = source.Elements.Count + 1, ModelId = 1, ParentId = 1, SourceId = id,
-                Kind = SceneNodeKind.Element, Name = $"Object {id}",
+                Id = source.Elements.Count + 1, ModelId = 1, ParentId = 1, SourceId = ifcGlobalId ?? id,
+                IfcGuid = ifcGlobalId, Kind = SceneNodeKind.Element, Name = $"Object {id}",
             };
             foreach (uint layerId in group.Select(instance => instance.LayerId).Distinct())
             {
@@ -155,6 +157,25 @@ public static partial class TdbSceneReader
             string path = Path.Combine(directory, fileName);
             cacheFiles.Add(path);
             return TdbFile.Open(path) as T ?? throw new InvalidDataException($"Invalid older cache file '{fileName}'.");
+        }
+
+        Dictionary<uint, string?> ReadObjectIdentities()
+        {
+            try
+            {
+                return Open<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat").Objects
+                    .ToDictionary(item => item.Id, item => item.IfcGlobalId);
+            }
+            catch (FileNotFoundException)
+            {
+                return [];
+            }
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-identity",
+                    $"The older cache object identities could not be read. {error.Message}"));
+                return [];
+            }
         }
 
         Dictionary<uint, LegacyReferenceTexture> ReadTextureTable()

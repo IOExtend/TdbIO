@@ -30,6 +30,21 @@ public sealed class LegacyReferenceInstancesDocument : TdbDocument
     public IReadOnlyList<LegacyReferenceInstance> Instances { get; }
 }
 
+/// <summary>The saved foreign objects of an older reference cache, in file order.</summary>
+public sealed class LegacyReferenceObjectsDocument : TdbDocument
+{
+    internal LegacyReferenceObjectsDocument(IReadOnlyList<LegacyReferenceObject> objects)
+        : base(TdbFileKind.LegacyReferenceObjects, []) => Objects = objects;
+
+    /// <summary>The object records, identified by their saved keys.</summary>
+    public IReadOnlyList<LegacyReferenceObject> Objects { get; }
+}
+
+/// <summary>A saved foreign object in an older reference cache.</summary>
+/// <param name="Id">The key referenced by geometry instances from the same cache.</param>
+/// <param name="IfcGlobalId">The saved IFC GlobalId when present in a known identity record, otherwise null.</param>
+public readonly record struct LegacyReferenceObject(uint Id, string? IfcGlobalId);
+
 /// <summary>A named layer in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>
 /// <param name="Name">The saved layer name.</param>

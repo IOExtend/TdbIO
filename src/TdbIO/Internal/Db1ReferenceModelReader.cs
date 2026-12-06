@@ -98,13 +98,10 @@ internal static class Db1ReferenceModelReader
         var body = row.Body.Span;
         if (Bytes.I32(body, 12) != 2) return null;
 
-        var encoded = body.Slice(20, 22);
+        var encoded = body.Slice(20, IfcGuid.EncodedLength);
         long offset = row.Offset + 21;
-        if (encoded[0] is < (byte)'0' or > (byte)'3' || Bytes.U16(body, 42) != 0)
+        if (!IfcGuid.IsCanonical(encoded) || Bytes.U16(body, 42) != 0)
             throw FormatError.At("Invalid reference object IFC GlobalId", offset);
-        foreach (byte digit in encoded)
-            if (!char.IsAsciiLetterOrDigit((char)digit) && digit is not ((byte)'_' or (byte)'$'))
-                throw FormatError.At("Invalid reference object IFC GlobalId", offset);
 
         return Encoding.ASCII.GetString(encoded);
     }

@@ -87,4 +87,7 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed image table named <c>textures.tsfodat</c>.</summary>
     LegacyReferenceTextures,
+
+    /// <summary>A gzip-compressed reference object table named <c>foreignobjects.tsfodat</c>.</summary>
+    LegacyReferenceObjects,
 }
