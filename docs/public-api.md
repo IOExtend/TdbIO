@@ -901,7 +901,11 @@ returns definition vertex indices in triangle order and their surface area in
 square metres. It requires matching drawable identities and placed vertices,
 and agreement across all instances. Near the rebased origin it also accepts
 rounding at the scale of the saved axis span if the saved edge buffers match
-the complete source contour edge set. When contour triangulation omits faces
+the complete source contour edge set. When ZKit stores fewer positions than
+a textured definition, the lookup follows the definition's face order and
+uses the corner indices of each face to preserve UV seams. Each triangle must
+have the face winding and together the triangles must reproduce the directed
+boundary, including hole edges. When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.
 `UnsupportedDrawableCount` counts

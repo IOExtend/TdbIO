@@ -186,6 +186,47 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData("matching", true)]
+    [InlineData("missing face", false)]
+    [InlineData("face order reversed", false)]
+    [InlineData("triangle winding reversed", false)]
+    public void ResolvesWeldedZKitVerticesToTheOriginalUvSeam(string savedGeometry, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat", LegacyReferenceTexturedSeamRecord(18));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        ushort[] indices = savedGeometry switch
+        {
+            "missing face" => [0, 1, 2],
+            "face order reversed" => [1, 3, 2, 0, 1, 2],
+            "triangle winding reversed" => [0, 2, 1, 1, 3, 2],
+            _ => [0, 1, 2, 1, 3, 2],
+        };
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitTexturedSeamRecord(1, indices));
+        var definition = Assert.Single(definitions.Meshes);
+        var topology = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(definition);
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(topology);
+            Assert.Equal(new[] { 0, 1, 2, 3, 5, 4 }, triangles.Item1);
+            Assert.Equal(1, triangles.Item2);
+            Assert.Equal(definition.Vertices[1], definition.Vertices[3]);
+            Assert.NotEqual(definition.TextureCoordinates![1], definition.TextureCoordinates[3]);
+        }
+        else
+        {
+            Assert.Null(topology);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData(0.00000002f, "same", true)]
     [InlineData(0.00000002f, "missing", false)]
     [InlineData(0.00000002f, "different", false)]

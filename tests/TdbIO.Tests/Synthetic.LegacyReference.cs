@@ -77,6 +77,26 @@ internal static partial class Synthetic
             U16Values(indices), U16Values(definitionEdges ?? []), new byte[12]));
     }
 
+    internal static byte[] LegacyReferenceTexturedSeamRecord(uint id)
+    {
+        byte[] body = Concat(Le32(6), Le32(0),
+            LegacyDoubles(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0),
+            Le32(2), Le32(0),
+            Le32(3), Le32(0), Le32(0), Le32(1), Le32(2),
+            Le32(3), Le32(0), Le32(3), Le32(5), Le32(4),
+            Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, .5f, 0, 0, .5f, 1, 0, .5f, .5f, 1, .5f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitTexturedSeamRecord(uint id, ushort[] indices) =>
+        LegacyReferenceRecord(id, Concat(
+            Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(4), Le32(1), Le32(4), Le32(indices.Length), Le32(0), Le32(0), Le32(0),
+            Floats(0, 0, 0, 0, 1, 0, -1, 0, 0, -1, 1, 0),
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3), U16Values(indices),
+            new byte[12]));
+
     internal static byte[] LegacyReferenceZKitPathRecord(uint id)
         => LegacyReferenceRecord(id, Concat(Le32(3), Le32(1), Le32(2),
             Le32(1), LegacyDoubles(1, 0, 0, 4, 0, 0),

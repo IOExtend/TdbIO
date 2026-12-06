@@ -1,7 +1,7 @@
 namespace TdbIO;
 
 /// <summary>Matches placed ZKit triangles to the original vertices of legacy reference definitions.</summary>
-public sealed class LegacyReferenceZKitTriangleLookup
+public sealed partial class LegacyReferenceZKitTriangleLookup
 {
     private readonly ILookup<uint, (LegacyReferenceInstance Instance, uint DrawableId)> instancesByDefinition;
     private readonly Dictionary<uint, LegacyReferenceDrawableLink> linksById;
@@ -29,24 +29,32 @@ public sealed class LegacyReferenceZKitTriangleLookup
         {
             if (!linksById.TryGetValue(drawableId, out var link) || link.ObjectId != instance.ObjectId ||
                 link.LayerId != instance.LayerId || link.MaterialId != instance.MaterialId ||
-                !meshesById.TryGetValue(drawableId, out var saved) || !MatchesDefinition(instance, definition, saved))
+                !meshesById.TryGetValue(drawableId, out var saved))
                 return null;
 
-            var indices = saved.TriangleCornerIndices;
-            var candidate = new List<int>(indices.Count);
+            bool direct = MatchesDefinition(instance, definition, saved);
+            if (!direct && (definition.TextureCoordinates?.Count != vertices.Count || definition.Polygons is null ||
+                saved.Vertices.Count >= vertices.Count))
+                return null;
+
+            var indices = saved.TriangleCornerIndices.Select(index => (int)saved.Corners[index].VertexIndex).ToList();
+            var candidate = direct ? indices : ResolveTexturedTriangles(instance, definition, saved, indices);
+            if (candidate is null) return null;
+
             double area = 0;
-            for (int index = 0; index < indices.Count; index += 3)
+            int end = 0;
+            for (int index = 0; index < candidate.Count; index += 3)
             {
-                int a = saved.Corners[indices[index]].VertexIndex;
-                int b = saved.Corners[indices[index + 1]].VertexIndex;
-                int c = saved.Corners[indices[index + 2]].VertexIndex;
-                double triangleArea = TriangleArea(vertices[a], vertices[b], vertices[c]);
+                int a = candidate[index], b = candidate[index + 1], c = candidate[index + 2];
+                var normal = TriangleNormal(vertices[a], vertices[b], vertices[c]);
+                double triangleArea = Math.Sqrt(normal.Dot(normal)) / 2;
                 if (triangleArea == 0) continue;
                 area += triangleArea;
-                candidate.Add(a);
-                candidate.Add(b);
-                candidate.Add(c);
+                candidate[end++] = a;
+                candidate[end++] = b;
+                candidate[end++] = c;
             }
+            candidate.RemoveRange(end, candidate.Count - end);
 
             if (!double.IsFinite(area) || area <= 0 || (resolved != null && !resolved.SequenceEqual(candidate)))
                 return null;
@@ -115,28 +123,33 @@ public sealed class LegacyReferenceZKitTriangleLookup
     {
         for (int index = 0; index < vertices.Count; index++)
         {
-            var point = vertices[index];
+            var point = PlaceOffset(instance, vertices[index], saved.Origin);
             var actual = saved.Vertices[index];
-            if (!Matches(Placed(instance.AxisX.X, instance.AxisY.X, instance.AxisZ.X, instance.Origin.X) - saved.Origin.X, actual.X, spanRoundingAllowance.X) ||
-                !Matches(Placed(instance.AxisX.Y, instance.AxisY.Y, instance.AxisZ.Y, instance.Origin.Y) - saved.Origin.Y, actual.Y, spanRoundingAllowance.Y) ||
-                !Matches(Placed(instance.AxisX.Z, instance.AxisY.Z, instance.AxisZ.Z, instance.Origin.Z) - saved.Origin.Z, actual.Z, spanRoundingAllowance.Z))
+            if (!MatchesCoordinate(point.X, actual.X, spanRoundingAllowance.X) ||
+                !MatchesCoordinate(point.Y, actual.Y, spanRoundingAllowance.Y) ||
+                !MatchesCoordinate(point.Z, actual.Z, spanRoundingAllowance.Z))
                 return false;
-
-            double Placed(double x, double y, double z, double origin) =>
-                x * point.X + y * point.Y + z * point.Z + origin;
         }
-        return true;
 
-        // ZKit stores float offsets after placement. Allow single-precision rounding and 10 nm near zero.
-        static bool Matches(double expected, double stored, double spanRoundingAllowance) =>
-            Math.Abs(expected - stored) <= 1e-8 + Math.Max(Math.Abs(stored) * Math.ScaleB(1d, -22), spanRoundingAllowance);
+        return true;
     }
 
-    private static double TriangleArea(ModelVector3D a, ModelVector3D b, ModelVector3D c)
+    private static ModelVector3D PlaceOffset(LegacyReferenceInstance instance, ModelVector3D point, ModelVector3D origin) =>
+        new(Placed(instance.AxisX.X, instance.AxisY.X, instance.AxisZ.X, instance.Origin.X, point) - origin.X,
+            Placed(instance.AxisX.Y, instance.AxisY.Y, instance.AxisZ.Y, instance.Origin.Y, point) - origin.Y,
+            Placed(instance.AxisX.Z, instance.AxisY.Z, instance.AxisZ.Z, instance.Origin.Z, point) - origin.Z);
+
+    private static double Placed(double x, double y, double z, double origin, ModelVector3D point) =>
+        x * point.X + y * point.Y + z * point.Z + origin;
+
+    // ZKit stores float offsets after placement. Allow single-precision rounding and 10 nm near zero.
+    private static bool MatchesCoordinate(double expected, double stored, double spanRoundingAllowance = 0) =>
+        Math.Abs(expected - stored) <= 1e-8 + Math.Max(Math.Abs(stored) * Math.ScaleB(1d, -22), spanRoundingAllowance);
+
+    private static ModelVector3D TriangleNormal(ModelVector3D a, ModelVector3D b, ModelVector3D c)
     {
         var ab = new ModelVector3D(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
         var ac = new ModelVector3D(c.X - a.X, c.Y - a.Y, c.Z - a.Z);
-        var cross = ab.Cross(ac);
-        return Math.Sqrt(cross.Dot(cross)) / 2;
+        return ab.Cross(ac);
     }
 }
