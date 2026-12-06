@@ -263,6 +263,48 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(2, result.Document.Elements.Count(element => element.IfcGuid == "0000000000000000000025"));
     }
 
+    [Fact]
+    public void UsesSavedObjectLabelsAndGroupNamesInBothPlacementsOfAnOlderCache()
+    {
+        const string ifcId = "0000000000000000000025";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, ifcId),
+            Synthetic.LegacyReferenceObjectRecord(29, "0000000000000000000029"));
+        WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRelationRecord(1, 6, 29, 25));
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceLabelRecord(1, 25, "Стойка", "Входной узел", "Column type"),
+            Synthetic.LegacyReferenceNameRecord(2, 29, "Контур 🟦"));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var parts = scene.Elements.Where(element => element.IfcGuid == ifcId).ToArray();
+        Assert.Equal(2, parts.Length);
+        Assert.All(parts, element =>
+        {
+            Assert.Equal("Стойка", element.Name);
+            var properties = scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
+                .SelectMany(set => set.Properties);
+            Assert.Equal("Входной узел", Assert.Single(properties, item => item.Name == "Description").Value.Text);
+            Assert.Equal("Column type", Assert.Single(properties, item => item.Name == "Object type").Value.Text);
+            Assert.Equal("Контур 🟦", Assert.Single(properties, item => item.Name == "Group").Value.Text);
+        });
+        Assert.Equal(2, scene.Elements.Count(element => element.Kind == SceneNodeKind.Group && element.Name == "Контур 🟦"));
+        Assert.Equal(2, scene.Elements.Count(element => element.Name == "Object 26"));
+    }
+
+    [Fact]
+    public void KeepsOlderReferenceGeometryWhenTheLabelTableIsMalformed()
+    {
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceRecord(1,
+            Synthetic.Concat(Synthetic.Le32(25), Synthetic.Le32(31), Synthetic.Le32(1000))));
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        Assert.Contains("The older cache object labels could not be read.", Assert.Single(result.Diagnostics).Message);
+        Assert.Equal(4, result.Document.Instances.Count);
+        Assert.Equal(2, result.Document.Elements.Count(element => element.Name == "Object 25"));
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)
@@ -389,6 +431,9 @@ public sealed class TdbSceneReferenceTests : IDisposable
 
     private static void WriteLegacyHierarchy(string cache, params byte[][] relations) =>
         File.WriteAllBytes(Path.Combine(cache, "hierarchy.tsfodat"), Synthetic.Gzip(Synthetic.Concat(relations)));
+
+    private static void WriteLegacyAttributes(string cache, params byte[][] attributes) =>
+        File.WriteAllBytes(Path.Combine(cache, "attributes.tsfodat"), Synthetic.Gzip(Synthetic.Concat(attributes)));
 
     private string CreateLegacyCache(params byte[][] objects)
     {

@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Show saved object names, descriptions and object type text from older reference caches.
 - Restore the saved object hierarchy and group memberships when exporting references from older caches.
 - Read saved IFC GlobalIds from older reference caches and link each insertion to its own Tekla object identities.
 - Read saved double-precision curve sets from older reference caches and export their curve-only lines, points and arcs.

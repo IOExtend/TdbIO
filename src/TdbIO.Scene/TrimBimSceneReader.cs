@@ -80,19 +80,7 @@ public static partial class TrimBimSceneReader
                 Name = label.Name ?? globalId ?? string.Create(CultureInfo.InvariantCulture, $"Object {index + 1}"),
                 Category = label.TypeName ?? string.Empty,
             };
-            if (label.Description is { } description)
-            {
-                var properties = new ScenePropertySet
-                {
-                    Id = scene.PropertySets.Count + 1, Name = "TrimBIM", Key = "trimbim:object",
-                    Properties = [new SceneProperty
-                    {
-                        Name = "Description", Key = "trimbim:object:description", Value = SceneValue.FromText(description),
-                    }],
-                };
-                scene.PropertySets.Add(properties);
-                element.PropertySetIds.Add(properties.Id);
-            }
+            AddObjectMetadata(scene, element, label.Description);
             scene.Elements.Add(element);
         }
         AddLevels(scene, placements, parents, spatialParents, metresPerUnit);

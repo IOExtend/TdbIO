@@ -13,7 +13,7 @@ internal static partial class LegacyReferenceCacheReader
     private const int ObjectFixedSize = ObjectGeometryKeyCountOffset + sizeof(uint);
     private const int IfcIdentitySize = 96;
     private const int IdentityTagSize = 3 * sizeof(uint);
-    private static readonly Encoding LayerEncoding = new UnicodeEncoding(false, false, true);
+    private static readonly Encoding Utf16Encoding = new UnicodeEncoding(false, false, true);
 
     public static TdbFileKind KindFromName(string? fileName)
     {
@@ -25,6 +25,7 @@ internal static partial class LegacyReferenceCacheReader
         if (string.Equals(name, "textures.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceTextures;
         if (string.Equals(name, "foreignobjects.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceObjects;
         if (string.Equals(name, "hierarchy.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceHierarchy;
+        if (string.Equals(name, "attributes.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceAttributes;
         return TdbFileKind.Unknown;
     }
 
@@ -44,6 +45,7 @@ internal static partial class LegacyReferenceCacheReader
             TdbFileKind.LegacyReferenceObjects => head.Length >= RecordHeaderSize + ObjectFixedSize
                 && ObjectFixedSize + sizeof(uint) * (long)Bytes.U32(head, RecordHeaderSize + ObjectGeometryKeyCountOffset) <= size,
             TdbFileKind.LegacyReferenceHierarchy => size == RelationSize,
+            TdbFileKind.LegacyReferenceAttributes => size >= AttributeHeaderSize,
             _ => false,
         };
     }
@@ -57,7 +59,7 @@ internal static partial class LegacyReferenceCacheReader
             if (size < LayerFixedSize || size != LayerFixedSize + 2L * Bytes.U32(data, body))
                 throw FormatError.At("Invalid reference cache layer name length", body);
             if (!ids.Add(id)) throw FormatError.At("Duplicate reference cache layer ID", body - RecordHeaderSize);
-            string name = Bytes.LengthDelimitedText(data, body + 4, size - LayerFixedSize, LayerEncoding);
+            string name = Bytes.LengthDelimitedText(data, body + 4, size - LayerFixedSize, Utf16Encoding);
             layers.Add(new LegacyReferenceLayer(id, name, Bytes.U32(data, body + size - 4)));
         }
         return new LegacyReferenceLayersDocument(layers.AsReadOnly());
