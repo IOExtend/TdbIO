@@ -212,8 +212,8 @@ The documentation site with the API reference is at <https://ioextend.github.io/
 
 ## Supported files
 
-The kind is always found from the content. Only reports, which have no signature, are also recognised by the `.xsr`
-file name.
+File detection checks the content. Reports use the `.xsr` extension, and rectangular grid presets require the
+`.grd` extension and matching property fields.
 
 | Files | Kind | Read | Given raw, not decoded |
 | --- | --- | --- | --- |
@@ -227,6 +227,7 @@ file name.
 | `.nc1` (DSTV NC) | `Nc1` | Header fields, geometry, manufacturing data, information entries and comments | Original lines for all blocks, including unrecognized codes |
 | `.tpl`, `.rpt` | `Template` | Block tree, properties, strings, numbers, identifiers, tuples | Expressions inside strings are not evaluated |
 | `.xsr` | `Report` | Lines and page starts | Columns are not parsed |
+| `.grd` | `RectangularGridPreset` | Coordinate expressions, labels, origin, extensions and magnetism settings | Other saved value tokens, including style values |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
 | Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, views, ordered graphic commands and native JSON |

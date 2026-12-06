@@ -33,8 +33,8 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
 | `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
-The command comes first; options may come before or after the file. The kind of the file is found from its content, not
-from its extension (reports, which have no signature, are recognised by the `.xsr` file name).
+The command comes first. Options may come before or after the file. Detection checks the content.
+Reports use the `.xsr` extension, and rectangular grid presets require the `.grd` extension and matching property fields.
 
 ## Options
 

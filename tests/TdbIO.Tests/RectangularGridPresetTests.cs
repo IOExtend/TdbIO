@@ -19,8 +19,8 @@ public class RectangularGridPresetTests
             dia_grid_dialog.Color 5
             """);
 
-        Assert.Equal(TdbFileKind.RectangularGridPreset, TdbFile.DetectKind(stream));
-        var preset = Assert.IsType<RectangularGridPresetDocument>(TdbFile.Open(stream));
+        Assert.Equal(TdbFileKind.RectangularGridPreset, TdbFile.DetectKind(stream, "grid.grd"));
+        var preset = Assert.IsType<RectangularGridPresetDocument>(TdbFile.Open(stream, "grid.grd"));
         Assert.Equal(new GridAxisPosition[] { new(100, "A"), new(500, "B"), new(900, null) },
             preset.GetAxisPositions(GridAxis.X).ToArray());
         Assert.Equal([0, 250], preset.GetAxisPositions(GridAxis.Y).Select(position => position.Coordinate));
@@ -56,8 +56,8 @@ public class RectangularGridPresetTests
             FontSize 16
             """));
 
-        Assert.Equal(TdbFileKind.RectangularGridPreset, TdbFile.DetectKind(stream));
-        var preset = Assert.IsType<RectangularGridPresetDocument>(TdbFile.Open(stream));
+        Assert.Equal(TdbFileKind.RectangularGridPreset, TdbFile.DetectKind(stream, "grid.GRD"));
+        var preset = Assert.IsType<RectangularGridPresetDocument>(TdbFile.Open(stream, "grid.GRD"));
         Assert.Equal("Entrée", preset.Name);
         Assert.Equal(new ModelVector3D(20, -30, 45), preset.Origin);
         Assert.Equal(new RectangularGridExtensions(100, 200, 300, 400, 500, 600), preset.Extensions);
@@ -78,14 +78,24 @@ public class RectangularGridPresetTests
             dia_grid_dialog.zcoord "0"
             """ + "\n" + field);
 
-        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => TdbFile.Open(stream)).Message);
+        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => TdbFile.Open(stream, "grid.grd")).Message);
     }
 
     [Fact]
     public void DoesNotDetectAnUnrelatedEncodingHeader()
     {
         using var stream = Open("encoding 1252\nType 0\nName \"other\"");
-        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(stream));
+        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(stream, "grid.grd"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("grid.rgrd")]
+    [InlineData("grid.rgd")]
+    public void RequiresTheRectangularPresetFileName(string? name)
+    {
+        using var stream = Open("encoding 1252\nType 0\nxcoord \"50 100\"\nycoord \"0 15\"\nzcoord \"0\"");
+        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(stream, name));
     }
 
     private static MemoryStream Open(string text) => new(Encoding.UTF8.GetBytes(text));
