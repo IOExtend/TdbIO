@@ -105,16 +105,18 @@ public enum LegacyReferencePortRelationKind
     PortConnection,
 }
 
-/// <summary>The saved object labels, material names and property sets from a legacy reference attribute table.</summary>
+/// <summary>The saved object metadata, property sets and calculated geometry from a legacy reference attribute table.</summary>
 public sealed class LegacyReferenceAttributesDocument : TdbDocument
 {
     internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels,
-        IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets)
+        IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets,
+        IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> calculatedGeometryValues)
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
         MaterialNames = materialNames;
         PropertySets = propertySets;
+        CalculatedGeometryValues = calculatedGeometryValues;
     }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
@@ -125,6 +127,9 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Saved property sets in file order, including empty sets and sets with repeated names.</summary>
     public IReadOnlyList<LegacyReferencePropertySet> PropertySets { get; }
+
+    /// <summary>Geometry measurements written by the importer, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> CalculatedGeometryValues { get; }
 
     /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
     public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
@@ -145,6 +150,13 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 /// <param name="Properties">The stored property values in file order.</param>
 public sealed record LegacyReferencePropertySet(uint Id, uint ObjectId, string Name, string? Description,
     IReadOnlyList<TrimBimProperty> Properties);
+
+/// <summary>The stored CalculatedGeometryValues fields for an object in an older reference cache.</summary>
+/// <param name="Volume">The stored volume in cubic metres.</param>
+/// <param name="Area">The stored surface area in square metres.</param>
+/// <param name="CenterOfGravity">The stored center in cache coordinates, in millimetres.</param>
+/// <param name="IsSolid">The importer's saved solid classification.</param>
+public readonly record struct LegacyReferenceGeometryValues(double Volume, double Area, ModelVector3D CenterOfGravity, bool IsSolid);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>

@@ -11,6 +11,8 @@ internal static partial class LegacyReferenceCacheReader
     private const int MinimumScalarPropertySize = 17;
     private const uint ObjectMetadataAttribute = 31;
     private const uint ObjectMaterialAttribute = 33;
+    private const uint CalculatedGeometryAttribute = 39;
+    private const int CalculatedGeometryValueSize = 5 * sizeof(double) + sizeof(byte);
     private const int ObjectMaterialTailSize = 5;
     private const int ObjectNameTailSize = 96;
     private const int ObjectHistoryTextCount = 13;
@@ -20,6 +22,7 @@ internal static partial class LegacyReferenceCacheReader
     {
         var labels = new Dictionary<uint, LegacyReferenceObjectLabel>();
         var materialNames = new Dictionary<uint, string>();
+        var calculatedGeometry = new Dictionary<uint, LegacyReferenceGeometryValues>();
         var seen = new HashSet<(uint ObjectId, uint Kind)>();
         var propertySets = new List<LegacyReferencePropertySet>();
         var propertySetIds = new HashSet<uint>();
@@ -32,6 +35,13 @@ internal static partial class LegacyReferenceCacheReader
             {
                 if (!propertySetIds.Add(id)) throw FormatError.At("Duplicate reference cache property set ID", body);
                 propertySets.Add(ReadPropertySet(data, id, objectId, body + AttributeHeaderSize, body + size));
+                continue;
+            }
+            if (kind == CalculatedGeometryAttribute)
+            {
+                var values = ReadCalculatedGeometry(data, body + AttributeHeaderSize, size - AttributeHeaderSize);
+                if (!calculatedGeometry.TryAdd(objectId, values))
+                    throw FormatError.At("Duplicate reference cache calculated geometry attribute", body);
                 continue;
             }
 
@@ -70,7 +80,23 @@ internal static partial class LegacyReferenceCacheReader
             labels[objectId] = label;
         }
         return new LegacyReferenceAttributesDocument(new ReadOnlyDictionary<uint, LegacyReferenceObjectLabel>(labels),
-            new ReadOnlyDictionary<uint, string>(materialNames), propertySets.AsReadOnly());
+            new ReadOnlyDictionary<uint, string>(materialNames), propertySets.AsReadOnly(),
+            new ReadOnlyDictionary<uint, LegacyReferenceGeometryValues>(calculatedGeometry));
+    }
+
+    private static LegacyReferenceGeometryValues ReadCalculatedGeometry(byte[] data, int offset, int size)
+    {
+        if (size != CalculatedGeometryValueSize)
+            throw FormatError.At("Invalid reference cache calculated geometry attribute length", offset);
+        double volume = Bytes.F64(data, offset);
+        double area = Bytes.F64(data, offset + sizeof(double));
+        if (!double.IsFinite(volume) || !double.IsFinite(area))
+            throw FormatError.At("Non-finite reference cache geometry measurement", offset);
+        var center = ReadVector(data, offset + 2 * sizeof(double));
+        int flagOffset = offset + 5 * sizeof(double);
+        byte flag = data[flagOffset];
+        if (flag > 1) throw FormatError.At("Invalid reference cache solid flag", flagOffset);
+        return new LegacyReferenceGeometryValues(volume, area, center, flag == 1);
     }
 
     private static LegacyReferencePropertySet ReadPropertySet(byte[] data, uint id, uint objectId, int offset, int end)
