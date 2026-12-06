@@ -79,23 +79,30 @@ public static partial class TrimBimSceneReader
         foreach (var source in document.ReadPropertySets())
         {
             if (source.ObjectIndices.Count == 0) continue;
-            var set = new ScenePropertySet
-            {
-                Id = scene.PropertySets.Count + 1, Name = source.Name,
-                Key = $"trimbim:property-set:{Uri.EscapeDataString(source.Name)}",
-            };
-            var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var property in source.Properties)
-            {
-                if (ConvertProperty(property, units) is not SceneValue value) continue;
-                string key = PropertyKey(set.Key, property.Name, occurrences);
-                set.Properties.Add(new SceneProperty { Name = property.Name, Key = key, Value = value });
-            }
-            if (set.Properties.Count == 0) continue;
-            scene.PropertySets.Add(set);
+            if (AddSavedPropertySet(scene, source.Name, source.Properties, units) is not int setId) continue;
             foreach (int index in source.ObjectIndices.Distinct())
-                scene.Elements[index + 1].PropertySetIds.Add(set.Id);
+                scene.Elements[index + 1].PropertySetIds.Add(setId);
         }
+    }
+
+    internal static int? AddSavedPropertySet(SceneDocument scene, string name, IReadOnlyList<TrimBimProperty> properties,
+        IReadOnlyDictionary<TrimBimPropertyKind, TrimBimPropertyUnit> units)
+    {
+        var set = new ScenePropertySet
+        {
+            Id = scene.PropertySets.Count + 1, Name = name,
+            Key = $"trimbim:property-set:{Uri.EscapeDataString(name)}",
+        };
+        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var property in properties)
+        {
+            if (ConvertProperty(property, units) is not SceneValue value) continue;
+            string key = PropertyKey(set.Key, property.Name, occurrences);
+            set.Properties.Add(new SceneProperty { Name = property.Name, Key = key, Value = value });
+        }
+        if (set.Properties.Count == 0) return null;
+        scene.PropertySets.Add(set);
+        return set.Id;
     }
 
     private static string PropertyKey(string scope, string name, Dictionary<string, int> occurrences)
