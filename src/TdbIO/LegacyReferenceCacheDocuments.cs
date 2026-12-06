@@ -57,6 +57,22 @@ public sealed class LegacyReferenceHierarchyDocument : TdbDocument
 /// <param name="KindCode">The raw saved relationship code.</param>
 public readonly record struct LegacyReferenceRelation(uint Id, uint ParentObjectId, uint ChildObjectId, uint KindCode);
 
+/// <summary>The saved object labels from a legacy reference attribute table.</summary>
+public sealed class LegacyReferenceAttributesDocument : TdbDocument
+{
+    internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels)
+        : base(TdbFileKind.LegacyReferenceAttributes, []) => Labels = labels;
+
+    /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> Labels { get; }
+}
+
+/// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
+/// <param name="Name">The saved object name, when present.</param>
+/// <param name="Description">The saved object description, when present.</param>
+/// <param name="ObjectType">The saved object type text, when present.</param>
+public readonly record struct LegacyReferenceObjectLabel(string? Name, string? Description, string? ObjectType);
+
 /// <summary>A saved foreign object in an older reference cache.</summary>
 /// <param name="Id">The key referenced by geometry instances from the same cache.</param>
 /// <param name="IfcGlobalId">The saved IFC GlobalId when present in a known identity record, otherwise null.</param>

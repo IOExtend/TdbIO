@@ -94,6 +94,43 @@ public sealed class LegacyReferenceCacheTests
             () => TdbFile.Open(duplicate, "hierarchy.tsfodat")).Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadsSavedLabelsAndPrefersTheFullMetadataRegardlessOfOrder(bool reverse)
+    {
+        byte[] nameOnly = LegacyReferenceNameRecord(2, 25, "Fallback");
+        byte[] full = LegacyReferenceLabelRecord(1, 25, "Балка 🟦", "北側", "Beam type");
+        using var file = new MemoryStream(Gzip(Concat(reverse ? full : nameOnly, reverse ? nameOnly : full,
+            LegacyReferenceNameRecord(3, 8, "Only name"), LegacyReferenceLabelRecord(4, 9, "", "", ""),
+            LegacyReferenceRecord(5, Concat(Le32(25), Le32(700))))));
+        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(file, "labels.tsfodat"));
+        Assert.Equal(TdbFileKind.LegacyReferenceAttributes, TdbFile.DetectKind(file, "ATTRIBUTES.TSFODAT"));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        Assert.Equal(3, document.Labels.Count);
+        Assert.Equal(new LegacyReferenceObjectLabel("Балка 🟦", "北側", "Beam type"), document.Labels[25]);
+        Assert.Equal(new LegacyReferenceObjectLabel("Only name", null, null), document.Labels[8]);
+        Assert.Equal(default, document.Labels[9]);
+    }
+
+    [Fact]
+    public void RejectsAnAttributeLengthThatWouldReadIntoTheNextRecord()
+    {
+        byte[] shortName = LegacyReferenceRecord(1, Concat(Le32(25), Le32(29), Le32(uint.MaxValue)));
+        using var file = new MemoryStream(Gzip(Concat(shortName, LegacyReferenceNameRecord(2, 26, "Safe"))));
+        Assert.Contains("Reference cache text runs past the end", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(file, "attributes.tsfodat")).Message);
+    }
+
+    [Fact]
+    public void RejectsRepeatedObjectLabelsOfTheSameKind()
+    {
+        using var file = new MemoryStream(Gzip(Concat(LegacyReferenceNameRecord(1, 25, "One"),
+            LegacyReferenceNameRecord(2, 25, "Two"))));
+        Assert.Contains("Duplicate reference cache object label attribute", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(file, "attributes.tsfodat")).Message);
+    }
+
     [Fact]
     public void ReadsMeshContoursImagesAndOptionalVertexFields()
     {

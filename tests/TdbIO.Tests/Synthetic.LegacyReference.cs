@@ -57,6 +57,15 @@ internal static partial class Synthetic
             Concat(geometryKeys.Select(Le32).ToArray()), identity));
     }
 
+    internal static byte[] LegacyReferenceNameRecord(uint id, uint objectId, string name)
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(29), LegacyAttributeText(name), new byte[96]));
+
+    internal static byte[] LegacyReferenceLabelRecord(uint id, uint objectId, string name, string description, string objectType)
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(31), LegacyAttributeText("Author 🟦"),
+            new byte[12 * sizeof(uint) + 21], LegacyAttributeText(name), LegacyAttributeText(description), LegacyAttributeText(objectType)));
+
+    private static byte[] LegacyAttributeText(string value) => Concat(Le32(value.Length), Encoding.Unicode.GetBytes(value));
+
     internal static byte[] LegacyReferenceRelationRecord(uint id, uint kind, uint parent, uint child)
         => LegacyReferenceRecord(id, Concat(Le32(kind), Le32(parent), Le32(child)));
 

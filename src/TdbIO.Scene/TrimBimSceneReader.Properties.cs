@@ -31,6 +31,20 @@ public static partial class TrimBimSceneReader
         scene.Elements[0].PropertySetIds.Add(set.Id);
     }
 
+    internal static void AddObjectMetadata(SceneDocument scene, SceneElement element, string? description, string? objectType = null)
+    {
+        if (description == null && objectType == null) return;
+
+        const string key = "trimbim:object";
+        var set = new ScenePropertySet { Id = scene.PropertySets.Count + 1, Name = "TrimBIM", Key = key };
+        if (description != null)
+            set.Properties.Add(new SceneProperty { Name = "Description", Key = $"{key}:description", Value = SceneValue.FromText(description) });
+        if (objectType != null)
+            set.Properties.Add(new SceneProperty { Name = "Object type", Key = $"{key}:object-type", Value = SceneValue.FromText(objectType) });
+        scene.PropertySets.Add(set);
+        element.PropertySetIds.Add(set.Id);
+    }
+
     internal static void AddGroupMemberships(SceneDocument scene, ILookup<int, int> groupMembers)
     {
         foreach (var members in groupMembers)
