@@ -794,6 +794,11 @@ the origins into the caller's units without changing the directions.
 Each instance's `Color` contains its palette RGBA when the palette is present.
 An alpha of 0 is fully transparent and 255 is opaque. Instances that share a
 mesh can have different colors.
+`ReadGeometryLayerNames()` returns the saved layer names in vector order.
+The `LayerName` of a polygon mesh or curve set instance resolves its own
+layer index against this vector. Instances that share geometry can belong
+to different layers. When the vector is absent or empty, `LayerName` is null.
+`tdbio info` reports the nonempty vector as `geometryLayers`.
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.
 `ReadCurveSetInstances()` links a curve set to its object, local placement and color.

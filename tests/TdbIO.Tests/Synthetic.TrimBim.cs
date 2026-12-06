@@ -221,7 +221,7 @@ internal static partial class Synthetic
             Le32(3), vertices);
     }
 
-    internal static byte[] TrimBimCurvePayload()
+    internal static byte[] TrimBimCurvePayload(string[]? layers = null)
     {
         byte[] header = Concat(
             Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
@@ -239,6 +239,7 @@ internal static partial class Synthetic
         AppendVector(36, Concat(Le32(1), Le32(1), new byte[36], axes));
         AppendVector(56, Concat(Le32(1), origin, axes));
         AppendVector(60, Concat(Le32(1), [9, 50, 200, 180], new byte[16]));
+        if (layers != null) AppendVector(64, TrimBimStrings(layers));
         AppendVector(68, Concat(Le32(1), Le32(5), Le32(0), new byte[24]));
         AppendVector(72, Concat(Le32(1), new byte[20]));
         AppendVector(112, Concat(Le32(1), Le32(12), [8, 0, 12, 0, 4, 0, 8, 0],
@@ -256,7 +257,7 @@ internal static partial class Synthetic
     }
 
     internal static byte[] TrimBimScenePayload(bool reverseRelation = false, bool extraBoundaryPoints = false,
-        bool withGroups = false, bool duplicateIfcGuids = false)
+        bool withGroups = false, bool duplicateIfcGuids = false, string[]? layers = null, int secondLayer = 0)
     {
         byte[] mesh = Concat(
             Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
@@ -303,10 +304,11 @@ internal static partial class Synthetic
         AppendVector(60, Concat(Le32(2),
             [255, 0, 0, 255], new byte[16],
             [0, 0, 255, 64], new byte[16]));
+        if (layers != null) AppendVector(64, TrimBimStrings(layers));
         AppendVector(68, Concat(Le32(1), Le32(1), Le32(0), new byte[24]));
         AppendVector(72, Concat(Le32(2),
             Le32(0), Le32(0), Le32(0), Le32(0), Le32(0),
-            Le32(1), Le32(1), Le32(0), Le32(1), Le32(0)));
+            Le32(1), Le32(1), Le32(0), Le32(1), Le32(secondLayer)));
         return Concat(vectors.ToArray());
 
         void AppendVector(int field, byte[] value)

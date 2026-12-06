@@ -31,7 +31,11 @@ public sealed partial class TrimBimDocument
         foreach (var instance in ReadGeometryInstances(CurveLayouts))
         {
             yield return new TrimBimCurveSetInstance(instance.ObjectIndex, instance.GeometryIndex,
-                instance.Origin, instance.AxisX, instance.AxisY) { Color = instance.Color };
+                instance.Origin, instance.AxisX, instance.AxisY)
+            {
+                Color = instance.Color,
+                LayerName = instance.LayerName,
+            };
         }
     }
 

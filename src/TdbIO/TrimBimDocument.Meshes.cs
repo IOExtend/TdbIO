@@ -8,6 +8,7 @@ public sealed partial class TrimBimDocument
     private const int GeometryAppearanceSize = 20;
     private const int GeometryDescriptorSize = 32;
     private const int GeometryInstanceSize = 20;
+    private const int GeometryLayerVectorIndex = 2;
     private const uint TexturedMeshType = 6;
     private const uint MeshWithNormalsType = 7;
     private static readonly GeometryLayout[] PolygonLayouts =
@@ -19,6 +20,14 @@ public sealed partial class TrimBimDocument
 
     private readonly record struct GeometryLayout(int VectorIndex, uint Type, string Name, int VertexSize = 0);
     private readonly record struct GeometryGroup(GeometryLayout Layout, long Offset, uint Count, int FirstIndex);
+
+    /// <summary>Reads the saved geometry layer names in vector order.</summary>
+    /// <exception cref="InvalidDataException">The layer name vector or a stored string is invalid.</exception>
+    public IReadOnlyList<string> ReadGeometryLayerNames()
+    {
+        var (vectors, count) = ReadGeometryVectors();
+        return count <= GeometryLayerVectorIndex ? [] : ReadStrings(vectors, GeometryLayerVectorIndex);
+    }
 
     /// <summary>Enumerates the stored polygon meshes. Mesh vertices and contour indices are read on enumeration.</summary>
     /// <exception cref="InvalidDataException">The mesh tables, vertices or polygon indices are invalid.</exception>
@@ -59,12 +68,13 @@ public sealed partial class TrimBimDocument
             {
                 Color = instance.Color,
                 TextureIndex = instance.TextureIndex,
+                LayerName = instance.LayerName,
             };
         }
     }
 
     private IEnumerable<(int ObjectIndex, int GeometryIndex, ModelVector3D Origin, ModelVector3D AxisX,
-        ModelVector3D AxisY, TrimBimColor? Color, int? TextureIndex)> ReadGeometryInstances(GeometryLayout[] layouts)
+        ModelVector3D AxisY, TrimBimColor? Color, int? TextureIndex, string? LayerName)> ReadGeometryInstances(GeometryLayout[] layouts)
     {
         var (geometryVectors, geometryVectorCount) = ReadGeometryVectors();
         var groups = ReadGeometryGroups(geometryVectors, geometryVectorCount, layouts).ToDictionary(g => g.Layout.Type);
@@ -76,6 +86,7 @@ public sealed partial class TrimBimDocument
         var (transforms, transformCount) = ReadOffsetVector(geometryVectors, index: 0, GeometryTransformSize);
         var (appearances, appearanceCount) = ReadOffsetVector(geometryVectors, index: 1, GeometryAppearanceSize);
         var (descriptors, descriptorCount) = ReadOffsetVector(geometryVectors, index: 3, GeometryDescriptorSize);
+        var layers = ReadStrings(geometryVectors, GeometryLayerVectorIndex);
         uint textureCount = groups.ContainsKey(TexturedMeshType)
             ? ReadOffsetVector(geometryVectors, TextureVectorIndex, sizeof(uint)).Count : 0;
         for (int i = 0; i < instanceCount; i++)
@@ -91,9 +102,11 @@ public sealed partial class TrimBimDocument
             long transform = transforms + (long)transformIndex * GeometryTransformSize;
             var (color, textureIndex) = ReadInstanceAppearance(instance + 12, appearances, appearanceCount,
                 group.Layout.Type == TexturedMeshType, textureCount);
+            string? layer = layers.Length == 0 ? null
+                : layers[ReadBoundedIndex(instance + 16, (uint)layers.Length, "geometry layer")];
             yield return ((int)objectIndex, group.FirstIndex + (int)geometryIndex,
                 ReadDoubleVector(Payload.Span, transform), ReadFloatVector(Payload.Span, transform + 24),
-                ReadFloatVector(Payload.Span, transform + 36), color, textureIndex);
+                ReadFloatVector(Payload.Span, transform + 36), color, textureIndex, layer);
         }
     }
 

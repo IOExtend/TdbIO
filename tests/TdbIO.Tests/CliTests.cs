@@ -59,6 +59,20 @@ public sealed class CliTests : IDisposable
         Assert.Equal("TrimBim", json.RootElement.GetProperty("kind").GetString());
         Assert.Equal(1, json.RootElement.GetProperty("objectGuids").GetInt32());
         Assert.False(json.RootElement.TryGetProperty("importMetadata", out _));
+        Assert.False(json.RootElement.TryGetProperty("geometryLayers", out _));
+    }
+
+    [Fact]
+    public void InfoShowsSavedTrimBimGeometryLayersInOrder()
+    {
+        string file = File("layers.trb", TrimBimScenePayload(layers: ["Structure", "Слой 样板"], secondLayer: 1));
+        var (exit, stdout, stderr) = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var json = JsonDocument.Parse(stdout);
+        Assert.Collection(json.RootElement.GetProperty("geometryLayers").EnumerateArray(),
+            item => Assert.Equal("Structure", item.GetString()),
+            item => Assert.Equal("Слой 样板", item.GetString()));
     }
 
     [Fact]

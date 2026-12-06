@@ -509,6 +509,8 @@ internal static class Cli
                 try
                 {
                     importMetadata = trimBim.ReadImportMetadata().ToArray();
+                    var layers = trimBim.ReadGeometryLayerNames();
+                    if (layers.Count > 0) Add("geometryLayers", layers);
                 }
                 catch (InvalidDataException e)
                 {
