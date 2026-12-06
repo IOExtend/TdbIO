@@ -78,7 +78,9 @@ internal static class TrimBimMeshTriangulation
         if (holes == null)
         {
             int[]? triangles = PlateBoundaryTriangulation.Triangulate(boundary, normal, out int winding);
-            return winding == 1 && triangles != null ? triangles.Select(index => outer[index]).ToArray() : null;
+            return winding == 1 && triangles != null
+                ? triangles.Select(index => outer[index]).ToArray()
+                : TriangulateRetracedBoundary(PlateBoundaryTriangulation.Project(boundary, normal), outer);
         }
 
         var sourceRings = new[] { outer }.Concat(holes).ToArray();
@@ -86,7 +88,6 @@ internal static class TrimBimMeshTriangulation
             sourceRings.SelectMany(ring => ring).Select(index => vertices[index]).ToArray(), normal);
         double span = points.Max(point => Math.Max(Math.Abs(point.X), Math.Abs(point.Y)));
         if (!double.IsFinite(span) || span == 0) return null;
-        const double gridSpan = 1e11;
         var gridRings = new Paths64(sourceRings.Length);
         var sourceIndices = new Dictionary<Point64, int>();
         int offset = 0;
@@ -97,7 +98,7 @@ internal static class TrimBimMeshTriangulation
             for (int i = 0; i < indices.Length; i++)
             {
                 Vector2d point = points[offset++];
-                var node = new Point64((long)Math.Round(point.X / span * gridSpan), (long)Math.Round(point.Y / span * gridSpan));
+                var node = GridPoint(point, span);
                 path.Add(node);
                 sourceIndices.TryAdd(node, indices[i]);
             }
@@ -128,5 +129,84 @@ internal static class TrimBimMeshTriangulation
         if (cap == null) return null;
         var meshIndices = gridRings.SelectMany(ring => ring).Select(node => sourceIndices[node]).ToArray();
         return cap.Select(index => meshIndices[index]).ToArray();
+    }
+
+    private static int[]? TriangulateRetracedBoundary(Vector2d[] points, int[] indices)
+    {
+        double span = points.Max(point => Math.Max(Math.Abs(point.X), Math.Abs(point.Y)));
+        if (!double.IsFinite(span) || span == 0) return null;
+
+        var ring = new Path64(points.Length);
+        var sourceIndices = new Dictionary<Point64, int>();
+        for (int i = 0; i < points.Length; i++)
+        {
+            var point = GridPoint(points[i], span);
+            if (!sourceIndices.TryAdd(point, indices[i]) && sourceIndices[point] != indices[i])
+                return null;
+            ring.Add(point);
+        }
+
+        Int128 area = TwiceArea(ring);
+        if (area <= 0) return null;
+        var boundary = SplitBoundaryEdges(ring, sourceIndices.Keys);
+        var clipper = new Clipper64 { PreserveCollinear = true };
+        clipper.AddSubject(new Paths64 { boundary });
+        var contours = new Paths64();
+        if (!clipper.Execute(ClipType.Union, FillRule.NonZero, contours) ||
+            contours.SelectMany(contour => contour).Any(node => !sourceIndices.ContainsKey(node)) ||
+            !HasSameBoundary(boundary, contours))
+            return null;
+
+        // Retain the stored vertices and check every boundary edge of the filled area.
+        var triangles = TriangulateCap(contours, area, allowSharedVertices: true, tessellate: true);
+        if (triangles == null) return null;
+        var meshIndices = contours.SelectMany(contour => contour).Select(node => sourceIndices[node]).ToArray();
+        return triangles.Select(index => meshIndices[index]).ToArray();
+    }
+
+    private static Path64 SplitBoundaryEdges(Path64 ring, IEnumerable<Point64> nodes)
+    {
+        var boundary = new Path64(ring.Count);
+        for (int i = 0; i < ring.Count; i++)
+        {
+            Point64 start = ring[i], end = ring[(i + 1) % ring.Count];
+            boundary.Add(start);
+            long dx = end.X - start.X, dy = end.Y - start.Y;
+            Int128 length = Along(end);
+            // Make a stored vertex on an edge explicit so retraced segments can cancel.
+            boundary.AddRange(nodes.Where(point =>
+                ((Int128)dx * (point.Y - start.Y) - (Int128)dy * (point.X - start.X)) == 0 &&
+                Along(point) > 0 && Along(point) < length).OrderBy(Along));
+
+            Int128 Along(Point64 point) => (Int128)dx * (point.X - start.X) + (Int128)dy * (point.Y - start.Y);
+        }
+        return boundary;
+    }
+
+    private static bool HasSameBoundary(Path64 boundary, Paths64 contours)
+    {
+        var remaining = new Dictionary<(Point64 Start, Point64 End), int>();
+        Accumulate(boundary, 1);
+        foreach (var contour in contours)
+            Accumulate(contour, -1);
+        return remaining.Values.All(count => count == 0);
+
+        void Accumulate(Path64 path, int sign)
+        {
+            for (int i = 0; i < path.Count; i++)
+            {
+                Point64 start = path[i], end = path[(i + 1) % path.Count];
+                if (start == end) continue;
+                bool forward = start.X < end.X || start.X == end.X && start.Y < end.Y;
+                var edge = forward ? (start, end) : (end, start);
+                remaining[edge] = remaining.GetValueOrDefault(edge) + (forward ? sign : -sign);
+            }
+        }
+    }
+
+    private static Point64 GridPoint(Vector2d point, double span)
+    {
+        const double gridSpan = 1e11;
+        return new((long)Math.Round(point.X / span * gridSpan), (long)Math.Round(point.Y / span * gridSpan));
     }
 }
