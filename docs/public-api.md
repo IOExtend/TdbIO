@@ -1418,9 +1418,12 @@ the optional `angleSection` and `angleSectionPlacement` objects.
 
 `ModelPart.RectangularSection` exposes the dimensions of a straight or swept rectangular section in millimetres.
 For straight PL sections the larger dimension is along local Y and the smaller one is along local Z.
-Straight PL parts accept both `*` and `X` separators. Centered PL placement with zero offsets
-requires the K10 origin to agree with the K13 start. In supported straight numeric profiles the first
-dimension is along local Y and the second along local Z.
+Straight form-0 and form-10 PL parts accept both `*` and `X` separators. Centered PL placement with zero offsets
+requires the K10 origin to agree with the K13 start. Form-30 PL pile caps use the `*` separator and centered
+plane and depth modes. They can carry a signed plane offset when K10 confirms the resulting section center.
+In supported straight numeric profiles the first dimension is along local Y and the second along local Z.
+Square form-40 strip footings with `X` use plane code 2 with zero plane offset and the saved depth offset.
+The computed section center must agree with the K10 origin.
 `ModelPart.RectangularSectionPlacement` gives the center offsets along Y and Z and the signed end
 offsets along X for supported positioning.
 Native JSON uses the optional `rectangularSection` and `rectangularSectionPlacement` objects.

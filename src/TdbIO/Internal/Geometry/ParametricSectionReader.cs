@@ -132,7 +132,8 @@ internal static class ParametricSectionReader
         if (part is not { Type: 2 or 11, Subtype: 0 } || attributes.ObjType != part.Type)
             return null;
 
-        bool flatBar = attributes is { Profile: "PL", FormType: 0 or 10 };
+        bool flatBar = attributes.Profile == "PL" && (attributes.FormType is 0 or 10 ||
+            part.Type == 2 && attributes.FormType == 30);
         bool numeric = attributes.Profile == "" && (part.Type == 11
             ? attributes.FormType == 0
             : attributes.FormType is 0 or 10 or 30 or 40 or 50 or 70);
@@ -140,8 +141,11 @@ internal static class ParametricSectionReader
             return null;
 
         // PL uses the larger dimension as height. Numeric sections store dimensions in axis order.
-        bool allowX = part.Type == 2 && (flatBar || attributes.FormType == 0);
+        bool stripFooting = part.Type == 2 && HasStripFootingProfile(attributes, parameters);
+        bool allowX = part.Type == 2 && (attributes.FormType == 0 || flatBar && attributes.FormType == 10 || stripFooting);
         var section = ReadRectangleDimensions(parameters.AsSpan(), allowX);
+        if (stripFooting && section is { } stripSection && stripSection.Height != stripSection.Width)
+            return null;
         return flatBar && section is { } dimensions
             ? new(Math.Max(dimensions.Height, dimensions.Width), Math.Min(dimensions.Height, dimensions.Width))
             : section;
@@ -252,18 +256,24 @@ internal static class ParametricSectionReader
     }
 
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
-        ModelRectangularSection section, bool flatBar, bool cutter, PositioningRow? positioning,
-        ModelPartFrame? frame, ModelPoint? start)
+        ModelRectangularSection section, ObjectRow part, PartAttrRow attributes, string parameters, PositioningRow? positioning,
+        ModelPartFrame? frame, ModelPoint? start, ModelPoint? end)
     {
         if (ReadSectionOffsets(positioning) is not { Plane: 0 or 1 or 2, Depth: 0 or 1 or 2 } offsets)
             return null;
 
-        if (cutter)
+        bool flatBar = attributes.Profile == "PL";
+        if (part.Type == 11)
         {
             bool supported = flatBar
                 ? offsets is { Start: 0, End: 0 } and ({ Plane: 0, Depth: 0 } or { Plane: 1 or 2, Depth: 1 })
                 : offsets is { Plane: 0, Depth: 2, Start: >= 0, End: <= 0 };
             if (!supported || offsets is not { Height: 0, Width: 0 })
+                return null;
+        }
+        else if (flatBar && attributes.FormType == 30)
+        {
+            if (offsets is not { Plane: 0, Depth: 0, Start: 0, End: 0, Width: 0 })
                 return null;
         }
         else if (flatBar && offsets.Depth == 0)
@@ -277,10 +287,21 @@ internal static class ParametricSectionReader
         else if (!flatBar && (offsets.Start != 0 || offsets.End != 0))
             return null;
 
-        return new(offsets.Start, offsets.End,
+        var placement = new ModelRectangularSectionPlacement(offsets.Start, offsets.End,
             CenterOffset(offsets.Plane, section.Height, offsets.Height),
             CenterOffset(offsets.Depth, section.Width, offsets.Width));
+        bool pileCap = flatBar && attributes.FormType == 30;
+        bool stripFooting = HasStripFootingProfile(attributes, parameters);
+        if (stripFooting && offsets is not { Plane: 2, Height: 0 })
+            return null;
+        if ((pileCap || stripFooting) && !StraightMemberFrameReader.ConfirmsRectanglePlacement(frame, start, end, placement))
+            return null;
+
+        return placement;
     }
+
+    private static bool HasStripFootingProfile(PartAttrRow attributes, string parameters) =>
+        attributes is { Profile: "", FormType: 40 } && parameters.Contains('X');
 
     private static double CenterOffset(int mode, double dimension, double offset) => mode switch
     {

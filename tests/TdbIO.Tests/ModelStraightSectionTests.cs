@@ -404,6 +404,70 @@ public sealed class ModelStraightSectionTests
         Assert.Equal(resolved ? item.LocalFrame : null, ShapeCatalog.ResolveDepthTwo(item, geometry));
     }
 
+    [Theory]
+    [InlineData(0, 0, 0, true)]
+    [InlineData(12.5, 12.5, 0, true)]
+    [InlineData(-18, -18, 0, true)]
+    [InlineData(-18, -17.9, 0, false)]
+    [InlineData(0, 0, 1, false)]
+    public void ResolvesCenteredForm30PileCapsOnlyWhenTheStoredOriginAgrees(
+        float offset, double originY, int depthCode, bool resolved)
+    {
+        var part = Assert.Single(Open("PL", "80*120", 30, 0, depthCode, 0, offset, 0, startOffset: 0, endOffset: 0,
+            frameHeight: originY).ReadModel().Parts);
+
+        Assert.Equal(new ModelRectangularSection(120, 80), part.RectangularSection);
+        var geometry = part.ResolveRectangularMemberGeometry();
+        if (!resolved)
+        {
+            Assert.Null(part.RectangularSectionPlacement);
+            Assert.Null(geometry);
+            return;
+        }
+
+        Assert.Equal(new ModelRectangularSectionPlacement(0, 0, offset, 0), part.RectangularSectionPlacement);
+        Assert.Equal(new ModelVector3D(0, offset, 0), geometry!.Value.StartCenter);
+        Assert.Equal(new ModelVector3D(1000, offset, 0), geometry.Value.EndCenter);
+    }
+
+    [Theory]
+    [InlineData(0, 7, 7, true)]
+    [InlineData(0, -8, -8, true)]
+    [InlineData(1, -16, 24, true)]
+    [InlineData(2, -16, -24, true)]
+    [InlineData(2, -16, -23.9, false)]
+    public void ResolvesSquareForm40StripFootingsWithThePersistedDepthShift(int depthCode, float depthShift,
+        double originZ, bool resolved)
+    {
+        var part = Assert.Single(Open("", "80X80", 40, 2, depthCode, 0, 0, depthShift, startOffset: 0, endOffset: 0,
+            frameHeight: -40, frameDepth: originZ).ReadModel().Parts);
+
+        Assert.Equal(new ModelRectangularSection(80, 80), part.RectangularSection);
+        var geometry = part.ResolveRectangularMemberGeometry();
+        if (!resolved)
+        {
+            Assert.Null(part.RectangularSectionPlacement);
+            Assert.Null(geometry);
+            return;
+        }
+
+        Assert.Equal(new ModelRectangularSectionPlacement(0, 0, -40, originZ), part.RectangularSectionPlacement);
+        Assert.Equal(new ModelVector3D(0, -40, originZ), geometry!.Value.StartCenter);
+        Assert.Equal(new ModelVector3D(1000, -40, originZ), geometry.Value.EndCenter);
+    }
+
+    [Theory]
+    [InlineData("80*60", true)]
+    [InlineData("80X60", false)]
+    public void KeepsTheForm40AsteriskLayoutAndRequiresSquareDimensionsForX(string parameters, bool supported)
+    {
+        var part = Assert.Single(Open("", parameters, 40, 2, 0, 0, 0, 0, startOffset: 0, endOffset: 0,
+            frameHeight: -40).ReadModel().Parts);
+
+        Assert.Equal(supported ? new ModelRectangularSection(80, 60) : null, part.RectangularSection);
+        Assert.Equal(supported, part.ResolveRectangularMemberGeometry().HasValue);
+    }
+
     [Fact]
     public void ReadsFlaredFootingEndContoursAtTheStoredPlacement()
     {

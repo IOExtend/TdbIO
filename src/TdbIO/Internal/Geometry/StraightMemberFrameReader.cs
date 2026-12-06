@@ -11,6 +11,13 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static bool ConfirmsRectanglePlacement(ModelPartFrame? stored, ModelPoint? start, ModelPoint? end,
+        ModelRectangularSectionPlacement placement) =>
+        stored is { } local && start is { } first && end is { } last &&
+        Read(first, last, local.Axes, placement.StartOffset, placement.EndOffset,
+            placement.HeightOffset, placement.WidthOffset) is { } frame &&
+        Distance(frame.Start, local.Origin) <= 0.001;
+
     internal static ModelRectangularMemberGeometry? ReadRectangularCut(ModelPart part)
     {
         if (part is not { RectangularSection: { } section, RectangularSectionPlacement: { } placement } ||

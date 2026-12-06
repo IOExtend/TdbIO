@@ -107,8 +107,9 @@ The geometry readers interpret stored geometry and placement. In `Internal/Geome
 `PolybeamPathReader` reconstructs the stored reference path and `RectangularPolybeamGeometryReader`
 resolves the placed rectangular section boundaries and end fittings. `FlaredFootingReader`
 resolves the six-sided stock contour and its placement. `ProfileCatalogSections` verifies the stored dimensions
-of supported fixed profiles before placement. Table 119 is decoded
-through `PositioningRow` before placement rules interpret the stored fields.
+of supported fixed profiles. `ParametricSectionReader` decodes dimensions and positioning.
+`StraightMemberFrameReader` resolves straight section frames and `SectionEndFittingReader` places fitted ends.
+Table 119 is decoded through `PositioningRow` before placement rules interpret the stored fields.
 `Internal/Json` serializes the native model. Native object group rules evaluate against
 `ModelObject`. The scene adapter uses the native objects and their scene IDs to
 apply both saved type visibility and object group rules. The CLI locates local
