@@ -639,7 +639,15 @@ and finish from fixed start only. `IsScheduleLocked` is the task's saved lock.
 These attributes return null when absent, conflicting, or unrecognized.
 `ScheduleRowIndex` exposes the saved Task Manager display position when available.
 The native task list remains in file order.
-Its `Description` and `Url` resolve the saved table 50 string references.
+
+`TeklaModel.GetTaskObjectDates(taskId, workTypes)` reads the dates saved on
+directly assigned objects. It uses the task's work type code to select the
+four attribute names from the supplied `TaskWorkTypeCatalog`. The numeric
+attributes hold whole Unix seconds. Zero, missing and conflicting values
+leave that date unset. Each object with at least one date appears once in
+saved assignment order. Durations and dates on the task itself are separate.
+
+The task's `Description` and `Url` resolve the saved table 50 string references.
 An empty stored string is preserved and an unresolved initial identifier returns
 null. A damaged referenced chain raises `InvalidDataException`.
 `IsCritical` and `IsLocal` reflect the stored 0 or 1 flags, with null for

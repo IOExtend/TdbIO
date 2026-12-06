@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read saved planned and actual dates of objects assigned to a Task Manager task using its work type catalog.
 - Read the saved Task Manager report properties and unit labels from WorkTypeProperties.xml.
 - Read the stored axis and diameter of approximate ZKit mesh envelopes and retain unparsed trailers.
 - Read the two polygon edge groups and their associated normal indices in older ZKit reference meshes.
