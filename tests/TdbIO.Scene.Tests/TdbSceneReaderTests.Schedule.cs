@@ -45,6 +45,27 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ScheduleDiagnosticExplainsWhenReinforcementNeedsACatalog(bool generateGeometry)
+    {
+        var document = ScheduledModel([(201, 301, [101, 9999])]);
+        var reinforcement = new ModelReinforcement(new ObjectRow(101, 0, 0, Guid.Empty,
+            47, 1, Guid.Empty, 0, 0, 0, 0, 0), 1, null, null, null);
+        var model = new TeklaModel(document, Guid.Empty, [], [], [], [], [reinforcement]);
+
+        var result = TdbSceneReader.Read(model, new() { GenerateGeometry = generateGeometry, IncludeTaskSchedule = true });
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("task-schedule-member", diagnostic.Code);
+        Assert.StartsWith("2 saved task assignments have no matching element in the scene.", diagnostic.Message);
+        if (generateGeometry)
+            Assert.Contains("1 of these assignments target reinforcement.", diagnostic.Message, StringComparison.Ordinal);
+        else
+            Assert.DoesNotContain("reinforcement catalog", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ExportsScenariosIndependentlyAndKeepsTasksInACyclicHierarchy(bool withSavedOrder)

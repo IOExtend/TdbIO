@@ -62,6 +62,9 @@ inspect the 4D schedule and the assignments it makes to external model
 objects. When the DB1 contains more than one scenario, the HTML exporter
 lists the available IDs for `--task-scenario`. Scene JSON keeps each
 scenario as a separate schedule.
+For tasks assigned to native reinforcement or to components that generate
+reinforcement, pass the model's `rebar_database.inp` through `--rebar-catalog`
+to include supported bars in the scene and resolve those assignments.
 To inspect saved dependencies and lag, export native JSON with
 `--project-metadata` and read `planning.dependencies`.
 
