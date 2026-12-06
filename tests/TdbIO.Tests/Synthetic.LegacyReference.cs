@@ -82,6 +82,14 @@ internal static partial class Synthetic
         double yDimension = 80, string profileName = "")
         => LegacyReferenceExtrusionRecord(id, objectId, 10, profileName, xDimension, yDimension);
 
+    internal static byte[] LegacyReferenceISectionExtrusionRecord(uint id, uint objectId, string profileName = "",
+        double webThickness = 8, double rootRadius = 16)
+        => LegacyReferenceExtrusionRecord(id, objectId, 7, profileName, 200, 375, webThickness, 12, rootRadius);
+
+    internal static byte[] LegacyReferenceAngleExtrusionRecord(uint id, uint objectId, string profileName = "",
+        double thickness = 8, double rootRadius = 10)
+        => LegacyReferenceExtrusionRecord(id, objectId, 8, profileName, 100, 75, thickness, rootRadius, 0, 0);
+
     private static byte[] LegacyReferenceExtrusionRecord(uint id, uint objectId, uint kind, string profileName,
         params double[] dimensions)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(kind), LegacyDoubles(1250, -500, 3000, 0, 1, 0, 6000, 0, -8000),

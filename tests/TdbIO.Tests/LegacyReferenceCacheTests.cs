@@ -162,6 +162,24 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsISectionAndAngleExtrusionsWithDistinctDimensionsAndFillets()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceISectionExtrusionRecord(1, 25, "Двутавр 🟦"),
+            LegacyReferenceAngleExtrusionRecord(2, 26, "Уголок 🟦"),
+            LegacyReferenceISectionExtrusionRecord(3, 29, rootRadius: 0))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        Assert.Equal(2, document.ISectionExtrusions.Count);
+        Assert.Equal(new LegacyReferenceISectionExtrusion(new(1250, -500, 3000), new(0, 1, 0),
+            new(6000, 0, -8000), new(375, 200, 8, 12, 16), "Двутавр 🟦"), document.ISectionExtrusions[25]);
+        Assert.Equal(0, document.ISectionExtrusions[29].Section.RootRadius);
+        var (objectId, angle) = Assert.Single(document.AngleExtrusions);
+        Assert.Equal(26U, objectId);
+        Assert.Equal(new LegacyReferenceAngleExtrusion(new(1250, -500, 3000), new(0, 1, 0),
+            new(6000, 0, -8000), new(100, 75, 8), 10, "Уголок 🟦"), angle);
+    }
+
+    [Fact]
     public void RejectsMalformedExtrusions()
     {
         byte[] valid = LegacyReferenceCircularHollowExtrusionRecord(1, 25);
@@ -181,6 +199,11 @@ public sealed class LegacyReferenceCacheTests
         OpenFails(LegacyReferenceRectangularExtrusionRecord(5, 29, yDimension: double.NaN), "profile dimensions");
         OpenFails(LegacyReferenceRectangularExtrusionRecord(5, 29, xDimension: -1), "profile dimensions");
         OpenFails(Concat(rectangle, LegacyReferenceRectangularExtrusionRecord(6, 29)), "Duplicate");
+        OpenFails(LegacyReferenceISectionExtrusionRecord(7, 30, webThickness: 0), "steel profile dimension");
+        OpenFails(LegacyReferenceAngleExtrusionRecord(8, 31, rootRadius: -1), "steel profile dimension");
+        byte[] angle = LegacyReferenceAngleExtrusionRecord(9, 31);
+        OpenFails(LegacyReferenceRecord(9, angle[8..^1]), "extrusion length");
+        OpenFails(Concat(angle, LegacyReferenceAngleExtrusionRecord(10, 31)), "Duplicate");
 
         static void OpenFails(byte[] bytes, string reason)
         {

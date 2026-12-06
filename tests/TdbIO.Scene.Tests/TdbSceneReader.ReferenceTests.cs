@@ -525,6 +525,56 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.DoesNotContain(scene.Elements, element => element.SourceId == "99");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExposesSteelExtrusionProfilesAndKeepsSavedMesh(bool generateGeometry)
+    {
+        const string iGuid = "0000000000000000000025";
+        const string angleGuid = "0000000000000000000026";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, iGuid),
+            Synthetic.LegacyReferenceObjectRecord(26, angleGuid));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, GenerateGeometry = generateGeometry };
+        var baseline = TdbSceneReader.Read(path, options);
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceISectionExtrusionRecord(1, 25, "I Section"),
+            Synthetic.LegacyReferenceAngleExtrusionRecord(2, 26, "L Section"));
+
+        var result = TdbSceneReader.Read(path, options);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(baseline.Document.Geometries.Select(g => g.Vertices), scene.Geometries.Select(g => g.Vertices));
+        Assert.Equal(baseline.Document.Instances.Select(i => i.Transform), scene.Instances.Select(i => i.Transform));
+        var i = GetProfile(iGuid, "IfcIShapeProfile");
+        var l = GetProfile(angleGuid, "IfcLShapeProfile");
+
+        Assert.Equal(SceneValue.FromText("I Section"), i["ProfileName"]);
+        Assert.Equal(SceneValue.FromNumber(0.2, SceneUnits.Metre, "0.2 m"), i["OverallWidth"]);
+        Assert.Equal(SceneValue.FromNumber(0.375, SceneUnits.Metre, "0.375 m"), i["OverallDepth"]);
+        Assert.Equal(SceneValue.FromNumber(0.008, SceneUnits.Metre, "0.008 m"), i["WebThickness"]);
+        Assert.Equal(SceneValue.FromNumber(0.012, SceneUnits.Metre, "0.012 m"), i["FlangeThickness"]);
+        Assert.Equal(SceneValue.FromNumber(0.016, SceneUnits.Metre, "0.016 m"), i["FilletRadius"]);
+        Assert.Equal(SceneValue.FromText("L Section"), l["ProfileName"]);
+        Assert.Equal(SceneValue.FromNumber(0.1, SceneUnits.Metre, "0.1 m"), l["Depth"]);
+        Assert.Equal(SceneValue.FromNumber(0.075, SceneUnits.Metre, "0.075 m"), l["Width"]);
+        Assert.Equal(SceneValue.FromNumber(0.008, SceneUnits.Metre, "0.008 m"), l["Thickness"]);
+        Assert.Equal(SceneValue.FromNumber(0.01, SceneUnits.Metre, "0.01 m"), l["FilletRadius"]);
+        Assert.Equal(5, l.Count);
+
+        Dictionary<string, SceneValue> GetProfile(string guid, string profileName)
+        {
+            var profile = Assert.Single(scene.PropertySets, set => set.Name == profileName);
+            var elements = scene.Elements.Where(element => element.IfcGuid == guid).ToArray();
+            Assert.Equal(2, elements.Length);
+            Assert.All(elements, element =>
+            {
+                Assert.Contains(profile.Id, element.PropertySetIds);
+                Assert.Contains(scene.PropertySets, set => set.Name == "Extrusion" && element.PropertySetIds.Contains(set.Id));
+            });
+            return profile.Properties.ToDictionary(property => property.Name, property => property.Value);
+        }
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)

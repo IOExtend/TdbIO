@@ -65,6 +65,8 @@ public static partial class TdbSceneReader
         var circularHollowExtrusions = attributes?.CircularHollowExtrusions;
         var circularExtrusions = attributes?.CircularExtrusions;
         var rectangularExtrusions = attributes?.RectangularExtrusions;
+        var iSectionExtrusions = attributes?.ISectionExtrusions;
+        var angleExtrusions = attributes?.AngleExtrusions;
         uint[] objectKeys = instances.Select(instance => instance.ObjectId)
             .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
             .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId))
@@ -72,7 +74,9 @@ public static partial class TdbSceneReader
             .Union(calculatedGeometry?.Keys.Where(HasObject) ?? [])
             .Union(circularHollowExtrusions?.Keys.Where(HasObject) ?? [])
             .Union(circularExtrusions?.Keys.Where(HasObject) ?? [])
-            .Union(rectangularExtrusions?.Keys.Where(HasObject) ?? []).ToArray();
+            .Union(rectangularExtrusions?.Keys.Where(HasObject) ?? [])
+            .Union(iSectionExtrusions?.Keys.Where(HasObject) ?? [])
+            .Union(angleExtrusions?.Keys.Where(HasObject) ?? []).ToArray();
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
@@ -143,6 +147,10 @@ public static partial class TdbSceneReader
         }
         if (rectangularExtrusions != null)
             AddLegacyRectangularExtrusions(source, objectIndices, rectangularExtrusions);
+        if (iSectionExtrusions != null)
+            AddLegacyISectionExtrusions(source, objectIndices, iSectionExtrusions);
+        if (angleExtrusions != null)
+            AddLegacyAngleExtrusions(source, objectIndices, angleExtrusions);
         if (foreignObjects != null && hierarchy != null)
             AddLegacyPortRelations(source, objectIndices, hierarchy.ReadPortRelations(foreignObjects));
 

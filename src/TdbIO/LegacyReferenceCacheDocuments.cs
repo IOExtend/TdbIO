@@ -113,7 +113,9 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> calculatedGeometryValues,
         IReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion> circularHollowExtrusions,
         IReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion> circularExtrusions,
-        IReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion> rectangularExtrusions)
+        IReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion> rectangularExtrusions,
+        IReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion> iSectionExtrusions,
+        IReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion> angleExtrusions)
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
@@ -123,6 +125,8 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         CircularHollowExtrusions = circularHollowExtrusions;
         CircularExtrusions = circularExtrusions;
         RectangularExtrusions = rectangularExtrusions;
+        ISectionExtrusions = iSectionExtrusions;
+        AngleExtrusions = angleExtrusions;
     }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
@@ -145,6 +149,12 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Saved rectangular extrusions, keyed by foreign object.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion> RectangularExtrusions { get; }
+
+    /// <summary>Saved doubly symmetric I-section extrusions, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion> ISectionExtrusions { get; }
+
+    /// <summary>Saved angle section extrusions, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion> AngleExtrusions { get; }
 
     /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
     public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
@@ -201,6 +211,25 @@ public readonly record struct LegacyReferenceCircularExtrusion(ModelVector3D Ori
 /// <param name="ProfileName">The saved profile name, when present.</param>
 public readonly record struct LegacyReferenceRectangularExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
     ModelVector3D Displacement, double XDimension, double YDimension, string? ProfileName = null);
+
+/// <summary>The saved placement and nominal profile of an I-section extrusion in an older reference cache.</summary>
+/// <param name="Origin">The stored profile origin in cache coordinates, in millimetres.</param>
+/// <param name="AxisX">The stored local X direction of the profile.</param>
+/// <param name="Displacement">The nominal extrusion vector in millimetres.</param>
+/// <param name="Section">The stored I-section dimensions in millimetres.</param>
+/// <param name="ProfileName">The saved profile name, when present.</param>
+public readonly record struct LegacyReferenceISectionExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
+    ModelVector3D Displacement, ProfileCatalogISection Section, string? ProfileName = null);
+
+/// <summary>The saved placement and nominal profile of an angle extrusion in an older reference cache.</summary>
+/// <param name="Origin">The stored profile origin in cache coordinates, in millimetres.</param>
+/// <param name="AxisX">The stored local X direction of the profile.</param>
+/// <param name="Displacement">The nominal extrusion vector in millimetres.</param>
+/// <param name="Section">The stored angle dimensions in millimetres.</param>
+/// <param name="RootRadius">The inside radius between the legs, in millimetres.</param>
+/// <param name="ProfileName">The saved profile name, when present.</param>
+public readonly record struct LegacyReferenceAngleExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
+    ModelVector3D Displacement, ModelAngleSection Section, double RootRadius, string? ProfileName = null);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>
