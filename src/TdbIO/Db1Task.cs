@@ -1,0 +1,15 @@
+namespace TdbIO;
+
+/// <summary>A saved construction planning task.</summary>
+/// <param name="Row">The original table 87 row, including its transaction bounds.</param>
+/// <param name="Id">The saved task object identifier.</param>
+/// <param name="Name">The saved task name.</param>
+/// <param name="PlannedStart">The saved planned start, or null when unset.</param>
+/// <param name="PlannedEnd">The saved planned end, or null when unset.</param>
+/// <param name="ActualStart">The saved actual start, or null when unset.</param>
+/// <param name="ActualEnd">The saved actual end, or null when unset.</param>
+/// <param name="ScenarioId">The saved scenario identifier when its link resolves uniquely.</param>
+/// <param name="MemberIds">The directly assigned object identifiers, including child tasks, in relation order.</param>
+public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? PlannedStart,
+    DateTimeOffset? PlannedEnd, DateTimeOffset? ActualStart, DateTimeOffset? ActualEnd, int? ScenarioId,
+    IReadOnlyList<int> MemberIds);
