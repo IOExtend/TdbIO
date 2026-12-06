@@ -104,16 +104,18 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void InfoCountsOlderReferenceObjectLabels()
+    public void InfoCountsOlderReferenceObjectLabelsAndMaterialNames()
     {
         string file = File("attributes.tsfodat", Gzip(Concat(LegacyReferenceNameRecord(1, 25, "Post"),
-            LegacyReferenceLabelRecord(2, 25, "Post", "Steel post", "Post type"))));
+            LegacyReferenceLabelRecord(2, 25, "Post", "Steel post", "Post type"),
+            LegacyReferenceObjectMaterialRecord(3, 25, "Steel"), LegacyReferenceObjectMaterialRecord(4, 26, "Concrete"))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
         using var json = JsonDocument.Parse(stdout);
         Assert.Equal("LegacyReferenceAttributes", json.RootElement.GetProperty("kind").GetString());
         Assert.Equal(1, json.RootElement.GetProperty("objectLabels").GetInt32());
+        Assert.Equal(2, json.RootElement.GetProperty("materialNames").GetInt32());
     }
 
     [Fact]

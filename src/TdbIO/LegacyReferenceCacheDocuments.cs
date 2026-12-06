@@ -57,14 +57,22 @@ public sealed class LegacyReferenceHierarchyDocument : TdbDocument
 /// <param name="KindCode">The raw saved relationship code.</param>
 public readonly record struct LegacyReferenceRelation(uint Id, uint ParentObjectId, uint ChildObjectId, uint KindCode);
 
-/// <summary>The saved object labels from a legacy reference attribute table.</summary>
+/// <summary>The saved object labels and material names from a legacy reference attribute table.</summary>
 public sealed class LegacyReferenceAttributesDocument : TdbDocument
 {
-    internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels)
-        : base(TdbFileKind.LegacyReferenceAttributes, []) => Labels = labels;
+    internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels,
+        IReadOnlyDictionary<uint, string> materialNames)
+        : base(TdbFileKind.LegacyReferenceAttributes, [])
+    {
+        Labels = labels;
+        MaterialNames = materialNames;
+    }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> Labels { get; }
+
+    /// <summary>Nonempty saved material names by foreign object key.</summary>
+    public IReadOnlyDictionary<uint, string> MaterialNames { get; }
 }
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>

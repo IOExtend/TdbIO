@@ -536,6 +536,7 @@ internal static class Cli
                 break;
             case LegacyReferenceAttributesDocument attributes:
                 Add("objectLabels", attributes.Labels.Count);
+                Add("materialNames", attributes.MaterialNames.Count);
                 break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);

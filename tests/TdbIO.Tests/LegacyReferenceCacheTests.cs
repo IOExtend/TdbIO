@@ -114,6 +114,31 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsMaterialNamesByObjectKeyIndependentlyOfObjectLabels()
+    {
+        using var file = new MemoryStream(Gzip(Concat(LegacyReferenceObjectMaterialRecord(1, 25, "Сталь 🟦"),
+            LegacyReferenceNameRecord(2, 25, "Member"), LegacyReferenceObjectMaterialRecord(3, 26, "Concrete"),
+            LegacyReferenceObjectMaterialRecord(4, 27, ""))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        Assert.Equal("Member", Assert.Single(document.Labels).Value.Name);
+        Assert.Equal(2, document.MaterialNames.Count);
+        Assert.Equal("Сталь 🟦", document.MaterialNames[25]);
+        Assert.Equal("Concrete", document.MaterialNames[26]);
+    }
+
+    [Fact]
+    public void RejectsTruncatedOrDuplicateMaterialNameRecords()
+    {
+        byte[] material = LegacyReferenceObjectMaterialRecord(1, 25, "Steel");
+        using var truncated = new MemoryStream(Gzip(LegacyReferenceRecord(1, material[8..^1])));
+        using var duplicate = new MemoryStream(Gzip(Concat(material, LegacyReferenceObjectMaterialRecord(2, 25, "Concrete"))));
+        Assert.Contains("object material record length", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(truncated, "attributes.tsfodat")).Message);
+        Assert.Contains("Duplicate reference cache object material", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(duplicate, "attributes.tsfodat")).Message);
+    }
+
+    [Fact]
     public void RejectsAnAttributeLengthThatWouldReadIntoTheNextRecord()
     {
         byte[] shortName = LegacyReferenceRecord(1, Concat(Le32(25), Le32(29), Le32(uint.MaxValue)));
