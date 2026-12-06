@@ -186,6 +186,48 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData("matching", true)]
+    [InlineData("different owner", false)]
+    [InlineData("displaced vertices", false)]
+    [InlineData("missing drawable", false)]
+    [InlineData("different diagonal", false)]
+    public void ResolvesZKitTrianglesOnlyWhenAllPlacementsAgree(string secondPlacement, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat", LegacyReferenceCrossedContourMesh(18));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat",
+            LegacyReferenceInstanceRecord(18, 5, 3, 25), LegacyReferenceInstanceRecord(18, 5, 3, 26));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat",
+            LegacyReferenceDrawableRecord(1, 5, 3, 25),
+            LegacyReferenceDrawableRecord(2, 5, 3, secondPlacement == "different owner" ? 27u : 26u));
+        var records = new List<byte[]> { LegacyReferenceZKitCrossedContourRecord(1) };
+        if (secondPlacement != "missing drawable")
+            records.Add(LegacyReferenceZKitCrossedContourRecord(2, displaced: secondPlacement == "displaced vertices",
+                alternateDiagonal: secondPlacement == "different diagonal"));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", records.ToArray());
+        var lookup = zkit.CreateTriangleLookup(instances, drawables);
+        var definition = Assert.Single(definitions.Meshes);
+        var topology = lookup.ResolveTriangles(definition);
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(topology);
+            Assert.Equal(new[] { 4, 5, 6, 0, 3, 2, 3, 1, 2 }, triangles.Item1);
+            Assert.Equal(6, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(topology);
+        }
+        Assert.Null(lookup.ResolveTriangles(definition with { Id = 19 }));
+
+        static T Open<T>(string name, params byte[][] records) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(Concat(records)));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ReadsBothSavedZKitEdgeGroups(bool hasEdges)

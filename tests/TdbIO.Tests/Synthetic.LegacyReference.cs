@@ -64,9 +64,11 @@ internal static partial class Synthetic
     }
 
     internal static byte[] LegacyReferenceZKitCrossedContourRecord(uint id, bool displaced = false,
-        bool degenerate = false)
+        bool degenerate = false, bool alternateDiagonal = false)
     {
-        ushort[] indices = degenerate ? [4, 5, 6, 0, 0, 0] : [4, 5, 6, 0, 3, 2, 3, 1, 2];
+        ushort[] indices = degenerate ? [4, 5, 6, 0, 0, 0]
+            : alternateDiagonal ? [4, 5, 6, 0, 3, 1, 0, 1, 2]
+            : [4, 5, 6, 0, 3, 2, 3, 1, 2];
         return LegacyReferenceRecord(id, Concat(
             Le32(1), LegacyDoubles(displaced ? 2.25 : 1.25, -7.5, 13),
             Le32(7), Le32(1), Le32(7), Le32(indices.Length), Le32(0), Le32(0), Le32(0),
