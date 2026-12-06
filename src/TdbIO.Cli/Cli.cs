@@ -559,6 +559,15 @@ internal static class Cli
                 Add("curveSets", definitions.CurveSets.Count);
                 Add("unsupportedDefinitions", definitions.UnsupportedDefinitionCount);
                 break;
+            case LegacyReferenceDrawablesDocument drawables:
+                Add("drawables", drawables.Links.Count);
+                break;
+            case LegacyReferenceZKitDocument zkit:
+                Add("meshes", zkit.Meshes.Count(item => item.TriangleCornerIndices.Count != 0));
+                Add("lineSets", zkit.Meshes.Count(item => item.LineVertexIndices.Count != 0));
+                Add("curveSets", zkit.CurveSets.Count);
+                Add("unsupportedDrawables", zkit.UnsupportedDrawableCount);
+                break;
             case LegacyReferenceTexturesDocument textures:
                 Add("textures", textures.Textures.Count);
                 break;

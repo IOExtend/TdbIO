@@ -729,6 +729,60 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("definitions.tsfodat")]
+    [InlineData("instances.tsfodat")]
+    public void UsesPlacedZKitMeshesAndCurvesWhenTheLegacyGeometryPairIsIncomplete(string missingTable)
+    {
+        const string meshGuid = "0000000000000000000025";
+        const string axisGuid = "0000000000000000000026";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, meshGuid),
+            Synthetic.LegacyReferenceObjectRecord(26, axisGuid));
+        WriteTable("objects.tsfodat", Synthetic.LegacyReferenceDrawableRecord(11, 6, 3, 25),
+            Synthetic.LegacyReferenceDrawableRecord(12, 5, 3, 26));
+        WriteTable("zkit.tsfodat", Synthetic.LegacyReferenceZKitMeshRecord(11), Synthetic.LegacyReferenceZKitPathRecord(12));
+        WriteTable("materials.tsfodat", Synthetic.LegacyReferenceMaterialRecord(5, [3, 17, 31, 190]),
+            Synthetic.LegacyReferenceMaterialRecord(6, [50, 60, 70, 200], texture: 2));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true };
+        var normal = TdbSceneReader.Read(path, options);
+        Assert.Equal(4, normal.Document.Instances.Count);
+        Assert.Empty(normal.Diagnostics);
+
+        File.Delete(Path.Combine(cache, missingTable));
+        var result = TdbSceneReader.Read(path, options);
+        var scene = result.Document;
+        Assert.Empty(scene.Validate());
+        var triangles = Assert.Single(scene.Geometries, geometry => geometry.Topology == SceneTopology.Triangles);
+        Assert.Equal(new[] { new Vector3d(10, 20, 30), new Vector3d(12, 20, 30), new Vector3d(10, 23, 30) },
+            triangles.Vertices);
+        Assert.Equal(new[] { Vector3d.UnitZ, Vector3d.UnitZ, Vector3d.UnitY }, triangles.Normals);
+        Assert.Equal(new[] { 0, 1, 2 }, triangles.Indices);
+        Assert.Null(triangles.UVs);
+        var meshInstances = scene.Instances.Where(instance => instance.GeometryId == triangles.Id).ToArray();
+        Assert.Equal(2, meshInstances.Length);
+        Assert.All(meshInstances, instance =>
+        {
+            Assert.Equal(new RgbaColor(50, 60, 70, 200), instance.Color);
+            Assert.Null(instance.MaterialId);
+            Assert.Equal(meshGuid, Assert.Single(scene.Elements, element => element.Id == instance.ElementId).SourceId);
+        });
+        Assert.Equal(8, scene.Instances.Count);
+        Assert.Equal(2, scene.Geometries.Count(geometry => geometry.Topology == SceneTopology.Lines));
+        Assert.Contains(result.Diagnostics, item => item.Message.Contains("texture coordinates were unavailable", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, item => item.Message.Contains("saved axes where surfaces are unavailable", StringComparison.Ordinal));
+
+        options.GenerateGeometry = false;
+        var metadataOnly = TdbSceneReader.Read(path, options);
+        Assert.Empty(metadataOnly.Diagnostics);
+        Assert.Empty(metadataOnly.Document.Instances);
+        Assert.Equal(2, metadataOnly.Document.Elements.Count(element => element.SourceId == meshGuid));
+        Assert.Equal(2, metadataOnly.Document.Elements.Count(element => element.SourceId == axisGuid));
+
+        void WriteTable(string name, params byte[][] records) => File.WriteAllBytes(Path.Combine(cache, name),
+            Synthetic.Gzip(Synthetic.Concat(records)));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ShowsSavedAxesOnlyForLegacyObjectsWithoutOtherGeometry(bool generateGeometry)

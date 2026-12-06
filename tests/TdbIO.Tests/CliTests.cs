@@ -63,6 +63,26 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void InfoCountsOlderReferenceDrawablesAndZKitGeometry()
+    {
+        string links = File("objects.tsfodat", Gzip(LegacyReferenceDrawableRecord(11, 5, 3, 25)));
+        var linkInfo = Run("info", links, "--json");
+        Assert.Equal(Cli.ExitOk, linkInfo.Exit);
+        using var decodedLinks = JsonDocument.Parse(linkInfo.Out);
+        Assert.Equal(1, decodedLinks.RootElement.GetProperty("drawables").GetInt32());
+
+        string geometry = File("zkit.tsfodat", Gzip(Concat(LegacyReferenceZKitMeshRecord(11),
+            LegacyReferenceZKitPathRecord(12))));
+        var info = Run("info", geometry, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var decoded = JsonDocument.Parse(info.Out);
+        Assert.Equal("LegacyReferenceZKit", decoded.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, decoded.RootElement.GetProperty("meshes").GetInt32());
+        Assert.Equal(1, decoded.RootElement.GetProperty("lineSets").GetInt32());
+        Assert.Equal(1, decoded.RootElement.GetProperty("curveSets").GetInt32());
+    }
+
+    [Fact]
     public void InfoShowsSavedLegacyReferenceLayerNames()
     {
         string file = File("layers.tsfodat", Gzip(Concat(Le32(1), Le32(22),
