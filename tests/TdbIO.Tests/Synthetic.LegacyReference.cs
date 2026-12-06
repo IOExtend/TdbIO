@@ -95,6 +95,11 @@ internal static partial class Synthetic
         => LegacyReferenceExtrusionRecord(id, objectId, 12, profileName, 175, 80, 7, flangeThickness, rootRadius,
             double.NaN, -2);
 
+    internal static byte[] LegacyReferenceCustomExtrusionRecord(uint id, uint objectId, string profileName = "")
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(14),
+            LegacyDoubles(1250, -500, 3000, 0, 1, 0, 6000, 0, -8000), LegacyAttributeText(profileName),
+            Le32(0), Le32(1), Le32(1), LegacyDoubles(0, 0, 0, 0, 1, 0, 0, 0)));
+
     private static byte[] LegacyReferenceExtrusionRecord(uint id, uint objectId, uint kind, string profileName,
         params double[] dimensions)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(kind), LegacyDoubles(1250, -500, 3000, 0, 1, 0, 6000, 0, -8000),

@@ -129,6 +129,18 @@ public static partial class TdbSceneReader
         }
     }
 
+    private static void AddLegacyCustomExtrusions(SceneDocument scene, Dictionary<uint, int> objectIndices,
+        IReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion> extrusions)
+    {
+        foreach (var (objectId, extrusion) in extrusions)
+        {
+            if (!objectIndices.TryGetValue(objectId, out int index)) continue;
+            var element = scene.Elements[index + 1];
+            AddLegacyExtrusionPlacement(scene, element, extrusion.Origin, extrusion.AxisX, extrusion.Displacement);
+            AddLegacyProfile(scene, element, "CustomProfile", extrusion.ProfileName ?? string.Empty, []);
+        }
+    }
+
     private static void AddLegacyProfile(SceneDocument scene, SceneElement element, string setName, string? profileName,
         IReadOnlyList<TrimBimProperty> dimensions)
     {

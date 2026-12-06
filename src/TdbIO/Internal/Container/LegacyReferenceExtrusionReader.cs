@@ -80,6 +80,13 @@ internal static partial class LegacyReferenceCacheReader
         return value;
     }
 
+    private static LegacyReferenceCustomExtrusion ReadCustomExtrusion(byte[] data, int offset, int size)
+    {
+        const int customProfileTailSize = 76;
+        var (origin, axisX, displacement, profileName, _) = ReadExtrusionFrame(data, offset, size, customProfileTailSize);
+        return new LegacyReferenceCustomExtrusion(origin, axisX, displacement, profileName);
+    }
+
     private static (ModelVector3D Origin, ModelVector3D AxisX, ModelVector3D Displacement, string? ProfileName, int DimensionsOffset)
         ReadExtrusionFrame(byte[] data, int offset, int size, int dimensionsSize)
     {

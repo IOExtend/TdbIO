@@ -68,6 +68,7 @@ public static partial class TdbSceneReader
         var iSectionExtrusions = attributes?.ISectionExtrusions;
         var angleExtrusions = attributes?.AngleExtrusions;
         var channelExtrusions = attributes?.ChannelExtrusions;
+        var customExtrusions = attributes?.CustomExtrusions;
         uint[] objectKeys = instances.Select(instance => instance.ObjectId)
             .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
             .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId))
@@ -78,7 +79,8 @@ public static partial class TdbSceneReader
             .Union(rectangularExtrusions?.Keys.Where(HasObject) ?? [])
             .Union(iSectionExtrusions?.Keys.Where(HasObject) ?? [])
             .Union(angleExtrusions?.Keys.Where(HasObject) ?? [])
-            .Union(channelExtrusions?.Keys.Where(HasObject) ?? []).ToArray();
+            .Union(channelExtrusions?.Keys.Where(HasObject) ?? [])
+            .Union(customExtrusions?.Keys.Where(HasObject) ?? []).ToArray();
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
@@ -155,6 +157,8 @@ public static partial class TdbSceneReader
             AddLegacyAngleExtrusions(source, objectIndices, angleExtrusions);
         if (channelExtrusions != null)
             AddLegacyChannelExtrusions(source, objectIndices, channelExtrusions);
+        if (customExtrusions != null)
+            AddLegacyCustomExtrusions(source, objectIndices, customExtrusions);
         if (foreignObjects != null && hierarchy != null)
             AddLegacyPortRelations(source, objectIndices, hierarchy.ReadPortRelations(foreignObjects));
 

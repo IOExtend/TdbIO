@@ -588,6 +588,55 @@ public sealed class TdbSceneReferenceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExposesCustomExtrusionMetadataAndPreservesCachedMeshWithHole(bool generateGeometry)
+    {
+        const string namedGuid = "0000000000000000000025";
+        const string unnamedGuid = "0000000000000000000027";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, namedGuid),
+            Synthetic.LegacyReferenceObjectRecord(27, unnamedGuid));
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, GenerateGeometry = generateGeometry };
+        var baseline = TdbSceneReader.Read(path, options).Document;
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceCustomExtrusionRecord(1, 25, "Custom plate"),
+            Synthetic.LegacyReferenceCustomExtrusionRecord(2, 27), Synthetic.LegacyReferenceCustomExtrusionRecord(3, 99));
+
+        var result = TdbSceneReader.Read(path, options);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(baseline.Geometries.Select(g => g.Vertices), scene.Geometries.Select(g => g.Vertices));
+        Assert.Equal(baseline.Geometries.Select(g => g.Indices), scene.Geometries.Select(g => g.Indices));
+        Assert.Equal(baseline.Instances.Select(i => i.Transform), scene.Instances.Select(i => i.Transform));
+        Assert.DoesNotContain(scene.Elements, item => item.SourceId == "99");
+
+        AssertCustomProfile(namedGuid, "Custom plate");
+        AssertCustomProfile(unnamedGuid, "");
+
+        void AssertCustomProfile(string guid, string expectedName)
+        {
+            var elements = scene.Elements.Where(item => item.IfcGuid == guid).ToArray();
+            Assert.Equal(2, elements.Length);
+            foreach (var element in elements)
+            {
+                var sets = scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id)).ToArray();
+                var profile = Assert.Single(sets, set => set.Name == "CustomProfile");
+                var name = Assert.Single(profile.Properties);
+                Assert.Equal("ProfileName", name.Name);
+                Assert.Equal(SceneValue.FromText(expectedName), name.Value);
+                var placement = Assert.Single(sets, set => set.Name == "Extrusion");
+                Assert.Equal(9, placement.Properties.Count);
+                Assert.Contains(placement.Properties, value => value.Name == "OriginX" &&
+                    value.Value == SceneValue.FromNumber(1.25, SceneUnits.Metre, "1.25 m"));
+                Assert.Contains(placement.Properties, value => value.Name == "XDirY" &&
+                    value.Value == SceneValue.FromNumber(1, null, "1"));
+                Assert.Contains(placement.Properties, value => value.Name == "ExtrusionZ" &&
+                    value.Value == SceneValue.FromNumber(-8, SceneUnits.Metre, "-8 m"));
+            }
+        }
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)
