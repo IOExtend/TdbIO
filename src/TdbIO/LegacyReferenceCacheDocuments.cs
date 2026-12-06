@@ -115,7 +115,8 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         IReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion> circularExtrusions,
         IReadOnlyDictionary<uint, LegacyReferenceRectangularExtrusion> rectangularExtrusions,
         IReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion> iSectionExtrusions,
-        IReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion> angleExtrusions)
+        IReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion> angleExtrusions,
+        IReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion> channelExtrusions)
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
@@ -127,6 +128,7 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         RectangularExtrusions = rectangularExtrusions;
         ISectionExtrusions = iSectionExtrusions;
         AngleExtrusions = angleExtrusions;
+        ChannelExtrusions = channelExtrusions;
     }
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
@@ -155,6 +157,9 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Saved angle section extrusions, keyed by foreign object.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion> AngleExtrusions { get; }
+
+    /// <summary>Saved channel section extrusions, keyed by foreign object.</summary>
+    public IReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion> ChannelExtrusions { get; }
 
     /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
     public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
@@ -230,6 +235,20 @@ public readonly record struct LegacyReferenceISectionExtrusion(ModelVector3D Ori
 /// <param name="ProfileName">The saved profile name, when present.</param>
 public readonly record struct LegacyReferenceAngleExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
     ModelVector3D Displacement, ModelAngleSection Section, double RootRadius, string? ProfileName = null);
+
+/// <summary>The saved placement and nominal dimensions of a channel extrusion in an older reference cache.</summary>
+/// <param name="Origin">The stored profile origin in cache coordinates, in millimetres.</param>
+/// <param name="AxisX">The stored local X direction of the profile.</param>
+/// <param name="Displacement">The nominal extrusion vector in millimetres.</param>
+/// <param name="Depth">The overall profile depth in millimetres.</param>
+/// <param name="FlangeWidth">The overall profile width in millimetres.</param>
+/// <param name="WebThickness">The web thickness in millimetres.</param>
+/// <param name="FlangeThickness">The stored nominal flange thickness in millimetres.</param>
+/// <param name="RootRadius">The inside radius between the flanges and the web, in millimetres.</param>
+/// <param name="ProfileName">The saved profile name, when present.</param>
+public readonly record struct LegacyReferenceChannelExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
+    ModelVector3D Displacement, double Depth, double FlangeWidth, double WebThickness, double FlangeThickness,
+    double RootRadius, string? ProfileName = null);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>

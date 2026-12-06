@@ -90,6 +90,11 @@ internal static partial class Synthetic
         double thickness = 8, double rootRadius = 10)
         => LegacyReferenceExtrusionRecord(id, objectId, 8, profileName, 100, 75, thickness, rootRadius, 0, 0);
 
+    internal static byte[] LegacyReferenceChannelExtrusionRecord(uint id, uint objectId, string profileName = "",
+        double flangeThickness = 12, double rootRadius = 9)
+        => LegacyReferenceExtrusionRecord(id, objectId, 12, profileName, 175, 80, 7, flangeThickness, rootRadius,
+            double.NaN, -2);
+
     private static byte[] LegacyReferenceExtrusionRecord(uint id, uint objectId, uint kind, string profileName,
         params double[] dimensions)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(kind), LegacyDoubles(1250, -500, 3000, 0, 1, 0, 6000, 0, -8000),

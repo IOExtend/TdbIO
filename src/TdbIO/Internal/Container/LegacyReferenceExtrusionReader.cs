@@ -59,6 +59,19 @@ internal static partial class LegacyReferenceCacheReader
             new ModelAngleSection(height, width, thickness), root, profileName);
     }
 
+    private static LegacyReferenceChannelExtrusion ReadChannelExtrusion(byte[] data, int offset, int size)
+    {
+        // The two trailing words have no confirmed meaning. The saved mesh includes the flange taper.
+        var (origin, axisX, displacement, profileName, dimensionsOffset) =
+            ReadExtrusionFrame(data, offset, size, 7 * sizeof(double));
+        double depth = ReadSectionLength(data, dimensionsOffset);
+        double width = ReadSectionLength(data, dimensionsOffset + sizeof(double));
+        double web = ReadSectionLength(data, dimensionsOffset + 2 * sizeof(double));
+        double flange = ReadSectionLength(data, dimensionsOffset + 3 * sizeof(double));
+        double root = ReadSectionLength(data, dimensionsOffset + 4 * sizeof(double), allowZero: true);
+        return new LegacyReferenceChannelExtrusion(origin, axisX, displacement, depth, width, web, flange, root, profileName);
+    }
+
     private static double ReadSectionLength(byte[] data, int offset, bool allowZero = false)
     {
         double value = Bytes.F64(data, offset);
