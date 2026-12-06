@@ -10,6 +10,7 @@ internal static partial class ConvexPrismCuts
     {
         var original = mesh;
         var filletCutters = new List<CutPlane[]>();
+        var webFilletCutters = new List<CutPlane[]>();
         var planarRims = new List<ModelBoltRoundHoleRim>();
         var unresolved = new List<(Vector3d[] Entry, Vector3d[] Exit, Vector3d Axis)>();
         foreach (var group in rims.GroupBy(entry => (entry.BoltId, entry.Rim.Passage.PatternPointIndex)))
@@ -32,7 +33,8 @@ internal static partial class ConvexPrismCuts
             double alignment = Vector3d.Dot(Vector3d.Cross(x, y), axis);
             if (!double.IsFinite(alignment) || alignment == 0) continue;
             if (alignment < 0) y = -y;
-            sweeps.Add(new(start, end, axis, x, y));
+            AddSweep(new(start, end, axis, x, y, AtBentPlateCrease: rim.Passage.Source == ModelBoltPassageSource.BentPlateCrease),
+                rim.Passage.Source);
         }
         if (slots is not null)
         {
@@ -47,14 +49,17 @@ internal static partial class ConvexPrismCuts
                 if (!double.IsFinite(orientation) || orientation == 0) continue;
                 if (orientation < 0) across = -across;
                 Vector3d? extendedEnd = slot.ExtendedCutEnd is { } point ? ToMetres(point) : null;
-                sweeps.Add(new(start, end, axis, along, across, ToMetres(slot.HalfExtension), extendedEnd,
-                    slot.Passage.Source == ModelBoltPassageSource.BentPlateCrease));
+                AddSweep(new(start, end, axis, along, across, ToMetres(slot.HalfExtension), extendedEnd,
+                    slot.Passage.Source == ModelBoltPassageSource.BentPlateCrease), slot.Passage.Source);
             }
         }
 
+        if (webFilletCutters.Count > 0)
+            mesh = Apply(mesh, webFilletCutters, bounded: true, repairRoundBoundary: true) ?? mesh;
+
         var joined = new HashSet<int>();
         if (bentPlate is not null)
-            mesh = ApplySlotsAtBentPlateCrease(mesh, sweeps, bentPlate, joined);
+            mesh = ApplyBoresAtBentPlateCrease(mesh, sweeps, bentPlate, joined);
         for (int i = 0; i < sweeps.Count; i++)
         {
             var sweep = sweeps[i];
@@ -116,6 +121,34 @@ internal static partial class ConvexPrismCuts
         mesh.Normals = normals;
         mesh.Indices = indices;
         return mesh;
+
+        void AddSweep(BoltSweep sweep, ModelBoltPassageSource source)
+        {
+            if (source != ModelBoltPassageSource.ISectionWebFillet)
+            {
+                sweeps.Add(sweep);
+                return;
+            }
+
+            if (section is not { } member) return;
+            var widthAxis = new Vector3d(member.WidthAxis.X, member.WidthAxis.Y, member.WidthAxis.Z);
+            if (Vector3d.Dot(sweep.Axis, widthAxis) < 0) widthAxis = -widthAxis;
+            webFilletCutters.Add(CreateBoundedBoltCutter(sweep, sweep.ReadRing(sweep.Start), widthAxis));
+        }
+    }
+
+    private static CutPlane[] CreateBoundedBoltCutter(BoltSweep sweep, Vector3d[] entryRing, Vector3d capNormal)
+    {
+        var planes = new CutPlane[entryRing.Length + 2];
+        for (int i = 0; i < entryRing.Length; i++)
+        {
+            var edge = entryRing[(i + 1) % entryRing.Length] - entryRing[i];
+            planes[i] = new(entryRing[i], Vector3d.Cross(edge, sweep.Axis).Normalized());
+        }
+
+        planes[^2] = new(sweep.Start, -capNormal);
+        planes[^1] = new(sweep.ExtendedEnd ?? sweep.End, capNormal);
+        return planes;
     }
 
     private static CutPlane[]? ReadFlangeFilletCutter(ModelISectionMemberGeometry member,

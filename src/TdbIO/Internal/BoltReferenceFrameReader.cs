@@ -27,11 +27,10 @@ internal static partial class BoltReferenceFrameReader
     {
         bool hasBasePassages = false;
         foreach (var (index, part, segment, frame) in EnumeratePassages(bolt, includeSectionMembers: true, catalog,
-            includeCreaseSlots: true))
+            includeNominalPassages: true))
         {
             hasBasePassages = true;
-            var source = segment.AtBentPlateCrease ? ModelBoltPassageSource.BentPlateCrease : ModelBoltPassageSource.BaseGeometry;
-            yield return (new(index, part, segment.First, segment.Second, source), frame,
+            yield return (new(index, part, segment.First, segment.Second, segment.Source), frame,
                 segment.FirstFaceNormal, segment.SecondFaceNormal);
         }
         if (hasBasePassages) yield break;
@@ -42,13 +41,14 @@ internal static partial class BoltReferenceFrameReader
     }
 
     private static IEnumerable<(int Index, ModelPart Part, BoltFacePassage Segment, ModelBoltFrame Frame)> EnumeratePassages(
-        ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog, bool includeCreaseSlots = false)
+        ModelBolt bolt, bool includeSectionMembers, ProfileCatalogDocument? catalog, bool includeNominalPassages = false)
     {
         if (bolt.StoredPointList?.Points is not { Count: > 0 } points ||
             Resolve(bolt, includeSectionMembers, catalog, out var verifiedParts) is not { } frame)
             yield break;
 
         var parts = verifiedParts ?? ReadPassageParts(bolt, frame, includeSectionMembers, catalog);
+        var slots = includeNominalPassages ? ReadSlotSettings(bolt) : null;
         if (includeSectionMembers)
             parts.AddRange(ReadBentPlatePassageParts(bolt, frame));
         for (int index = 0; index < points.Count; index++)
@@ -68,14 +68,16 @@ internal static partial class BoltReferenceFrameReader
 
                 if (iSection is not null)
                 {
-                    foreach (var iSegment in iSection.Intersect(frame, point.Position, FaceTolerance))
+                    bool limitSlotToReference = slots?.GetValueOrDefault(part.Id).TryGetCenteredSlot(out _, out _) == true;
+                    foreach (var iSegment in iSection.Intersect(frame, point.Position, FaceTolerance,
+                        includeNominalWeb: includeNominalPassages, limitSlotToReference: limitSlotToReference))
                         yield return (index, part, iSegment, frame);
                     continue;
                 }
 
                 var segment = plate is null ? member?.Intersect(frame, point.Position, FaceTolerance) :
                     IntersectPlate(frame, point.Position, plate, allowTiltedPlate,
-                        creasePlate: includeCreaseSlots && allowBentPlateCrease ? part.BentPlateGeometry : null);
+                        creasePlate: includeNominalPassages && allowBentPlateCrease ? part.BentPlateGeometry : null);
                 if (segment is { } ends)
                     yield return (index, part, ends, frame);
             }
@@ -101,7 +103,8 @@ internal static partial class BoltReferenceFrameReader
             else if (includeSectionMembers && AngleBoltReference.Read(reference, catalog) is { } angle &&
                 angle.Matches(frame, FaceTolerance, AxisTolerance))
                 parts.Add(new(part, Angle: angle));
-            else if (catalog is not null && ISectionBoltReference.Read(reference, catalog) is { } iSection &&
+            else if (catalog is not null &&
+                ISectionBoltReference.Read(reference, catalog, bolt.StoredAttributes?.RoundHoleDiameter) is { } iSection &&
                 iSection.Matches(frame, FaceTolerance, AxisTolerance))
                 parts.Add(new(part, ISection: iSection));
             else
@@ -173,7 +176,8 @@ internal static partial class BoltReferenceFrameReader
     private static ModelBoltFrame? ResolveWithCatalog(ModelBolt bolt, ModelBoltPenetration[] plates,
         ModelVector3D origin, ModelVector3D x, PositioningRow position, ProfileCatalogDocument catalog)
     {
-        var sections = bolt.Penetrations.Select(pass => ISectionBoltReference.Read(pass, catalog))
+        double? roundDiameter = bolt.StoredAttributes?.RoundHoleDiameter;
+        var sections = bolt.Penetrations.Select(pass => ISectionBoltReference.Read(pass, catalog, roundDiameter))
             .OfType<ISectionBoltReference>().ToArray();
         var angles = bolt.Penetrations.Select(pass => AngleBoltReference.Read(pass, catalog)).OfType<AngleBoltReference>().ToArray();
         if (sections.Length == 0 && angles.Length == 0)
@@ -264,8 +268,9 @@ internal static partial class BoltReferenceFrameReader
         if (atCrease && (creasePlate is null || !IsInsideBentPlateCrease(negative, creasePlate, plate)))
             return null;
 
-        return positiveZ > negativeZ ? new(positive, negative, normal, normal, atCrease) :
-            new(negative, positive, normal, normal, atCrease);
+        var source = atCrease ? ModelBoltPassageSource.BentPlateCrease : ModelBoltPassageSource.BaseGeometry;
+        return positiveZ > negativeZ ? new(positive, negative, normal, normal, source) :
+            new(negative, positive, normal, normal, source);
     }
 
     private static bool OnFace(ModelVector3D point, IReadOnlyList<ModelVector3D> face, ModelVector3D normal,

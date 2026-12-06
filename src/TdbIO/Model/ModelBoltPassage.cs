@@ -9,8 +9,11 @@ public enum ModelBoltPassageSource
     /// <summary>The segment was resolved as part of a split-plate layout.</summary>
     SplitPlate,
 
-    /// <summary>The nominal leg boundaries of a slot whose axis reaches the interior of a bent plate crease.</summary>
+    /// <summary>The nominal leg boundaries of a bolt opening whose axis reaches the interior of a bent plate crease.</summary>
     BentPlateCrease,
+
+    /// <summary>The nominal web boundaries of a bolt opening at an I-section root fillet.</summary>
+    ISectionWebFillet,
 }
 
 /// <summary>A resolved interval along one point of a stored bolt pattern.</summary>

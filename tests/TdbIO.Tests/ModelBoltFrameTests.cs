@@ -378,6 +378,50 @@ public class ModelBoltFrameTests
     }
 
     [Theory]
+    [InlineData(89.0, 0, true)]
+    [InlineData(90.25, 0.0004, true)]
+    [InlineData(92.25, 0, false)]
+    [InlineData(89.0, 0.002, false)]
+    public void AWebFilletBoreKeepsTheNominalDrillInterval(double height, double shift, bool resolved)
+    {
+        var part = CatalogMember();
+        var bolt = Bolt(part, default, 47 + shift, 53 + shift, 5, height,
+            attributes: new BoltAttrRow(2, 1, "", "", "", 4));
+        var catalog = ISectionCatalog();
+        var holes = bolt.ResolveHoleGeometry(catalog);
+        if (!resolved)
+        {
+            Assert.Null(bolt.ResolveLocalFrame(catalog));
+            Assert.Empty(holes.RoundHoleRims);
+            return;
+        }
+
+        var rim = Assert.Single(holes.RoundHoleRims);
+        Assert.Equal(ModelBoltPassageSource.ISectionWebFillet, rim.Passage.Source);
+        Assert.Equal(new ModelVector3D(5, height, 53), rim.Passage.First);
+        Assert.Equal(new ModelVector3D(5, height, 47), rim.Passage.Second);
+        var physical = Assert.Single(bolt.ResolveBasePassages(catalog));
+        Assert.True(physical.First.Z > rim.Passage.First.Z && physical.Second.Z < rim.Passage.Second.Z);
+    }
+
+    [Fact]
+    public void AppliesACenteredSlotOnlyToTheReferencedFlange()
+    {
+        var part = CatalogMember();
+        var bolt = Bolt(part, default, 90, 100, 5, -75,
+            attributes: new BoltAttrRow(2, 1, "", "", "", 4),
+            holeSettings: [new(true, 1, new(1, 0, 0, 5, 0, 0, 0))]);
+        var catalog = ISectionCatalog();
+
+        Assert.Equal(2, bolt.ResolveBasePassages(catalog).Count);
+        var geometry = bolt.ResolveHoleGeometry(catalog);
+        var slot = Assert.Single(geometry.SlotRims);
+        Assert.Equal(new ModelVector3D(5, 100, 75), slot.Passage.First);
+        Assert.Equal(new ModelVector3D(5, 90, 75), slot.Passage.Second);
+        Assert.Equal(slot.Passage, Assert.Single(geometry.SlotExitRims).Passage);
+    }
+
+    [Theory]
     [InlineData(0.001, 0, 0, true)]
     [InlineData(0.001, 0.02, 0, false)]
     [InlineData(0.002, 0, 0, false)]
@@ -1040,13 +1084,15 @@ public class ModelBoltFrameTests
     }
 
     private static ModelBolt Bolt(ModelPart part, PositioningRow position, double low, double high,
-        double localX, double localY, GeometryListPoint[]? extraPoints = null, BoltAttrRow? attributes = null)
+        double localX, double localY, GeometryListPoint[]? extraPoints = null, BoltAttrRow? attributes = null,
+        IReadOnlyList<ModelBoltHoleSetting>? holeSettings = null)
     {
         var first = new ModelBoltHole(1, part.Id, part, high, 0, 0, 0, 0);
         var second = new ModelBoltHole(2, part.Id, part, low, low - high, 0, 0, 0);
         return new ModelBolt(20, Guid.Empty, 10, 1, 0, null, null, new(0, 0, 0, 0), new(0, 10, 0, 0), [first, second], [])
         {
             StoredAttributes = attributes,
+            HoleSettings = holeSettings ?? [],
             StoredPointList = new ModelBoltPointList(30, [new(new(localX, localY, 0), 0), .. (extraPoints ?? [])]),
             StoredPositioning = position,
             Penetrations =

@@ -935,11 +935,14 @@ identify a centered slot with a positive X or Y allowance. `SlotRims` and
 along the slot. The scene adapter uses paired rims to cut the slot into supported
 parts. Settings with simultaneous X and Y allowances or unrecognized offset
 words retain their passages without a slot rim.
-`ModelBoltPassageSource.BentPlateCrease` identifies a slot axis that intersects the
-outer leg face and meets the nominal inner leg plane within the fold. These slot
+`ModelBoltPassageSource.BentPlateCrease` identifies a bolt axis that intersects the
+outer leg face and meets the nominal inner leg plane within the fold. These
 boundaries are available through `ResolveHoleGeometry()`. When a saved additional
 boundary extends the cut beyond the second endpoint, `ModelBoltSlotRim.ExtendedCutEnd`
 gives that cutter endpoint in model millimetres.
+`ModelBoltPassageSource.ISectionWebFillet` uses confirmed nominal web planes as cutter bounds
+when the bolt bore overlaps the web-to-flange fillet. A centered slot with a verified flange
+pair is placed on the flange identified by that pair.
 
 `ModelPart.ResolveAngleMemberGeometry()` gives the positioned outside-corner
 line and the section axes of a supported straight angle in model millimetres.
