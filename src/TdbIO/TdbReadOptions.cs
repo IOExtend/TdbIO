@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text;
 
 namespace TdbIO;
@@ -8,6 +9,21 @@ public sealed class TdbReadOptions
     private const long DefaultMaxUnpackedLength = 1L << 30;
 
     private readonly long _maxUnpackedLength = DefaultMaxUnpackedLength;
+    private readonly IReadOnlySet<string> roundBarProfileAliases = FrozenSet<string>.Empty;
+
+    /// <summary>Exact additional prefixes for solid round bars, when the model's environment defines them.
+    /// Each alias uses the same single diameter in millimetres as the built-in <c>D</c> profile.</summary>
+    public IReadOnlySet<string> RoundBarProfileAliases
+    {
+        get => roundBarProfileAliases;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (value.Any(string.IsNullOrWhiteSpace))
+                throw new ArgumentException("A round bar profile alias must have a nonempty prefix.", nameof(value));
+            roundBarProfileAliases = value.ToFrozenSet(StringComparer.Ordinal);
+        }
+    }
 
     /// <summary>A new instance with the default values.</summary>
     public static TdbReadOptions Default => new();

@@ -254,13 +254,17 @@ public sealed class ModelPart : ModelObject
     /// <summary>The open reference path of a supported polybeam or cut operand, when resolved.</summary>
     public ModelPolybeamPath? PolybeamPath { get; internal init; }
 
-    /// <summary>Resolves the circular sweep and any tangent legs of a supported hollow round polybeam.</summary>
+    /// <summary>Resolves the circular sweep and any tangent legs of a supported round polybeam.</summary>
     /// <returns>The stock geometry in model millimetres, or null when the path and section do not define a supported sweep.</returns>
     public ModelRoundPolybeamGeometry? ResolveRoundPolybeamGeometry()
     {
-        if (PolybeamPath is not { } path || RoundSection is not { InnerDiameter: > 0 } section ||
+        if (PolybeamPath is not { } path || RoundSection is not { InnerDiameter: >= 0 } section ||
             !(path.Arc.Radius > section.OuterDiameter / 2 && section.OuterDiameter > section.InnerDiameter) ||
             !double.IsFinite(path.Arc.Radius) || path.Arc.SweepRadians is not (> 0 and <= Math.Tau))
+            return null;
+
+        if (section.InnerDiameter == 0 && (Type != 2 || Subtype != 2 ||
+            Math.Abs(path.Arc.SweepRadians - Math.PI / 2) > 1e-8))
             return null;
 
         int first = path.Arc.StartVertexIndex;

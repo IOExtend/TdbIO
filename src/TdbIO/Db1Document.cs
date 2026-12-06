@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text;
 using TdbIO.Internal;
 
@@ -10,15 +11,17 @@ public sealed partial class Db1Document : TdbDocument
     private readonly byte[] _payload;
     private readonly Encoding? _textEncoding;
     private readonly long? _idMapEnd;
+    internal IReadOnlySet<string> RoundBarProfileAliases { get; }
 
     private int SectionSearchStart => _idMapEnd is long end ? (int)(end + sizeof(uint)) : XsteelHeader.Length;
 
     private Db1Document(byte[] payload, string version, Guid modelGuid, IdMap? idMap, IReadOnlyList<string> warnings,
-        Encoding? textEncoding)
+        Encoding? textEncoding, IReadOnlySet<string>? roundBarProfileAliases)
         : base(TdbFileKind.Db1, warnings)
     {
         _payload = payload;
         _textEncoding = textEncoding;
+        RoundBarProfileAliases = roundBarProfileAliases ?? FrozenSet<string>.Empty;
         _idMapEnd = idMap?.End;
         Version = version;
         ModelGuid = modelGuid;
@@ -71,12 +74,14 @@ public sealed partial class Db1Document : TdbDocument
     /// <param name="payload">The unpacked bytes of the file, header included.</param>
     /// <param name="textEncoding">The encoding the typed decoders read the text values of table rows with
     /// (<see cref="TableRow.TextEncoding"/>), or null to choose it from the bytes of each value.</param>
-    internal static Db1Document Create(byte[] payload, Encoding? textEncoding = null)
+    /// <param name="roundBarProfileAliases">Verified prefixes for solid round bars in the model environment.</param>
+    internal static Db1Document Create(byte[] payload, Encoding? textEncoding = null,
+        IReadOnlySet<string>? roundBarProfileAliases = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
         var (_, version, modelGuid) = XsteelHeader.Read(payload, XsteelHeader.Db1Type);
         var warnings = new List<string>();
         var idMap = IdMapReader.Read(payload, warnings);
-        return new Db1Document(payload, version, modelGuid, idMap, warnings, textEncoding);
+        return new Db1Document(payload, version, modelGuid, idMap, warnings, textEncoding, roundBarProfileAliases);
     }
 }

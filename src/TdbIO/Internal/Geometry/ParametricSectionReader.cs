@@ -35,10 +35,11 @@ internal static class ParametricSectionReader
         return new(startHeight, endHeight, web, flange.Height, flange.Width, endCenter - endHeight / 2);
     }
 
-    internal static ModelRoundSection? ReadRound(ObjectRow part, PartAttrRow attributes, string parameters)
+    internal static ModelRoundSection? ReadRound(ObjectRow part, PartAttrRow attributes, string parameters,
+        IReadOnlySet<string>? roundBarProfileAliases = null)
     {
         if (part is { Type: 38, Subtype: 0 })
-            return attributes is { ObjType: 38, FormType: 10, Profile: "D" } &&
+            return attributes is { ObjType: 38, FormType: 10 } && IsRoundBar(attributes.Profile, roundBarProfileAliases) &&
                 ReadPositiveNumber(parameters.AsSpan(), out double extensionDiameter)
                 ? new(extensionDiameter, 0) : null;
 
@@ -51,7 +52,7 @@ internal static class ParametricSectionReader
             return null;
 
         ReadOnlySpan<char> values = parameters.AsSpan();
-        if (attributes.Profile == "D" && attributes.FormType is 0 or 10 or 50 &&
+        if (IsRoundBar(attributes.Profile, roundBarProfileAliases) && attributes.FormType is 0 or 10 or 50 &&
             ReadPositiveNumber(values, out double diameter))
             return new(diameter, 0);
 
@@ -67,9 +68,11 @@ internal static class ParametricSectionReader
     }
 
     internal static double? ReadRoundDepthOffset(PartAttrRow attributes, ModelRoundSection? section,
-        PositioningRow? positioning, ModelPartFrame? frame, ModelPoint? start)
+        PositioningRow? positioning, ModelPartFrame? frame, ModelPoint? start,
+        IReadOnlySet<string>? roundBarProfileAliases = null)
     {
-        if (section is not { InnerDiameter: 0 } || attributes is not { ObjType: 2, Profile: "D", FormType: 50 } ||
+        if (section is not { InnerDiameter: 0 } || attributes is not { ObjType: 2, FormType: 50 } ||
+            !IsRoundBar(attributes.Profile, roundBarProfileAliases) ||
             ReadSectionOffsets(positioning) is not { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0 } offsets ||
             offsets.Width == 0 || frame is not { } local || start is not { } anchor)
             return null;
@@ -88,18 +91,24 @@ internal static class ParametricSectionReader
     }
 
     internal static ModelRoundSection? ReadPolybeamRound(ObjectRow part, PartAttrRow attributes,
-        string parameters, PositioningRow? positioning)
+        string parameters, PositioningRow? positioning, IReadOnlySet<string>? roundBarProfileAliases = null)
     {
         if (part is not { Type: 2 or 11, Subtype: 2 } || attributes.ObjType != part.Type ||
-            attributes is not { Profile: "O", FormType: 4 } ||
+            attributes.FormType != 4 ||
             ReadSectionOffsets(positioning) is not { Plane: 0, Depth: 0, Start: 0, End: 0, Height: 0, Width: 0 })
             return null;
 
         ReadOnlySpan<char> values = parameters.AsSpan();
+        if (part.Type == 2 && IsRoundBar(attributes.Profile, roundBarProfileAliases))
+            return ReadPositiveNumber(values, out double barDiameter) ? new(barDiameter, 0) : null;
+        if (attributes.Profile != "O") return null;
         int separator = values.IndexOf('-');
         return separator >= 0 && ReadPositiveNumber(values[..separator], out double diameter) &&
             ReadPositiveNumber(values[(separator + 1)..], out double wall) ? HollowRound(diameter, wall) : null;
     }
+
+    private static bool IsRoundBar(string? profile, IReadOnlySet<string>? aliases) =>
+        profile is "D" || (profile is not (null or "O" or "PD") && aliases?.Contains(profile) == true);
 
     private static ModelRoundSection? HollowRound(double diameter, double wall)
     {

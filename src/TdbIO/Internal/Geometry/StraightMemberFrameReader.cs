@@ -256,49 +256,88 @@ internal static class StraightMemberFrameReader
 
     internal static IReadOnlyDictionary<int, ModelRoundExtension> ReadRoundExtensions(IReadOnlyList<ModelPart> parts)
     {
+        var result = new Dictionary<int, ModelRoundExtension>();
+        foreach (var (part, operand) in ReadUniqueRoundExtensionPairs(parts))
+            if (ReadRoundExtension(part, operand) is { } extension)
+                result.Add(part.Id, extension);
+        return result.AsReadOnly();
+    }
+
+    internal static IReadOnlyDictionary<int, ModelRoundPolybeamExtension> ReadRoundPolybeamExtensions(IReadOnlyList<ModelPart> parts)
+    {
+        var result = new Dictionary<int, ModelRoundPolybeamExtension>();
+        foreach (var (part, operand) in ReadUniqueRoundExtensionPairs(parts))
+            if (ReadRoundPolybeamExtension(part, operand) is { } extension)
+                result.Add(part.Id, extension);
+        return result.AsReadOnly();
+    }
+
+    private static IEnumerable<(ModelPart Host, ModelPart Operand)> ReadUniqueRoundExtensionPairs(IReadOnlyList<ModelPart> parts)
+    {
         var owners = parts.SelectMany(part => part.GeometryOperations)
             .Where(operation => operation.Relation.Type == 38).ToLookup(operation => operation.Operand.Id);
-        var result = new Dictionary<int, ModelRoundExtension>();
         foreach (var part in parts)
-        {
             if (part.GeometryOperations is [var operation] && operation.Relation.Type == 38 &&
-                owners[operation.Operand.Id].Count() == 1 && ReadRoundExtension(part, operation.Operand) is { } extension)
-                result.Add(part.Id, extension);
-        }
-        return result.AsReadOnly();
+                owners[operation.Operand.Id].Count() == 1)
+                yield return (part, operation.Operand);
     }
 
     private static ModelRoundExtension? ReadRoundExtension(ModelPart part, ModelPart operand)
     {
         if (part is not { IsCuttingOperand: false, PlaneOperations.Count: 0, RoundSection: { InnerDiameter: 0 } section,
                 ISectionPlacement: { HeightFactor: 0, WidthFactor: 0 } } ||
-            operand is not { Type: 38, Subtype: 0, IsCuttingOperand: false, PlaneOperations.Count: 0,
-                GeometryOperations.Count: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame: { } local,
-                RoundSection: { InnerDiameter: 0 } tip, ISectionPlacement: { HeightFactor: 0, WidthFactor: 0 } } ||
-            !(tip.OuterDiameter > 0 && section.OuterDiameter > tip.OuterDiameter && double.IsFinite(section.OuterDiameter)) ||
-            Read(part, 0, 0, 0, 0) is not { } body || Read(start, end, local.Axes, 0, 0, 0, 0) is not { } added)
+            ReadRoundExtensionOperand(operand, section.OuterDiameter) is not { } tip ||
+            Read(part, 0, 0, 0, 0) is not { } body)
             return null;
 
-        const double jointTolerance = 1e-6;
-        var origin = new ModelVector3D(local.Origin.X, local.Origin.Y, local.Origin.Z);
+        var added = tip.Frame;
         var delta = Difference(added.End, body.End);
         double length = delta.Dot(body.Axis);
         var axialEnd = new ModelVector3D(body.End.X + body.Axis.X * length,
             body.End.Y + body.Axis.Y * length, body.End.Z + body.Axis.Z * length);
-        if (!(length > 0 && Close(added.Start, origin) && Close(added.Start, body.End) && Close(added.End, axialEnd)))
+        if (!(length > 0 && CloseRoundJoint(added.Start, body.End) && CloseRoundJoint(added.End, axialEnd)))
             return null;
 
         return new(operand.Id, body.Start, body.End, axialEnd, body.Axis, body.WidthAxis, body.HeightAxis,
-            section.OuterDiameter / 2, tip.OuterDiameter / 2);
-
-        static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
-
-        static bool Close(ModelVector3D a, ModelVector3D b)
-        {
-            var delta = Difference(a, b);
-            return delta.Dot(delta) <= jointTolerance * jointTolerance;
-        }
+            section.OuterDiameter / 2, tip.Radius);
     }
+
+    private static ModelRoundPolybeamExtension? ReadRoundPolybeamExtension(ModelPart part, ModelPart operand)
+    {
+        if (part.IsCuttingOperand || part.PlaneOperations.Count != 0 ||
+            part.ResolveRoundPolybeamGeometry() is not { Section.InnerDiameter: 0, LegStart: { } shoulder } sweep ||
+            ReadRoundExtensionOperand(operand, sweep.Section.OuterDiameter) is not { } tip ||
+            !CloseRoundJoint(tip.Frame.End, shoulder) ||
+            Difference(sweep.ArcStart, shoulder).Unit() is not { } incoming)
+            return null;
+
+        double length = Difference(shoulder, tip.Frame.Start).Dot(incoming);
+        var axialStart = new ModelVector3D(shoulder.X - incoming.X * length,
+            shoulder.Y - incoming.Y * length, shoulder.Z - incoming.Z * length);
+        return length > 0 && CloseRoundJoint(tip.Frame.Start, axialStart)
+            ? new(operand.Id, axialStart, tip.Radius) : null;
+    }
+
+    private static (PlacedFrame Frame, double Radius)? ReadRoundExtensionOperand(ModelPart operand, double bodyDiameter)
+    {
+        if (operand is not { Type: 38, Subtype: 0, IsCuttingOperand: false, PlaneOperations.Count: 0,
+                GeometryOperations.Count: 0, StartPoint: { } start, EndPoint: { } end, LocalFrame: { } local,
+                RoundSection: { InnerDiameter: 0 } tip, ISectionPlacement: { HeightFactor: 0, WidthFactor: 0 } } ||
+            !(tip.OuterDiameter > 0 && bodyDiameter > tip.OuterDiameter && double.IsFinite(bodyDiameter)) ||
+            Read(start, end, local.Axes, 0, 0, 0, 0) is not { } placed)
+            return null;
+        return CloseRoundJoint(placed.Start, local.Origin) ? (placed, tip.OuterDiameter / 2) : null;
+    }
+
+    private static bool CloseRoundJoint(ModelVector3D a, ModelVector3D b)
+    {
+        const double tolerance = 1e-6;
+        var delta = Difference(a, b);
+        return delta.Dot(delta) <= tolerance * tolerance;
+    }
+
+    private static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) =>
+        new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
 
     private static PlacedFrame? Read(ModelPart part, double startOffset, double endOffset, double heightOffset, double widthOffset)
     {

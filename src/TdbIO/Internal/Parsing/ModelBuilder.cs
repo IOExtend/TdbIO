@@ -42,7 +42,7 @@ internal static class ModelBuilder
             objNumberIds, attributes);
 
         var (parts, partsById) = PartModelReader.Read(sections, objects, phases, points, stringPool, objNumberIds,
-            attributes, coordinateRows.Directions, geometryPoints, positioning);
+            attributes, coordinateRows.Directions, geometryPoints, positioning, doc.RoundBarProfileAliases);
         GeometryOperationLinker.LinkSolids(sections, partsById);
 
         var (bolts, boltsById) = BoltModelReader.Read(sections, objects, phases, points, partsById, attributes,

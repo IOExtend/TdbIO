@@ -10,6 +10,12 @@ namespace TdbIO;
 public readonly record struct ModelRoundPolybeamGeometry(ModelRoundSection Section, ModelPolybeamArc Arc,
     ModelVector3D ArcStart, ModelVector3D ArcEnd, ModelVector3D? LegStart, ModelVector3D? LegEnd);
 
+/// <summary>A narrower coaxial cylinder prepended to the incoming leg of a solid round polybeam.</summary>
+/// <param name="OperandId">The part record that supplies the extension.</param>
+/// <param name="StartCenter">The free end center in model millimetres. The other end is at the start of the incoming leg.</param>
+/// <param name="Radius">The cylinder radius in millimetres.</param>
+public readonly record struct ModelRoundPolybeamExtension(int OperandId, ModelVector3D StartCenter, double Radius);
+
 /// <summary>A filled round sweep used as a cutting tool, with its resolved trimming planes.</summary>
 /// <param name="Sweep">The outer sweep of the stored path in model millimetres.</param>
 /// <param name="TrimmingPlanes">The operand plane cuts in stored order. Each plane retains its negative half-space.</param>

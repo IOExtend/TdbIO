@@ -29,6 +29,33 @@ public sealed class ModelPolybeamPathTests
         Assert.Equal(20, value.GetProperty("arc").GetProperty("radius").GetDouble());
     }
 
+    [Fact]
+    public void PreservesTheBuiltInHollowPolybeamWhenItsPrefixIsListedAsAnAlias()
+    {
+        var options = new TdbReadOptions { RoundBarProfileAliases = new HashSet<string> { "O" } };
+        var part = Assert.Single(Open(2, code: 20, radius: 20, options: options).ReadModel().Parts);
+        Assert.Equal(new ModelRoundSection(28, 22), part.RoundSection);
+    }
+
+    [Theory]
+    [InlineData("D", "D", 2, 0, true)]
+    [InlineData("RB", "RB", 2, 0, true)]
+    [InlineData("RB", "rb", 2, 0, false)]
+    [InlineData("RB", "RB", 2, 1, false)]
+    [InlineData("RB", "RB", 11, 0, false)]
+    public void ReadsSolidQuarterBendsWithAnExactProfilePrefix(string prefix, string alias, int type, int depth, bool supported)
+    {
+        var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { alias };
+        var opts = new TdbReadOptions { RoundBarProfileAliases = aliases };
+        aliases.Add(prefix);
+        var part = Assert.Single(Open(type, code: 20, radius: 20, depth: depth, prefix: prefix,
+            sectionParameters: "28", options: opts).ReadModel().Parts);
+        Assert.Equal(prefix + "28", part.Profile);
+        Assert.NotNull(part.PolybeamPath);
+        Assert.Equal(supported ? new ModelRoundSection(28, 0) : null, part.RoundSection);
+        Assert.Equal(supported, part.ResolveRoundPolybeamGeometry().HasValue);
+    }
+
     [Theory]
     [InlineData(2, 20, 0, 0, true)]
     [InlineData(2, 8, 0, 0, false)]
@@ -199,7 +226,8 @@ public sealed class ModelPolybeamPathTests
 
     private static Db1Document Open(int type, int code, float radius, double anchorShift = 0,
         bool farMiddle = false, int depth = 0, int plane = 0, double centerShift = 0, bool rectangularBend = false,
-        float secondRadius = 0, float third = 0, float fourth = 0)
+        float secondRadius = 0, float third = 0, float fourth = 0, string prefix = "O",
+        string sectionParameters = "28-3", TdbReadOptions? options = null)
     {
         bool horizontal = plane != 0;
         double middleZ = farMiddle ? -70 : 130;
@@ -221,7 +249,7 @@ public sealed class ModelPolybeamPathTests
         Le32(33).CopyTo(attrs, 0);
         Le32(type).CopyTo(attrs, 4);
         Le32(horizontal ? 74 : 4).CopyTo(attrs, 8);
-        if (!horizontal && !rectangularBend) Ascii("O").CopyTo(attrs, 116);
+        if (!horizontal && !rectangularBend) Ascii(prefix).CopyTo(attrs, 116);
         Le32(51).CopyTo(attrs, 180);
         var pose = new byte[52];
         Le32(52).CopyTo(pose, 0);
@@ -245,11 +273,11 @@ public sealed class ModelPolybeamPathTests
             Section(47, rectangularBend
                 ? Concat(F64(0), F64(0), F64(1), F64(1), F64(0), F64(0), Le32(84))
                 : Concat(F64(1), F64(0), F64(0), F64(0), F64(0), F64(1), Le32(84))),
-            Section(50, TextRow(51, 0, 0, Ascii(horizontal || rectangularBend ? "40*20" : "28-3"))[1..46]),
+            Section(50, TextRow(51, 0, 0, Ascii(horizontal || rectangularBend ? "40*20" : sectionParameters))[1..46]),
             Section(119, pose),
             Section(127, Concat(Le32(600), Le32(0), Le32(3), Le32(0), Le32(725), Le32(0))));
         using var stream = new MemoryStream(Gzip(data));
-        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream, options: options));
     }
 
     private static byte[] Section(int key, params byte[][] bodies) =>

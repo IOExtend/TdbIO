@@ -148,7 +148,10 @@ public static partial class TdbSceneReader
         var coordinateWeldElements = new List<(long ElementId, ModelWeld Weld, ModelWeldSegment Segment)>();
         var catalogMeshes = new Dictionary<ShapeGeometryDocument, CatalogShapeMesh?>();
         var roundExtensions = options.GenerateGeometry ? model.ResolveRoundExtensions() : null;
+        var polybeamExtensions = options.GenerateGeometry ? model.ResolveRoundPolybeamExtensions() : null;
         var joinedOperands = roundExtensions?.Values.Select(extension => extension.OperandId).ToHashSet();
+        if (polybeamExtensions is not null)
+            joinedOperands?.UnionWith(polybeamExtensions.Values.Select(extension => extension.OperandId));
         int partCount = 0;
         int proxyBoxCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
@@ -411,8 +414,12 @@ public static partial class TdbSceneReader
 
             if (part.ResolveRoundPolybeamGeometry() is { } polybeam)
             {
-                var bentTube = RoundPolybeamMesh.Create(nextGeomId, polybeam);
-                if (AddSolidGeometry(bentTube)) roundSectionCount++;
+                ModelRoundPolybeamExtension? extension = polybeamExtensions is not null &&
+                    polybeamExtensions.TryGetValue(part.Id, out var added) ? added : null;
+                var sweep = polybeam.Section.InnerDiameter == 0
+                    ? RoundBarPolybeamMesh.Create(nextGeomId, polybeam, extension)
+                    : RoundPolybeamMesh.Create(nextGeomId, polybeam);
+                if (AddSolidGeometry(sweep)) roundSectionCount++;
                 continue;
             }
 
