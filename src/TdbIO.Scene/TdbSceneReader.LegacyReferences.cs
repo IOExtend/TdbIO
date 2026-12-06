@@ -33,9 +33,9 @@ public static partial class TdbSceneReader
         source.Elements.Add(new SceneElement { Id = 1, ModelId = 1, Kind = SceneNodeKind.Model, Name = name });
         bool useZKit = (!HasFile("instances.tsfodat") || !HasFile("definitions.tsfodat")) &&
             HasFile("objects.tsfodat") && HasFile("zkit.tsfodat");
-        var instances = useZKit
-            ? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat").Links.Select(AsPlacedInstance).ToArray()
-            : Open<LegacyReferenceInstancesDocument>("instances.tsfodat").Instances;
+        var instanceTable = useZKit ? null : Open<LegacyReferenceInstancesDocument>("instances.tsfodat");
+        var instances = instanceTable?.Instances
+            ?? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat").Links.Select(AsPlacedInstance).ToArray();
         if (useZKit) cacheFiles.Add(Path.Combine(directory, "zkit.tsfodat"));
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
         var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
@@ -191,18 +191,19 @@ public static partial class TdbSceneReader
             var textures = new Dictionary<uint, int?>();
             var textureTable = new Lazy<Dictionary<uint, LegacyReferenceTexture>>(ReadTextureTable);
             var geometries = new Dictionary<uint, (int? Mesh, int? Lines, int? Points)>();
-            var savedTriangles = new Lazy<LegacyZKitTriangleSource?>(ReadSavedTriangles);
+            var savedTriangles = new Lazy<LegacyReferenceZKitTriangleLookup?>(ReadSavedTriangles);
             int skippedFaces = 0;
             foreach (var mesh in definitions?.Meshes ?? [])
             {
                 var vertices = mesh.Vertices.Select(ToSceneVector).ToArray();
                 var normals = mesh.Normals?.Select(ToSceneVector).ToArray();
                 var contours = mesh.Polygons.Select(polygon => ((IEnumerable<int>)polygon.VertexIndices, polygon.OuterContourIndex));
-                var indices = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, contours, out _, out int skipped,
+                IReadOnlyList<int> indices = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, contours, out _, out int skipped,
                     recoverRetracedBoundaries: false);
                 if (skipped > 0 && mesh.TextureCoordinates == null &&
-                    savedTriangles.Value?.Recover(mesh.Id, vertices, indices) is { } recovered)
-                    indices = recovered;
+                    savedTriangles.Value?.ResolveTriangles(mesh) is { } recovered &&
+                    recovered.SurfaceArea > LegacyMeshSurfaceArea(vertices, indices) * (1 + 1e-12))
+                    indices = recovered.Indices;
                 else if (skipped > 0)
                 {
                     indices = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, contours, out _, out skipped);
@@ -345,14 +346,14 @@ public static partial class TdbSceneReader
             return TdbFile.Open(path) as T ?? throw new InvalidDataException($"Invalid older cache file '{fileName}'.");
         }
 
-        LegacyZKitTriangleSource? ReadSavedTriangles()
+        LegacyReferenceZKitTriangleLookup? ReadSavedTriangles()
         {
-            if (!HasFile("objects.tsfodat") || !HasFile("zkit.tsfodat")) return null;
+            if (instanceTable == null || !HasFile("objects.tsfodat") || !HasFile("zkit.tsfodat")) return null;
             var links = ReadOptional<LegacyReferenceDrawablesDocument>("objects.tsfodat",
                 "legacy-reference-zkit-links", "ZKit drawable links");
             var saved = ReadOptional<LegacyReferenceZKitDocument>("zkit.tsfodat",
                 "legacy-reference-zkit", "ZKit geometry");
-            return links != null && saved != null ? new LegacyZKitTriangleSource(instances, links.Links, saved.Meshes) : null;
+            return links != null ? saved?.CreateTriangleLookup(instanceTable, links) : null;
         }
 
         bool HasFile(string fileName) => File.Exists(Path.Combine(directory, fileName));

@@ -898,10 +898,14 @@ The drawable link table
 each ZKit key. The scene adapter uses these two tables when the ordinary
 definition and instance pair is incomplete. For materials that require
 texture coordinates, this fallback displays the saved colors and reports
-that texture coordinates are unavailable. For a definition without texture
-coordinates, the scene can also use saved triangles if contour triangulation
-omits faces. Every linked placement must match the saved positions and
-topology, and that topology must cover more surface area.
+that texture coordinates are unavailable. Use the ZKit document's
+`CreateTriangleLookup(instances, drawables)` with the other tables from the
+same cache to match saved triangles to a mesh definition. `ResolveTriangles`
+returns definition vertex indices in triangle order and their surface area in
+square metres. It requires matching drawable identities and placed vertices,
+and agreement across all instances. When contour triangulation omits faces
+from an untextured definition, the scene uses those triangles if they cover
+more area.
 `UnsupportedDrawableCount` counts
 unhandled entries in the ZKit geometry table.
 A material's `TextureId` identifies the encoded image in
