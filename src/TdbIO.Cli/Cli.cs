@@ -527,6 +527,13 @@ internal static class Cli
             case LegacyReferenceInstancesDocument instances:
                 Add("instances", instances.Instances.Count);
                 break;
+            case LegacyReferenceDefinitionsDocument definitions:
+                Add("polygonMeshes", definitions.Meshes.Count);
+                Add("unsupportedDefinitions", definitions.UnsupportedDefinitionCount);
+                break;
+            case LegacyReferenceTexturesDocument textures:
+                Add("textures", textures.Textures.Count);
+                break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
                 Add("ranges", ranges.Ranges.Count);
@@ -816,7 +823,7 @@ internal static class Cli
                     d.Code.StartsWith("task-schedule-", StringComparison.Ordinal) ||
                     d.Code is "view-filter-unsupported" or "representation-unsupported"))
                 .Select(d => d.Message));
-            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd),
+            WriteScene(w, sceneResult.Document, sceneResult.Diagnostics, cmd, ReferenceInputs(model, cmd, sceneResult.ReferenceCacheFiles),
                 sceneResult.ViewpointBounds, sceneResult.ViewpointHiddenElements, viewAttributeInputs);
         }
         else
@@ -1022,14 +1029,15 @@ internal static class Cli
             .ToLookup(file => Path.GetFileNameWithoutExtension(file), StringComparer.Ordinal);
     }
 
-    private static IReadOnlyList<string>? ReferenceInputs(TeklaModel model, Command cmd)
+    private static IReadOnlyList<string>? ReferenceInputs(TeklaModel model, Command cmd, IReadOnlyList<string> readCacheFiles)
     {
         if (!cmd.IncludeReferenceModels || cmd.OutputPath == null) return null;
         string directory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path))!;
         var inputs = model.ReferenceModels.SelectMany(reference => model.GetReferenceModelRevisions(reference.Id))
             .Where(revision => revision.IsCurrentRevision)
             .Select(revision => revision.CachedTrimBimRelativePath)
-            .OfType<string>().Select(path => Path.Combine(directory, path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .OfType<string>().Select(path => Path.Combine(directory, path))
+            .Concat(readCacheFiles).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (cmd.ReferenceVisibilityPath is { } visibility) inputs.Add(visibility);
         return inputs;
     }

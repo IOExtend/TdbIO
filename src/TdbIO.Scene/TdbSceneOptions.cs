@@ -46,7 +46,7 @@ public sealed class TdbSceneOptions
     /// </summary>
     public bool GenerateGeometry { get; set; } = true;
 
-    /// <summary>Includes external reference models from their saved TrimBIM caches. Default is false.</summary>
+    /// <summary>Includes external reference models from their saved TrimBIM or older reference caches. Default is false.</summary>
     public bool IncludeReferenceModels { get; set; }
 
     /// <summary>Includes saved construction planning tasks and their scene elements. Default is false.</summary>

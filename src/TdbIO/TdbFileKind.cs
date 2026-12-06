@@ -81,4 +81,10 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed geometry instance table named <c>instances.tsfodat</c>.</summary>
     LegacyReferenceInstances,
+
+    /// <summary>A gzip-compressed geometry definition table named <c>definitions.tsfodat</c>.</summary>
+    LegacyReferenceDefinitions,
+
+    /// <summary>A gzip-compressed image table named <c>textures.tsfodat</c>.</summary>
+    LegacyReferenceTextures,
 }

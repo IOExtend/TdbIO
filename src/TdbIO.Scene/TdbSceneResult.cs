@@ -71,6 +71,9 @@ public sealed class TdbSceneResult
     /// <summary>Findings of the conversion.</summary>
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }
 
+    /// <summary>Paths to the external cache files read or checked during conversion.</summary>
+    public IReadOnlyList<string> ReferenceCacheFiles { get; internal init; } = [];
+
     /// <summary>Findings about the geometry of the parts: the proxy boxes with default dimensions and the parts that got
     /// no mesh.</summary>
     public IReadOnlyList<TdbGeometryDiagnostic> GeometryDiagnostics { get; }

@@ -11,7 +11,7 @@ public sealed class LegacyReferenceCacheTests
     public void ReadsSavedLayersMaterialsAndInstancesByTheirKeys()
     {
         using var layersFile = new MemoryStream(Gzip(Concat(Layer(8, "Outline", 1), Layer(3, "Слой 🟦", 2))));
-        using var materialsFile = new MemoryStream(Gzip(Record(5, Concat([17, 89, 166, 240], new byte[25]))));
+        using var materialsFile = new MemoryStream(Gzip(LegacyReferenceMaterialRecord(5, [17, 89, 166, 240])));
         using var instancesFile = new MemoryStream(Gzip(Concat(Instance(8), Instance(3))));
 
         Assert.Equal(TdbFileKind.LegacyReferenceLayers, TdbFile.DetectKind(layersFile, "LAYERS.TSFODAT"));
@@ -27,6 +27,44 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(new LegacyReferenceInstance(0, 5, 8, 25, new(1.25, -7.5, 13), new(0, 1, 0),
             new(-1, 0, 0), new(0, 0, 1)), instances.Instances[0]);
         Assert.Equal(instances.Instances[0] with { LayerId = 3 }, instances.Instances[1]);
+    }
+
+    [Fact]
+    public void ReadsMeshContoursImagesAndOptionalVertexFields()
+    {
+        byte[] image = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+        using var definitions = new MemoryStream(Gzip(Concat(
+            LegacyReferenceMeshRecord(18, type: 4), LegacyReferenceMeshRecord(90, type: 5),
+            LegacyReferenceRecord(8, Concat(Le32(3), Le32(0))))));
+        using var textures = new MemoryStream(Gzip(LegacyReferenceImageRecord(11, image)));
+        using var materials = new MemoryStream(Gzip(LegacyReferenceMaterialRecord(4, [1, 2, 3, 4], texture: 11)));
+
+        Assert.Equal(TdbFileKind.LegacyReferenceDefinitions, TdbFile.DetectKind(definitions, "definitions.tsfodat"));
+        Assert.Equal(TdbFileKind.LegacyReferenceTextures, TdbFile.DetectKind(textures, "textures.tsfodat"));
+        var meshes = Assert.IsType<LegacyReferenceDefinitionsDocument>(TdbFile.Open(definitions, "definitions.tsfodat"));
+        Assert.Equal(1, meshes.UnsupportedDefinitionCount);
+        var textured = meshes.Meshes[0];
+        Assert.Equal(18u, textured.Id);
+        Assert.Equal(new ModelVector3D(4, 1, 0), textured.Vertices[7]);
+        Assert.Equal(new[] { 0, 1, 2, 3 }, textured.Polygons[0].VertexIndices);
+        Assert.Null(textured.Polygons[0].OuterContourIndex);
+        Assert.Equal(new[] { 4, 5, 6, 7 }, textured.Polygons[1].VertexIndices);
+        Assert.Equal(0, textured.Polygons[1].OuterContourIndex);
+        Assert.Equal(new TrimBimTextureCoordinate(.4f, .125f), textured.TextureCoordinates![7]);
+        Assert.Equal(new ModelVector3D(0, 0, -1), meshes.Meshes[1].Normals![7]);
+        var material = Assert.Single(Assert.IsType<LegacyReferenceMaterialsDocument>(TdbFile.Open(materials, "materials.tsfodat")).Materials);
+        var texture = Assert.Single(Assert.IsType<LegacyReferenceTexturesDocument>(TdbFile.Open(textures, "textures.tsfodat")).Textures);
+        Assert.Equal(texture.Id, material.TextureId);
+        Assert.Equal(image, texture.ImageBytes.ToArray());
+    }
+
+    [Theory]
+    [InlineData(1, 7, "outer contour index")]
+    [InlineData(0, 8, "vertex index")]
+    public void RejectsBadMeshContourReferences(int parent, int vertex, string errorText)
+    {
+        using var input = new MemoryStream(Gzip(LegacyReferenceMeshRecord(1, parent: parent, lastVertex: vertex)));
+        Assert.Contains(errorText, Assert.Throws<InvalidDataException>(() => TdbFile.Open(input, "definitions.tsfodat")).Message);
     }
 
     [Fact]

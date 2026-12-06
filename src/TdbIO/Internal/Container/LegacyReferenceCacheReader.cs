@@ -2,7 +2,7 @@ using System.Text;
 
 namespace TdbIO.Internal;
 
-internal static class LegacyReferenceCacheReader
+internal static partial class LegacyReferenceCacheReader
 {
     private const int RecordHeaderSize = 8;
     private const int LayerFixedSize = 8;
@@ -16,6 +16,8 @@ internal static class LegacyReferenceCacheReader
         if (string.Equals(name, "layers.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceLayers;
         if (string.Equals(name, "materials.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceMaterials;
         if (string.Equals(name, "instances.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceInstances;
+        if (string.Equals(name, "definitions.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceDefinitions;
+        if (string.Equals(name, "textures.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceTextures;
         return TdbFileKind.Unknown;
     }
 
@@ -30,6 +32,8 @@ internal static class LegacyReferenceCacheReader
                 && size == LayerFixedSize + 2L * Bytes.U32(head, RecordHeaderSize),
             TdbFileKind.LegacyReferenceMaterials => size == MaterialSize,
             TdbFileKind.LegacyReferenceInstances => size == InstanceSize,
+            TdbFileKind.LegacyReferenceDefinitions => head.Length >= 16 && size >= 8 && Bytes.U32(head, 12) <= size - 8,
+            TdbFileKind.LegacyReferenceTextures => head.Length >= 16 && size >= 8 && Bytes.U32(head, 12) == size - 8,
             _ => false,
         };
     }
@@ -57,8 +61,10 @@ internal static class LegacyReferenceCacheReader
         {
             if (size != MaterialSize) throw FormatError.At("Invalid reference cache material size", body - 4);
             if (!ids.Add(id)) throw FormatError.At("Duplicate reference cache material ID", body - RecordHeaderSize);
+            int texture = Bytes.I32(data, body + 13);
+            if (texture < -1) throw FormatError.At("Invalid reference cache material texture ID", body + 13);
             materials.Add(new LegacyReferenceMaterial(id, new TrimBimColor(data[body], data[body + 1],
-                data[body + 2], data[body + 3])));
+                data[body + 2], data[body + 3])) { TextureId = texture == -1 ? null : (uint)texture });
         }
         return new LegacyReferenceMaterialsDocument(materials.AsReadOnly());
     }

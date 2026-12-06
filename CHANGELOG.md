@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Reconstruct polygon meshes with holes, UVs, normals and embedded images from older reference caches when a current TRB8 cache is absent.
 - Read older reference cache layer names, material colors and geometry instance placements from `.tsfodat` files.
 - Read named TrimBIM layers on polygon mesh and curve set instances and list stored layer names in `tdbio info`.
 - Show saved Tekla object GUIDs on linked IFC elements when the identity matches within one insertion.

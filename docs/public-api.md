@@ -36,6 +36,8 @@ The kind of each document:
 | `LegacyReferenceLayers` | `LegacyReferenceLayersDocument` | a gzip cache layer table named `layers.tsfodat` |
 | `LegacyReferenceMaterials` | `LegacyReferenceMaterialsDocument` | a gzip cache material table named `materials.tsfodat` |
 | `LegacyReferenceInstances` | `LegacyReferenceInstancesDocument` | a gzip cache instance table named `instances.tsfodat` |
+| `LegacyReferenceDefinitions` | `LegacyReferenceDefinitionsDocument` | a gzip geometry definition table named `definitions.tsfodat` |
+| `LegacyReferenceTextures` | `LegacyReferenceTexturesDocument` | a gzip image table named `textures.tsfodat` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
@@ -803,15 +805,31 @@ layer index against this vector. Instances that share geometry can belong
 to different layers. When the vector is absent or empty, `LayerName` is null.
 `tdbio info` reports the nonempty vector as `geometryLayers`.
 
-Older reference caches in `RefCacheFolders` store layers, materials and
-geometry instances in separate gzip files. Open the three tables using their
-saved file names. Match `LegacyReferenceInstance.LayerId` and `MaterialId`
+Older reference caches in `RefCacheFolders` store layers, materials,
+geometry instances, definitions and images in separate gzip files. Open
+the tables using their saved file names. Match `LegacyReferenceInstance.LayerId` and `MaterialId`
 to the corresponding `Id` values in the same cache directory. Material
 colors are stored as RGBA. Layer names retain their saved text and
 `StateCode` retains the raw saved number. Instance positions and directions
 are in cache coordinates. An instance also exposes the saved geometry
 definition and foreign object keys. `tdbio info` reports the table row count
 and lists the layer names for a layer table.
+
+`LegacyReferenceDefinitionsDocument.Meshes` returns stored polygon meshes
+with 32-bit vertex indices, including hole contours and their outer contour
+indices. Mesh vertices and normal vectors are read as saved doubles. UVs
+are float pairs. `UnsupportedDefinitionCount` counts unhandled geometry
+definitions. A material's `TextureId` identifies the encoded image in
+`LegacyReferenceTexturesDocument`.
+
+With reference exports enabled, the scene reader uses an older reference
+cache when the current TRB8 file is absent. It looks in `RefCacheFolders`
+under the model directory and then its parent. A cache directory name has
+a numeric prefix followed by an underscore and the current revision hash.
+The reader requires a unique match in the selected location. It preserves
+mesh instances, transforms, colors, layer names and supported images.
+Scene diagnostics report omitted geometry. `TdbSceneResult.ReferenceCacheFiles`
+lists the cache paths consulted during conversion.
 
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.

@@ -9,7 +9,8 @@ public static partial class TdbSceneReader
         Dictionary<int, int> PropertySets, HashSet<string> UniqueIfcGuids);
 
     private static void AddReferenceModels(SceneDocument scene, TeklaModel model, string modelDirectory,
-        TdbSceneOptions options, List<SceneDiagnostic> diagnostics, List<(int ObjectId, long ElementId)>? taskElements)
+        TdbSceneOptions options, List<SceneDiagnostic> diagnostics, List<(int ObjectId, long ElementId)>? taskElements,
+        HashSet<string> cacheFiles)
     {
         var caches = new Dictionary<string, ReferenceScene>(StringComparer.OrdinalIgnoreCase);
         var keys = scene.Models.Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
@@ -49,10 +50,7 @@ public static partial class TdbSceneReader
             {
                 try
                 {
-                    string cachePath = Path.Combine(modelDirectory, relativePath);
-                    if (TdbFile.Open(cachePath) is not TrimBimDocument trimBim)
-                        throw new InvalidDataException("The saved cache is not a TRB8 file.");
-                    var result = TrimBimSceneReader.ReadReference(trimBim, name, options.GenerateGeometry);
+                    var result = ReadCache(relativePath, revision.Hash, name);
                     if (result.Diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
                         throw new InvalidDataException(error.Message);
                     foreach (var diagnostic in result.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning))
@@ -159,6 +157,24 @@ public static partial class TdbSceneReader
 
         void Warn(string name, string code, string message)
             => diagnostics.Add(new(SceneSeverity.Warning, code, $"{name}: {message}"));
+
+        TrimBimSceneResult ReadCache(string relativePath, string hash, string name)
+        {
+            string path = Path.Combine(modelDirectory, relativePath);
+            try
+            {
+                var cache = TdbFile.Open(path) as TrimBimDocument
+                    ?? throw new InvalidDataException("The saved cache is not a TRB8 file.");
+                cacheFiles.Add(path);
+                return TrimBimSceneReader.ReadReference(cache, name, options.GenerateGeometry);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                string? legacy = FindLegacyReferenceCache(modelDirectory, hash);
+                if (legacy == null) throw;
+                return ReadLegacyReference(legacy, name, options.GenerateGeometry, cacheFiles);
+            }
+        }
 
         Dictionary<string, Db1ReferenceModelObjectIdentity>? ReadReferenceObjects(int referenceId)
         {

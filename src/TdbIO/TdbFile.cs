@@ -113,6 +113,8 @@ public static class TdbFile
                 TdbFileKind.LegacyReferenceLayers => LegacyReferenceCacheReader.ReadLayers(payload),
                 TdbFileKind.LegacyReferenceMaterials => LegacyReferenceCacheReader.ReadMaterials(payload),
                 TdbFileKind.LegacyReferenceInstances => LegacyReferenceCacheReader.ReadInstances(payload),
+                TdbFileKind.LegacyReferenceDefinitions => LegacyReferenceCacheReader.ReadDefinitions(payload),
+                TdbFileKind.LegacyReferenceTextures => LegacyReferenceCacheReader.ReadTextures(payload),
                 _ => throw NotRecognised(),
             };
         }
