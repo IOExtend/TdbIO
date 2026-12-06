@@ -20,8 +20,7 @@ internal static class Db1TaskDependencyReader
             var body = row.Body.Span;
             if (Bytes.I32(body, 4) != ObjectType) continue;
 
-            Guid? guid = TableRowIndex.FindUnique(objects, id)?.AsObject() is
-                { Type: ObjectType, Subtype: 0, Guid: var objectGuid } && objectGuid != Guid.Empty ? objectGuid : null;
+            Guid? guid = TableRowIndex.FindUniqueObjectGuid(objects, id, ObjectType);
             result.Add(new Db1TaskDependency(row, id, guid, Bytes.I32(body, 8), Bytes.I32(body, 12),
                 (Db1TaskDependencyType)Bytes.I32(body, 16), Bytes.I32(body, 20), Bytes.I32(body, 24) == 1));
         }

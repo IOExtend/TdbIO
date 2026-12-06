@@ -19,8 +19,7 @@ internal static class Db1TaskWorkTypeReader
             if (TableRowIndex.FindUnique(types, id) is not { } row ||
                 Bytes.I32(row.Body.Span, 4) != ObjectType) continue;
 
-            Guid? guid = TableRowIndex.FindUnique(objects, id)?.AsObject() is
-                { Type: ObjectType, Subtype: 0, Guid: var objectGuid } && objectGuid != Guid.Empty ? objectGuid : null;
+            Guid? guid = TableRowIndex.FindUniqueObjectGuid(objects, id, ObjectType);
             string name = Bytes.Text(payload, row.Offset + 1 + 8, 60, row.TextEncoding, row.Text?.CodePage);
             result.Add(new Db1TaskWorkType(row, id, guid, name));
         }

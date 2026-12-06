@@ -23,6 +23,7 @@ internal static class Db1TaskReader
     {
         var tasks = TableRowIndex.Create(sections, TaskTable, TaskSize);
         if (tasks.Count == 0) return [];
+        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize, includeId: tasks.Contains);
 
         var relations = sections
             .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
@@ -56,10 +57,15 @@ internal static class Db1TaskReader
                 scenarioNames.Add(scenario, scenarioName);
             }
             int completion = Bytes.I32(body, 264);
+            string? externalIdText = attributes.ReadText(id, Db1TaskAttributeReader.Field.ExternalIdText);
             result.Add(new Db1Task(row, id, name, ReadDate(body, 284), ReadDate(body, 288),
                 ReadDate(body, 292), ReadDate(body, 296), scenarioId,
                 members[id].Where(memberId => memberId > 0).ToList().AsReadOnly())
             {
+                ObjectGuid = TableRowIndex.FindUniqueObjectGuid(objects, id, TaskType),
+                ActivityCode = attributes.ReadText(id, Db1TaskAttributeReader.Field.ActivityCode),
+                ExternalIdText = externalIdText,
+                ExternalIds = ReadExternalIds(externalIdText),
                 ScenarioName = scenarioName,
                 CompletionPercentage = completion is >= 0 and <= 100 ? completion : null,
                 TrackingMode = attributes.ReadText(id, Db1TaskAttributeReader.Field.TrackingMode) switch
@@ -111,6 +117,23 @@ internal static class Db1TaskReader
             ? (int)number : null;
 
     private static bool? ReadTextFlag(string? value) => bool.TryParse(value, out bool flag) ? flag : null;
+
+    private static IReadOnlyList<Db1TaskExternalId> ReadExternalIds(string? value)
+    {
+        if (value is null) return [];
+        var entries = new List<Db1TaskExternalId>();
+        var text = value.AsSpan();
+        int end;
+        while ((end = text.IndexOf(';')) >= 0)
+        {
+            var entry = text[..end];
+            int separator = entry.IndexOf(':');
+            if (separator > 0 && separator < entry.Length - 1)
+                entries.Add(new Db1TaskExternalId(entry[..separator].ToString(), entry[(separator + 1)..].ToString()));
+            text = text[(end + 1)..];
+        }
+        return entries.AsReadOnly();
+    }
 
     private static Dictionary<int, string> ReadTaskText(IReadOnlyList<TableSection> sections, ILookup<int, TableRow> tasks)
     {
