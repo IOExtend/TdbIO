@@ -106,8 +106,9 @@ internal static partial class ConvexPrismCuts
             Vertices = vertices, Normals = vertexNormals, Indices = indices,
         };
 
+        // Clipper can exhaust memory on a bent opening after earlier cuts reshape its face.
         bool AppendPatch(OpeningPatch? patch) => patch is null || PlaneCutCap.AppendOpeningPatch(patch.Points,
-            patch.Normal, patch.Boundary, vertices, vertexNormals, indices, tessellate: requireThrough);
+            patch.Normal, patch.Boundary, vertices, vertexNormals, indices, tessellate: true);
 
         void AppendBlindEnd(Vector3d[] ring, bool reverse)
         {
