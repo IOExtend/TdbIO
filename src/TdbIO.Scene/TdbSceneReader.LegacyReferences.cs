@@ -198,12 +198,16 @@ public static partial class TdbSceneReader
                 var vertices = mesh.Vertices.Select(ToSceneVector).ToArray();
                 var normals = mesh.Normals?.Select(ToSceneVector).ToArray();
                 var contours = mesh.Polygons.Select(polygon => ((IEnumerable<int>)polygon.VertexIndices, polygon.OuterContourIndex));
-                var indices = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, contours, out _, out int skipped);
+                var indices = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, contours, out _, out int skipped,
+                    recoverRetracedBoundaries: false);
                 if (skipped > 0 && mesh.TextureCoordinates == null &&
                     savedTriangles.Value?.Recover(mesh.Id, vertices, indices) is { } recovered)
                     indices = recovered;
-                else
+                else if (skipped > 0)
+                {
+                    indices = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, contours, out _, out skipped);
                     skippedFaces += skipped;
+                }
                 if (indices.Count == 0) continue;
                 int id = source.Geometries.Count + 1;
                 geometries.Add(mesh.Id, (id, null, null));
