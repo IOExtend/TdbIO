@@ -16,8 +16,8 @@ from several threads.
 
 | Type | Use |
 | --- | --- |
-| `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` tell the kind of a file from its first bytes (at most 64 KiB) without reading it whole; they never throw for the content and give `Unknown` for data that is short, cut or not recognised. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed; `fileName` is used only to recognise reports. |
-| `TdbFileKind` | `Unknown`, `Db1`, `Db2`, `Drawing`, `IdRanges`, `GuidMapper`, `Dbv`, `History`, `Nc1`, `Template`, `Report`, `DrawingLayout`, `DrawingSnapshot`, `ProfileCatalog`, `ShapeDefinition`, `ShapeGeometry`, `TrimBim`, `ObjectGroup`, `ObjectRepresentation`. |
+| `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` inspect at most the first 64 KiB. They give `Unknown` for an incomplete or unrecognised signature. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed. The file name is used for reports, grid presets and older reference cache tables. |
+| `TdbFileKind` | `Unknown` or one of the file kinds listed below. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
 
@@ -33,6 +33,9 @@ The kind of each document:
 | `IdRanges` | `IdRangeDocument` | gzip data that unpacks to `IdRangeMapper` |
 | `GuidMapper` | `GuidMapperDocument` | gzip data that unpacks to `!Guid mapping for ` |
 | `TrimBim` | `TrimBimDocument` | an uncompressed file with the `TRB8` identifier at byte 4 |
+| `LegacyReferenceLayers` | `LegacyReferenceLayersDocument` | a gzip cache layer table named `layers.tsfodat` |
+| `LegacyReferenceMaterials` | `LegacyReferenceMaterialsDocument` | a gzip cache material table named `materials.tsfodat` |
+| `LegacyReferenceInstances` | `LegacyReferenceInstancesDocument` | a gzip cache instance table named `instances.tsfodat` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
@@ -799,6 +802,17 @@ The `LayerName` of a polygon mesh or curve set instance resolves its own
 layer index against this vector. Instances that share geometry can belong
 to different layers. When the vector is absent or empty, `LayerName` is null.
 `tdbio info` reports the nonempty vector as `geometryLayers`.
+
+Older reference caches in `RefCacheFolders` store layers, materials and
+geometry instances in separate gzip files. Open the three tables using their
+saved file names. Match `LegacyReferenceInstance.LayerId` and `MaterialId`
+to the corresponding `Id` values in the same cache directory. Material
+colors are stored as RGBA. Layer names retain their saved text and
+`StateCode` retains the raw saved number. Instance positions and directions
+are in cache coordinates. An instance also exposes the saved geometry
+definition and foreign object keys. `tdbio info` reports the table row count
+and lists the layer names for a layer table.
+
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.
 `ReadCurveSetInstances()` links a curve set to its object, local placement and color.

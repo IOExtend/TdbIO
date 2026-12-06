@@ -1,6 +1,6 @@
 namespace TdbIO;
 
-/// <summary>The kind of a file, found from its content (and, for reports only, from its file name).</summary>
+/// <summary>The kind of a file, found from its content and, for some formats, its file name.</summary>
 public enum TdbFileKind
 {
     /// <summary>Not a recognised file.</summary>
@@ -72,4 +72,13 @@ public enum TdbFileKind
 
     /// <summary>A saved property file for an individual model grid line (<c>.grdp</c>).</summary>
     GridLinePreset,
+
+    /// <summary>A gzip-compressed layer table named <c>layers.tsfodat</c>.</summary>
+    LegacyReferenceLayers,
+
+    /// <summary>A gzip-compressed material table named <c>materials.tsfodat</c>.</summary>
+    LegacyReferenceMaterials,
+
+    /// <summary>A gzip-compressed geometry instance table named <c>instances.tsfodat</c>.</summary>
+    LegacyReferenceInstances,
 }

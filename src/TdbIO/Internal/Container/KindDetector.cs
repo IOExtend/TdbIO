@@ -28,7 +28,7 @@ internal static class KindDetector
     }
 
     /// <summary>The kind of a file from its first bytes as stored. Gzip data is classified by its unpacked head.
-    /// Reports and grid presets also require a file name.</summary>
+    /// Reports, grid presets and older reference cache files also require a file name.</summary>
     public static TdbFileKind FromRaw(ReadOnlySpan<byte> head, string? fileName)
     {
         TdbFileKind kind;
@@ -37,6 +37,13 @@ internal static class KindDetector
             Span<byte> unpacked = stackalloc byte[PeekLength];
             int n = Gzip.Peek(head, unpacked);
             kind = FromUnpacked(unpacked[..n]);
+            if (kind == TdbFileKind.Unknown)
+            {
+                var cacheKind = LegacyReferenceCacheReader.KindFromName(fileName);
+                if (cacheKind != TdbFileKind.Unknown && (n == 0 ? IsEmptyGzip(head)
+                    : LegacyReferenceCacheReader.HasRecordHeader(unpacked[..n], cacheKind)))
+                    return cacheKind;
+            }
         }
         else if (DrawingLayoutHeader.TryRead(head, out _, out _)) kind = TdbFileKind.DrawingLayout;
         else if (DrawingSnapshotDocument.HasHeader(head)) kind = TdbFileKind.DrawingSnapshot;
@@ -60,6 +67,18 @@ internal static class KindDetector
             && fileName.EndsWith(".xsr", StringComparison.OrdinalIgnoreCase))
             return TdbFileKind.Report;
         return kind;
+    }
+
+    private static bool IsEmptyGzip(ReadOnlySpan<byte> head)
+    {
+        try
+        {
+            return Gzip.Unpack(head.ToArray(), maxUnpacked: 0).Length == 0;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
