@@ -106,7 +106,8 @@ their raw row decoders live at the engine root.
 The geometry readers interpret stored geometry and placement. In `Internal/Geometry`,
 `PolybeamPathReader` reconstructs the stored reference path and `RectangularPolybeamGeometryReader`
 resolves the placed rectangular section boundaries and end fittings. `FlaredFootingReader`
-resolves the six-sided stock contour and its placement. `ProfileCatalogSections` verifies the stored dimensions
+resolves the six-sided stock contour and its placement. `CenteredPlateReader` resolves the positioned
+midplane and supported corner treatments of plate contours. `ProfileCatalogSections` verifies the stored dimensions
 of supported fixed profiles. `ParametricSectionReader` decodes dimensions and positioning.
 `StraightMemberFrameReader` resolves straight section frames and `SectionEndFittingReader` places fitted ends.
 Table 119 is decoded through `PositioningRow` before placement rules interpret the stored fields.

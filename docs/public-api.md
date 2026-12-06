@@ -1297,9 +1297,10 @@ model millimetres. It requires a part of stored type 2 and subtype 1, a
 thickness-only `PL` profile, a supported active positioning record in table 119, and an
 planar contour from node kind 1. The contour already lies on the positioned midplane for the
 supported depth settings. The reader supports stored depth codes 0 and 1 with zero offset, and
-code 2 with a finite offset, when the other positioning fields are zero. For a straight-edged form-2
-`PL` contour with those fields zero, code 1 also supports a finite signed offset when the K10 origin
-lies half a thickness plus that offset along the plate normal from the K13 reference point.
+code 2 with a finite offset, when the other positioning fields are zero. Form-2 `PL` plates support
+finite signed offsets in code 0 for untrimmed corners and in code 1 for untrimmed or symmetric line-chamfered
+corners. The K10 origin must lie along the plate normal from the K13 reference point at the saved
+offset for code 0, or half the thickness plus that offset for code 1.
 For a straight four-corner form-2 `PL` contour with plane code 1 and depth code 2, both K13
 reference points must match the first edge of the positive face at the stored K10 placement.
 All additional positioning offsets must be zero.
@@ -1307,7 +1308,9 @@ Plain corners contribute
 one vertex. A supported line chamfer (code 10) contributes two vertices in boundary order. The
 line chamfer requires equal positive distances along the adjacent edges and zero height parameters.
 Chamfers must leave room on their adjacent edges. The reconstructed midplane projects local
-Z residuals of magnitude at most 0.00000001 mm to zero. The raw coordinates remain available in
+Z residuals of magnitude at most 0.00000001 mm to zero. For an unshifted form-2 `PL` contour
+with untrimmed corners and an orthonormal frame, the tolerance is 0.0001 mm when both K13
+reference points confirm the projected first edge on the midplane. The raw coordinates remain available in
 `StoredGeometry`. The `centeredPlateGeometry` JSON object contains the thickness, unit normal and
 both face contours. `ModelPlateGeometry.Arcs` describes circular edges shared by both contours
 and appears as `arcs` in JSON when present. A code 20 corner is a tangent rounding. Code 30

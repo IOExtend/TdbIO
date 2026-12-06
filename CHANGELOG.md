@@ -23,6 +23,7 @@ API between minor releases.
 
 ### Fixed
 
+- Reconstruct supported contour plates with signed depth offsets or small normal residuals confirmed by stored reference points.
 - Close near-coincident contour cuts on layered solids without leaving thin strips along the stock boundary.
 - Triangulate separate cut cap surfaces independently so their contours do not stall scene export.
 - Read rounded polybeam paths when the stored corner repeats the radius in both parameters.

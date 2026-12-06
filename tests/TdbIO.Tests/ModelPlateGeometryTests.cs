@@ -248,6 +248,58 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Theory]
+    [InlineData(0, -2, -2, 0, true)]
+    [InlineData(0, 2, 2, 0, true)]
+    [InlineData(0, -2, 2, 0, false)]
+    [InlineData(0, 2, 2, 10, false)]
+    [InlineData(1, 2, 8.25, 10, true)]
+    [InlineData(1, 2, 6.25, 10, false)]
+    public void ReadsTheAnchoredMidplaneForSupportedDepthAndCornerCodes(
+        int depthMode, float depthOffset, double referenceOffset, int pointCode, bool resolved)
+    {
+        var corner = pointCode == 10 ? new GeometryListPointParameters(5, 5, 0, 0) : default;
+        var part = Assert.Single(Open(objType: 2, form: 2, depthMode: depthMode, depthOffset: depthOffset,
+            pointCode: pointCode, corner: corner, referenceOffset: referenceOffset).ReadModel().Parts);
+        if (!resolved)
+        {
+            Assert.Null(part.CenteredPlateGeometry);
+            return;
+        }
+
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.Equal(pointCode == 10 ? 5 : 4, plate.PositiveFace.Count);
+        Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+        Assert.All(plate.PositiveFace, point => Assert.Equal(16.25, point.X));
+    }
+
+    [Theory]
+    [InlineData(0.000088, 0d, 0d, 100, true)]
+    [InlineData(-0.000088, 0d, 0d, 100, true)]
+    [InlineData(0.00011, 0d, 0d, 100, false)]
+    [InlineData(0.000088, null, 0d, 100, false)]
+    [InlineData(0.000088, 0d, null, 100, false)]
+    [InlineData(0.000088, 0d, 6.25, 100, false)]
+    [InlineData(0.000088, 0d, 0d, 90, false)]
+    public void ProjectsLargerNormalResidualsOnlyWhenBothReferencesAnchorTheMidplane(
+        double pointZ, double? firstOffset, double? endOffset, double endY, bool resolved)
+    {
+        var part = Assert.Single(Open(objType: 2, form: 2, pointZ: pointZ, referenceOffset: firstOffset,
+            endReferenceOffset: endOffset, referenceEndY: endY).ReadModel().Parts);
+        var stored = Assert.IsType<ModelPartGeometry>(part.StoredGeometry);
+        Assert.Equal(pointZ, stored.Points![1].Position.Z);
+        if (!resolved)
+        {
+            Assert.Null(part.CenteredPlateGeometry);
+            return;
+        }
+
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.Equal(new ModelVector3D(16.25, 100, 30), plate.PositiveFace[1]);
+        Assert.All(plate.NegativeFace, point => Assert.Equal(3.75, point.X));
+        Assert.All(plate.PositiveFace, point => Assert.Equal(16.25, point.X));
+    }
+
+    [Theory]
     [InlineData(-6.25, -6.25, 100, 2, -0f, true)]
     [InlineData(-6.25, null, 100, 2, 0f, false)]
     [InlineData(null, -6.25, 100, 2, 0f, false)]

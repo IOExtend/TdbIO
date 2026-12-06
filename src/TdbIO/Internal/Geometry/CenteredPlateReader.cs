@@ -27,16 +27,16 @@ internal static class CenteredPlateReader
             string.Equals(attributes.Profile, "BL", StringComparison.OrdinalIgnoreCase))
             return (ReadPolygonalCut(parameters.AsSpan(), basis, points, row, start), null);
 
+        if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 2, Profile: "PL" } &&
+            TryReadThickness(parameters.AsSpan(), out double positionedThickness))
+            return (ReadExplicitPlate(positionedThickness, basis, points, row, start, end), null);
+
         if (!HasSupportedPositioning(row))
         {
             if (obj.Type == 11 && attributes is { ObjType: 11, FormType: 2, Profile: "" } &&
                 TryReadThickness(parameters.AsSpan(), out double toolThickness))
                 return (null, ReadEdgeReferencedPlate(toolThickness, basis, points, row, start, end));
 
-            if (obj.Type == 2 && attributes is { ObjType: 2, FormType: 2, Profile: "PL" } &&
-                TryReadThickness(parameters.AsSpan(), out double positionedThickness))
-                return (ReadShiftedDepthPlate(positionedThickness, basis, points, row, start) ??
-                    ReadEdgeReferencedPlate(positionedThickness, basis, points, row, start, end), null);
             return default;
         }
 
@@ -89,17 +89,45 @@ internal static class CenteredPlateReader
         };
     }
 
+    private static ModelPlateGeometry? ReadExplicitPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start, ModelPoint? end)
+    {
+        if (HasSupportedPositioning(positioning))
+            return Read(thickness, frame, contour) ?? ReadAnchoredPlanarPlate(thickness, frame, contour, positioning, start, end);
+
+        return ReadShiftedDepthPlate(thickness, frame, contour, positioning, start) ??
+            ReadEdgeReferencedPlate(thickness, frame, contour, positioning, start, end);
+    }
+
     private static ModelPlateGeometry? ReadShiftedDepthPlate(double thickness, ModelPartFrame frame,
         IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start)
     {
         float depthOffset = positioning.DepthOffset;
-        if (positioning.DepthCode != 1 || !positioning.HasZeroNonDepthFields(planeCode: 0) ||
-            !float.IsFinite(depthOffset) || start is not { } anchor || contour.Any(point => point.Code != 0) ||
+        if (positioning.DepthCode is not (0 or 1) || !positioning.HasZeroNonDepthFields(planeCode: 0) ||
+            !float.IsFinite(depthOffset) || start is not { } anchor ||
+            contour.Any(point => point.Code != 0 && (positioning.DepthCode != 1 || point.Code != 10)) ||
             Read(thickness, frame, contour) is not { } plate)
             return null;
 
-        // K10 already places the midplane half a thickness plus the signed depth offset from K13.
-        return MatchesAnchor(frame.Origin, plate.Normal, anchor, thickness / 2 + depthOffset) ? plate : null;
+        // K10 already places the midplane relative to K13.
+        double offset = positioning.DepthCode == 1 ? thickness / 2 + depthOffset : depthOffset;
+        return MatchesAnchor(frame.Origin, plate.Normal, anchor, offset) ? plate : null;
+    }
+
+    private static ModelPlateGeometry? ReadAnchoredPlanarPlate(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start, ModelPoint? end)
+    {
+        const double planeToleranceMm = 0.0001;
+        if (!positioning.IsDefault || start is not { } first || end is not { } last ||
+            contour.Any(point => point.Code != 0 || point.Parameters != default) ||
+            !IsOrthonormal(frame.Axes.FirstDirection, frame.Axes.SecondDirection) ||
+            Read(thickness, frame, contour, planeToleranceMm) is not { } plate)
+            return null;
+
+        // Both K13 endpoints confirm the projected first edge on the stored midplane.
+        double half = thickness / 2;
+        return MatchesAnchor(plate.PositiveFace[0], plate.Normal, first, half) &&
+            MatchesAnchor(plate.PositiveFace[1], plate.Normal, last, half) ? plate : null;
     }
 
     private static ModelPlateGeometry? ReadEdgeReferencedPlate(double thickness, ModelPartFrame frame,
