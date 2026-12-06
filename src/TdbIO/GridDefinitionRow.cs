@@ -69,11 +69,11 @@ public readonly record struct GridDefinitionRow(int Id, string CoordinateX, stri
             _ => throw new ArgumentOutOfRangeException(nameof(axis)),
         };
 
-        foreach (var position in ExpandAxis(coordinates, labels, axis))
+        foreach (var position in ExpandAxis(coordinates, labels, absolute: axis == GridAxis.Z))
             yield return position;
     }
 
-    internal static IEnumerable<GridAxisPosition> ExpandAxis(string coordinates, string labels, GridAxis axis)
+    internal static IEnumerable<GridAxisPosition> ExpandAxis(string coordinates, string labels, bool absolute)
     {
         string[] labelValues = Split(labels);
         int labelIndex = 0;
@@ -92,7 +92,7 @@ public readonly record struct GridDefinitionRow(int Id, string CoordinateX, stri
 
             for (int i = 0; i < repeat; i++)
             {
-                position = axis == GridAxis.Z ? spacing : position + spacing;
+                position = absolute ? spacing : position + spacing;
                 if (!double.IsFinite(position)) throw new FormatException("Grid coordinate is not finite.");
                 yield return new GridAxisPosition(position, labelIndex < labelValues.Length ? labelValues[labelIndex++] : null);
             }

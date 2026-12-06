@@ -203,6 +203,27 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ReportsRadialGridAndGridLinePresetsAsJson()
+    {
+        string radial = File("grid.rgrd", Ascii(AdditionalGridPresetTests.Radial));
+        string line = File("grid.grdp", Ascii(AdditionalGridPresetTests.Line));
+
+        var radialResult = Run("info", radial, "--json");
+        Assert.Equal(Cli.ExitOk, radialResult.Exit);
+        using var radialDoc = JsonDocument.Parse(radialResult.Out);
+        Assert.Equal("RadialGridPreset", radialDoc.RootElement.GetProperty("kind").GetString());
+        Assert.Equal("-25 2*15 -8", radialDoc.RootElement.GetProperty("angularCoordinates").GetString());
+
+        var lineResult = Run("info", line, "--json");
+        Assert.Equal(Cli.ExitOk, lineResult.Exit);
+        using var lineDoc = JsonDocument.Parse(lineResult.Out);
+        Assert.Equal("GridLinePreset", lineDoc.RootElement.GetProperty("kind").GetString());
+        Assert.True(lineDoc.RootElement.GetProperty("drawingVisibility").GetBoolean());
+        Assert.False(lineDoc.RootElement.GetProperty("drawingVisibilityEnabled").GetBoolean());
+        Assert.Equal([100d, 125d], lineDoc.RootElement.GetProperty("leftBelow").EnumerateArray().Select(x => x.GetDouble()));
+    }
+
+    [Fact]
     public void HistoryJsonIncludesLinksAndKeepsPrivateColumnsOut()
     {
         string file = File("history.db", HistoryChangeTests.Database());
