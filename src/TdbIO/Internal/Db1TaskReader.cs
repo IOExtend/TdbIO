@@ -2,9 +2,9 @@ namespace TdbIO.Internal;
 
 internal static class Db1TaskReader
 {
-    private const int TaskTable = 87;
-    private const int TaskSize = 332;
-    private const int TaskType = 80;
+    internal const int TaskTable = 87;
+    internal const int TaskSize = 332;
+    internal const int TaskType = 80;
     private const int TaskMemberRelation = 80;
     private const int HierarchyDefinitionTable = 91;
     private const int HierarchyDefinitionSize = 224;

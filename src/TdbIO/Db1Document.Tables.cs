@@ -37,6 +37,12 @@ public sealed partial class Db1Document
     public IReadOnlyList<Db1Task> ReadTasks() => HoldsOnlyTextSections()
         ? [] : Db1TaskReader.Read(Payload.Span, ReadTables());
 
+    /// <summary>Reads active planning dependencies from the supported table 88 layout.</summary>
+    /// <returns>The dependencies in file order, with the stored task IDs even when an endpoint is unresolved.</returns>
+    /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
+    public IReadOnlyList<Db1TaskDependency> ReadTaskDependencies() => HoldsOnlyTextSections()
+        ? [] : Db1TaskDependencyReader.Read(ReadTables());
+
     /// <summary>Reads active external model references from the supported table 55 layout.</summary>
     /// <returns>The references in file order, including entries with unresolved object or placement links.</returns>
     /// <exception cref="InvalidDataException">The tables or reference model data cannot be read.</exception>

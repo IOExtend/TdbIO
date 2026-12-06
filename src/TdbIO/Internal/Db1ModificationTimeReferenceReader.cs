@@ -72,6 +72,12 @@ internal sealed class Db1ModificationTimeReferenceReader
             98 when key is Db1ReferenceModelReader.ObjectIdentityTableKey or ObjectModificationRow.TableKey =>
                 HasReferenceUpdateTime(row, modification) && row.CreationTimeId < timeId &&
                 modelObject?.AsObject() is { Type: 48, Subtype: 0 },
+            98 when key is Db1TaskReader.TaskTable or Db1TaskDependencyReader.TableKey =>
+                row.IsActive && modification.Id > 0 && modification.DependencyId == 0 &&
+                target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId <= timeId &&
+                modelObject?.AsObject() is { Subtype: 0, Type: var planningType } &&
+                planningType == (key == Db1TaskReader.TaskTable ? Db1TaskReader.TaskType : Db1TaskDependencyReader.ObjectType) &&
+                Bytes.I32(target.Row.Body.Span, 4) == planningType,
             98 => target.Row.DeletionTimeId == timeId &&
                 key is ObjectRow.TableKey or AssemblyRow.TableKey or CoordsysRow.TableKey or PointRow.TableKey or
                     WeldingRow.TableKey or StrAttrRow.TableKey or ReinforcementPathReader.DefinitionTableKey or
@@ -128,6 +134,8 @@ internal sealed class Db1ModificationTimeReferenceReader
                 (CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize) or (PartRow.TableKey, PartRow.ExpectedRowSize) or
                 (PointRow.TableKey, PointRow.ExpectedRowSize) or (WeldingRow.TableKey, WeldingRow.ExpectedRowSize) or
                 (Db1ReferenceModelReader.TableKey, Db1ReferenceModelReader.ExpectedRowSize) or
+                (Db1TaskReader.TaskTable, Db1TaskReader.TaskSize) or
+                (Db1TaskDependencyReader.TableKey, Db1TaskDependencyReader.RowSize) or
                 (ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize) or
                 (ReinforcementPathReader.DefinitionTableKey, ReinforcementPathReader.DefinitionRowSize) or
                 (6, 104) or (37, 36) or (92, 96) or (113, 28) or (122, 16) or (136, 48)))
