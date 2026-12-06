@@ -101,22 +101,28 @@ internal static partial class Synthetic
             Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3), U16Values(indices),
             new byte[12]));
 
-    internal static byte[] LegacyReferenceTexturedConcaveMesh(uint id, double cornerHeight)
+    internal static byte[] LegacyReferenceTexturedConcaveMesh(uint id, double cornerHeight, bool tilted = false)
     {
+        double baseHeight = tilted ? 1 : 0, lowHeight = tilted ? .7f : 0;
         byte[] body = Concat(Le32(7), Le32(0),
-            LegacyDoubles(0, 0, 0, 2, 0, 0, 1, -.25, cornerHeight, 1, -1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 1),
+            LegacyDoubles(0, 0, baseHeight, 2, 0, baseHeight, 1, -.25, cornerHeight, 1, -1, lowHeight,
+                0, 0, baseHeight, 2, 0, baseHeight, 1, 0, baseHeight + 1),
             Le32(2), Le32(0), Le32(4), Le32(0), Le32(0), Le32(3), Le32(1), Le32(2),
             Le32(3), Le32(0), Le32(4), Le32(5), Le32(6), Le32(0), Le32(0));
         return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
             Floats(0, 0, .5f, 0, .25f, .125f, .25f, .5f, .5f, 0, 1, 0, .75f, .5f)));
     }
 
-    internal static byte[] LegacyReferenceZKitConcaveMesh(uint id, float cornerHeight) =>
-        LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+    internal static byte[] LegacyReferenceZKitConcaveMesh(uint id, float cornerHeight, bool tilted = false,
+        bool matchesNormal = true)
+    {
+        float baseHeight = tilted ? 1 : 0, lowHeight = tilted ? .7f : 0;
+        return LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
             Le32(5), Le32(1), Le32(5), Le32(9), Le32(0), Le32(0), Le32(0),
-            Floats(0, 0, 0, 0, 2, 0, .25f, 1, cornerHeight, 1, 1, 0, 0, 1, 1),
-            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4),
+            Floats(0, 0, baseHeight, 0, 2, baseHeight, .25f, 1, cornerHeight, 1, 1, lowHeight, 0, 1, baseHeight + 1),
+            Floats(tilted && matchesNormal ? .3f : 0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4),
             U16Values(0, 1, 2, 1, 0, 3, 0, 1, 4), new byte[12]));
+    }
 
     internal static byte[] LegacyReferenceTexturedJunctionMesh(uint id, double offset)
     {

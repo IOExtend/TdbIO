@@ -28,6 +28,8 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             // Baked triangles follow the source contour order. Close each directed boundary before advancing.
             var matches = new Dictionary<int, int>();
             int faceStart = resolved.Count;
+            int savedFaceStart = index;
+            Dictionary<(int, int, int), int>? savedNormals = null;
             bool hasReversedTriangle = false;
             while (boundary.Count > 0)
             {
@@ -69,7 +71,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
 
             if (boundary.Count > 0 && !RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
                 return null;
-            if (hasReversedTriangle && !RepairPlanarTriangleWinding(source, normal, resolved, faceStart))
+            if (hasReversedTriangle && !RepairPlanarTriangleWinding(source, normal, resolved, faceStart, MatchesSavedPlane))
                 return null;
 
             void AppendRing(IReadOnlyList<int> ring, bool reverse)
@@ -101,6 +103,34 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 matches.Add(vertex, match);
                 return match;
             }
+
+            bool MatchesSavedPlane(int a, int b, int c, int d)
+            {
+                if (savedNormals == null)
+                {
+                    savedNormals = [];
+                    for (int offset = savedFaceStart; offset < index; offset += 3)
+                    {
+                        var first = saved.Corners[saved.TriangleCornerIndices[offset]];
+                        var second = saved.Corners[saved.TriangleCornerIndices[offset + 1]];
+                        var third = saved.Corners[saved.TriangleCornerIndices[offset + 2]];
+                        int x = Match(first.VertexIndex), y = Match(second.VertexIndex), z = Match(third.VertexIndex);
+                        if (x < 0 || y < 0 || z < 0) continue;
+                        var key = TriangleKey(x, y, z);
+                        int normalIndex = first.NormalIndex == second.NormalIndex && first.NormalIndex == third.NormalIndex
+                            ? first.NormalIndex : -1;
+                        if (!savedNormals.TryAdd(key, normalIndex)) savedNormals[key] = -1;
+                    }
+                }
+
+                int shared = savedNormals.GetValueOrDefault(TriangleKey(a, b, c), -1);
+                if (shared < 0 || savedNormals.GetValueOrDefault(TriangleKey(b, a, d), -1) != shared) return false;
+                var stored = saved.Normals[shared];
+                var local = new ModelVector3D(instance.AxisX.Dot(stored), instance.AxisY.Dot(stored), instance.AxisZ.Dot(stored));
+                return TriangleNormal(source[a], source[d], source[c]).Dot(local) > 0 &&
+                    TriangleNormal(source[d], source[b], source[c]).Dot(local) > 0 &&
+                    FitsRoundedPlane(local, [source[a], source[b], source[c], source[d]]);
+            }
         }
 
         while (index < triangles.Count && IsCollapsedTriangle()) index += 3;
@@ -111,7 +141,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
     }
 
     private static bool RepairPlanarTriangleWinding(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
-        List<int> triangles, int faceStart)
+        List<int> triangles, int faceStart, Func<int, int, int, int, bool> matchesSavedPlane)
     {
         var edges = new Dictionary<(int From, int To), int>();
         for (int start = faceStart; start < triangles.Count; start += 3)
@@ -139,8 +169,9 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 if (neighbor == start || repaired.Contains(neighbor)) continue;
                 int d = triangles[opposite];
                 if (edges.ContainsKey((c, d)) || edges.ContainsKey((d, c)) ||
-                    !OnSameCoordinatePlane(vertices[a], vertices[b], vertices[c], vertices[d]) ||
-                    !(Winding(b, a, d) > 0) || !(Winding(a, d, c) > 0) || !(Winding(d, b, c) > 0))
+                    !(Winding(b, a, d) > 0) || !(Winding(a, d, c) > 0) || !(Winding(d, b, c) > 0) ||
+                    (!OnSameCoordinatePlane(vertices[a], vertices[b], vertices[c], vertices[d]) &&
+                        !matchesSavedPlane(a, b, c, d)))
                     continue;
                 if (replacement.HasValue) return false;
                 replacement = (a, b, c, d, neighbor);
@@ -171,6 +202,39 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         (a.X == b.X && a.X == c.X && a.X == d.X) ||
         (a.Y == b.Y && a.Y == c.Y && a.Y == d.Y) ||
         (a.Z == b.Z && a.Z == c.Z && a.Z == d.Z);
+
+    private static (int, int, int) TriangleKey(int a, int b, int c)
+    {
+        if (a <= b && a <= c) return (a, b, c);
+        return b <= c ? (b, c, a) : (c, a, b);
+    }
+
+    private static bool FitsRoundedPlane(ModelVector3D normal, ReadOnlySpan<ModelVector3D> vertices)
+    {
+        // A common plane offset must lie in the projection of every single-precision rounding cell.
+        double lower = double.NegativeInfinity, upper = double.PositiveInfinity;
+        var origin = vertices[0];
+        foreach (var point in vertices)
+        {
+            if (!ProjectRoundingCell(point.X, normal.X, out var x) ||
+                !ProjectRoundingCell(point.Y, normal.Y, out var y) ||
+                !ProjectRoundingCell(point.Z, normal.Z, out var z)) return false;
+            double center = new ModelVector3D(point.X - origin.X, point.Y - origin.Y, point.Z - origin.Z).Dot(normal);
+            lower = Math.Max(lower, center + x.Lower + y.Lower + z.Lower);
+            upper = Math.Min(upper, center + x.Upper + y.Upper + z.Upper);
+        }
+        return lower < upper;
+
+        static bool ProjectRoundingCell(double value, double normal, out (double Lower, double Upper) interval)
+        {
+            interval = default;
+            float rounded = (float)value, before = MathF.BitDecrement(rounded), after = MathF.BitIncrement(rounded);
+            if (value != rounded || !float.IsFinite(before) || !float.IsFinite(after)) return false;
+            double left = ((double)before - value) * normal / 2, right = ((double)after - value) * normal / 2;
+            interval = (Math.Min(left, right), Math.Max(left, right));
+            return true;
+        }
+    }
 
     private static bool RestoreStraightBoundary(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
         Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart) =>

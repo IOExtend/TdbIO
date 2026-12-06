@@ -915,10 +915,12 @@ involved in the subdivision.
 If the boundary is still incomplete, the lookup can retain a stored
 zero-area triangle whose original vertices give it positive face winding.
 The recovered mesh must still pass contour and placement checks.
-For a folded pair of triangles on a plane with a
-constant source coordinate, the lookup can replace their shared diagonal
+For a folded pair of triangles, the lookup can replace their shared diagonal
 when the replacement preserves the boundary and both triangles face the
-same way as the source contour. When contour triangulation omits faces
+same way as the source contour. The four vertices must share a constant
+source coordinate or admit a common plane within their single-precision rounding cells.
+In the second case, the stored corners must agree on that plane's normal.
+When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.
 `UnsupportedDrawableCount` counts
