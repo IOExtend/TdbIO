@@ -103,6 +103,52 @@ public class ModelViewTests
         Assert.Throws<ArgumentNullException>(() => visibility.IsVisible(bolts, null!, owned.Id));
     }
 
+    [Fact]
+    public void ComputesInclinedDepthFromTheViewPlaneInModelMillimetres()
+    {
+        var view = new ModelViewRow(1, "Inclined", 500, 125, new(.36, .48, .8), new(-.8, .6, 0),
+            new(0, 1, 0), new(0, 0, 1), new(-1000, -2000, -3000), new(1000, 2000, 3000))
+        {
+            ViewOrigin = new(100, 200, 300),
+            DisplayOrientation = ModelViewDisplayOrientation.ThreeDimensional,
+        };
+
+        var depth = Assert.IsType<ModelViewDepthRange>(view.GetDepthRange());
+        Assert.Equal(-.48, depth.Normal.X, 12);
+        Assert.Equal(-.64, depth.Normal.Y, 12);
+        Assert.Equal(.60, depth.Normal.Z, 12);
+        Assert.Equal(-121, depth.MinOffset, 10);
+        Assert.Equal(504, depth.MaxOffset, 10);
+        Assert.Equal((view.WorkAreaMin, view.WorkAreaMax), view.GetAxisAlignedWorkArea());
+        Assert.Equal((view.DisplayAxisX, view.DisplayAxisY), view.GetActiveDisplayAxes());
+        Assert.Equal((view.ViewAxisX, view.ViewAxisY),
+            (view with { DisplayOrientation = ModelViewDisplayOrientation.ViewPlane }).GetActiveDisplayAxes());
+    }
+
+    [Theory]
+    [InlineData(1, 175, 800)]
+    [InlineData(-1, -200, 425)]
+    public void ClipsAlongTheSignedViewNormal(double direction, double minY, double maxY)
+    {
+        var view = new ModelViewRow(1, "Elevation", 500, 125, new(0, 0, direction), new(1, 0, 0),
+            new(0, 1, 0), new(0, 0, 1), new(-1000, -200, -3000), new(1000, 2000, 3000))
+        {
+            ViewOrigin = new(100, 300, 420),
+        };
+
+        var bounds = view.GetAxisAlignedWorkArea();
+        Assert.Equal(new ModelVector3D(-1000, minY, -3000), bounds.Min);
+        Assert.Equal(new ModelVector3D(1000, maxY, 3000), bounds.Max);
+        var disjoint = (view with { ViewOrigin = new(0, 5000, 0) }).GetAxisAlignedWorkArea();
+        Assert.True(disjoint.Min.Y > disjoint.Max.Y);
+        foreach (var invalid in new[] { view with { DepthDown = -1 }, view with { DepthUp = double.NaN },
+            view with { ViewOrigin = null }, view with { ViewAxisY = view.ViewAxisX } })
+        {
+            Assert.Null(invalid.GetDepthRange());
+            Assert.Equal((invalid.WorkAreaMin, invalid.WorkAreaMax), invalid.GetAxisAlignedWorkArea());
+        }
+    }
+
     [Theory]
     [InlineData(112)]
     [InlineData(320)]

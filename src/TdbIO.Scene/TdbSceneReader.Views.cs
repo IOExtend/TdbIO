@@ -33,11 +33,10 @@ public static partial class TdbSceneReader
         {
             if (string.IsNullOrWhiteSpace(view.Name)) continue;
 
-            BoundingBox3d bounds = ViewBounds(view);
+            var (min, max) = view.GetAxisAlignedWorkArea();
+            var bounds = new BoundingBox3d(ToMetres(min), ToMetres(max));
             double radius = bounds.Size.Length / 2;
-            bool useViewPlane = view.DisplayOrientation == ModelViewDisplayOrientation.ViewPlane;
-            var axisX = useViewPlane ? view.ViewAxisX : view.DisplayAxisX;
-            var axisY = useViewPlane ? view.ViewAxisY : view.DisplayAxisY;
+            var (axisX, axisY) = view.GetActiveDisplayAxes();
             var right = new Vector3d(axisX.X, axisX.Y, axisX.Z).Normalized();
             var up = new Vector3d(axisY.X, axisY.Y, axisY.Z).Normalized();
             var normal = Vector3d.Cross(right, up).Normalized();
@@ -103,29 +102,4 @@ public static partial class TdbSceneReader
         ModelReinforcement or ModelGeneratedReinforcementGroup => ModelViewObjectTypes.Reinforcement,
         _ => ModelViewObjectTypes.None,
     };
-
-    private static BoundingBox3d ViewBounds(ModelViewRow view)
-    {
-        var bounds = new BoundingBox3d(ToMetres(view.WorkAreaMin), ToMetres(view.WorkAreaMax));
-        if (view.ViewOrigin is not { } origin || view.DepthUp < 0 || view.DepthDown < 0)
-            return bounds;
-
-        var x = new Vector3d(view.ViewAxisX.X, view.ViewAxisX.Y, view.ViewAxisX.Z);
-        var y = new Vector3d(view.ViewAxisY.X, view.ViewAxisY.Y, view.ViewAxisY.Z);
-        var normal = Vector3d.Cross(x, y).Normalized();
-        double up = view.DepthUp * SectionExtrusionFrame.MetresPerMillimetre;
-        double down = view.DepthDown * SectionExtrusionFrame.MetresPerMillimetre;
-        var centre = ToMetres(origin);
-        // IOViewer's box is axis-aligned. Only an axis-aligned depth slab can be intersected with it exactly.
-        if (normal == Vector3d.UnitX || normal == -Vector3d.UnitX)
-            return new(bounds.Min with { X = Math.Max(bounds.Min.X, centre.X - (normal.X > 0 ? down : up)) },
-                bounds.Max with { X = Math.Min(bounds.Max.X, centre.X + (normal.X > 0 ? up : down)) });
-        if (normal == Vector3d.UnitY || normal == -Vector3d.UnitY)
-            return new(bounds.Min with { Y = Math.Max(bounds.Min.Y, centre.Y - (normal.Y > 0 ? down : up)) },
-                bounds.Max with { Y = Math.Min(bounds.Max.Y, centre.Y + (normal.Y > 0 ? up : down)) });
-        if (normal == Vector3d.UnitZ || normal == -Vector3d.UnitZ)
-            return new(bounds.Min with { Z = Math.Max(bounds.Min.Z, centre.Z - (normal.Z > 0 ? down : up)) },
-                bounds.Max with { Z = Math.Min(bounds.Max.Z, centre.Z + (normal.Z > 0 ? up : down)) });
-        return bounds;
-    }
 }

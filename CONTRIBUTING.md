@@ -128,8 +128,9 @@ The adapter converts the origin to metres and places the cached geometry in the 
 time references in the modification journal.
 `Internal/Json` serializes the native model. Native object group and representation
 rules evaluate against `ModelObject`. Saved view type switches use native component
-ownership. The scene adapter supplies default colors, selects the display types
-for its geometry and maps native visibility results to scene IDs.
+ownership. `ModelViewRow` resolves display axes and the work area with saved view
+depth. The scene adapter selects the display types for its geometry, supplies
+default colors, and builds a scene camera from the native view.
 The CLI locates local attribute files for export.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the

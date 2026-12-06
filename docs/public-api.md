@@ -111,6 +111,14 @@ the three basis axes and origins of the view and display coordinate systems, wor
 projection, display orientation and the names of the object group filter and representation.
 Depths, origins and work area coordinates are in millimetres.
 
+`ModelViewRow.GetDepthRange()` returns the signed depth limits along a unit
+normal of the saved view plane. The limits are dot products with the normal
+in model millimetres and support inclined views. `GetAxisAlignedWorkArea()`
+intersects the saved work area with axis-aligned depth boundaries. An
+inclined depth range keeps its original work area when requested as a box.
+`GetActiveDisplayAxes()` selects the stored view or 3D display directions
+according to the saved orientation.
+
 `ModelViewRow.Visibility` exposes the saved object-type switches as two flag sets. `ModelObjects`
 contains the general view settings. `InsideComponents` contains the decoded switches for
 points, parts, components, bolts, cuts, welds, fittings, bolt holes, construction planes and
