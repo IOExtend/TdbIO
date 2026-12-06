@@ -2654,6 +2654,39 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0.00005, 400)]
+    [InlineData(0.002, 1000)]
+    public void RemovesOnlyTheNearCoincidentFragmentInTheCutLayers(double gap, double bottomEnd)
+    {
+        var model = RectangularPrismWithCut(400, 1000 - gap, 300, -10, 40, numeric: false);
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        double bottom = mesh.Vertices.Min(point => point.Z);
+        Assert.Equal(bottomEnd * 0.001, mesh.Vertices.Where(point => point.Z == bottom).Max(point => point.X), 10);
+        Assert.Equal(1, mesh.Vertices.Max(point => point.X), 10);
+        double remainingLength = bottomEnd == 400 ? 400 : 400 + gap;
+        Assert.Equal(0.024 + remainingLength * 400 * 40 / 1e9, ClosedVolume(mesh), 12);
+    }
+
+    [Theory]
+    [InlineData(0.00005, false)]
+    [InlineData(0.002, true)]
+    public void ClosesAContourCutAlongTheStockSide(double gap, bool retainsTip)
+    {
+        var model = RectangularPrismWithCut(400, 1100, 300, -10, 40, numeric: false);
+        ModelVector3D[] lower = [new(400, -200.00001, -10), new(1100, -200 + gap, -10),
+            new(1100, 300, -10), new(400, 300, -10)];
+        var cutter = new ModelPlateGeometry(50, new(0, 0, 1), lower,
+            lower.Select(point => point with { Z = 40 }).ToArray());
+        var operand = SinglePartModel("BL50", null, null, type: 11, plate: cutter).Parts[0];
+        model.Parts[0].GeometryOperations = [new(new(1, 11, 0, 0, "", 0), operand)];
+
+        var mesh = Assert.Single(TdbSceneReader.Read(model).Document.Geometries);
+        Assert.True(ClosedVolume(mesh) >= 0.0304 - 1e-9);
+        Assert.Equal(retainsTip, mesh.Vertices.Any(point => point.Z == 0 && point.X == 1));
+    }
+
+    [Theory]
     [InlineData(40, 70, 250, false, 0.0352)]
     [InlineData(-10, 50, 250, false, 0.032)]
     [InlineData(0, 50, 250, false, 0.032)]

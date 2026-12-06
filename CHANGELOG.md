@@ -23,6 +23,7 @@ API between minor releases.
 
 ### Fixed
 
+- Close near-coincident contour cuts on layered solids without leaving thin strips along the stock boundary.
 - Triangulate separate cut cap surfaces independently so their contours do not stall scene export.
 - Read rounded polybeam paths when the stored corner repeats the radius in both parameters.
 - Preserve planar round bolt openings when nearby holes have already changed the face triangulation.

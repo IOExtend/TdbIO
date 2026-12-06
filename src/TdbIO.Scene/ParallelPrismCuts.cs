@@ -108,12 +108,15 @@ internal static class ParallelPrismCuts
 
         var sections = new Paths64[levels.Count - 1];
         Int128 area = TwiceArea(outline);
+        var footprints = tools.Select(tool => ExtendCoincidentEdges(tool.Footprint, outline)).ToArray();
         bool changed = false;
         for (int i = 0; i < sections.Length; i++)
         {
             double height = (levels[i] + levels[i + 1]) / 2;
-            var active = new Paths64(tools.Where(tool => tool.ContainsHeight(height))
-                .Select(tool => tool.Footprint));
+            var active = new Paths64();
+            for (int j = 0; j < tools.Count; j++)
+                if (tools[j].ContainsHeight(height))
+                    active.AddRange(footprints[j]);
             if (active.Count == 0)
             {
                 sections[i] = outline;
@@ -191,6 +194,51 @@ internal static class ParallelPrismCuts
     }
 
     private readonly record struct LayerCap(int Level, Paths64 Paths, bool Up);
+
+    private static Paths64 ExtendCoincidentEdges(Path64 tool, Paths64 outline)
+    {
+        const double contactTolerance = 0.0001 * SectionExtrusionFrame.MetresPerMillimetre * GridUnitsPerMetre;
+        const double outsideMargin = 2;
+        var extended = new Paths64 { tool };
+        foreach (var boundary in outline)
+        {
+            if (TwiceArea(boundary) < 0) continue;
+            for (int i = 0; i < boundary.Count; i++)
+            {
+                Point64 origin = boundary[i], end = boundary[(i + 1) % boundary.Count];
+                double dx = end.X - origin.X, dy = end.Y - origin.Y;
+                double length = double.Hypot(dx, dy);
+                if (!(length > 0)) continue;
+                dx /= length;
+                dy /= length;
+                for (int j = 0; j < tool.Count; j++)
+                {
+                    Point64 a = tool[j], b = tool[(j + 1) % tool.Count];
+                    double first = CrossTrack(a), last = CrossTrack(b);
+                    if (Math.Abs(first) > contactTolerance || Math.Abs(last) > contactTolerance ||
+                        Math.Max(first, last) <= -outsideMargin) continue;
+                    double startStation = AlongEdge(a), endStation = AlongEdge(b);
+                    if (Math.Max(startStation, endStation) <= 0 || Math.Min(startStation, endStation) >= length)
+                        continue;
+
+                    // Cross the stock boundary by two grid cells so rounding cannot leave a strip.
+                    var bridge = new Path64 { a, b, Outside(b, last), Outside(a, first) };
+                    Int128 area = TwiceArea(bridge);
+                    if (area < 0) bridge.Reverse();
+                    if (area != 0) extended.Add(bridge);
+                }
+
+                double CrossTrack(Point64 p) => (p.Y - origin.Y) * dx - (p.X - origin.X) * dy;
+                double AlongEdge(Point64 p) => (p.X - origin.X) * dx + (p.Y - origin.Y) * dy;
+                Point64 Outside(Point64 p, double distance)
+                {
+                    double move = Math.Max(0, distance + outsideMargin);
+                    return new(p.X + (long)Math.Round(dy * move), p.Y - (long)Math.Round(dx * move));
+                }
+            }
+        }
+        return extended;
+    }
 
     private static Paths64? Difference(Paths64 left, Paths64 right) =>
         left.Count == 0 || right.Count == 0 ? left : Clip(left, right, ClipType.Difference);
