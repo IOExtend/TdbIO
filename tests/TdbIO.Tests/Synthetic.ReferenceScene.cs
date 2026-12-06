@@ -9,7 +9,8 @@ internal static partial class Synthetic
     internal static readonly string ReferenceSceneHash = new('b', 40);
 
     internal static byte[] ReferenceScenePayload(bool tiltSecond = false, double firstZ = 0, double secondZ = 0,
-        (int OwnerId, Guid ObjectGuid, string IfcGlobalId)[]? identities = null, byte[][]? additionalSections = null)
+        (int OwnerId, Guid ObjectGuid, string IfcGlobalId)[]? identities = null, byte[][]? additionalSections = null,
+        double secondScale = 0.5)
     {
         string otherHash = new('c', 40);
         identities ??= [];
@@ -23,7 +24,7 @@ internal static partial class Synthetic
         return Gzip(Db1TablesPayload([
             Db1Section(null, 4, [1]),
             Db1Section(55, 361, [1], (4, Reference(11, 51, 2), 5, 8),
-                (4, Reference(12, 52, 0.5), 5, 8)),
+                (4, Reference(12, 52, secondScale), 5, 8)),
             Db1Section(1, 72, [1], [(4, Object(11, FirstReferenceGuid), 5, 8),
                 (4, Object(12, SecondReferenceGuid), 5, 8),
                 .. identities.Select((identity, index) => ((byte)4, Object(101 + index, identity.ObjectGuid), 5, 8))]),

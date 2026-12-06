@@ -665,6 +665,12 @@ scale and base point GUID. The active table 1 object supplies the reference
 object's GUID. Unique table 3 and 47 rows supply its location and
 directions in the global model system. A unique active table 141 row supplies
 the assigned `PhaseNumber`.
+`Db1ReferenceModel.TryGetPlacement()` returns the resolved origin in global
+model millimetres and three scaled directions. The origin already includes
+placement from a saved base point. The third direction is the cross product
+of the two stored directions, scaled by the same factor as the first two.
+The method returns false for unresolved, non-finite or degenerate input,
+including non-positive scale.
 
 `Db1Document.ReadReferenceModelObjectIdentities()` and
 `TeklaModel.ReferenceModelObjectIdentities` join active table 75 rows to

@@ -37,11 +37,13 @@ public static partial class TdbSceneReader
                 Warn(name, "reference-revision", "The current revision does not identify a supported TrimBIM cache.");
                 continue;
             }
-            if (!TryReferenceTransform(reference, out var transform))
+            if (!reference.TryGetPlacement(out var placement))
             {
                 Warn(name, "reference-placement", "The saved placement or scale is invalid or unresolved.");
                 continue;
             }
+            var transform = new Transform3d(ToSceneVector(placement.AxisX), ToSceneVector(placement.AxisY),
+                ToSceneVector(placement.AxisZ), ToMetres(placement.Origin));
 
             if (!caches.TryGetValue(relativePath, out var cached))
             {
@@ -225,21 +227,5 @@ public static partial class TdbSceneReader
         return double.IsFinite(placed) ? placed : null;
     }
 
-    private static bool TryReferenceTransform(Db1ReferenceModel reference, out Transform3d transform)
-    {
-        transform = default;
-        if (reference.ModelLocation is not ModelVector3D location || reference.Axes is not CoordsysAxesRow axes ||
-            !double.IsFinite(reference.Scale) || reference.Scale <= 0)
-            return false;
-        var x = new Vector3d(axes.FirstDirection.X, axes.FirstDirection.Y, axes.FirstDirection.Z);
-        var y = new Vector3d(axes.SecondDirection.X, axes.SecondDirection.Y, axes.SecondDirection.Z);
-        var z = Vector3d.Cross(x, y);
-        if (z == Vector3d.Zero) return false;
-        double scale = reference.Scale;
-        var origin = ToMetres(location);
-        transform = new Transform3d(x * scale, y * scale, z * scale, origin);
-        return IsFinite(transform.XAxis) && IsFinite(transform.YAxis) && IsFinite(transform.ZAxis) && IsFinite(origin);
-
-        static bool IsFinite(Vector3d v) => double.IsFinite(v.X) && double.IsFinite(v.Y) && double.IsFinite(v.Z);
-    }
+    private static Vector3d ToSceneVector(ModelVector3D vector) => new(vector.X, vector.Y, vector.Z);
 }
