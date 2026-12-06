@@ -52,4 +52,10 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
 
     /// <summary>The saved locality flag, or null when the stored value is unsupported.</summary>
     public bool? IsLocal { get; internal init; }
+
+    /// <summary>The saved task manager contractor code when the assignment resolves uniquely.</summary>
+    public string? ContractorCode { get; internal init; }
+
+    /// <summary>The saved task manager contractor name when available.</summary>
+    public string? ContractorName { get; internal init; }
 }

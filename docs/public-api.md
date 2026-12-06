@@ -590,6 +590,12 @@ changed. `PlannedWorkAmount` and `ActualWorkAmount` come directly from the
 task row in native units, including finite zero values. Missing, conflicting,
 or non-finite work attributes are returned as null.
 
+`Db1Task.ContractorCode` and `ContractorName` expose the saved contractor
+assignment. Pass the model's `Contractors.xml` stream to
+`TaskContractorCatalog.Read()` and use `FindByCode(task.ContractorCode)` to
+resolve the current catalog entry. A missing catalog entry leaves the
+saved code and name available.
+
 `TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
 schedules. The scene adapter includes assembly descendants, elements owned
 by assigned components, and positively identified reference objects from

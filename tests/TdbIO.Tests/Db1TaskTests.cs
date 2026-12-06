@@ -346,6 +346,33 @@ public sealed class Db1TaskTests
         Assert.Equal("Separate", Assert.Single(separate.ReadTasks()).Description);
     }
 
+    [Fact]
+    public void ReadsTheSavedContractorAssignmentIndependentlyOfWorkTypesAndCatalogs()
+    {
+        var name = TaskTextValue(61, "CONTRACTOR_UDANAME", "");
+        Encoding.UTF8.GetBytes("Подрядчик").CopyTo(name, 29);
+        var doc = OpenUtf8(
+            Db1Section(87, 332, [1], (4, Task(10, "Assigned"), 1, 8), (4, Task(11, "Without contractor"), 1, 8),
+                (4, Task(12, "Conflicting names"), 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(1, 60, 10), 1, 8), (4, Assignment(2, 61, 10), 1, 8),
+                (4, Assignment(3, 62, 10), 1, 8), (12, Assignment(4, 60, 11), 1, 8),
+                (4, Assignment(5, 60, 12), 1, 8), (4, Assignment(6, 61, 12), 1, 8),
+                (4, Assignment(7, 63, 12), 1, 8)),
+            Db1Section(49, 120, [1], (4, TaskTextValue(60, "TASK_CONTRACTOR", "Contractor11"), 1, 8),
+                (4, name, 1, 8), (4, TaskTextValue(62, "TASK_WORKTYPE", "Work32"), 1, 8),
+                (4, TaskTextValue(63, "CONTRACTOR_UDANAME", "Another name"), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Collection(tasks,
+            task => Assert.Equal(("Contractor11", "Подрядчик", "Work32"), SavedValues(task)),
+            task => Assert.Equal((null, null, null), SavedValues(task)),
+            task => Assert.Equal(("Contractor11", null, null), SavedValues(task)));
+        Assert.Equal(tasks.Select(SavedValues), doc.ReadModel().Tasks.Select(SavedValues));
+
+        static (string?, string?, string?) SavedValues(Db1Task task) =>
+            (task.ContractorCode, task.ContractorName, task.WorkTypeCode);
+    }
+
     private static byte[] TaskWithProperties(int id, int description, int url = 0, int critical = 0, int local = 0)
     {
         byte[] row = Task(id, "Task");

@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Xml;
 using System.Xml.Linq;
+using TdbIO.Internal;
 
 namespace TdbIO;
 
@@ -26,26 +26,7 @@ public sealed class TaskWorkTypeCatalog
     /// <exception cref="InvalidDataException">The catalog is malformed or repeats a work type code.</exception>
     public static TaskWorkTypeCatalog Read(Stream stream)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            XmlResolver = null,
-            MaxCharactersInDocument = TdbFile.TextMaxLength,
-        });
-        XDocument document;
-        try
-        {
-            document = XDocument.Load(reader);
-        }
-        catch (XmlException error)
-        {
-            throw new InvalidDataException("Invalid task manager work type XML.", error);
-        }
-
-        if (document.Root is not { } root || root.Name != "WorktypesList")
-            throw new InvalidDataException("Expected a WorktypesList root.");
-
+        var root = TaskManagerXml.ReadRoot(stream, "WorktypesList", "work type");
         var workTypes = new List<TaskWorkType>();
         var byCode = new Dictionary<string, TaskWorkType>(StringComparer.Ordinal);
         foreach (var element in root.Elements("Worktype"))
