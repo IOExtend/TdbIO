@@ -30,6 +30,7 @@ internal static class Db1TaskReader
         var members = relations.Where(row => Bytes.I32(row.Body.Span, 4) == TaskMemberRelation)
             .ToLookup(row => Bytes.I32(row.Body.Span, 8), row => Bytes.I32(row.Body.Span, 12));
         var scenarioRows = ReadScenarioRows(sections, relations);
+        var workTypeCodes = Db1TaskWorkTypeReader.ReadCodes(payload, sections, tasks);
         var scenarioNames = new Dictionary<int, string?>();
         var scenarios = relations.Where(row => Bytes.I32(row.Body.Span, 4) == HierarchyMemberRelation &&
                 scenarioRows.ContainsKey(Bytes.I32(row.Body.Span, 8)))
@@ -39,7 +40,7 @@ internal static class Db1TaskReader
         foreach (var group in tasks)
         {
             int id = group.Key;
-            if (TableRowIndex.FindUnique(tasks, id) is not { } row || Bytes.I32(row.Body.Span, 4) != TaskType)
+            if (FindTask(tasks, id) is not { } row)
                 continue;
             var body = row.Body.Span;
             string name = Bytes.Text(payload, row.Offset + 1 + 8, 60, row.TextEncoding, row.Text?.CodePage);
@@ -58,10 +59,14 @@ internal static class Db1TaskReader
             {
                 ScenarioName = scenarioName,
                 CompletionPercentage = completion is >= 0 and <= 100 ? completion : null,
+                WorkTypeCode = workTypeCodes.GetValueOrDefault(id),
             });
         }
         return result.AsReadOnly();
     }
+
+    internal static TableRow? FindTask(ILookup<int, TableRow> tasks, int id) =>
+        TableRowIndex.FindUnique(tasks, id) is { } row && Bytes.I32(row.Body.Span, 4) == TaskType ? row : null;
 
     private static Dictionary<int, TableRow> ReadScenarioRows(IReadOnlyList<TableSection> sections, List<TableRow> relations)
     {

@@ -116,6 +116,122 @@ public sealed class Db1TaskTests
     private static Db1Document Open(params byte[][] sections) =>
         Db1Document.Create(Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]), Encoding.Latin1);
 
+    [Fact]
+    public void ReadsCodesFromActiveStringAssignmentsByFatherId()
+    {
+        var doc = Open(
+            Db1Section(87, 332, [1],
+                (4, Task(10, "Resolved"), 1, 8), (4, Task(11, "Conflicting"), 1, 8),
+                (4, Task(12, "Duplicate definition"), 1, 8), (4, Task(13, "Deleted"), 1, 8)),
+            Db1Section(39, 24, [1],
+                (4, Assignment(30, 51, 10), 1, 8), (12, Assignment(31, 52, 10), 1, 8),
+                (4, Assignment(32, 53, 10), 1, 8), (4, Assignment(33, 54, 10), 1, 8),
+                (4, Assignment(34, 51, 11), 1, 8), (4, Assignment(35, 52, 11), 1, 8),
+                (4, Assignment(36, 55, 12), 1, 8), (4, Assignment(37, 56, 13), 1, 8)),
+            Db1Section(49, 120, [1],
+                (4, Value(51, "TASK_WORKTYPE", "Work10"), 1, 8),
+                (4, Value(52, "TASK_WORKTYPE", "Work11"), 1, 8),
+                (4, Value(53, "TASK_WORKTYPE_OTHER", "Wrong attribute"), 1, 8),
+                (4, Value(54, "TASK_WORKTYPE", "Wrong type", type: 1), 1, 8),
+                (4, Value(55, "TASK_WORKTYPE", "Duplicate one"), 1, 8),
+                (4, Value(55, "TASK_WORKTYPE", "Duplicate two"), 1, 8),
+                (12, Value(56, "TASK_WORKTYPE", "Deleted definition"), 1, 8)));
+
+        Assert.Equal(["Work10", null, null, null], doc.ReadTasks().Select(task => task.WorkTypeCode));
+        Assert.Equal("Work10", doc.ReadModel().Tasks[0].WorkTypeCode);
+
+        static byte[] Assignment(int id, int value, int father) =>
+            [.. Le32(id), .. Le32(value), .. Le32(father), .. Le32(11), .. new byte[8]];
+
+        static byte[] Value(int id, string name, string code, int type = 2)
+        {
+            byte[] row = RowWithId(id, 120);
+            Put(row, 4, type);
+            Encoding.ASCII.GetBytes(name).CopyTo(row, 8);
+            Encoding.ASCII.GetBytes(code).CopyTo(row, 29);
+            return row;
+        }
+    }
+
+    [Fact]
+    public void ReadsWorkTypeObjectsInFileOrderAndBoundsTheName()
+    {
+        string name = new('x', 60);
+        var guid = new Guid("ac135f77-9389-413f-886f-d609032e281d");
+        var doc = Open(
+            Db1Section(90, 276, [1], (4, WorkType(20, name), 1, 8), (4, WorkType(10, "Second"), 4, 8),
+                (4, WorkType(30, "Duplicate"), 4, 8), (4, WorkType(30, "Duplicate"), 4, 8),
+                (12, WorkType(40, "Deleted"), 1, 8), (4, WorkType(50, "Wrong class", 84), 1, 8)),
+            Db1Section(1, 72, [1], (4, Object(20, 83, guid), 1, 8), (4, Object(10, 80, guid), 1, 8)));
+
+        var workTypes = doc.ReadTaskWorkTypes();
+        Assert.Equal([20, 10], workTypes.Select(item => item.Id));
+        Assert.Equal(name, workTypes[0].Name);
+        Assert.Equal(guid, workTypes[0].ObjectGuid);
+        Assert.Null(workTypes[1].ObjectGuid);
+        Assert.Equal(workTypes, doc.ReadModel().TaskWorkTypes);
+        Assert.Empty(Open().ReadTaskWorkTypes());
+
+        static byte[] WorkType(int id, string name, int type = 83)
+        {
+            byte[] row = RowWithId(id, 276);
+            Put(row, 4, type);
+            Encoding.ASCII.GetBytes(name).CopyTo(row, 8);
+            row[68] = (byte)'!';
+            return row;
+        }
+
+        static byte[] Object(int id, int type, Guid guid) =>
+            [.. Le32(id), .. new byte[8], .. guid.ToByteArray(bigEndian: true), .. Le32(type), .. new byte[40]];
+    }
+
+    [Fact]
+    public void ReportsInvalidWorkTypeNamesAtTheirPayloadOffset()
+    {
+        var body = RowWithId(51, 276);
+        Put(body, 4, 83);
+        body[8] = 0xff;
+        var doc = OpenUtf8(Db1Section(90, 276, [1], (4, body, 1, 8)));
+        var row = Assert.Single(doc.ReadTables().Single(section => section.Key == 90).Rows);
+
+        var error = Assert.Throws<InvalidDataException>(() => doc.ReadTaskWorkTypes());
+        Assert.Equal(row.Offset + 1 + 8, error.Data["Offset"]);
+    }
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    [InlineData(12, false)]
+    public void ReportsInvalidWorkTypeCodesOnlyForResolvedTasks(int father, bool reportsError)
+    {
+        var value = RowWithId(51, 120);
+        Put(value, 4, 2);
+        "TASK_WORKTYPE"u8.CopyTo(value.AsSpan(8));
+        value[29] = 0xff;
+        var other = Task(12, "Wrong class");
+        Put(other, 4, 82);
+        byte[] link = [.. Le32(31), .. Le32(51), .. Le32(father), .. new byte[12]];
+        var doc = OpenUtf8(
+            Db1Section(87, 332, [1], (4, Task(10, "Valid"), 1, 8),
+                (4, Task(11, "Duplicate"), 1, 8), (4, Task(11, "Duplicate"), 1, 8), (4, other, 1, 8)),
+            Db1Section(39, 24, [1], (4, link, 1, 8)),
+            Db1Section(49, 120, [1], (4, value, 1, 8)));
+        if (reportsError)
+        {
+            var row = Assert.Single(doc.ReadTables().Single(section => section.Key == 49).Rows);
+            var error = Assert.Throws<InvalidDataException>(() => doc.ReadTasks());
+            Assert.Equal(row.Offset + 1 + 29, error.Data["Offset"]);
+        }
+        else
+        {
+            Assert.Null(Assert.Single(doc.ReadTasks()).WorkTypeCode);
+        }
+    }
+
+    private static Db1Document OpenUtf8(params byte[][] sections) =>
+        Db1Document.Create(Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true));
+
     private static byte[] Task(int id, string name,
         uint plannedStart = 0, uint plannedEnd = 0, uint actualStart = 0, uint actualEnd = 0)
     {

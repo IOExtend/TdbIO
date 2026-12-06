@@ -19,4 +19,7 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
 
     /// <summary>The saved completion percentage from zero to one hundred, or null when outside the supported range.</summary>
     public int? CompletionPercentage { get; internal init; }
+
+    /// <summary>The saved task manager work type code when the assignment resolves uniquely.</summary>
+    public string? WorkTypeCode { get; internal init; }
 }

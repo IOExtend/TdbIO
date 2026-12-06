@@ -569,6 +569,15 @@ and the saved locality flag. The GUID comes from the matching table 1 object
 when it resolves uniquely. The modification journal can also resolve code
 98 events to saved task and task dependency rows through their time markers.
 
+`Db1Document.ReadTaskWorkTypes()` and `TeklaModel.TaskWorkTypes` read active work
+type objects from table 90, including the saved name and resolvable object GUID.
+Matching code 98 journal events resolve to these rows as well.
+`Db1Task.WorkTypeCode` exposes the task manager's inline `TASK_WORKTYPE` string assignment.
+Pass the model's `Worktypes.xml` stream to `TaskWorkTypeCatalog.Read()` and use
+`FindByCode(task.WorkTypeCode)` to get the display name, report property, quantity
+and hours, and the linked date attributes. The catalog's quantity per hour is the
+configured rate. A missing catalog entry leaves the saved code available.
+
 `TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
 schedules. The scene adapter includes assembly descendants, elements owned
 by assigned components, and positively identified reference objects from

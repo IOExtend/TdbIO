@@ -72,11 +72,11 @@ internal sealed class Db1ModificationTimeReferenceReader
             98 when key is Db1ReferenceModelReader.ObjectIdentityTableKey or ObjectModificationRow.TableKey =>
                 HasReferenceUpdateTime(row, modification) && row.CreationTimeId < timeId &&
                 modelObject?.AsObject() is { Type: 48, Subtype: 0 },
-            98 when key is Db1TaskReader.TaskTable or Db1TaskDependencyReader.TableKey =>
+            98 when key is Db1TaskReader.TaskTable or Db1TaskDependencyReader.TableKey or Db1TaskWorkTypeReader.TableKey =>
                 row.IsActive && modification.Id > 0 && modification.DependencyId == 0 &&
                 target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId <= timeId &&
                 modelObject?.AsObject() is { Subtype: 0, Type: var planningType } &&
-                planningType == (key == Db1TaskReader.TaskTable ? Db1TaskReader.TaskType : Db1TaskDependencyReader.ObjectType) &&
+                planningType == PlanningObjectType(key) &&
                 Bytes.I32(target.Row.Body.Span, 4) == planningType,
             98 => target.Row.DeletionTimeId == timeId &&
                 key is ObjectRow.TableKey or AssemblyRow.TableKey or CoordsysRow.TableKey or PointRow.TableKey or
@@ -87,6 +87,14 @@ internal sealed class Db1ModificationTimeReferenceReader
             _ => false,
         };
     }
+
+    private static int PlanningObjectType(int key) => key switch
+    {
+        Db1TaskReader.TaskTable => Db1TaskReader.TaskType,
+        Db1TaskDependencyReader.TableKey => Db1TaskDependencyReader.ObjectType,
+        Db1TaskWorkTypeReader.TableKey => Db1TaskWorkTypeReader.ObjectType,
+        _ => 0,
+    };
 
     private static bool HasReferenceUpdateTime(TableRow row, ObjectModificationRow modification) =>
         modification is { ModType: 98, DependencyId: 0 } && row.IsActive &&
@@ -136,6 +144,7 @@ internal sealed class Db1ModificationTimeReferenceReader
                 (Db1ReferenceModelReader.TableKey, Db1ReferenceModelReader.ExpectedRowSize) or
                 (Db1TaskReader.TaskTable, Db1TaskReader.TaskSize) or
                 (Db1TaskDependencyReader.TableKey, Db1TaskDependencyReader.RowSize) or
+                (Db1TaskWorkTypeReader.TableKey, Db1TaskWorkTypeReader.RowSize) or
                 (ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize) or
                 (ReinforcementPathReader.DefinitionTableKey, ReinforcementPathReader.DefinitionRowSize) or
                 (6, 104) or (37, 36) or (92, 96) or (113, 28) or (122, 16) or (136, 48)))
