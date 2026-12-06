@@ -23,6 +23,12 @@ public sealed class ObjectRepresentationDocument : TdbDocument
     /// <summary>The rules in file order. Earlier matching rows with an explicit visibility take precedence.</summary>
     public IReadOnlyList<ObjectRepresentationRule> Rules { get; }
 
+    /// <summary>Prepares the saved appearance rules to evaluate model objects.</summary>
+    /// <param name="groups">The object group documents keyed by their saved names.</param>
+    /// <returns>An evaluator with the outcome of preparing the rules.</returns>
+    public ObjectRepresentationEvaluator CreateEvaluator(IReadOnlyDictionary<string, ObjectGroupDocument>? groups = null)
+        => ObjectRepresentationEvaluator.Create(Rules, groups);
+
     internal static ObjectRepresentationDocument Create(byte[] data, Encoding? encoding)
     {
         string text = TextDecoding.Decode(data, encoding, out string encodingName);

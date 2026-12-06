@@ -2017,17 +2017,23 @@ and [pattern syntax](https://support.tekla.com/cs/doc/tekla-structures/2025/mod_
 format. It exposes ordered group names, color and visibility codes, the optional
 attribute name, RGB channels and stored analysis utility thresholds.
 
-`TdbSceneOptions.ObjectRepresentation` applies a single representation to the
-converted model. `RepresentationGroups` supplies named `.PObjGrp` documents by
-their exact name. `ObjectRepresentationRule.Opacity` converts visibility codes
+`ObjectRepresentationDocument.CreateEvaluator(groups)` prepares rules for
+native `ModelObject` instances. Supply named `.PObjGrp` documents by their exact
+name. The evaluator returns the selected RGB override and opacity from
+`Evaluate(object)`, or null when the object uses its default appearance.
+Its `Issue` describes unsupported saved settings.
+`ObjectRepresentationRule.Opacity` converts visibility codes
 0 through 10 to 8-bit alpha. It returns null for В«As isВ» and unsupported codes.
 The earliest matching rule with an explicit visibility sets opacity. Color comes
 from the first matching row that specifies it among rows with explicit visibility.
-Supported colors are explicit RGB and color by class. For an unsupported color,
-the scene uses the object's default color, applies the saved opacity and reports a
-warning. An unsupported visibility code or required group leaves the scene's
-default appearance in effect. `TransparentParts` sets the opacity of parts with
-drawable geometry.
+Supported colors are explicit RGB and color by class. Color-by-class rules and
+unsupported colors return a null RGB override so the caller can use its default
+color with the selected opacity. An unsupported visibility code or required
+group leaves the default appearance in effect.
+`TdbSceneOptions.ObjectRepresentation` applies these rules to the converted model
+using groups from `RepresentationGroups`. The adapter resolves default colors and
+reports evaluation issues as scene warnings. `TransparentParts` sets the opacity of
+parts with drawable geometry.
 
 See the [Tekla representation settings](https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings).
 
