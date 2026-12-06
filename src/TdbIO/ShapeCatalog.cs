@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using TdbIO.Internal;
 
 namespace TdbIO;
 
@@ -75,44 +76,18 @@ public sealed class ShapeCatalog
     public static ShapeCatalog Open(string modelDirectory, TdbReadOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(modelDirectory);
-        string shapes = Path.Combine(modelDirectory, "Shapes");
-        string geometryFolder = Path.Combine(modelDirectory, "ShapeGeometries");
-        var geometryFiles = new List<(Guid Id, string Path)>();
-        foreach (string path in Directory.EnumerateFiles(geometryFolder))
-        {
-            string extension = Path.GetExtension(path);
-            if ((extension.Equals(".tez", StringComparison.OrdinalIgnoreCase) ||
-                 extension.Equals(".xml", StringComparison.OrdinalIgnoreCase)) &&
-                Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "D", out Guid id))
-                geometryFiles.Add((id, path));
-        }
-        var paths = geometryFiles.ToLookup(item => item.Id, item => item.Path);
-        var definitions = new List<ShapeDefinitionDocument>();
-        foreach (string path in Directory.EnumerateFiles(shapes))
-        {
-            if (!Path.GetExtension(path).Equals(".xml", StringComparison.OrdinalIgnoreCase)) continue;
-            if (TdbFile.Open(path, options) is not ShapeDefinitionDocument definition)
-                throw new InvalidDataException("Expected a shape definition in the Shapes directory.");
-            definitions.Add(definition);
-        }
+        return new(ShapeCatalogFiles.Read([modelDirectory], options, requireBothSubfolders: true));
+    }
 
-        var filesById = new Dictionary<Guid, ShapeGeometryDocument>();
-        var byShape = new Dictionary<Guid, ShapeGeometryDocument>();
-        foreach (var group in definitions.GroupBy(shape => shape.ShapeId))
-        {
-            Guid geometryId = group.First().GeometryId;
-            if (group.Any(shape => shape.GeometryId != geometryId) || paths[geometryId].Count() != 1)
-                continue;
-            if (!filesById.TryGetValue(geometryId, out var geometry))
-            {
-                if (TdbFile.Open(paths[geometryId].Single(), options) is not ShapeGeometryDocument loaded)
-                    throw new InvalidDataException("Expected a shape geometry file in the ShapeGeometries directory.");
-                if (loaded.GeometryId is Guid stored && stored != geometryId)
-                    throw new InvalidDataException("The stored shape geometry GUID disagrees with the file name.");
-                filesById.Add(geometryId, geometry = loaded);
-            }
-            byShape.Add(group.Key, geometry);
-        }
-        return new(byShape);
+    /// <summary>Reads shape definitions and meshes from an ordered list of existing catalog folders.</summary>
+    /// <remarks>For each shape or geometry GUID, the first folder containing that GUID takes precedence.
+    /// A definition can resolve to a geometry file in another folder. Missing subfolders are skipped.
+    /// Ambiguous entries in the first matching folder remain unresolved.</remarks>
+    public static ShapeCatalog OpenSearchPath(IReadOnlyList<string> directories, TdbReadOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(directories);
+        if (directories.Count == 0)
+            throw new ArgumentException("At least one shape catalog folder is required.", nameof(directories));
+        return new(ShapeCatalogFiles.Read(directories, options, requireBothSubfolders: false));
     }
 }

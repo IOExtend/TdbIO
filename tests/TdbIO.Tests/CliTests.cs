@@ -1173,6 +1173,28 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Export_AcceptsOrderedShapeFoldersAndProtectsTheFallbackFiles()
+    {
+        string input = File("fixture.db1", StraightReinforcementDb1());
+        string model = Path.Combine(_folder, "model-shapes");
+        string environment = Path.Combine(_folder, "environment-shapes");
+        Directory.CreateDirectory(model);
+        string meshes = Directory.CreateDirectory(Path.Combine(environment, "ShapeGeometries")).FullName;
+        string mesh = Path.Combine(meshes, "e2a016f7-c480-4c34-8db9-c89d8f9b2164.xml");
+        System.IO.File.WriteAllText(mesh, ShapeDocumentTests.Geometry);
+
+        var export = Run("export", input, "--scene-json", "--shape-catalog", model, "--shape-catalog", environment);
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var scene = JsonDocument.Parse(export.Out);
+        Assert.Equal("ioscene", scene.RootElement.GetProperty("Kind").GetString());
+
+        var overwrite = Run("export", input, mesh, "--scene-json", "--shape-catalog", model, "--shape-catalog", environment);
+        Assert.Equal(Cli.ExitUsage, overwrite.Exit);
+        Assert.Contains("same as a shape catalog file", overwrite.Err);
+        Assert.Equal(ShapeDocumentTests.Geometry, System.IO.File.ReadAllText(mesh));
+    }
+
+    [Fact]
     public void Export_ReinforcementCatalogIsOnlyForSceneAndRemainsAnInput()
     {
         string input = File("fixture.db1", StraightReinforcementDb1());
