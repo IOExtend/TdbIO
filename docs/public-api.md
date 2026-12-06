@@ -165,6 +165,15 @@ earlier creation TimeId. This requires the stored time to be two less than the
 event's creation TimeId and a separate, earlier dependency event for a different
 object with the same marker.
 
+An active code 98 event on a reference-model insertion can also resolve a time
+reference to a child that belongs to that insertion through a unique active type 48
+relation. The event has zero dependency, its trailing TimeId is one greater
+than the stored time, and its creation TimeId precedes the referenced time.
+The stored time minus one matches both TimeIds of an active table 75 identity or
+the creation TimeId of an active code 98 event on the child. The child event has
+zero dependency and a trailing TimeId one greater than its own stored time.
+A match requires a unique candidate.
+
 For an active code 98 reference-model event with zero dependency, the event's trailing
 TimeId must be one greater than its saved time. `TimeReference` must identify a table 3
 placement whose trailing TimeId is later than its creation TimeId. When that row points to
