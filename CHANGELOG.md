@@ -9,6 +9,7 @@ API between minor releases.
 ### Added
 
 - Recover incomplete legacy meshes from matching ZKit triangles when the saved topology adds missing surface area.
+- Use validated tessellation for reference faces with holes when Clipper cannot reproduce the saved contour.
 - Read placed triangles, lines and axis paths from older ZKit reference caches. Use them if the definition and instance tables are incomplete.
 - Recognize reinforcing bars, reinforcing meshes and grids in older reference objects. Report a shared saved envelope diameter for axis-only geometry.
 - Show saved axes for external reference objects that have no other renderable geometry in an older cache.

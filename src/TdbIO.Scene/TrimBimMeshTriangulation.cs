@@ -115,9 +115,15 @@ internal static class TrimBimMeshTriangulation
         {
             // Clipper may omit collinear boundary points. Remove them explicitly for the edge check.
             var trimmed = new Paths64(gridRings.Select(ring => Clipper.TrimCollinear(ring)));
-            if (TwiceArea(trimmed) != remainingArea) return null;
-            cap = TriangulateCap(trimmed, remainingArea);
-            gridRings = trimmed;
+            if (TwiceArea(trimmed) == remainingArea && TriangulateCap(trimmed, remainingArea) is { } trimmedCap)
+            {
+                cap = trimmedCap;
+                gridRings = trimmed;
+            }
+            else
+            {
+                cap = TriangulateCap(gridRings, remainingArea, tessellate: true);
+            }
         }
         if (cap == null) return null;
         var meshIndices = gridRings.SelectMany(ring => ring).Select(node => sourceIndices[node]).ToArray();
