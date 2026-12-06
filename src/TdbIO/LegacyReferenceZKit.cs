@@ -29,6 +29,15 @@ public sealed class LegacyReferenceZKitDocument : TdbDocument
         UnsupportedDrawableCount = unsupportedDrawableCount;
     }
 
+    /// <summary>Creates a lookup from the instance and drawable link tables of the same cache.</summary>
+    public LegacyReferenceZKitTriangleLookup CreateTriangleLookup(LegacyReferenceInstancesDocument instances,
+        LegacyReferenceDrawablesDocument drawables)
+    {
+        ArgumentNullException.ThrowIfNull(instances);
+        ArgumentNullException.ThrowIfNull(drawables);
+        return new LegacyReferenceZKitTriangleLookup(instances, drawables, this);
+    }
+
     /// <summary>Saved triangles and straight lines, keyed by their drawable ID.</summary>
     public IReadOnlyList<LegacyReferenceZKitMesh> Meshes { get; }
 
