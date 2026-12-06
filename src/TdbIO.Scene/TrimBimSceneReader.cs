@@ -74,8 +74,7 @@ public static partial class TrimBimSceneReader
             {
                 Id = ElementId(index), ModelId = modelId, ParentId = parents[index] < 0 ? rootId : ElementId(parents[index]),
                 SourceId = globalId, IfcGuid = globalId,
-                Kind = groupMembers.Contains(index) || label.TypeName is "IFCGROUP" or "IFCSYSTEM" or "IFCBUILDINGSYSTEM"
-                    or "IFCDISTRIBUTIONSYSTEM" or "IFCDISTRIBUTIONCIRCUIT" or "IFCZONE"
+                Kind = groupMembers.Contains(index) || IsIfcGroup(label.TypeName)
                     ? SceneNodeKind.Group : SceneNodeKind.Element,
                 Name = label.Name ?? globalId ?? string.Create(CultureInfo.InvariantCulture, $"Object {index + 1}"),
                 Category = label.TypeName ?? string.Empty,
@@ -83,7 +82,7 @@ public static partial class TrimBimSceneReader
             AddObjectMetadata(scene, element, label.Description);
             scene.Elements.Add(element);
         }
-        AddLevels(scene, placements, parents, spatialParents, metresPerUnit);
+        AddLevels(scene, parents, spatialParents, index => ReadLevelElevation(placements[index], metresPerUnit));
         AddPropertySets(scene, document);
         AddGroupMemberships(scene, groupMembers);
         AddCoordinateReferences(scene, document);
@@ -217,6 +216,9 @@ public static partial class TrimBimSceneReader
     }
 
     private static long ElementId(int index) => index + 2L;
+    internal static bool IsIfcGroup(string? typeName) => typeName is "IFCGROUP" or "IFCSYSTEM" or "IFCBUILDINGSYSTEM"
+        or "IFCDISTRIBUTIONSYSTEM" or "IFCDISTRIBUTIONCIRCUIT" or "IFCZONE";
+
     private static Vector3d Vector(ModelVector3D v) => new(v.X, v.Y, v.Z);
 
     private static SceneInstance CreateInstance(int geometryId, TrimBimObjectPlacement placement,

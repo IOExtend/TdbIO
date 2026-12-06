@@ -35,7 +35,7 @@ public static partial class TdbSceneReader
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
         var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
             "legacy-reference-identity", "object identities");
-        var identities = foreignObjects?.Objects.ToDictionary(item => item.Id, item => item.IfcGlobalId) ?? [];
+        var objects = foreignObjects?.Objects.ToDictionary(item => item.Id) ?? [];
         var savedRelations = ReadOptional<LegacyReferenceHierarchyDocument>("hierarchy.tsfodat",
             "legacy-reference-hierarchy", "object relationships")?.Relations ?? [];
         var attributes = ReadOptional<LegacyReferenceAttributesDocument>("attributes.tsfodat",
@@ -58,15 +58,16 @@ public static partial class TdbSceneReader
             diagnostics.Add(new(SceneSeverity.Warning, "legacy-reference-hierarchy",
                 string.Create(CultureInfo.InvariantCulture, $"The older cache omitted {invalidRelations} relationships with invalid endpoints.")));
 
-        // Keep instance objects in their original order, then add objects reached by relations or properties.
+        // Keep instance objects in their original order, then add non-geometric objects with saved metadata.
         var propertySets = attributes?.PropertySets ?? [];
         uint[] objectKeys = instances.Select(instance => instance.ObjectId)
             .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
-            .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId)).ToArray();
+            .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId))
+            .Union(objects.Values.Where(item => item.IfcTypeName != null).Select(item => item.Id)).ToArray();
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
-        int[] parents = TrimBimSceneReader.ReadParents(relations, objectKeys.Length, out _, out int discardedParents);
+        int[] parents = TrimBimSceneReader.ReadParents(relations, objectKeys.Length, out var spatialParents, out int discardedParents);
         if (discardedParents > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "legacy-reference-parent",
                 string.Create(CultureInfo.InvariantCulture, $"The older cache left {discardedParents} objects at the scene root after encountering conflicting or cyclic parents.")));
@@ -77,14 +78,17 @@ public static partial class TdbSceneReader
         {
             uint objectKey = objectKeys[index];
             string id = objectKey.ToString(CultureInfo.InvariantCulture);
-            identities.TryGetValue(objectKey, out string? ifcGlobalId);
+            var savedObject = objects.GetValueOrDefault(objectKey);
+            string? ifcGlobalId = savedObject.IfcGlobalId;
             var label = attributes?.Labels.GetValueOrDefault(objectKey) ?? default;
             var element = new SceneElement
             {
                 Id = ElementId(index), ModelId = 1, ParentId = parents[index] < 0 ? 1 : ElementId(parents[index]),
                 SourceId = ifcGlobalId ?? id, IfcGuid = ifcGlobalId,
-                Kind = groupMembers.Contains(index) ? SceneNodeKind.Group : SceneNodeKind.Element,
+                Kind = groupMembers.Contains(index) || TrimBimSceneReader.IsIfcGroup(savedObject.IfcTypeName)
+                    ? SceneNodeKind.Group : SceneNodeKind.Element,
                 Name = label.Name ?? $"Object {id}",
+                Category = savedObject.IfcTypeName ?? string.Empty,
             };
             foreach (uint layerId in instancesByObject[objectKey].Select(instance => instance.LayerId).Distinct())
             {
@@ -107,6 +111,8 @@ public static partial class TdbSceneReader
                 attributes?.MaterialNames.GetValueOrDefault(objectKey));
             source.Elements.Add(element);
         }
+        TrimBimSceneReader.AddLevels(source, parents, spatialParents,
+            index => objects.GetValueOrDefault(objectKeys[index]).StoreyElevation);
         TrimBimSceneReader.AddGroupMemberships(source, groupMembers);
         var units = (attributes != null && foreignObjects != null ? attributes.ReadPropertyUnits(foreignObjects) : [])
             .ToDictionary(unit => unit.Kind);
@@ -210,7 +216,7 @@ public static partial class TdbSceneReader
             return TdbFile.Open(path) as T ?? throw new InvalidDataException($"Invalid older cache file '{fileName}'.");
         }
 
-        bool HasObject(uint key) => instancesByObject.Contains(key) || identities.ContainsKey(key);
+        bool HasObject(uint key) => instancesByObject.Contains(key) || objects.ContainsKey(key);
 
         static long ElementId(int index) => index + 2L;
 

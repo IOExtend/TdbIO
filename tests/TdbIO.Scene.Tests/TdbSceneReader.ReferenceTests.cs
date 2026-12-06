@@ -452,6 +452,48 @@ public sealed class TdbSceneReferenceTests : IDisposable
             e => Assert.Contains(levels, level => level.Id == e.LevelId));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoresStoreysAndCategoriesFromOlderCachesInEachPlacement(bool tiltSecond)
+    {
+        string path = CreateInput(writeCurrent: false,
+            host: Synthetic.ReferenceScenePayload(tiltSecond: tiltSecond, firstZ: 5000, secondZ: -3000));
+        string cache = CreateLegacyCache(
+            Synthetic.LegacyTypedReferenceObjectRecord(25, "0000000000000000000025", 29),
+            Synthetic.LegacyTypedReferenceObjectRecord(29, "0000000000000000000029", 46),
+            Synthetic.LegacyTypedReferenceObjectRecord(31, "0000000000000000000031", 69, 10),
+            Synthetic.LegacyTypedReferenceObjectRecord(32, "0000000000000000000032", 69, 0),
+            Synthetic.LegacyTypedReferenceObjectRecord(33, "0000000000000000000033", 92));
+        WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRelationRecord(1, 4, 29, 25),
+            Synthetic.LegacyReferenceRelationRecord(2, 2, 31, 25), Synthetic.LegacyReferenceRelationRecord(3, 2, 32, 29));
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceNameRecord(1, 31, "Upper"),
+            Synthetic.LegacyReferenceNameRecord(2, 32, "Unknown elevation"));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = false });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(4, scene.Levels.Count);
+        foreach (var model in scene.Models.Skip(1))
+        {
+            var elements = scene.Elements.Where(element => element.ModelId == model.Id).ToArray();
+            var wall = Assert.Single(elements, element => element.Category == "IFCWALL");
+            var assembly = Assert.Single(elements, element => element.Category == "IFCELEMENTASSEMBLY");
+            var group = Assert.Single(elements, element => element.Category == "IFCGROUP");
+            Assert.Equal(SceneNodeKind.Group, group.Kind);
+            var upper = Assert.Single(scene.Levels, level => level.ModelId == model.Id && level.Name == "Upper");
+            var other = Assert.Single(scene.Levels, level => level.ModelId == model.Id && level.Name == "Unknown elevation");
+            double? expected = model.Id == scene.Models[1].Id ? 25 : tiltSecond ? null : 2;
+            Assert.Equal(expected, upper.Elevation);
+            Assert.Null(other.Elevation);
+            Assert.Equal(assembly.Id, wall.ParentId);
+            Assert.Equal(upper.Id, wall.LevelId);
+            Assert.Equal(other.Id, assembly.LevelId);
+            Assert.All(elements.Where(element => element.Kind == SceneNodeKind.Level),
+                element => Assert.Equal(model.Id, scene.Levels.Single(level => level.Id == element.LevelId).ModelId));
+        }
+    }
+
     [Fact]
     public void ReportsMissingCurrentCachesWithoutReadingAnEarlierRevision()
     {

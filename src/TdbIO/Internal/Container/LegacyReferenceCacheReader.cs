@@ -107,10 +107,15 @@ internal static partial class LegacyReferenceCacheReader
             long identity = (long)body + ObjectFixedSize + sizeof(uint) * (long)Bytes.U32(data, countOffset);
             int end = body + size;
             if (identity > end) throw FormatError.At("Invalid reference cache object geometry key count", countOffset);
-            string? ifcGlobalId = ReadObjectIfcGlobalId(data, (int)identity, end);
+            int identityOffset = (int)identity;
+            string? ifcGlobalId = ReadObjectIfcGlobalId(data, identityOffset, end);
+            string? ifcTypeName = ifcGlobalId != null && Bytes.U32(data, body + 52) == 2
+                ? ReadIfcTypeName(Bytes.U32(data, body + 56)) : null;
             objects.Add(new LegacyReferenceObject(id, ifcGlobalId)
             {
-                IsIfcProject = ifcGlobalId != null && Bytes.U32(data, body + 52) == 2 && Bytes.U32(data, body + 56) == 91,
+                IfcTypeName = ifcTypeName,
+                IsIfcProject = ifcTypeName == "IFCPROJECT",
+                StoreyElevation = ifcTypeName == "IFCBUILDINGSTOREY" ? ReadStoreyElevation(data, identityOffset, end) : null,
             });
         }
         return new LegacyReferenceObjectsDocument(objects.AsReadOnly());
@@ -143,6 +148,53 @@ internal static partial class LegacyReferenceCacheReader
             throw FormatError.At("Invalid reference cache object IFC GlobalId", offset);
         return Encoding.ASCII.GetString(encoded);
     }
+
+    private static double? ReadStoreyElevation(byte[] data, int identity, int end)
+    {
+        const int storeyPlacementSize = 132;
+        int placement = identity + IfcIdentitySize;
+        if (end - placement != storeyPlacementSize) return null;
+
+        // The saved origin is already in metres. An identity frame is also used for a missing placement.
+        var origin = ReadVector(data, placement + 8);
+        var axisX = ReadVector(data, placement + 32);
+        var axisZ = ReadVector(data, placement + 56);
+        return origin == default && axisX == new ModelVector3D(1, 0, 0) && axisZ == new ModelVector3D(0, 0, 1)
+            ? null : origin.Z;
+    }
+
+    private static string? ReadIfcTypeName(uint code) => code switch
+    {
+        2 => "IFCANNOTATION",
+        5 => "IFCBEAM",
+        13 => "IFCBUILDINGELEMENTPROXY",
+        14 => "IFCCOLUMN",
+        16 => "IFCCURTAINWALL",
+        17 => "IFCDOOR",
+        19 => "IFCMEMBER",
+        21 => "IFCPLATE",
+        26 => "IFCSLAB",
+        27 => "IFCSTAIR",
+        29 => "IFCWALL",
+        31 => "IFCWINDOW",
+        36 => "IFCENERGYCONVERSIONDEVICE",
+        39 => "IFCFLOWFITTING",
+        41 => "IFCFLOWSEGMENT",
+        43 => "IFCFLOWTERMINAL",
+        46 => "IFCELEMENTASSEMBLY",
+        60 => "IFCFURNISHINGELEMENT",
+        61 => "IFCTRANSPORTELEMENT",
+        65 => "IFCDISTRIBUTIONPORT",
+        68 => "IFCBUILDING",
+        69 => "IFCBUILDINGSTOREY",
+        70 => "IFCSITE",
+        71 => "IFCSPACE",
+        91 => "IFCPROJECT",
+        92 => "IFCGROUP",
+        93 => "IFCSYSTEM",
+        190 => "IFCBUILDINGSYSTEM",
+        _ => null,
+    };
 
     private static IEnumerable<(uint Id, int Body, int Size)> ReadRecords(byte[] data)
     {

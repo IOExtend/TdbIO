@@ -4,11 +4,10 @@ namespace TdbIO.Scene;
 
 public static partial class TrimBimSceneReader
 {
-    private static void AddLevels(SceneDocument scene, IReadOnlyList<TrimBimObjectPlacement> placements,
-        int[] parents, int[] spatialParents, double metresPerUnit)
+    internal static void AddLevels(SceneDocument scene, int[] parents, int[] spatialParents, Func<int, double?> readElevation)
     {
-        var levels = new int[placements.Count];
-        for (int i = 0; i < placements.Count; i++)
+        var levels = new int[parents.Length];
+        for (int i = 0; i < levels.Length; i++)
         {
             var element = scene.Elements[i + 1];
             if (element.Category != "IFCBUILDINGSTOREY") continue;
@@ -16,7 +15,7 @@ public static partial class TrimBimSceneReader
             scene.Levels.Add(new SceneLevel
             {
                 Id = id, ModelId = element.ModelId, Name = element.Name,
-                Elevation = ReadLevelElevation(placements[i], metresPerUnit),
+                Elevation = readElevation(i),
             });
             element.Kind = SceneNodeKind.Level;
             levels[i] = id;

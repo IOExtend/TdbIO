@@ -113,6 +113,12 @@ public readonly record struct LegacyReferenceObject(uint Id, string? IfcGlobalId
 {
     /// <summary>Whether the cache identifies the object as an IFC project.</summary>
     public bool IsIfcProject { get; init; }
+
+    /// <summary>The recognized IFC entity name in uppercase, or null for an unknown type.</summary>
+    public string? IfcTypeName { get; init; }
+
+    /// <summary>The saved storey origin's elevation in metres, when a distinct placement is available.</summary>
+    public double? StoreyElevation { get; init; }
 }
 
 /// <summary>A named layer in an older reference cache.</summary>
