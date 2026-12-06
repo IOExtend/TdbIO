@@ -23,6 +23,7 @@ public sealed class ReferenceModelVisibilityTests
     {
         Assert.Empty(ReferenceModelVisibility.ReadVisibleGuids([]));
         Assert.Empty(ReferenceModelVisibility.ReadVisibleGuids("PHAS 1\r\n"u8));
+        Assert.Empty(ReferenceModelVisibility.ReadVisibleGuids("PHAS not-a-number\nPHAS 1"u8));
     }
 
     [Theory]
