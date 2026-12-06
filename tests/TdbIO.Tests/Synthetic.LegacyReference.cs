@@ -40,12 +40,14 @@ internal static partial class Synthetic
     internal static byte[] LegacyReferenceDrawableRecord(uint id, uint material, uint layer, uint owner)
         => LegacyReferenceRecord(id, Concat(Le32(material), Le32(layer), Le32(owner)));
 
-    internal static byte[] LegacyReferenceZKitMeshRecord(uint id, ushort lastTriangleCorner = 2)
+    internal static byte[] LegacyReferenceZKitMeshRecord(uint id, ushort lastTriangleCorner = 2,
+        ushort[]? firstEdgeValues = null, ushort[]? secondEdgeValues = null)
         => LegacyReferenceRecord(id, Concat(
-            Le32(1), LegacyDoubles(10, 20, 30), Le32(3), Le32(2), Le32(3), Le32(3), Le32(4), Le32(0), Le32(0),
+            Le32(1), LegacyDoubles(10, 20, 30), Le32(3), Le32(2), Le32(3), Le32(3), Le32(4),
+            Le32((firstEdgeValues?.Length ?? 0) / 2), Le32((secondEdgeValues?.Length ?? 0) / 2),
             Floats(0, 0, 0, 2, 0, 0, 0, 3, 0), Floats(0, 1, 0, 0, 0, 1),
             U16Values(1, 0, 1, 1, 0, 2), U16Values(0, 1, lastTriangleCorner), U16Values(0, 1, 2, 2),
-            new byte[12]));
+            U16Values(firstEdgeValues ?? []), U16Values(secondEdgeValues ?? []), new byte[12]));
 
     internal static byte[] LegacyReferenceCrossedContourMesh(uint id)
     {

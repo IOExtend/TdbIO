@@ -865,7 +865,11 @@ unhandled entries in the definition table.
 Open a legacy cache's ZKit geometry table with `TdbFile.Open` to read its
 saved triangles, lines and axis paths. The mesh positions are offsets in
 metres from a cache-space origin. Triangle indices refer to corners, each
-with its own position and normal index. The drawable link table
+with its own position and normal index. `LegacyReferenceZKitMesh.FirstEdges`
+and `SecondEdges` return the two saved polygon edge groups in file order.
+Each edge holds two vertex indices and two associated normal indices.
+The groups preserve the stored classification independently of the angle
+between the normals. The drawable link table
 (`objects.tsfodat`) identifies the foreign object, layer and material for
 each ZKit key. The scene adapter uses these two tables when the ordinary
 definition and instance pair is incomplete. For materials that require
