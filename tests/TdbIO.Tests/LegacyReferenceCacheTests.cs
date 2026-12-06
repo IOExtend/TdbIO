@@ -158,6 +158,49 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsPlacedZKitBuffersAndDrawableLinks()
+    {
+        using var links = new MemoryStream(Gzip(LegacyReferenceDrawableRecord(11, 5, 3, 25)));
+        Assert.Equal(TdbFileKind.LegacyReferenceDrawables, TdbFile.DetectKind(links, "objects.tsfodat"));
+        var table = Assert.IsType<LegacyReferenceDrawablesDocument>(TdbFile.Open(links, "objects.tsfodat"));
+        Assert.Equal(new LegacyReferenceDrawableLink(11, 5, 3, 25), Assert.Single(table.Links));
+
+        using var geometry = new MemoryStream(Gzip(Concat(LegacyReferenceZKitMeshRecord(11),
+            LegacyReferenceZKitPathRecord(12), LegacyReferenceRecord(13, Le32(99)))));
+        Assert.Equal(TdbFileKind.LegacyReferenceZKit, TdbFile.DetectKind(geometry, "zkit.tsfodat"));
+        var zkit = Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(geometry, "zkit.tsfodat"));
+        var mesh = Assert.Single(zkit.Meshes);
+        Assert.Equal(11u, mesh.Id);
+        Assert.Equal(new ModelVector3D(10, 20, 30), mesh.Origin);
+        Assert.Equal(new ModelVector3D(0, 3, 0), mesh.Vertices[2]);
+        Assert.Equal(new ModelVector3D(0, 0, 1), mesh.Normals[1]);
+        Assert.Equal(new LegacyReferenceZKitCorner(2, 0), mesh.Corners[2]);
+        Assert.Equal(new ushort[] { 0, 1, 2 }, mesh.TriangleCornerIndices);
+        Assert.Equal(new TrimBimLineSegment(new(10, 20, 30), new(12, 20, 30)), mesh.ReadLineSegments().First());
+        var path = Assert.Single(zkit.CurveSets);
+        Assert.Equal(12u, path.Id);
+        Assert.Equal(0.125, path.EnvelopeRadius);
+        Assert.Equal(new TrimBimLineSegment(new(1, 0, 0), new(4, 0, 0)), Assert.Single(path.Segments));
+        Assert.Equal(Math.PI / 2, Assert.Single(path.Arcs).SweepRadians);
+        Assert.Equal(1, zkit.UnsupportedDrawableCount);
+    }
+
+    [Fact]
+    public void RejectsZKitIndicesAndCountsThatCrossTheirBuffers()
+    {
+        byte[] invalidIndex = LegacyReferenceZKitMeshRecord(11, lastTriangleCorner: 3);
+        using var indexStream = new MemoryStream(Gzip(invalidIndex));
+        Assert.Contains("ZKit geometry index", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(indexStream, "zkit.tsfodat")).Message);
+
+        byte[] invalidCount = LegacyReferenceZKitMeshRecord(11);
+        Le32(-1).CopyTo(invalidCount, 8 + 28);
+        using var countStream = new MemoryStream(Gzip(invalidCount));
+        Assert.Contains("ZKit mesh buffers", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(countStream, "zkit.tsfodat")).Message);
+    }
+
+    [Fact]
     public void ReadsKnownIfcTypesAndUsesDistinctStoreyPlacementsOnly()
     {
         const string ifcId = "0000000000000000000001";

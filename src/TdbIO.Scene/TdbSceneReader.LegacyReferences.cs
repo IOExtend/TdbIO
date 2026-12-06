@@ -31,7 +31,12 @@ public static partial class TdbSceneReader
         var diagnostics = new List<SceneDiagnostic>();
         source.Models.Add(new SceneModel { Id = 1, Key = name, Name = name, SourceFormat = "tsfodat" });
         source.Elements.Add(new SceneElement { Id = 1, ModelId = 1, Kind = SceneNodeKind.Model, Name = name });
-        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat").Instances;
+        bool useZKit = (!HasFile("instances.tsfodat") || !HasFile("definitions.tsfodat")) &&
+            HasFile("objects.tsfodat") && HasFile("zkit.tsfodat");
+        var instances = useZKit
+            ? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat").Links.Select(AsPlacedInstance).ToArray()
+            : Open<LegacyReferenceInstancesDocument>("instances.tsfodat").Instances;
+        if (useZKit) cacheFiles.Add(Path.Combine(directory, "zkit.tsfodat"));
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
         var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
             "legacy-reference-identity", "object identities");
@@ -170,13 +175,16 @@ public static partial class TdbSceneReader
         }
 
         var gridAttributes = includeGridAxes && attributes is { GridAxes.Count: > 0 } ? attributes : null;
-        var definitions = generateGeometry ? Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat")
+        var zkit = useZKit && (generateGeometry || gridAttributes != null)
+            ? Open<LegacyReferenceZKitDocument>("zkit.tsfodat") : null;
+        var definitions = useZKit ? null : generateGeometry ? Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat")
             : gridAttributes != null ? ReadOptional<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
                 "legacy-reference-grid", "grid definitions") : null;
-        var gridInstances = gridAttributes != null && definitions != null
-            ? AddLegacyGridAxes(source, gridAttributes.GridAxes, instances, definitions.CurveSets, gridAttributes.Labels) : [];
+        var curves = zkit == null ? definitions?.CurveSets ?? [] : ReadZKitCurves(zkit);
+        var gridInstances = gridAttributes != null
+            ? AddLegacyGridAxes(source, gridAttributes.GridAxes, instances, curves, gridAttributes.Labels) : [];
 
-        if (generateGeometry && definitions != null)
+        if (generateGeometry)
         {
             var materials = Open<LegacyReferenceMaterialsDocument>("materials.tsfodat").Materials
                 .ToDictionary(material => material.Id);
@@ -184,7 +192,7 @@ public static partial class TdbSceneReader
             var textureTable = new Lazy<Dictionary<uint, LegacyReferenceTexture>>(ReadTextureTable);
             var geometries = new Dictionary<uint, (int? Mesh, int? Lines, int? Points)>();
             int skippedFaces = 0;
-            foreach (var mesh in definitions.Meshes)
+            foreach (var mesh in definitions?.Meshes ?? [])
             {
                 var vertices = mesh.Vertices.Select(ToSceneVector).ToArray();
                 var normals = mesh.Normals?.Select(ToSceneVector).ToArray();
@@ -200,11 +208,14 @@ public static partial class TdbSceneReader
                     UVs = mesh.TextureCoordinates?.Select(uv => new Vector2d(uv.U, uv.V)).ToArray(),
                 });
             }
+            foreach (var mesh in zkit?.Meshes ?? [])
+                if (mesh.TriangleCornerIndices.Count > 0)
+                    geometries.Add(mesh.Id, AddZKitMesh(source, mesh));
             var axisDefinitions = new Dictionary<uint, LegacyReferenceCurveSet>();
-            foreach (var curves in definitions.CurveSets)
+            foreach (var curve in curves)
             {
-                if (curves.EnvelopeRadius.HasValue) axisDefinitions.Add(curves.Id, curves);
-                else AddCurveDefinition(curves);
+                if (curve.EnvelopeRadius.HasValue) axisDefinitions.Add(curve.Id, curve);
+                else AddCurveDefinition(curve);
             }
             HashSet<uint> representedObjects = [];
             if (axisDefinitions.Count > 0)
@@ -218,7 +229,7 @@ public static partial class TdbSceneReader
             }
 
             var axisDiameters = new Dictionary<uint, double?>();
-            int skippedInstances = 0, renderedAxisInstances = 0;
+            int skippedInstances = 0, renderedAxisInstances = 0, untexturedInstances = 0;
             foreach (var instance in instances)
             {
                 if (gridInstances.Contains(instance)) continue;
@@ -235,7 +246,15 @@ public static partial class TdbSceneReader
                 var transform = new Transform3d(ToSceneVector(instance.AxisX), ToSceneVector(instance.AxisY),
                     ToSceneVector(instance.AxisZ), ToSceneVector(instance.Origin));
                 if (geometry.Mesh is int mesh)
-                    AddInstance(mesh, material.TextureId is uint texture ? AddLegacyTexture(texture) : null);
+                {
+                    int? materialId = null;
+                    if (material.TextureId is uint texture)
+                    {
+                        if (useZKit) untexturedInstances++;
+                        else materialId = AddLegacyTexture(texture);
+                    }
+                    AddInstance(mesh, materialId);
+                }
                 if (geometry.Lines is int lines) AddInstance(lines, null);
                 if (geometry.Points is int points) AddInstance(points, null);
                 if (axis.EnvelopeRadius is double radius)
@@ -271,6 +290,10 @@ public static partial class TdbSceneReader
                 diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-axis-geometry",
                     string.Create(CultureInfo.InvariantCulture,
                         $"The older cache shows saved axes where surfaces are unavailable (instance count {renderedAxisInstances}).")));
+            if (untexturedInstances > 0)
+                diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-zkit-texture",
+                    string.Create(CultureInfo.InvariantCulture,
+                        $"ZKit geometry used saved colors where texture coordinates were unavailable (instance count {untexturedInstances}).")));
             if (skippedInstances > 0 || skippedFaces > 0)
                 diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-incomplete",
                     string.Create(CultureInfo.InvariantCulture,
@@ -312,6 +335,8 @@ public static partial class TdbSceneReader
             cacheFiles.Add(path);
             return TdbFile.Open(path) as T ?? throw new InvalidDataException($"Invalid older cache file '{fileName}'.");
         }
+
+        bool HasFile(string fileName) => File.Exists(Path.Combine(directory, fileName));
 
         bool HasObject(uint key) => instancesByObject.Contains(key) || objects.ContainsKey(key);
 

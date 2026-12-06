@@ -96,4 +96,10 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed reference object attribute table named <c>attributes.tsfodat</c>.</summary>
     LegacyReferenceAttributes,
+
+    /// <summary>A gzip-compressed drawable link table named <c>objects.tsfodat</c>.</summary>
+    LegacyReferenceDrawables,
+
+    /// <summary>A gzip-compressed placed geometry table named <c>zkit.tsfodat</c>.</summary>
+    LegacyReferenceZKit,
 }

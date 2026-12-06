@@ -40,13 +40,7 @@ internal static partial class LegacyReferenceCacheReader
                         break;
                     case 4:
                         if (width != 88) throw FormatError.At("Invalid reference circular arc length", offset - 4);
-                        double radius = Bytes.F64(data, offset + 24), sweep = Bytes.F64(data, offset + 80);
-                        if (!double.IsFinite(radius) || radius < 0)
-                            throw FormatError.At("Invalid reference circular arc radius", offset + 24);
-                        if (!double.IsFinite(sweep))
-                            throw FormatError.At("Invalid reference circular arc sweep", offset + 80);
-                        arcs.Add(new LegacyReferenceCircularArc(ReadVector(data, offset), ReadVector(data, offset + 32),
-                            ReadVector(data, offset + 56), radius, sweep));
+                        arcs.Add(ReadCircularArc(data, offset));
                         break;
                     default:
                         return null;
@@ -63,5 +57,16 @@ internal static partial class LegacyReferenceCacheReader
         if (!double.IsFinite(envelopeRadius) || envelopeRadius < 0)
             throw FormatError.At("Invalid reference curve envelope radius", tail);
         return set with { EnvelopeRadius = envelopeRadius };
+    }
+
+    private static LegacyReferenceCircularArc ReadCircularArc(byte[] data, int offset)
+    {
+        double radius = Bytes.F64(data, offset + 24), sweep = Bytes.F64(data, offset + 80);
+        if (!double.IsFinite(radius) || radius < 0)
+            throw FormatError.At("Invalid reference circular arc radius", offset + 24);
+        if (!double.IsFinite(sweep))
+            throw FormatError.At("Invalid reference circular arc sweep", offset + 80);
+        return new LegacyReferenceCircularArc(ReadVector(data, offset), ReadVector(data, offset + 32),
+            ReadVector(data, offset + 56), radius, sweep);
     }
 }

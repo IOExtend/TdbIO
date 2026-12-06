@@ -859,8 +859,19 @@ a warning for the axis-only display. When all shown axes of an object have
 the same positive, finite envelope diameter, the scene lists it in metres
 under Saved axis geometry. Unsupported definitions are reported separately.
 The legacy object reader recognizes the saved IFC classes for reinforcing
-bars, reinforcing meshes and grids. `UnsupportedDefinitionCount`
-counts unhandled definitions in the native reader.
+bars, reinforcing meshes and grids. `UnsupportedDefinitionCount` counts
+unhandled entries in the definition table.
+
+Open a legacy cache's ZKit geometry table with `TdbFile.Open` to read its
+saved triangles, lines and axis paths. The mesh positions are offsets in
+metres from a cache-space origin. Triangle indices refer to corners, each
+with its own position and normal index. The drawable link table
+(`objects.tsfodat`) identifies the foreign object, layer and material for
+each ZKit key. The scene adapter uses these two tables when the ordinary
+definition and instance pair is incomplete. For materials that require
+texture coordinates, this fallback displays the saved colors and reports
+that texture coordinates are unavailable. `UnsupportedDrawableCount` counts
+unhandled entries in the ZKit geometry table.
 A material's `TextureId` identifies the encoded image in
 `LegacyReferenceTexturesDocument`.
 
