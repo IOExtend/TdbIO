@@ -8,6 +8,7 @@ internal static class Db1ReferenceModelReader
     internal const int ExpectedRowSize = 361;
     private const int ObjectIdentityTableKey = 75;
     private const int ObjectIdentityRowSize = 140;
+    private const int ReferenceObjectRelationType = 48;
     private const int RevisionTableKey = 123;
     private const int RevisionRowSize = 142;
     private const int RevisionListOffset = 276;
@@ -62,6 +63,17 @@ internal static class Db1ReferenceModelReader
         if (identities.Count == 0) return [];
 
         var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize);
+        var referenceModelIds = ReadRows(sections)
+            .GroupBy(row => Bytes.I32(row.Body.Span, 0))
+            .Where(group => group.Count() == 1 &&
+                TableRowIndex.FindUnique(objects, group.Key)?.AsObject() is { Type: 48, Subtype: 0 })
+            .Select(group => group.Key)
+            .ToHashSet();
+        var ownership = sections
+            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) == ReferenceObjectRelationType)
+            .ToLookup(row => Bytes.I32(row.Body.Span, 12));
         var results = new List<Db1ReferenceModelObjectIdentity>(identities.Count);
         foreach (var group in identities)
         {
@@ -70,7 +82,17 @@ internal static class Db1ReferenceModelReader
                 TableRowIndex.FindUnique(objects, id)?.AsObject() is not { Type: 48, Subtype: 0 } obj)
                 continue;
 
-            results.Add(new Db1ReferenceModelObjectIdentity(row, id, obj.Guid, ReadIfcGlobalId(row)));
+            int? referenceModelId = null;
+            if (TableRowIndex.FindUnique(ownership, id) is { } relation)
+            {
+                int owner = Bytes.I32(relation.Body.Span, 8);
+                if (owner != id && referenceModelIds.Contains(owner)) referenceModelId = owner;
+            }
+
+            results.Add(new Db1ReferenceModelObjectIdentity(row, id, obj.Guid, ReadIfcGlobalId(row))
+            {
+                ReferenceModelId = referenceModelId,
+            });
         }
         return results.AsReadOnly();
     }

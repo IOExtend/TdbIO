@@ -558,7 +558,12 @@ the assigned `PhaseNumber`.
 their active table 1 objects. Each result contains the stored object ID,
 Tekla object GUID and, for the supported IFC layout, the source `IfcGlobalId`.
 The IFC GlobalId belongs to the source model and can repeat across references.
-These records are returned in file order.
+`ReferenceModelId` links the child to its saved reference model through a unique active
+type 48 relation in table 16. The relation's first endpoint identifies the reference
+model in tables 1 and 55, and its second endpoint identifies the child. An identity
+with an unresolved owner remains available with a null `ReferenceModelId`.
+`TeklaModel.GetReferenceModelObjectIdentities(referenceModelId)` selects the children
+of one insertion. Both collections retain table 75 order.
 
 `Db1Document.ReadReferenceModelRevisions()` reads the active table 123
 revisions in each reference model's table 102 list. The decoded model exposes
