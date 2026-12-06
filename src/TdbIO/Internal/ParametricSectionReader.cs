@@ -185,6 +185,28 @@ internal static class ParametricSectionReader
         return (section, new(height, radial));
     }
 
+    internal static ModelRectangularSection? ReadCenteredPolybeamRectangle(ObjectRow part, PartAttrRow attributes,
+        string parameters, ModelPolybeamPath? path, ModelPartFrame? frame, PositioningRow? positioning)
+    {
+        const double directionTolerance = 1e-8;
+        const double frameTolerance = 0.001;
+        if (part is not { Type: 2, Subtype: 2 } || attributes is not { ObjType: 2, Profile: "", FormType: 4 } ||
+            path is not { Vertices: [var start, var bendStart, _, _], Arc.StartVertexIndex: 1 } ||
+            frame is not { Origin: var origin } local || !HasUnshiftedSectionPosition(positioning) ||
+            ReadRectangleDimensions(parameters.AsSpan(), allowX: false) is not { } section ||
+            !(path.Arc.Radius > section.Width / 2))
+            return null;
+
+        var leg = new ModelVector3D(bendStart.X - start.X, bendStart.Y - start.Y, bendStart.Z - start.Z);
+        // The saved height axis is perpendicular to the bend and K10 anchors the first leg.
+        return leg.Unit() is { } direction && local.Axes.FirstDirection.Unit() is { } storedDirection &&
+            local.Axes.SecondDirection.Unit() is { } storedHeight &&
+            direction.Dot(storedDirection) >= 1 - directionTolerance &&
+            Math.Abs(storedHeight.Dot(path.Arc.Normal)) >= 1 - directionTolerance &&
+            double.Hypot(double.Hypot(start.X - origin.X, start.Y - origin.Y), start.Z - origin.Z) <= frameTolerance
+                ? section : null;
+    }
+
     internal static ModelAngleSectionPlacement? ReadAnglePlacement(PositioningRow? positioning, bool allowExtendedEnds = false)
     {
         if (ReadSectionOffsets(positioning) is not { Plane: 1, Depth: 1 } offsets ||

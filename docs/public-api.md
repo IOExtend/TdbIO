@@ -1397,6 +1397,11 @@ millimetres and one circular edge for supported polybeams and polybeam cut opera
 a tangent round or an arc through three stored points. The arc identifies its first vertex and carries
 its center, unit normal, radius and sweep in radians. `ModelPart.RoundSection` also carries the outer
 and inner diameters of supported centered hollow round polybeams.
+For a centered form-4 rectangular polybeam with two tangent legs, `RectangularSection` gives the
+height perpendicular to the bend plane and the width along its radial direction. This requires
+the K10 origin to agree with the first path point and its saved axes to agree with the path tangent
+and bend plane. The scene sweeps the rectangle along the legs and the circular bend and applies
+supported plane cuts to the resulting solid.
 
 `ModelPart.AngleSection` exposes the nominal height, width and common leg thickness in millimetres
 for supported straight L profiles. `ModelPart.AngleSectionPlacement` gives the signed axial offsets

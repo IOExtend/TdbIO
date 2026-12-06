@@ -28,6 +28,27 @@ public sealed class ModelPolybeamPathTests
         Assert.Equal(20, value.GetProperty("arc").GetProperty("radius").GetDouble());
     }
 
+    [Theory]
+    [InlineData(2, 20, 0, 0, true)]
+    [InlineData(2, 8, 0, 0, false)]
+    [InlineData(2, 20, 1, 0, false)]
+    [InlineData(2, 20, 0, 0.01, false)]
+    [InlineData(11, 20, 0, 0, false)]
+    public void ReadsCenteredRectangularBendsWithAConfirmedSectionFrame(
+        int type, float radius, int depth, double originShift, bool supported)
+    {
+        var model = Open(type, code: 20, radius: radius, depth: depth,
+            centerShift: originShift, rectangularBend: true).ReadModel();
+        var part = Assert.Single(model.Parts);
+
+        Assert.Equal(4, Assert.IsType<ModelPolybeamPath>(part.PolybeamPath).Vertices.Count);
+        Assert.Equal(supported ? new ModelRectangularSection(40, 20) : null, part.RectangularSection);
+        Assert.Null(part.PolybeamRectangularPlacement);
+        using var json = JsonDocument.Parse(model.ToJson());
+        var value = json.RootElement.GetProperty("parts")[0];
+        Assert.Equal(supported, value.TryGetProperty("rectangularSection", out _));
+    }
+
     [Fact]
     public void ReadsTheMajorArcThroughTheMiddlePoint()
     {
@@ -163,7 +184,7 @@ public sealed class ModelPolybeamPathTests
     }
 
     private static Db1Document Open(int type, int code, float radius, double anchorShift = 0,
-        bool farMiddle = false, int depth = 0, int plane = 0, double centerShift = 0)
+        bool farMiddle = false, int depth = 0, int plane = 0, double centerShift = 0, bool rectangularBend = false)
     {
         bool horizontal = plane != 0;
         double middleZ = farMiddle ? -70 : 130;
@@ -182,7 +203,7 @@ public sealed class ModelPolybeamPathTests
         Le32(33).CopyTo(attrs, 0);
         Le32(type).CopyTo(attrs, 4);
         Le32(horizontal ? 74 : 4).CopyTo(attrs, 8);
-        if (!horizontal) Ascii("O").CopyTo(attrs, 116);
+        if (!horizontal && !rectangularBend) Ascii("O").CopyTo(attrs, 116);
         Le32(51).CopyTo(attrs, 180);
         var pose = new byte[52];
         Le32(52).CopyTo(pose, 0);
@@ -195,15 +216,18 @@ public sealed class ModelPolybeamPathTests
             Db1Section(null, 4, [1]),
             Section(1, Concat(Le32(15), new byte[24], Le32(type), Le32(2), new byte[36])),
             Section(10, Concat(Le32(15), Le32(33), Le32(52), Le32(81), Le32(82), Le32(600),
-                Le32(horizontal ? 84 : 0), new byte[20], F64(horizontal ? 10 + (plane == 1 ? 20 : -20) + centerShift : 0),
-                new byte[8])),
+                Le32(horizontal || rectangularBend ? 84 : 0), new byte[4],
+                F64(rectangularBend ? 10 + centerShift : 0), F64(rectangularBend ? 20 : 0),
+                F64(horizontal ? 10 + (plane == 1 ? 20 : -20) + centerShift : rectangularBend ? 30 : 0), new byte[8])),
             horizontal
                 ? Section(13, Point(81, 20, 30, 10), Point(82, middleY, middleZ, 10 + anchorShift))
                 : Section(13, Point(81, 10, 20, 30), Point(82, 10 + anchorShift, middleY, middleZ)),
             Section(36, list),
             Section(44, attrs),
-            Section(47, Concat(F64(1), F64(0), F64(0), F64(0), F64(0), F64(1), Le32(84))),
-            Section(50, TextRow(51, 0, 0, Ascii(horizontal ? "40*20" : "28-3"))[1..46]),
+            Section(47, rectangularBend
+                ? Concat(F64(0), F64(0), F64(1), F64(1), F64(0), F64(0), Le32(84))
+                : Concat(F64(1), F64(0), F64(0), F64(0), F64(0), F64(1), Le32(84))),
+            Section(50, TextRow(51, 0, 0, Ascii(horizontal || rectangularBend ? "40*20" : "28-3"))[1..46]),
             Section(119, pose),
             Section(127, Concat(Le32(600), Le32(0), Le32(3), Le32(0), Le32(725), Le32(0))));
         using var stream = new MemoryStream(Gzip(data));
