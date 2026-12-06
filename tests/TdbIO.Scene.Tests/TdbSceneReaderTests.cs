@@ -1203,6 +1203,39 @@ public sealed partial class TdbSceneReaderTests
     [InlineData(16, 0, true)]
     [InlineData(16, 5, false)]
     [InlineData(22, 0, false)]
+    public void JoinsAnOctagonalExtensionBeforeASolidQuarterBend(double diameter, double gap, bool joined)
+    {
+        var axes = new CoordsysAxesRow(3, new(1, 0, 0), new(0, 1, 0));
+        var path = new ModelPolybeamPath([new(0, 0, 0), new(80, 0, 0), new(100, 20, 0), new(100, 100, 0)],
+            new(1, new(80, 20, 0), new(0, 0, 1), 20, Math.PI / 2));
+        var host = Assert.Single(SinglePartModel("RB20", new(1, 0, 0, 0), new(2, 100, 0, 0), type: 2,
+            frame: new(default, axes), roundSection: new(20, 0), polybeamPath: path).Parts);
+        var operand = Assert.Single(SinglePartModel("RB", new(3, -40, 0, 0), new(4, -gap, 0, 0), type: 38,
+            frame: new(new(-40, 0, 0), axes), placement: new(0, 0), roundSection: new(diameter, 0), id: 102).Parts);
+        host.GeometryOperations = [new(new(1, 38, host.Id, operand.Id, "", 0), operand)];
+        var model = new TeklaModel(Db1Document.Create(Synthetic.Db1Payload([])), Guid.NewGuid(),
+            [], [host, operand], [], [], [host, operand]);
+
+        var extensions = model.ResolveRoundPolybeamExtensions();
+        Assert.Equal(joined ? 1 : 0, extensions.Count);
+        if (joined)
+            Assert.Equal(new ModelRoundPolybeamExtension(operand.Id, new(-40, 0, 0), 8), extensions[host.Id]);
+
+        var result = TdbSceneReader.Read(model);
+        Assert.Equal(joined ? 1 : 2, result.PartCount);
+        Assert.Equal(joined ? 0 : 1, result.ProxyBoxCount);
+        Assert.Equal(1, result.RoundSectionCount);
+        var hostMesh = result.Document.Geometries[0];
+        double bodyLength = 160 + 80 * Math.Sin(Math.PI / 8);
+        double volume = 2 * Math.Sqrt(2) * (100 * bodyLength + (joined ? 64 * 40 : 0));
+        Assert.Equal(volume / 1e9, ClosedVolume(hostMesh, -Vector3d.UnitX), 12);
+        Assert.Equal(joined ? -0.04 : 0, hostMesh.Vertices.Min(point => point.X), 12);
+    }
+
+    [Theory]
+    [InlineData(16, 0, true)]
+    [InlineData(16, 5, false)]
+    [InlineData(22, 0, false)]
     public void JoinsAConfirmedNarrowerRoundOperandAtTheHostEnd(double diameter, double gap, bool joined)
     {
         var axes = new CoordsysAxesRow(3, new(1, 0, 0), new(0, 1, 0));

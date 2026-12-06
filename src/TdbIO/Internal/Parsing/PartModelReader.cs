@@ -12,7 +12,8 @@ internal static class PartModelReader
         ObjectAttributeReader attributes,
         ILookup<int, TableRow> partAxes,
         ILookup<int, TableRow> geometryPoints,
-        ILookup<int, TableRow> positioning)
+        ILookup<int, TableRow> positioning,
+        IReadOnlySet<string> roundBarProfileAliases)
     {
         var partRows = TableRowIndex.ReadFirstNonDeletedRows(sections, PartRow.TableKey, PartRow.ExpectedRowSize,
             r => (Row: r.AsPart(), Offset: r.Offset + 1, TimeId: r.DeletionTimeId));
@@ -76,8 +77,9 @@ internal static class PartModelReader
                 position, startPt, endPt);
             Guid? catalogShapeId = obj is { Type: 2, Subtype: 5 } && pa is { ObjType: 2, FormType: 105, Profile: "" } &&
                 Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null;
-            ModelRoundSection? round = polybeamPath is null ? ParametricSectionReader.ReadRound(obj, pa, paramStr) :
-                ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position);
+            ModelRoundSection? round = polybeamPath is null
+                ? ParametricSectionReader.ReadRound(obj, pa, paramStr, roundBarProfileAliases)
+                : ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position, roundBarProfileAliases);
             ModelISectionPlacement? sectionPlacement = ParametricSectionReader.ReadISectionPlacement(obj, position);
             if (obj.Type == 38 && round.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position))
                 sectionPlacement = new(0, 0);
@@ -123,7 +125,8 @@ internal static class PartModelReader
                 ISectionPlacement = sectionPlacement,
                 TaperedISection = ParametricSectionReader.ReadTaperedISection(obj, pa, paramStr, position, localFrame, startPt),
                 RoundSection = round,
-                RoundSectionDepthOffset = ParametricSectionReader.ReadRoundDepthOffset(pa, round, position, localFrame, startPt),
+                RoundSectionDepthOffset = ParametricSectionReader.ReadRoundDepthOffset(pa, round, position, localFrame,
+                    startPt, roundBarProfileAliases),
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
                 RectangularSection = rectangle ?? sweptRectangle ??

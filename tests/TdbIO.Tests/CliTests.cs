@@ -1213,6 +1213,21 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Export_AcceptsRoundBarAliasesForDb1JsonAndRejectsThemForIfc()
+    {
+        string file = File("fixture.db1", StraightReinforcementDb1());
+        var native = Run("export", file, "--round-bar-alias", "BAR", "--round-bar-alias", "SOLID");
+        Assert.Equal(Cli.ExitOk, native.Exit);
+        using var json = JsonDocument.Parse(native.Out);
+        Assert.True(json.RootElement.TryGetProperty("parts", out _));
+
+        var ifc = Run("export", file, "--ifc", "--round-bar-alias", "BAR");
+        Assert.Equal(Cli.ExitUsage, ifc.Exit);
+        Assert.Contains("--round-bar-alias", ifc.Err);
+        Assert.Empty(ifc.Out);
+    }
+
+    [Fact]
     public void Export_ReinforcementCatalogIsOnlyForSceneAndRemainsAnInput()
     {
         string input = File("fixture.db1", StraightReinforcementDb1());

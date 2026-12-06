@@ -166,6 +166,11 @@ public sealed partial class TeklaModel
     public IReadOnlyDictionary<int, ModelRoundExtension> ResolveRoundExtensions() =>
         Internal.StraightMemberFrameReader.ReadRoundExtensions(Parts);
 
+    /// <summary>Resolves coaxial cylinders on the incoming legs of supported solid round polybeams,
+    /// keyed by host part identifier.</summary>
+    public IReadOnlyDictionary<int, ModelRoundPolybeamExtension> ResolveRoundPolybeamExtensions() =>
+        Internal.StraightMemberFrameReader.ReadRoundPolybeamExtensions(Parts);
+
     /// <summary>Finds any model object by its integer identifier, or returns <c>null</c> if not found.</summary>
     public ModelObject? FindObject(int id) => _objectsById.GetValueOrDefault(id);
 

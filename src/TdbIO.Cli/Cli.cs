@@ -24,7 +24,7 @@ internal static class Cli
                tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-                      [--shape-catalog <path>] [--rebar-catalog <file>]
+                      [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                       [--transparent-parts] [--model-views] [--grid-axes]
                tdbio --help | -h | --version
@@ -59,6 +59,7 @@ internal static class Cli
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
           --shape-catalog <path>  Read a model folder or .tsc archive for scene JSON or HTML. Repeat in priority order.
+          --round-bar-alias <prefix>  Use an exact additional solid round bar prefix in DB1 JSON or HTML exports.
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
           --rebar-model-options <file>    Use the model's options_model.db for supported plane-cut bars.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
@@ -86,6 +87,7 @@ internal static class Cli
         Encoding? Encoding,
         string? ProfileCatalogPath,
         string[] ShapeCatalogPaths,
+        string[] RoundBarAliases,
         string? ReinforcementCatalogPath,
         string? ReinforcementModelOptionsPath,
         bool PoolSaveStamps,
@@ -131,7 +133,13 @@ internal static class Cli
                     throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots, profile catalogs and object group or representation files only.");
             }
 
-            TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions { TextEncoding = command.Encoding });
+            TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions
+            {
+                TextEncoding = command.Encoding,
+                RoundBarProfileAliases = command.RoundBarAliases.ToHashSet(StringComparer.Ordinal),
+            });
+            if (command.RoundBarAliases.Length != 0 && doc is not Db1Document)
+                throw new UsageException("Option '--round-bar-alias' applies to model databases (.db1).");
 
             // Everything is read before anything is written, so an error never leaves half an output.
             var output = new StringWriter();
@@ -179,6 +187,7 @@ internal static class Cli
         string? encodingName = null;
         string? profileCatalogPath = null;
         var shapeCatalogPaths = new List<string>();
+        var roundBarAliases = new List<string>();
         string? reinforcementCatalogPath = null;
         string? reinforcementModelOptionsPath = null;
         string? referenceVisibilityPath = null;
@@ -279,6 +288,12 @@ internal static class Cli
                     throw new UsageException("Option '--rebar-catalog' needs a file path.");
                 reinforcementCatalogPath = args[++i];
             }
+            else if (arg == "--round-bar-alias" && name == "export")
+            {
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--round-bar-alias' needs a profile prefix.");
+                roundBarAliases.Add(args[++i]);
+            }
             else if (arg == "--rebar-model-options" && name == "export")
             {
                 if (reinforcementModelOptionsPath != null) throw new UsageException("Option '--rebar-model-options' is repeated.");
@@ -339,6 +354,8 @@ internal static class Cli
             throw new UsageException("The output file path must not be the same as the profile catalog.");
         if (shapeCatalogPaths.Count > 0 && !sceneJson && !html)
             throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
+        if (roundBarAliases.Count > 0 && ifc)
+            throw new UsageException("Option '--round-bar-alias' applies to DB1 JSON and HTML exports.");
 
         if (reinforcementCatalogPath != null && !sceneJson && !html)
             throw new UsageException("Option '--rebar-catalog' applies to scene JSON and HTML exports.");
@@ -362,7 +379,7 @@ internal static class Cli
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPaths.ToArray(),
-            reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
+            roundBarAliases.ToArray(), reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
             modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath);
     }
 
