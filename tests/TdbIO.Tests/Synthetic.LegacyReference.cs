@@ -25,6 +25,18 @@ internal static partial class Synthetic
     internal static byte[] LegacyReferenceLayerRecord(uint id, string name, uint state)
         => LegacyReferenceRecord(id, Concat(Le32(name.Length), Encoding.Unicode.GetBytes(name), Le32(state)));
 
+    internal static byte[] LegacyReferenceCurvesRecord(uint id, double? envelope = null, int arcSize = 88)
+    {
+        byte[] primitives = Concat(
+            Le32(2), Le32(48), LegacyDoubles(0, 0, 0, 1.234567890123, 0, 0),
+            Le32(2), Le32(48), LegacyDoubles(3, 4, 5, 3, 4, 5),
+            Le32(4), Le32(arcSize), LegacyDoubles(0, 0, 0, 2.34567890123, 0, 0, 1, 1, 0, 0, -Math.PI / 2));
+        byte[] payload = envelope is double radius
+            ? Concat(Le32(1), Le32(1), Le32(primitives.Length), primitives, LegacyDoubles(radius))
+            : Concat(Le32(1), Le32(primitives.Length), primitives, Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(envelope.HasValue ? 3 : 2), Le32(payload.Length), payload));
+    }
+
     internal static byte[] LegacyReferenceMaterialRecord(uint id, byte[] rgba, int texture = -1) =>
         LegacyReferenceRecord(id, Concat(rgba, new byte[9], Le32(texture), new byte[12]));
 

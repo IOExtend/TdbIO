@@ -5,6 +5,7 @@ internal static partial class LegacyReferenceCacheReader
     public static LegacyReferenceDefinitionsDocument ReadDefinitions(byte[] data)
     {
         var meshes = new List<LegacyReferenceMesh>();
+        var curves = new List<LegacyReferenceCurveSet>();
         var ids = new HashSet<uint>();
         int unsupported = 0;
         foreach (var (id, body, size) in ReadRecords(data))
@@ -14,9 +15,11 @@ internal static partial class LegacyReferenceCacheReader
             uint type = Bytes.U32(data, body), baseSize = Bytes.U32(data, body + 4);
             if (baseSize > size - 8) throw FormatError.At("Invalid reference geometry definition length", body + 4);
             if (type is 1 or 4 or 5) meshes.Add(ReadMesh(data, id, type, body, body + 8 + (int)baseSize, body + size));
+            else if (type is 2 or 3 && ReadCurveSet(data, id, type == 3, body, body + size, baseSize) is { } curveSet)
+                curves.Add(curveSet);
             else unsupported++;
         }
-        return new LegacyReferenceDefinitionsDocument(meshes.AsReadOnly(), unsupported);
+        return new LegacyReferenceDefinitionsDocument(meshes.AsReadOnly(), curves.AsReadOnly(), unsupported);
     }
 
     public static LegacyReferenceTexturesDocument ReadTextures(byte[] data)

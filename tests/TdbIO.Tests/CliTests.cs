@@ -208,6 +208,38 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ExportsLegacyLinesAndPointsWithoutSubstitutingAPathForRadiusBearingGeometry()
+    {
+        string db = File("host.db1", ReferenceScenePayload());
+        string cache = Path.Combine("RefCacheFolders", $"7_{ReferenceSceneHash}");
+        Directory.CreateDirectory(Path.Combine(_folder, cache));
+        File(Path.Combine(cache, "definitions.tsfodat"),
+            Gzip(Concat(LegacyReferenceCurvesRecord(18), LegacyReferenceCurvesRecord(19, envelope: 0.1))));
+        File(Path.Combine(cache, "layers.tsfodat"), Gzip(LegacyReferenceLayerRecord(3, "Outline", 1)));
+        File(Path.Combine(cache, "materials.tsfodat"), Gzip(LegacyReferenceMaterialRecord(5, [3, 17, 31, 190])));
+        File(Path.Combine(cache, "instances.tsfodat"), Gzip(Concat(
+            LegacyReferenceInstanceRecord(18, 5, 3, 25), LegacyReferenceInstanceRecord(19, 5, 3, 26))));
+
+        var export = Run("export", db, "--scene-json", "--reference-models");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        Assert.Contains("omitted 1 instances", export.Err);
+        using var json = JsonDocument.Parse(export.Out);
+        var root = json.RootElement;
+        Assert.Equal(4, root.GetProperty("Instances").GetArrayLength());
+        Assert.Collection(root.GetProperty("Geometries").EnumerateArray(),
+            lines =>
+            {
+                Assert.Equal((int)IOScene.SceneTopology.Lines, lines.GetProperty("Topology").GetInt32());
+                Assert.Equal(114, lines.GetProperty("Vertices").GetArrayLength());
+            },
+            point =>
+            {
+                Assert.Equal((int)IOScene.SceneTopology.Points, point.GetProperty("Topology").GetInt32());
+                Assert.Equal(new[] { 3d, 4d, 5d }, point.GetProperty("Vertices").EnumerateArray().Select(v => v.GetDouble()));
+            });
+    }
+
+    [Fact]
     public void AppliesSavedReferenceVisibilityToHtmlViewpoints()
     {
         byte[] hidden = ModelViewTests.ViewRow(1416, 45, "References hidden");

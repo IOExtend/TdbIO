@@ -818,8 +818,12 @@ and lists the layer names for a layer table.
 `LegacyReferenceDefinitionsDocument.Meshes` returns stored polygon meshes
 with 32-bit vertex indices, including hole contours and their outer contour
 indices. Mesh vertices and normal vectors are read as saved doubles. UVs
-are float pairs. `UnsupportedDefinitionCount` counts unhandled geometry
-definitions. A material's `TextureId` identifies the encoded image in
+are float pairs. `CurveSets` exposes saved lines, points and circular arcs
+in double precision, including the envelope radius when stored. The scene
+adapter renders curve-only definitions. It reports omitted geometry for
+definitions whose body is unsupported. `UnsupportedDefinitionCount`
+counts unhandled definitions in the native reader.
+A material's `TextureId` identifies the encoded image in
 `LegacyReferenceTexturesDocument`.
 
 With reference exports enabled, the scene reader uses an older reference
@@ -827,7 +831,7 @@ cache when the current TRB8 file is absent. It looks in `RefCacheFolders`
 under the model directory and then its parent. A cache directory name has
 a numeric prefix followed by an underscore and the current revision hash.
 The reader requires a unique match in the selected location. It preserves
-mesh instances, transforms, colors, layer names and supported images.
+mesh and curve instances, transforms, colors, layer names and supported images.
 Scene diagnostics report omitted geometry. `TdbSceneResult.ReferenceCacheFiles`
 lists the cache paths consulted during conversion.
 
