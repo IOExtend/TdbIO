@@ -264,6 +264,77 @@ public sealed class Db1TaskTests
     }
 
     [Fact]
+    public void LeavesConflictingTrackingAndScheduleAttributesUnresolved()
+    {
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, Task(10, "Task"), 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(1, 51, 10), 1, 8), (4, Assignment(2, 52, 10), 1, 8),
+                (4, Assignment(3, 53, 10), 1, 8), (4, Assignment(4, 54, 10), 1, 8)),
+            Db1Section(49, 120, [1],
+                (4, TaskTextValue(51, "TRACKING_MODE", "Automatic"), 1, 8),
+                (4, TaskTextValue(52, "TRACKING_MODE", "LinkedToObjects"), 1, 8),
+                (4, TaskTextValue(53, "TM_PERCENT_AUTO", "true"), 1, 8),
+                (4, TaskTextValue(54, "TASK_IS_LOCKED", "False"), 1, 8),
+                (4, TaskTextValue(54, "TASK_IS_LOCKED", "True"), 1, 8)),
+            Db1Section(38, 24, [1], (4, Assignment(5, 55, 10), 1, 8)),
+            Db1Section(48, 44, [1], (4, TaskNumberValue(55, "DEP_BEHAVIOUR", 1, type: 1), 1, 8)));
+
+        var task = Assert.Single(doc.ReadTasks());
+        Assert.Null(task.TrackingMode);
+        Assert.True(task.LegacyAutomaticCompletion);
+        Assert.Null(task.IsScheduleLocked);
+        Assert.Null(task.DependencyBehavior);
+    }
+
+    [Theory]
+    [InlineData("Automatic", "true", "FALSE", "true", 0.0, Db1TaskTrackingMode.Automatic, true, false, true,
+        Db1TaskDependencyBehavior.ForwardOnly)]
+    [InlineData("Manual", "False", "true", "false", 1.0, Db1TaskTrackingMode.Manual, false, true, false,
+        Db1TaskDependencyBehavior.ForwardAndBackward)]
+    [InlineData("LinkedToObjects", null, null, null, null, Db1TaskTrackingMode.LinkedToObjects, null, null, null, null)]
+    [InlineData("automatic", "1", "yes", "locked", 1.5, null, null, null, null, null)]
+    [InlineData(null, "true", null, null, null, null, true, null, null, null)]
+    public void ReadsIndependentSavedTrackingAndScheduleAttributes(string? mode, string? legacy,
+        string? fixedEnd, string? locked, double? dependency, Db1TaskTrackingMode? expectedMode,
+        bool? expectedLegacy, bool? expectedFixedEnd, bool? expectedLocked, Db1TaskDependencyBehavior? expectedDependency)
+    {
+        var text = new List<(byte Marker, byte[] Body, int A, int B)>();
+        var links = new List<(byte Marker, byte[] Body, int A, int B)>();
+        foreach (var (key, value) in new[]
+                 {
+                     ("TRACKING_MODE", mode), ("TM_PERCENT_AUTO", legacy),
+                     ("SCHEDULING_MODE", fixedEnd), ("TASK_IS_LOCKED", locked),
+                 })
+        {
+            if (value is null) continue;
+            int id = text.Count + 51;
+            text.Add((4, TaskTextValue(id, key, value), 1, 8));
+            links.Add((4, Assignment(id - 50, id, 10), 1, 8));
+        }
+        var sections = new List<byte[]>
+        {
+            Db1Section(87, 332, [1], (4, Task(10, "Task"), 1, 8)),
+            Db1Section(39, 24, [1], links.ToArray()),
+            Db1Section(49, 120, [1], text.ToArray()),
+        };
+        if (dependency is double number)
+        {
+            sections.Add(Db1Section(38, 24, [1], (4, Assignment(5, 55, 10), 1, 8)));
+            sections.Add(Db1Section(48, 44, [1], (4, TaskNumberValue(55, "DEP_BEHAVIOUR", number, type: 0), 1, 8)));
+        }
+
+        var doc = Open(sections.ToArray());
+        foreach (var task in new[] { Assert.Single(doc.ReadTasks()), Assert.Single(doc.ReadModel().Tasks) })
+        {
+            Assert.Equal(expectedMode, task.TrackingMode);
+            Assert.Equal(expectedLegacy, task.LegacyAutomaticCompletion);
+            Assert.Equal(expectedFixedEnd, task.HasFixedScheduleEnd);
+            Assert.Equal(expectedLocked, task.IsScheduleLocked);
+            Assert.Equal(expectedDependency, task.DependencyBehavior);
+        }
+    }
+
+    [Fact]
     public void ReadsSavedPartWorkHoursAndWorkloadsSeparatelyFromTaskTracking()
     {
         var doc = Open(

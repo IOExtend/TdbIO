@@ -62,6 +62,22 @@ internal static class Db1TaskReader
             {
                 ScenarioName = scenarioName,
                 CompletionPercentage = completion is >= 0 and <= 100 ? completion : null,
+                TrackingMode = attributes.ReadText(id, Db1TaskAttributeReader.Field.TrackingMode) switch
+                {
+                    "Automatic" => Db1TaskTrackingMode.Automatic,
+                    "Manual" => Db1TaskTrackingMode.Manual,
+                    "LinkedToObjects" => Db1TaskTrackingMode.LinkedToObjects,
+                    _ => null,
+                },
+                LegacyAutomaticCompletion = ReadTextFlag(attributes.ReadText(id, Db1TaskAttributeReader.Field.LegacyAutomaticCompletion)),
+                HasFixedScheduleEnd = ReadTextFlag(attributes.ReadText(id, Db1TaskAttributeReader.Field.HasFixedScheduleEnd)),
+                IsScheduleLocked = ReadTextFlag(attributes.ReadText(id, Db1TaskAttributeReader.Field.IsScheduleLocked)),
+                DependencyBehavior = attributes.ReadNumber(id, Db1TaskAttributeReader.Field.DependencyBehavior) switch
+                {
+                    0 => Db1TaskDependencyBehavior.ForwardOnly,
+                    1 => Db1TaskDependencyBehavior.ForwardAndBackward,
+                    _ => null,
+                },
                 WorkTypeCode = attributes.ReadText(id, Db1TaskAttributeReader.Field.WorkTypeCode),
                 WorkTypeName = attributes.ReadText(id, Db1TaskAttributeReader.Field.WorkTypeName),
                 PlannedWorkAmount = ReadAmount(body, 304),
@@ -93,6 +109,8 @@ internal static class Db1TaskReader
     private static int? ReadRowIndex(double? value) =>
         value is double number && number >= 0 && number <= int.MaxValue && number == Math.Truncate(number)
             ? (int)number : null;
+
+    private static bool? ReadTextFlag(string? value) => bool.TryParse(value, out bool flag) ? flag : null;
 
     private static Dictionary<int, string> ReadTaskText(IReadOnlyList<TableSection> sections, ILookup<int, TableRow> tasks)
     {
