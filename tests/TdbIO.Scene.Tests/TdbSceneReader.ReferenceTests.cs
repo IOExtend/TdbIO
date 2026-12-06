@@ -364,6 +364,37 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(2, result.Document.Elements.Count(element => element.Name == "Object 25"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExposesLegacyCalculatedGeometryInSourceUnitsConvertedToSi(bool generateGeometry)
+    {
+        const string guid = "0000000000000000000027";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(27, guid));
+        WriteLegacyAttributes(cache,
+            Synthetic.LegacyReferenceCalculatedGeometryRecord(1, 27, 0.125, 2.5, -1500, 250, 0, 0),
+            Synthetic.LegacyReferenceCalculatedGeometryRecord(2, 35, 100, 100, 0, 0, 0, 1));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = generateGeometry });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var set = Assert.Single(scene.PropertySets, item => item.Name == "CalculatedGeometryValues");
+        var elements = scene.Elements.Where(element => element.IfcGuid == guid).ToArray();
+        Assert.Equal(2, elements.Length);
+        Assert.All(elements, element => Assert.Contains(set.Id, element.PropertySetIds));
+        Assert.Equal(new[]
+        {
+            SceneValue.FromNumber(0.125, SceneUnits.CubicMetre, "0.125 m3"),
+            SceneValue.FromNumber(2.5, SceneUnits.SquareMetre, "2.5 m2"),
+            SceneValue.FromNumber(-1.5, SceneUnits.Metre, "-1.5 m"),
+            SceneValue.FromNumber(0.25, SceneUnits.Metre, "0.25 m"),
+            SceneValue.FromNumber(0, SceneUnits.Metre, "0 m"),
+            SceneValue.FromBoolean(false, "False"),
+        }, set.Properties.Select(property => property.Value));
+        Assert.DoesNotContain(scene.Elements, element => element.SourceId == "35");
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)

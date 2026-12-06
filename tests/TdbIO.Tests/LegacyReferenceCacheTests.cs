@@ -114,6 +114,34 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsCalculatedGeometryValuesByTheirObjectKeys()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceCalculatedGeometryRecord(2, 25, 1.25, 12, -1500, 2000, 42, 1),
+            LegacyReferenceCalculatedGeometryRecord(1, 18, 0.0625, 0.5, 0, -750, 125, 0))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        Assert.Equal(new LegacyReferenceGeometryValues(1.25, 12, new(-1500, 2000, 42), true), document.CalculatedGeometryValues[25]);
+        Assert.Equal(new LegacyReferenceGeometryValues(0.0625, 0.5, new(0, -750, 125), false), document.CalculatedGeometryValues[18]);
+    }
+
+    [Fact]
+    public void RejectsMalformedCalculatedGeometry()
+    {
+        byte[] valid = LegacyReferenceCalculatedGeometryRecord(1, 25, 0, 1, 0, 0, 0, 0);
+        OpenFails(LegacyReferenceRecord(1, valid[8..^1]), "attribute length");
+        OpenFails(LegacyReferenceCalculatedGeometryRecord(1, 25, double.NaN, 1, 0, 0, 0, 0), "geometry measurement");
+        OpenFails(LegacyReferenceCalculatedGeometryRecord(1, 25, 0, 1, 0, double.PositiveInfinity, 0, 0), "coordinate");
+        OpenFails(LegacyReferenceCalculatedGeometryRecord(1, 25, 0, 1, 0, 0, 0, 2), "solid flag");
+        OpenFails(Concat(valid, LegacyReferenceCalculatedGeometryRecord(2, 25, 0, 1, 0, 0, 0, 0)), "Duplicate");
+
+        static void OpenFails(byte[] bytes, string reason)
+        {
+            using var stream = new MemoryStream(Gzip(bytes));
+            Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => TdbFile.Open(stream, "attributes.tsfodat")).Message);
+        }
+    }
+
+    [Fact]
     public void ReadsPortRelationsInIfcOrderAndKeepsUnresolvedRecords()
     {
         using var objectsFile = new MemoryStream(Gzip(Concat(

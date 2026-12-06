@@ -106,12 +106,13 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void InfoCountsOlderReferenceObjectLabelsAndMaterialNames()
+    public void InfoCountsOlderReferenceObjectAttributes()
     {
         string file = File("attributes.tsfodat", Gzip(Concat(LegacyReferenceNameRecord(1, 25, "Post"),
             LegacyReferenceLabelRecord(2, 25, "Post", "Steel post", "Post type"),
             LegacyReferenceObjectMaterialRecord(3, 25, "Steel"), LegacyReferenceObjectMaterialRecord(4, 26, "Concrete"),
-            LegacyReferencePropertySetRecord(5, 25, "Properties"))));
+            LegacyReferencePropertySetRecord(5, 25, "Properties"),
+            LegacyReferenceCalculatedGeometryRecord(6, 25, 3, 10, 1250, 0, 0, 1))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
@@ -120,6 +121,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1, json.RootElement.GetProperty("objectLabels").GetInt32());
         Assert.Equal(2, json.RootElement.GetProperty("materialNames").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("propertySets").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("calculatedGeometryValues").GetInt32());
     }
 
     [Fact]

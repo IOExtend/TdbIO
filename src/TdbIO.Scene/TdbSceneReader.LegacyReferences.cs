@@ -61,10 +61,12 @@ public static partial class TdbSceneReader
 
         // Keep instance objects in their original order, then add non-geometric objects with saved metadata.
         var propertySets = attributes?.PropertySets ?? [];
+        var calculatedGeometry = attributes?.CalculatedGeometryValues;
         uint[] objectKeys = instances.Select(instance => instance.ObjectId)
             .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
             .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId))
-            .Union(objects.Values.Where(item => item.IfcTypeName != null).Select(item => item.Id)).ToArray();
+            .Union(objects.Values.Where(item => item.IfcTypeName != null).Select(item => item.Id))
+            .Union(calculatedGeometry?.Keys.Where(HasObject) ?? []).ToArray();
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
@@ -123,6 +125,8 @@ public static partial class TdbSceneReader
                 TrimBimSceneReader.AddSavedPropertySet(source, set.Name, set.Properties, units) is int setId)
                 source.Elements[index + 1].PropertySetIds.Add(setId);
         }
+        if (calculatedGeometry != null)
+            AddLegacyCalculatedGeometry(source, objectIndices, calculatedGeometry);
         if (foreignObjects != null && hierarchy != null)
             AddLegacyPortRelations(source, objectIndices, hierarchy.ReadPortRelations(foreignObjects));
 

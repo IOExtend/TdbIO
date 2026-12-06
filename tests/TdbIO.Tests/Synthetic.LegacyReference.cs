@@ -67,6 +67,10 @@ internal static partial class Synthetic
     internal static byte[] LegacyReferenceObjectMaterialRecord(uint id, uint objectId, string name)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(33), LegacyAttributeText(name), [0], Le32(-1)));
 
+    internal static byte[] LegacyReferenceCalculatedGeometryRecord(uint id, uint objectId, double volume, double area,
+        double x, double y, double z, byte isSolid)
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(39), LegacyDoubles(volume, area, x, y, z), [isSolid]));
+
     internal static byte[] LegacyReferenceProjectRecord(uint id, string ifcGlobalId)
         => LegacyTypedReferenceObjectRecord(id, ifcGlobalId, 91);
 
