@@ -58,7 +58,10 @@ public static partial class TrimBimSceneReader
         scene.Elements.Add(new SceneElement { Id = rootId, ModelId = modelId, Kind = SceneNodeKind.Model, Name = key });
         var placements = document.ReadObjectPlacements().ToArray();
         var relations = document.ReadObjectRelations().ToArray();
-        int[] parents = ReadParents(relations, placements.Length, diagnostics, out var spatialParents);
+        int[] parents = ReadParents(relations, placements.Length, out var spatialParents, out int discardedParents);
+        if (discardedParents > 0)
+            diagnostics.Add(new(SceneSeverity.Warning, "trimbim-parent",
+                string.Create(CultureInfo.InvariantCulture, $"TrimBIM left {discardedParents} objects at the scene root after encountering conflicting or cyclic parents.")));
         var groupMembers = relations.Where(relation => relation.IsGroupMembership)
             .ToLookup(relation => relation.ParentObjectIndex, relation => relation.ChildObjectIndex);
         var labels = document.ReadObjectLabels().ToDictionary(label => label.ObjectIndex);
@@ -176,8 +179,8 @@ public static partial class TrimBimSceneReader
         => bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
             : bytes.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }) ? "image/jpeg" : null;
 
-    private static int[] ReadParents(IReadOnlyList<TrimBimObjectRelation> relations, int count,
-        List<SceneDiagnostic> diagnostics, out int[] spatialParents)
+    internal static int[] ReadParents(IReadOnlyList<TrimBimObjectRelation> relations, int count,
+        out int[] spatialParents, out int discarded)
     {
         var parent = new int[count];
         spatialParents = new int[count];
@@ -196,7 +199,7 @@ public static partial class TrimBimSceneReader
         var visited = new bool[count];
         var onPath = new bool[count];
         var path = new List<int>();
-        int discarded = 0;
+        discarded = 0;
         // An element may be nested under another element and also contained in a storey.
         for (int i = 0; i < count; i++)
             if (parent[i] == NoParent) parent[i] = spatialParents[i];
@@ -221,11 +224,6 @@ public static partial class TrimBimSceneReader
                 onPath[node] = false;
             }
             path.Clear();
-        }
-        if (discarded > 0)
-        {
-            diagnostics.Add(new(SceneSeverity.Warning, "trimbim-parent",
-                string.Create(CultureInfo.InvariantCulture, $"TrimBIM left {discarded} objects at the scene root after encountering conflicting or cyclic parents.")));
         }
         return parent;
     }

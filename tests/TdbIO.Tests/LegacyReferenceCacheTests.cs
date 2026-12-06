@@ -68,6 +68,33 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsStoredHierarchyKeysEndpointsAndRawCodesInFileOrder()
+    {
+        using var file = new MemoryStream(Gzip(Concat(LegacyReferenceRelationRecord(9, 6, 11, 12),
+            LegacyReferenceRelationRecord(2, 0, 18, 30), LegacyReferenceRelationRecord(5, uint.MaxValue, 10, 20))));
+        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(file, "relationships.tsfodat"));
+        Assert.Equal(TdbFileKind.LegacyReferenceHierarchy, TdbFile.DetectKind(file, "HIERARCHY.TSFODAT"));
+        var document = Assert.IsType<LegacyReferenceHierarchyDocument>(TdbFile.Open(file, "hierarchy.tsfodat"));
+        Assert.Equal(new[] { new LegacyReferenceRelation(9, 11, 12, 6), new LegacyReferenceRelation(2, 18, 30, 0),
+            new LegacyReferenceRelation(5, 10, 20, uint.MaxValue) }, document.Relations);
+        using var empty = new MemoryStream(Gzip([]));
+        Assert.Empty(Assert.IsType<LegacyReferenceHierarchyDocument>(TdbFile.Open(empty, "hierarchy.tsfodat")).Relations);
+    }
+
+    [Fact]
+    public void RejectsWrongHierarchyRecordLengthsAndRepeatedRecordKeys()
+    {
+        using var malformed = new MemoryStream(Gzip(LegacyReferenceRecord(1, new byte[11])));
+        using var duplicate = new MemoryStream(Gzip(Concat(LegacyReferenceRelationRecord(1, 6, 11, 12),
+            LegacyReferenceRelationRecord(1, 2, 11, 13))));
+        Assert.Equal(TdbFileKind.Unknown, TdbFile.DetectKind(malformed, "hierarchy.tsfodat"));
+        Assert.Contains("relationship size", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(malformed, "hierarchy.tsfodat")).Message);
+        Assert.Contains("Duplicate reference cache relationship ID", Assert.Throws<InvalidDataException>(
+            () => TdbFile.Open(duplicate, "hierarchy.tsfodat")).Message);
+    }
+
+    [Fact]
     public void ReadsMeshContoursImagesAndOptionalVertexFields()
     {
         byte[] image = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

@@ -190,6 +190,79 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.DoesNotContain(result.Document.Elements, element => element.IfcGuid != null);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoresOlderReferenceParentsAndSharedGroupMemberships(bool generateGeometry)
+    {
+        const string groupGuid = "0000000000000000000028";
+        const string systemGuid = "0000000000000000000029";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"),
+            Synthetic.LegacyReferenceObjectRecord(26, "0000000000000000000026"),
+            Synthetic.LegacyReferenceObjectRecord(27, "0000000000000000000027"),
+            Synthetic.LegacyReferenceObjectRecord(28, groupGuid),
+            Synthetic.LegacyReferenceObjectRecord(29, systemGuid),
+            Synthetic.LegacyReferenceObjectRecord(30, "0000000000000000000030"));
+        WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRelationRecord(1, 2, 27, 25),
+            Synthetic.LegacyReferenceRelationRecord(2, 4, 26, 25), Synthetic.LegacyReferenceRelationRecord(3, 1, 27, 26),
+            Synthetic.LegacyReferenceRelationRecord(4, 5, 28, 25), Synthetic.LegacyReferenceRelationRecord(5, 6, 29, 25),
+            Synthetic.LegacyReferenceRelationRecord(6, 5, 28, 25), Synthetic.LegacyReferenceRelationRecord(7, 0, 30, 25));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = generateGeometry });
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(generateGeometry ? 4 : 0, result.Document.Instances.Count);
+        var scene = result.Document;
+        Assert.Equal(2, scene.PropertySets.Count(set => set.Name == "Group membership"));
+        foreach (var model in scene.Models.Skip(1))
+        {
+            var nodes = scene.Elements.Where(element => element.ModelId == model.Id).ToDictionary(element => element.Name);
+            Assert.Equal(6, nodes.Count);
+            Assert.Equal(nodes["Object 26"].Id, nodes["Object 25"].ParentId);
+            Assert.Equal(nodes["Object 27"].Id, nodes["Object 26"].ParentId);
+            Assert.Equal(SceneNodeKind.Group, nodes["Object 28"].Kind);
+            Assert.Equal(SceneNodeKind.Group, nodes["Object 29"].Kind);
+            Assert.DoesNotContain("Object 30", nodes.Keys);
+            var memberSets = scene.PropertySets.Where(set => set.Name == "Group membership"
+                && nodes["Object 25"].PropertySetIds.Contains(set.Id));
+            Assert.Equal(new[] { groupGuid, systemGuid },
+                memberSets.Select(set => set.Properties.Single(property => property.Name == "IFC GlobalId").Value.Text));
+        }
+    }
+
+    [Fact]
+    public void KeepsOlderReferenceGeometryAndValidLinksWhenOtherLinksAreInvalid()
+    {
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(27, null),
+            Synthetic.LegacyReferenceObjectRecord(28, null));
+        WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRelationRecord(1, 1, 25, 26),
+            Synthetic.LegacyReferenceRelationRecord(2, 4, 26, 25), Synthetic.LegacyReferenceRelationRecord(3, 2, 27, 28),
+            Synthetic.LegacyReferenceRelationRecord(4, 6, 999, 25));
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        Assert.Equal(4, result.Document.Instances.Count);
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("1 relationships with invalid endpoints", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("1 objects at the scene root", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Severity == SceneSeverity.Error);
+        var first = result.Document.Elements.Where(element => element.ModelId == result.Document.Models[1].Id)
+            .ToDictionary(element => element.Name);
+        Assert.Equal(first["Object 27"].Id, first["Object 28"].ParentId);
+        Assert.DoesNotContain("Object 999", first.Keys);
+    }
+
+    [Fact]
+    public void KeepsOlderReferenceGeometryWhenTheHierarchyTableIsMalformed()
+    {
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
+        WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRecord(1, new byte[11]));
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        var warning = Assert.Single(result.Diagnostics);
+        Assert.Contains("The older cache object relationships could not be read.", warning.Message);
+        Assert.Equal(4, result.Document.Instances.Count);
+        Assert.Equal(2, result.Document.Elements.Count(element => element.IfcGuid == "0000000000000000000025"));
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)
@@ -314,7 +387,10 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal("task-schedule-member", Assert.Single(nativeOnly.Diagnostics).Code);
     }
 
-    private void CreateLegacyCache(params byte[][] objects)
+    private static void WriteLegacyHierarchy(string cache, params byte[][] relations) =>
+        File.WriteAllBytes(Path.Combine(cache, "hierarchy.tsfodat"), Synthetic.Gzip(Synthetic.Concat(relations)));
+
+    private string CreateLegacyCache(params byte[][] objects)
     {
         string cache = Path.Combine(_directory, "RefCacheFolders", $"7_{Synthetic.ReferenceSceneHash}");
         Directory.CreateDirectory(cache);
@@ -324,6 +400,7 @@ public sealed class TdbSceneReferenceTests : IDisposable
         WriteTable("instances.tsfodat", Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25),
             Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 26));
         WriteTable("foreignobjects.tsfodat", objects);
+        return cache;
 
         void WriteTable(string filename, params byte[][] records) =>
             File.WriteAllBytes(Path.Combine(cache, filename), Synthetic.Gzip(Synthetic.Concat(records)));

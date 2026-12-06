@@ -91,6 +91,19 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void InfoCountsOlderReferenceRelationships()
+    {
+        string file = File("hierarchy.tsfodat", Gzip(Concat(
+            LegacyReferenceRelationRecord(1, 2, 18, 25), LegacyReferenceRelationRecord(2, 0, 26, 25))));
+        var (exit, stdout, stderr) = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr);
+        using var json = JsonDocument.Parse(stdout);
+        Assert.Equal("LegacyReferenceHierarchy", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(2, json.RootElement.GetProperty("relationships").GetInt32());
+    }
+
+    [Fact]
     public void InfoShowsSavedTrimBimGeometryLayersInOrder()
     {
         string file = File("layers.trb", TrimBimScenePayload(layers: ["Structure", "Слой 样板"], secondLayer: 1));
@@ -198,6 +211,8 @@ public sealed class CliTests : IDisposable
         string instances = File(Path.Combine(cache, "instances.tsfodat"), saved);
         byte[] foreignObjects = Gzip(LegacyReferenceObjectRecord(25, "0000000000000000000001", 18));
         string objects = File(Path.Combine(cache, "foreignobjects.tsfodat"), foreignObjects);
+        byte[] relations = Gzip([]);
+        string hierarchy = File(Path.Combine(cache, "hierarchy.tsfodat"), relations);
 
         var export = Run("export", db, "--scene-json", "--reference-models");
         Assert.Equal(Cli.ExitOk, export.Exit);
@@ -222,6 +237,11 @@ public sealed class CliTests : IDisposable
         Assert.Equal(Cli.ExitUsage, overwrite.Exit);
         Assert.Contains("reference cache", overwrite.Err);
         Assert.Equal(foreignObjects, System.IO.File.ReadAllBytes(objects));
+
+        overwrite = Run("export", db, hierarchy, "--scene-json", "--reference-models");
+        Assert.Equal(Cli.ExitUsage, overwrite.Exit);
+        Assert.Contains("reference cache", overwrite.Err);
+        Assert.Equal(relations, System.IO.File.ReadAllBytes(hierarchy));
 
         Directory.CreateDirectory(Path.Combine(_folder, "RefCacheFolders", $"8_{ReferenceSceneHash}"));
         var ambiguous = Run("export", db, "--scene-json", "--reference-models");

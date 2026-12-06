@@ -90,4 +90,7 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed reference object table named <c>foreignobjects.tsfodat</c>.</summary>
     LegacyReferenceObjects,
+
+    /// <summary>A gzip-compressed reference object relationship table named <c>hierarchy.tsfodat</c>.</summary>
+    LegacyReferenceHierarchy,
 }
