@@ -22,4 +22,22 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
 
     /// <summary>The saved task manager work type code when the assignment resolves uniquely.</summary>
     public string? WorkTypeCode { get; internal init; }
+
+    /// <summary>The saved task manager work type name, when present.</summary>
+    public string? WorkTypeName { get; internal init; }
+
+    /// <summary>The native planned work amount stored on the task row.</summary>
+    public double? PlannedWorkAmount { get; internal init; }
+
+    /// <summary>The native actual work amount stored on the task row.</summary>
+    public double? ActualWorkAmount { get; internal init; }
+
+    /// <summary>The task manager's saved total work quantity, when present.</summary>
+    public double? WorkQuantity { get; internal init; }
+
+    /// <summary>The planned production rate saved on the task, when present.</summary>
+    public double? PlannedProductionRate { get; internal init; }
+
+    /// <summary>The native planned work duration saved by the task manager, when present.</summary>
+    public double? PlannedWorkDuration { get; internal init; }
 }

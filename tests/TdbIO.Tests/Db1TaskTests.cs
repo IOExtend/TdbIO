@@ -228,6 +228,89 @@ public sealed class Db1TaskTests
         }
     }
 
+    [Fact]
+    public void ReadsWorkAmountsAndTheTaskManagersSavedWorkValues()
+    {
+        var task = Task(10, "Task");
+        BinaryPrimitives.WriteDoubleLittleEndian(task.AsSpan(304), 1234.5);
+        BinaryPrimitives.WriteDoubleLittleEndian(task.AsSpan(312), 987.25);
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, task, 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(1, 51, 10), 1, 8)),
+            Db1Section(49, 120, [1], (4, TaskTextValue(51, "TASKTYPE_UDANAME", "Saved concrete work"), 1, 8)),
+            Db1Section(38, 24, [1], (4, Assignment(2, 61, 10), 1, 8),
+                (4, Assignment(3, 62, 10), 1, 8), (4, Assignment(4, 63, 10), 1, 8),
+                (12, Assignment(5, 64, 10), 1, 8), (4, Assignment(6, 64, 99), 1, 8)),
+            Db1Section(48, 44, [1], (4, TaskNumberValue(61, "QUANTITY", 50), 1, 8),
+                (4, TaskNumberValue(62, "CONSUMPTION_RATE", 8), 1, 8),
+                (4, TaskNumberValue(63, "PLAN_WORK", 6.25), 1, 8),
+                (4, TaskNumberValue(64, "CONSUMPTION_RATE", 4.75), 1, 8)));
+
+        var decoded = Assert.Single(doc.ReadTasks());
+        Assert.Equal("Saved concrete work", decoded.WorkTypeName);
+        Assert.Null(decoded.WorkTypeCode);
+        Assert.Equal(1234.5, decoded.PlannedWorkAmount);
+        Assert.Equal(987.25, decoded.ActualWorkAmount);
+        Assert.Equal(50, decoded.WorkQuantity);
+        Assert.Equal(8, decoded.PlannedProductionRate);
+        Assert.Equal(6.25, decoded.PlannedWorkDuration);
+        var modelTask = Assert.Single(doc.ReadModel().Tasks);
+        Assert.Equal(decoded.PlannedWorkAmount, modelTask.PlannedWorkAmount);
+        Assert.Equal(decoded.ActualWorkAmount, modelTask.ActualWorkAmount);
+        Assert.Equal(decoded.WorkTypeName, modelTask.WorkTypeName);
+        Assert.Equal(decoded.WorkQuantity, modelTask.WorkQuantity);
+        Assert.Equal(decoded.PlannedProductionRate, modelTask.PlannedProductionRate);
+        Assert.Equal(decoded.PlannedWorkDuration, modelTask.PlannedWorkDuration);
+    }
+
+    [Fact]
+    public void LeavesAmbiguousAndNonFiniteWorkValuesUnresolved()
+    {
+        var task = Task(10, "Task");
+        BinaryPrimitives.WriteDoubleLittleEndian(task.AsSpan(304), double.NaN);
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, task, 1, 8)),
+            Db1Section(38, 24, [1], (4, Assignment(4, 62, 10), 1, 8),
+                (4, Assignment(5, 61, 10), 1, 8), (4, Assignment(6, 63, 10), 1, 8),
+                (4, Assignment(7, 64, 10), 1, 8), (4, Assignment(8, 65, 10), 1, 8),
+                (4, Assignment(9, 66, 10), 1, 8)),
+            Db1Section(48, 44, [1], (4, TaskNumberValue(61, "CONSUMPTION_RATE", 8), 1, 8),
+                (4, TaskNumberValue(62, "CONSUMPTION_RATE", 4.75), 1, 8),
+                (4, TaskNumberValue(63, "CONSUMPTION_RATE", 8), 1, 8),
+                (4, TaskNumberValue(64, "QUANTITY", double.PositiveInfinity), 1, 8),
+                (4, TaskNumberValue(65, "PLAN_WORK", 3), 1, 8),
+                (4, TaskNumberValue(65, "PLAN_WORK", 4), 1, 8),
+                (4, TaskNumberValue(66, "PLAN_WORK", 5), 1, 8)));
+
+        var decoded = Assert.Single(doc.ReadTasks());
+        Assert.Null(decoded.PlannedWorkAmount);
+        Assert.Equal(0, decoded.ActualWorkAmount);
+        Assert.Null(decoded.WorkQuantity);
+        Assert.Null(decoded.PlannedProductionRate);
+        Assert.Null(decoded.PlannedWorkDuration);
+    }
+
+    private static byte[] Assignment(int id, int value, int father) =>
+        [.. Le32(id), .. Le32(value), .. Le32(father), .. Le32(11), .. new byte[8]];
+
+    private static byte[] TaskTextValue(int id, string name, string value)
+    {
+        byte[] row = RowWithId(id, 120);
+        Put(row, 4, 2);
+        Encoding.ASCII.GetBytes(name).CopyTo(row, 8);
+        Encoding.ASCII.GetBytes(value).CopyTo(row, 29);
+        return row;
+    }
+
+    private static byte[] TaskNumberValue(int id, string name, double value)
+    {
+        byte[] row = RowWithId(id, 44);
+        Put(row, 4, 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(8), value);
+        Encoding.ASCII.GetBytes(name).CopyTo(row, 16);
+        return row;
+    }
+
     private static Db1Document OpenUtf8(params byte[][] sections) =>
         Db1Document.Create(Db1TablesPayload([Db1Section(null, 4, [1]), .. sections]),
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true));

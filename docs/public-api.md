@@ -578,6 +578,13 @@ Pass the model's `Worktypes.xml` stream to `TaskWorkTypeCatalog.Read()` and use
 and hours, and the linked date attributes. The catalog's quantity per hour is the
 configured rate. A missing catalog entry leaves the saved code available.
 
+The task also exposes its saved `WorkTypeName`, `WorkQuantity`,
+`PlannedProductionRate`, and `PlannedWorkDuration` from the task manager's
+attributes. These values remain available when the catalog is missing or has
+changed. `PlannedWorkAmount` and `ActualWorkAmount` come directly from the
+task row in native units, including finite zero values. Missing, conflicting,
+or non-finite work attributes are returned as null.
+
 `TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
 schedules. The scene adapter includes assembly descendants, elements owned
 by assigned components, and positively identified reference objects from

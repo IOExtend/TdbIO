@@ -30,7 +30,7 @@ internal static class Db1TaskReader
         var members = relations.Where(row => Bytes.I32(row.Body.Span, 4) == TaskMemberRelation)
             .ToLookup(row => Bytes.I32(row.Body.Span, 8), row => Bytes.I32(row.Body.Span, 12));
         var scenarioRows = ReadScenarioRows(sections, relations);
-        var workTypeCodes = Db1TaskWorkTypeReader.ReadCodes(payload, sections, tasks);
+        var attributes = Db1TaskAttributeReader.Read(payload, sections, tasks);
         var scenarioNames = new Dictionary<int, string?>();
         var scenarios = relations.Where(row => Bytes.I32(row.Body.Span, 4) == HierarchyMemberRelation &&
                 scenarioRows.ContainsKey(Bytes.I32(row.Body.Span, 8)))
@@ -59,7 +59,13 @@ internal static class Db1TaskReader
             {
                 ScenarioName = scenarioName,
                 CompletionPercentage = completion is >= 0 and <= 100 ? completion : null,
-                WorkTypeCode = workTypeCodes.GetValueOrDefault(id),
+                WorkTypeCode = attributes.ReadText(id, Db1TaskAttributeReader.Field.WorkTypeCode),
+                WorkTypeName = attributes.ReadText(id, Db1TaskAttributeReader.Field.WorkTypeName),
+                PlannedWorkAmount = ReadAmount(body, 304),
+                ActualWorkAmount = ReadAmount(body, 312),
+                WorkQuantity = attributes.ReadNumber(id, Db1TaskAttributeReader.Field.WorkQuantity),
+                PlannedProductionRate = attributes.ReadNumber(id, Db1TaskAttributeReader.Field.PlannedProductionRate),
+                PlannedWorkDuration = attributes.ReadNumber(id, Db1TaskAttributeReader.Field.PlannedWorkDuration),
             });
         }
         return result.AsReadOnly();
@@ -67,6 +73,12 @@ internal static class Db1TaskReader
 
     internal static TableRow? FindTask(ILookup<int, TableRow> tasks, int id) =>
         TableRowIndex.FindUnique(tasks, id) is { } row && Bytes.I32(row.Body.Span, 4) == TaskType ? row : null;
+
+    private static double? ReadAmount(ReadOnlySpan<byte> body, int offset)
+    {
+        double value = Bytes.F64(body, offset);
+        return double.IsFinite(value) ? value : null;
+    }
 
     private static Dictionary<int, TableRow> ReadScenarioRows(IReadOnlyList<TableSection> sections, List<TableRow> relations)
     {
