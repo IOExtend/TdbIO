@@ -8,11 +8,12 @@ namespace TdbIO.Tests;
 public sealed class ModelPolybeamPathTests
 {
     [Theory]
-    [InlineData(2)]
-    [InlineData(11)]
-    public void RoundsTheCornerInModelCoordinatesAndReadsCenteredHollowDimensions(int type)
+    [InlineData(2, 0)]
+    [InlineData(2, 20)]
+    [InlineData(11, 0)]
+    public void RoundsTheCornerInModelCoordinatesAndReadsCenteredHollowDimensions(int type, float secondRadius)
     {
-        var model = Open(type, code: 20, radius: 20).ReadModel();
+        var model = Open(type, code: 20, radius: 20, secondRadius: secondRadius).ReadModel();
         var part = Assert.Single(model.Parts);
         var path = Assert.IsType<ModelPolybeamPath>(part.PolybeamPath);
         Assert.Equal([new(10, 20, 30), new(10, 20, 110), new(10, 40, 130), new(10, 120, 130)], path.Vertices);
@@ -81,6 +82,19 @@ public sealed class ModelPolybeamPathTests
         Assert.Null(part.PolybeamPath);
         Assert.Null(part.RoundSection);
         Assert.Equal(code, part.StoredGeometry!.Value.Points![1].Code);
+    }
+
+    [Theory]
+    [InlineData(19, 0, 0)]
+    [InlineData(20, 1, 0)]
+    [InlineData(20, 0, 1)]
+    public void LeavesUnconfirmedRoundingParametersInStoredGeometry(float secondRadius, float third, float fourth)
+    {
+        var part = Assert.Single(Open(2, code: 20, radius: 20, secondRadius: secondRadius,
+            third: third, fourth: fourth).ReadModel().Parts);
+        Assert.Null(part.PolybeamPath);
+        Assert.Equal(new GeometryListPointParameters(20, secondRadius, third, fourth),
+            part.StoredGeometry!.Value.Points![1].Parameters);
     }
 
     [Fact]
@@ -184,7 +198,8 @@ public sealed class ModelPolybeamPathTests
     }
 
     private static Db1Document Open(int type, int code, float radius, double anchorShift = 0,
-        bool farMiddle = false, int depth = 0, int plane = 0, double centerShift = 0, bool rectangularBend = false)
+        bool farMiddle = false, int depth = 0, int plane = 0, double centerShift = 0, bool rectangularBend = false,
+        float secondRadius = 0, float third = 0, float fourth = 0)
     {
         bool horizontal = plane != 0;
         double middleZ = farMiddle ? -70 : 130;
@@ -195,7 +210,10 @@ public sealed class ModelPolybeamPathTests
         F64(100).CopyTo(list, horizontal ? 32 : 112);
         F64(middleZ - 30).CopyTo(list, horizontal ? 104 : 184);
         F64(100).CopyTo(list, horizontal ? 112 : 192);
-        Le32(BitConverter.SingleToInt32Bits(radius)).CopyTo(list, 260);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(260), radius);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(300), secondRadius);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(380), third);
+        BinaryPrimitives.WriteSingleLittleEndian(list.AsSpan(420), fourth);
         Le32(code).CopyTo(list, 340);
         Le32(int.MaxValue).CopyTo(list, 348);
 

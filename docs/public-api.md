@@ -1394,8 +1394,9 @@ triangulates the resulting contours.
 
 `ModelPart.PolybeamPath` and native JSON `polybeamPath` expose ordered model-space path vertices in
 millimetres and one circular edge for supported polybeams and polybeam cut operands. The path resolves
-a tangent round or an arc through three stored points. The arc identifies its first vertex and carries
-its center, unit normal, radius and sweep in radians. `ModelPart.RoundSection` also carries the outer
+a tangent round or an arc through three stored points. For a tangent round, the second stored parameter
+can be zero or repeat the positive radius in the first parameter. The third and fourth parameters must be
+zero. The arc identifies its first vertex and carries its center, unit normal, radius and sweep in radians. `ModelPart.RoundSection` also carries the outer
 and inner diameters of supported centered hollow round polybeams.
 For a centered form-4 rectangular polybeam with two tangent legs, `RectangularSection` gives the
 height perpendicular to the bend plane and the width along its radial direction. This requires

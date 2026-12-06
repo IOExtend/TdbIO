@@ -26,7 +26,8 @@ internal static class PolybeamPathReader
         ModelVector3D c = Subtract(last.Position, a);
         return middle switch
         {
-            { Code: 20, Parameters: (> 0, 0, 0, 0) } => ReadRound(origin, b, c, middle.Parameters.Field256),
+            { Code: 20, Parameters: (var radius and > 0, var secondRadius, 0, 0) }
+                when secondRadius == 0 || secondRadius == radius => ReadRound(origin, b, c, radius),
             { Code: 40, Parameters: (0, 0, 0, 0) } => ReadThreePointArc(origin, b, c),
             _ => null,
         };

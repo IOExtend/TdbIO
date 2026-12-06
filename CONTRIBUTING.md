@@ -102,7 +102,9 @@ the active DB1 relationship rows.
 The model entities and their geometry value types live under `src/TdbIO/Model`.
 `TeklaModel` owns the object collections and lookup API. The database documents and
 their raw row decoders live at the engine root.
-The geometry readers interpret stored geometry and placement. Table 119 is decoded
+The geometry readers interpret stored geometry and placement. In `Internal/Geometry`,
+`PolybeamPathReader` reconstructs the stored reference path and `RectangularPolybeamGeometryReader`
+resolves the placed rectangular section boundaries and end fittings. Table 119 is decoded
 through `PositioningRow` before placement rules interpret the stored fields.
 `Internal/Json` serializes the native model. Native object group rules evaluate against
 `ModelObject`. The scene adapter uses the native objects and their scene IDs to
