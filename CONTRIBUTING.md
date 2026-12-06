@@ -80,10 +80,11 @@ shape definitions and geometry files in the supplied folder order.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
-offsets. `BoltModelReader` resolves bolt groups, hole rows, and their saved penetration spans.
-`BoltReferenceFrameReader` selects confirmed base or split-plate passages before opening geometry
-uses the corresponding endpoint faces.
+offsets. `GeometryPointListReader` assembles the stored point-list blocks shared by parts, bolts,
+and reinforcement. `BoltModelReader` resolves bolt groups and hole rows, and
+`BoltPenetrationReader` pairs the saved penetration spans.
 `WeldModelReader` reads weld objects, seam attributes and their shared reference text.
+`WeldGeometryReader` links the saved polygon records and uses `WeldSeamPathReader` for continued seams.
 `AssemblyModelReader` reads assembly records and resolves their saved numbering.
 `Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
 `AssemblyMembershipLinker` sets assembly, part, bolt, weld and reinforcement memberships.
@@ -99,7 +100,8 @@ read requires unexpected row sizes to produce a format error.
 table layouts for the corresponding `Db1Document` methods.
 `ComponentOwnership` resolves the native parent chains used for component visibility.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
-the active DB1 relationship rows.
+the active DB1 relationship rows. `ProfileCatalogOutlineReader` indexes the section contours
+decoded from the profile catalog rows.
 The model entities and their geometry value types live under `src/TdbIO/Model`.
 `TeklaModel` owns the object collections and lookup API. The database documents and
 their raw row decoders live at the engine root.
@@ -107,9 +109,14 @@ The geometry readers interpret stored geometry and placement. In `Internal/Geome
 `PolybeamPathReader` reconstructs the stored reference path and `RectangularPolybeamGeometryReader`
 resolves the placed rectangular section boundaries and end fittings. `FlaredFootingReader`
 resolves the six-sided stock contour and its placement. `CenteredPlateReader` resolves the positioned
-midplane and supported corner treatments of plate contours. `ProfileCatalogSections` verifies the stored dimensions
-of supported fixed profiles. `ParametricSectionReader` decodes dimensions and positioning.
+midplane and supported corner treatments of plate contours. `BentPlateReader`, `CutPrismReader`,
+and `PlateThroughCutReader` resolve the supported bent forms and cutting boundaries.
+`ProfileCatalogSections` verifies the stored dimensions of supported fixed profiles, and
+`CatalogOutlineMemberReader` places a decoded outline in the member frame.
+`ParametricSectionReader` decodes dimensions and positioning.
 `StraightMemberFrameReader` resolves straight section frames and `SectionEndFittingReader` places fitted ends.
+In `Internal/Geometry/Bolts`, `BoltReferenceFrameReader` selects confirmed base or split-plate
+passages and resolves openings against the corresponding endpoint faces.
 Table 119 is decoded through `PositioningRow` before placement rules interpret the stored fields.
 `Internal/Json` serializes the native model. Native object group rules evaluate against
 `ModelObject`. The scene adapter uses the native objects and their scene IDs to

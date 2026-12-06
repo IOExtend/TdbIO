@@ -40,7 +40,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         dimensionsByName = IndexDimensions(profiles, properties);
         (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName, angleSectionsByName, channelSectionsByName) =
             ProfileCatalogSections.Index(profiles, definitions, properties);
-        outlinesByName = ProfileCatalogOutlines.Index(sections[5], definitions, dimensionsByName);
+        outlinesByName = ProfileCatalogOutlineReader.Index(sections[5], definitions, dimensionsByName);
     }
 
     internal bool ContainsExactName(string name) => profileNames.Contains(name);
