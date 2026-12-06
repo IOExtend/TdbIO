@@ -15,7 +15,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio history <file> [--json]
        tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-              [--shape-catalog <folder>] [--rebar-catalog <file>]
+              [--shape-catalog <path>] [--rebar-catalog <file>]
               [--rebar-model-options <file>] [--transparent-parts] [--model-views] [--grid-axes]
        tdbio --help | -h | --version
 ```
@@ -44,7 +44,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, active base points and reference models with their saved source paths and revisions when available. |
-| `--shape-catalog <folder>` | `export --scene-json`, `export --html` | Draws supported catalog items from `Shapes` and `ShapeGeometries`. Repeat the option to search folders in priority order, starting with the model folder. |
+| `--shape-catalog <path>` | `export --scene-json`, `export --html` | Draws catalog items using a model folder or Tekla `.tsc` shape archive. Repeat the option in priority order. |
 | `--transparent-parts` | DB1 scene JSON and HTML export | Displays model parts at 50% opacity unless the saved representation hides them. Other objects retain their own opacity. |
 | `--grid-axes` | DB1 scene JSON and HTML export | Includes labeled straight grid axes at their saved base elevations. |
 | `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and restores saved part, bolt passage, weld and reinforcement visibility. Objects with a decoded connection or macro component in their parent chain use the component switches. |
@@ -135,10 +135,11 @@ points, zero-based outer and inner face loops, and explicit edges. Supported ite
 in model JSON.
 
 ```sh
-tdbio export model.db1 model.html --shape-catalog .
+tdbio export model.db1 model.html --shape-catalog . --shape-catalog panel.tsc
 ```
 
-The viewer draws the shape mesh for items with a resolved geometry and a supported local frame. An item with an
+The model folder supplies `Shapes` and `ShapeGeometries`. A `.tsc` file supplies the single shape exported by Tekla.
+The viewer draws the shape mesh for items with a resolved GUID and a supported local frame. An item with an
 unresolved shape or placement can still use the rectangular proxy. Open catalog meshes are displayed as surfaces.
 
 ## Reinforcement export

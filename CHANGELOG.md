@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read single-shape Tekla `.tsc` archives for shape catalogs and scene or HTML exports.
 - Reconstruct supported rectangular pile caps and square strip footings from native section and positioning records.
 - Search multiple shape catalog folders in priority order for scene and HTML exports.
 - Resolve supported MC channels with sloped flanges and circular root fillets from the profile catalog.
