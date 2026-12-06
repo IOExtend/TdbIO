@@ -146,7 +146,23 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
-    public void RejectsMalformedCircularExtrusion()
+    public void ReadsSavedRectangularDimensionsInProfileOrder()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceRectangularExtrusionRecord(1, 25, profileName: "Полоса 🟦"),
+            LegacyReferenceRectangularExtrusionRecord(2, 26, xDimension: 60, yDimension: 100),
+            LegacyReferenceCircularExtrusionRecord(3, 27))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        Assert.Equal(2, document.RectangularExtrusions.Count);
+        Assert.Equal(new LegacyReferenceRectangularExtrusion(new(1250, -500, 3000), new(0, 1, 0),
+            new(6000, 0, -8000), 240, 80, "Полоса 🟦"), document.RectangularExtrusions[25]);
+        Assert.Equal(new LegacyReferenceRectangularExtrusion(new(1250, -500, 3000), new(0, 1, 0),
+            new(6000, 0, -8000), 60, 100), document.RectangularExtrusions[26]);
+        Assert.Single(document.CircularExtrusions);
+    }
+
+    [Fact]
+    public void RejectsMalformedExtrusions()
     {
         byte[] valid = LegacyReferenceCircularHollowExtrusionRecord(1, 25);
         byte[] zeroDirection = valid.ToArray();
@@ -160,6 +176,11 @@ public sealed class LegacyReferenceCacheTests
         OpenFails(LegacyReferenceRecord(3, solid[8..^1]), "extrusion length");
         OpenFails(LegacyReferenceCircularExtrusionRecord(3, 27, radius: 0), "profile dimensions");
         OpenFails(Concat(solid, LegacyReferenceCircularExtrusionRecord(4, 27)), "Duplicate");
+        byte[] rectangle = LegacyReferenceRectangularExtrusionRecord(5, 29);
+        OpenFails(LegacyReferenceRecord(5, rectangle[8..^1]), "extrusion length");
+        OpenFails(LegacyReferenceRectangularExtrusionRecord(5, 29, yDimension: double.NaN), "profile dimensions");
+        OpenFails(LegacyReferenceRectangularExtrusionRecord(5, 29, xDimension: -1), "profile dimensions");
+        OpenFails(Concat(rectangle, LegacyReferenceRectangularExtrusionRecord(6, 29)), "Duplicate");
 
         static void OpenFails(byte[] bytes, string reason)
         {

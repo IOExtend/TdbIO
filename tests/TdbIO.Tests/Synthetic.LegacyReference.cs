@@ -73,12 +73,16 @@ internal static partial class Synthetic
 
     internal static byte[] LegacyReferenceCircularHollowExtrusionRecord(uint id, uint objectId, double radius = 125,
         double thickness = 2, string profileName = "")
-        => LegacyReferenceCircularExtrusionRecord(id, objectId, 4, profileName, radius, thickness);
+        => LegacyReferenceExtrusionRecord(id, objectId, 4, profileName, radius, thickness);
 
     internal static byte[] LegacyReferenceCircularExtrusionRecord(uint id, uint objectId, double radius = 80, string profileName = "")
-        => LegacyReferenceCircularExtrusionRecord(id, objectId, 5, profileName, radius);
+        => LegacyReferenceExtrusionRecord(id, objectId, 5, profileName, radius);
 
-    private static byte[] LegacyReferenceCircularExtrusionRecord(uint id, uint objectId, uint kind, string profileName,
+    internal static byte[] LegacyReferenceRectangularExtrusionRecord(uint id, uint objectId, double xDimension = 240,
+        double yDimension = 80, string profileName = "")
+        => LegacyReferenceExtrusionRecord(id, objectId, 10, profileName, xDimension, yDimension);
+
+    private static byte[] LegacyReferenceExtrusionRecord(uint id, uint objectId, uint kind, string profileName,
         params double[] dimensions)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(kind), LegacyDoubles(1250, -500, 3000, 0, 1, 0, 6000, 0, -8000),
             LegacyAttributeText(profileName), LegacyDoubles(dimensions)));

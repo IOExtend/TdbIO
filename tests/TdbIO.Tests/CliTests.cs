@@ -114,7 +114,8 @@ public sealed class CliTests : IDisposable
             LegacyReferencePropertySetRecord(5, 25, "Properties"),
             LegacyReferenceCalculatedGeometryRecord(6, 25, 3, 10, 1250, 0, 0, 1),
             LegacyReferenceCircularHollowExtrusionRecord(7, 25),
-            LegacyReferenceCircularExtrusionRecord(8, 26))));
+            LegacyReferenceCircularExtrusionRecord(8, 26),
+            LegacyReferenceRectangularExtrusionRecord(9, 27))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
@@ -126,6 +127,7 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1, json.RootElement.GetProperty("calculatedGeometryValues").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("circularHollowExtrusions").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("circularExtrusions").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("rectangularExtrusions").GetInt32());
     }
 
     [Fact]
