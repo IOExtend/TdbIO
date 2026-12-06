@@ -912,6 +912,9 @@ than one intermediate vertex must follow a source coordinate axis.
 For several such edges, the lookup checks that the directed intervals cancel
 on each exact coordinate line and retains every original boundary vertex
 involved in the subdivision.
+If the boundary is still incomplete, the lookup can retain a stored
+zero-area triangle whose original vertices give it positive face winding.
+The recovered mesh must still pass contour and placement checks.
 For a folded pair of triangles on a plane with a
 constant source coordinate, the lookup can replace their shared diagonal
 when the replacement preserves the boundary and both triangles face the

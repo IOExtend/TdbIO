@@ -186,6 +186,36 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData(-1e-9, true)]
+    [InlineData(1e-9, false)]
+    public void RestoresARoundedZKitTriangleOnlyWhenItsSourceWindingMatches(double offset, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedRoundedMesh(18, offset));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitRoundedMesh(1));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 3, 1, 0, 1, 2, 4, 5, 6 }, triangles.Item1);
+            Assert.Equal(6 - 1.5 * offset, triangles.Item2, 12);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData(0, true)]
     [InlineData(0.000001, false)]
     public void RestoresAnOmittedStraightUvVertexOnlyOnItsSourceEdge(double boundaryVertexY, bool resolves)

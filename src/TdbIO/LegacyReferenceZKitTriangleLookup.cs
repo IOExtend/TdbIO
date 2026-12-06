@@ -38,7 +38,14 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 return null;
 
             var indices = saved.TriangleCornerIndices.Select(index => (int)saved.Corners[index].VertexIndex).ToList();
-            var candidate = direct ? indices : ResolveTexturedTriangles(instance, definition, saved, indices);
+            List<int>? candidate = indices;
+            if (!direct)
+            {
+                candidate = ResolveTexturedTriangles(instance, definition, saved, indices, false, out bool skippedCollapsed);
+                // A baked zero-area triangle can still have positive area at its source coordinates.
+                if (candidate is null && skippedCollapsed)
+                    candidate = ResolveTexturedTriangles(instance, definition, saved, indices, true, out _);
+            }
             if (candidate is null) return null;
 
             double area = 0;

@@ -3,7 +3,7 @@ namespace TdbIO;
 public sealed partial class LegacyReferenceZKitTriangleLookup
 {
     private static List<int>? ResolveTexturedTriangles(LegacyReferenceInstance instance, LegacyReferenceMesh definition,
-        LegacyReferenceZKitMesh saved, IReadOnlyList<int> triangles)
+        LegacyReferenceZKitMesh saved, IReadOnlyList<int> triangles, bool recoverCollapsed, out bool skippedCollapsed)
     {
         var source = definition.Vertices;
         var placed = source.Select(point => PlaceOffset(instance, point, saved.Origin)).ToArray();
@@ -11,7 +11,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             .ToLookup(polygon => polygon.OuterContourIndex.GetValueOrDefault());
         var resolved = new List<int>(triangles.Count);
         int index = 0, face = 0;
-        SkipCollapsedTriangles();
+        skippedCollapsed = false;
         foreach (var outer in definition.Polygons.Where(polygon => !polygon.OuterContourIndex.HasValue))
         {
             if (outer.VertexIndices.Count < 3) return null;
@@ -32,9 +32,21 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             while (boundary.Count > 0)
             {
                 if (index == triangles.Count) break;
+                bool collapsed = IsCollapsedTriangle();
+                if (collapsed && !recoverCollapsed)
+                {
+                    skippedCollapsed = true;
+                    index += 3;
+                    continue;
+                }
+
                 int a = Match(triangles[index]), b = Match(triangles[index + 1]), c = Match(triangles[index + 2]);
-                if (a < 0 || b < 0 || c < 0) break;
-                double winding = TriangleNormal(source[a], source[b], source[c]).Dot(normal);
+                double winding = a >= 0 && b >= 0 && c >= 0 ? TriangleNormal(source[a], source[b], source[c]).Dot(normal) : 0;
+                if (collapsed && !(winding > 0))
+                {
+                    index += 3;
+                    continue;
+                }
                 if (winding < 0)
                 {
                     if (RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
@@ -53,7 +65,6 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 resolved.Add(b);
                 resolved.Add(c);
                 index += 3;
-                SkipCollapsedTriangles();
             }
 
             if (boundary.Count > 0 && !RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
@@ -92,14 +103,11 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             }
         }
 
+        while (index < triangles.Count && IsCollapsedTriangle()) index += 3;
         return index == triangles.Count ? resolved : null;
 
-        void SkipCollapsedTriangles()
-        {
-            while (index < triangles.Count && TriangleNormal(saved.Vertices[triangles[index]],
-                saved.Vertices[triangles[index + 1]], saved.Vertices[triangles[index + 2]]) == default)
-                index += 3;
-        }
+        bool IsCollapsedTriangle() => TriangleNormal(saved.Vertices[triangles[index]],
+            saved.Vertices[triangles[index + 1]], saved.Vertices[triangles[index + 2]]) == default;
     }
 
     private static bool RepairPlanarTriangleWinding(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
