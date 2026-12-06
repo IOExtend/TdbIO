@@ -8,12 +8,13 @@ public static partial class TdbSceneReader
     private static void AddTaskSchedules(SceneDocument scene, TeklaModel model, IReadOnlyList<Db1Task> tasks,
         IReadOnlyDictionary<long, ModelObject> nativeElements, IReadOnlyDictionary<int, long> assemblies,
         IReadOnlyList<(int ObjectId, long ElementId)>? linkedElements, TaskWorkTypeCatalog? workTypes,
-        List<SceneDiagnostic> diagnostics)
+        bool missingReinforcementCatalog, List<SceneDiagnostic> diagnostics)
     {
         var taskIds = model.Tasks.Select(task => task.Id).ToHashSet();
         var members = tasks.SelectMany(task => task.MemberIds).Where(id => !taskIds.Contains(id)).ToHashSet();
         var attachments = TaskAttachments(scene, model, nativeElements, assemblies, linkedElements, members);
         int unresolved = 0;
+        int unresolvedReinforcement = 0;
         int omittedParents = 0;
         foreach (var group in tasks.GroupBy(task => task.ScenarioId))
         {
@@ -57,7 +58,12 @@ public static partial class TdbSceneReader
                 {
                     if (attachments.TryGetValue(member, out var elements))
                         elementIds.UnionWith(elements);
-                    else unresolved++;
+                    else
+                    {
+                        unresolved++;
+                        if (missingReinforcementCatalog && model.FindReinforcement(member) is not null)
+                            unresolvedReinforcement++;
+                    }
                 }
                 var result = new SceneTask
                 {
@@ -86,8 +92,14 @@ public static partial class TdbSceneReader
         }
         AddTaskDependencies(scene, model.TaskDependencies, tasks, taskIds, diagnostics);
         if (unresolved > 0)
-            diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-member", string.Create(CultureInfo.InvariantCulture,
-                $"{unresolved} saved task assignments have no matching element in the scene.")));
+        {
+            string message = string.Create(CultureInfo.InvariantCulture,
+                $"{unresolved} saved task assignments have no matching element in the scene.");
+            if (unresolvedReinforcement > 0)
+                message += string.Create(CultureInfo.InvariantCulture,
+                    $" {unresolvedReinforcement} of these assignments target reinforcement. Supply the model's reinforcement catalog to include supported geometry.");
+            diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-member", message));
+        }
         if (omittedParents > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-hierarchy", string.Create(CultureInfo.InvariantCulture,
                 $"{omittedParents} saved task hierarchy links could not be represented in the schedule tree.")));

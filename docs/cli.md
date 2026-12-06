@@ -66,6 +66,9 @@ scenario as a separate schedule. Scene JSON and HTML preserve dependencies
 whose endpoints are both present in the export.
 Add `--task-work-types Worktypes.xml` to include dates saved on the assigned
 objects. Add `--reference-models` when those objects are in linked caches.
+For tasks assigned to native reinforcement or to components that generate
+reinforcement, pass the model's `rebar_database.inp` through `--rebar-catalog`
+to include supported bars in the scene and resolve those assignments.
 The native JSON export with `--project-metadata` exposes original dependency
 codes and lag in `planning.dependencies`.
 
