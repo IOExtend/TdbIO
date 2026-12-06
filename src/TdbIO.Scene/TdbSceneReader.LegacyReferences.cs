@@ -191,6 +191,7 @@ public static partial class TdbSceneReader
             var textures = new Dictionary<uint, int?>();
             var textureTable = new Lazy<Dictionary<uint, LegacyReferenceTexture>>(ReadTextureTable);
             var geometries = new Dictionary<uint, (int? Mesh, int? Lines, int? Points)>();
+            var savedTriangles = new Lazy<LegacyZKitTriangleSource?>(ReadSavedTriangles);
             int skippedFaces = 0;
             foreach (var mesh in definitions?.Meshes ?? [])
             {
@@ -198,7 +199,11 @@ public static partial class TdbSceneReader
                 var normals = mesh.Normals?.Select(ToSceneVector).ToArray();
                 var contours = mesh.Polygons.Select(polygon => ((IEnumerable<int>)polygon.VertexIndices, polygon.OuterContourIndex));
                 var indices = TrimBimMeshTriangulation.TriangulateMesh(vertices, normals, contours, out _, out int skipped);
-                skippedFaces += skipped;
+                if (skipped > 0 && mesh.TextureCoordinates == null &&
+                    savedTriangles.Value?.Recover(mesh.Id, vertices, indices) is { } recovered)
+                    indices = recovered;
+                else
+                    skippedFaces += skipped;
                 if (indices.Count == 0) continue;
                 int id = source.Geometries.Count + 1;
                 geometries.Add(mesh.Id, (id, null, null));
@@ -334,6 +339,16 @@ public static partial class TdbSceneReader
             string path = Path.Combine(directory, fileName);
             cacheFiles.Add(path);
             return TdbFile.Open(path) as T ?? throw new InvalidDataException($"Invalid older cache file '{fileName}'.");
+        }
+
+        LegacyZKitTriangleSource? ReadSavedTriangles()
+        {
+            if (!HasFile("objects.tsfodat") || !HasFile("zkit.tsfodat")) return null;
+            var links = ReadOptional<LegacyReferenceDrawablesDocument>("objects.tsfodat",
+                "legacy-reference-zkit-links", "ZKit drawable links");
+            var saved = ReadOptional<LegacyReferenceZKitDocument>("zkit.tsfodat",
+                "legacy-reference-zkit", "ZKit geometry");
+            return links != null && saved != null ? new LegacyZKitTriangleSource(instances, links.Links, saved.Meshes) : null;
         }
 
         bool HasFile(string fileName) => File.Exists(Path.Combine(directory, fileName));

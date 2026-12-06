@@ -47,6 +47,29 @@ internal static partial class Synthetic
             U16Values(1, 0, 1, 1, 0, 2), U16Values(0, 1, lastTriangleCorner), U16Values(0, 1, 2, 2),
             new byte[12]));
 
+    internal static byte[] LegacyReferenceCrossedContourMesh(uint id)
+    {
+        byte[] mesh = Concat(Le32(7), Le32(0),
+            LegacyDoubles(0, 0, 0, 2, 2, 0, 0, 2, 0, 2, 0, 0, 0, 0, 1, 2, 0, 1, 0, 2, 1),
+            Le32(2), Le32(0),
+            Le32(3), Le32(0), Le32(4), Le32(5), Le32(6),
+            Le32(4), Le32(0), Le32(0), Le32(1), Le32(2), Le32(3),
+            Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(1), Le32(mesh.Length), mesh));
+    }
+
+    internal static byte[] LegacyReferenceZKitCrossedContourRecord(uint id, bool displaced = false,
+        bool degenerate = false)
+    {
+        ushort[] indices = degenerate ? [4, 5, 6, 0, 0, 0] : [4, 5, 6, 0, 3, 2, 3, 1, 2];
+        return LegacyReferenceRecord(id, Concat(
+            Le32(1), LegacyDoubles(displaced ? 2.25 : 1.25, -7.5, 13),
+            Le32(7), Le32(1), Le32(7), Le32(indices.Length), Le32(0), Le32(0), Le32(0),
+            Floats(0, 0, 0, -2, 2, 0, -2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 2, 1, -2, 0, 1),
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6),
+            U16Values(indices), new byte[12]));
+    }
+
     internal static byte[] LegacyReferenceZKitPathRecord(uint id)
         => LegacyReferenceRecord(id, Concat(Le32(3), Le32(1), Le32(2),
             Le32(1), LegacyDoubles(1, 0, 0, 4, 0, 0),

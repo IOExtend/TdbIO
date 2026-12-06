@@ -870,7 +870,11 @@ with its own position and normal index. The drawable link table
 each ZKit key. The scene adapter uses these two tables when the ordinary
 definition and instance pair is incomplete. For materials that require
 texture coordinates, this fallback displays the saved colors and reports
-that texture coordinates are unavailable. `UnsupportedDrawableCount` counts
+that texture coordinates are unavailable. For a definition without texture
+coordinates, the scene can also use saved triangles if contour triangulation
+omits faces. Every linked placement must match the saved positions and
+topology, and that topology must cover more surface area.
+`UnsupportedDrawableCount` counts
 unhandled entries in the ZKit geometry table.
 A material's `TextureId` identifies the encoded image in
 `LegacyReferenceTexturesDocument`.
