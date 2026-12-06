@@ -2313,6 +2313,29 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SweepsACenteredRectangularBendWithTwoTangentLegs(bool trim)
+    {
+        var path = new ModelPolybeamPath([new(0, 0, 0), new(0, 0, 100), new(0, 20, 120), new(0, 100, 120)],
+            new(1, new(0, 20, 100), new(-1, 0, 0), 20, Math.PI / 2));
+        var model = SinglePartModel("40*10", new(1, 0, 0, 0), new(2, 0, 0, 120),
+            type: 2, rectangularSection: new(40, 10), polybeamPath: path);
+        if (trim)
+            SetPlaneOperations(model, (12, new(0, 60, 0), new(0, 1, 0)));
+
+        var result = TdbSceneReader.Read(model);
+        Assert.Equal(1, result.RectangularSectionCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(trim ? 0.06 : 0.1, mesh.Vertices.Max(v => v.Y), 12);
+        Assert.Equal(0.125, mesh.Vertices.Max(v => v.Z), 12);
+        Assert.Equal(0.04, mesh.Vertices.Max(v => v.X) - mesh.Vertices.Min(v => v.X), 12);
+        double length = 100 + 18 * 20 * Math.Sin(Math.PI / 36) + (trim ? 40 : 80);
+        Assert.Equal(40 * 10 * length / 1e9, ClosedVolume(mesh, -Vector3d.UnitZ), 12);
+    }
+
+    [Theory]
     [InlineData(200, 600, 0, 40, 70, 0.0376, 0.1)]
     [InlineData(-100, 1100, 300, 40, 70, 0.028, 0.1)]
     [InlineData(-100, 1100, 300, 70, 110, 0.028, 0.07)]

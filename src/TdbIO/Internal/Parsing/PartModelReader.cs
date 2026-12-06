@@ -126,7 +126,8 @@ internal static class PartModelReader
                 RoundSectionDepthOffset = ParametricSectionReader.ReadRoundDepthOffset(pa, round, position, localFrame, startPt),
                 AngleSection = angle,
                 AngleSectionPlacement = angle.HasValue ? ParametricSectionReader.ReadAnglePlacement(position) : null,
-                RectangularSection = rectangle ?? sweptRectangle,
+                RectangularSection = rectangle ?? sweptRectangle ??
+                    ParametricSectionReader.ReadCenteredPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position),
                 TaperedRectangularSection = ParametricSectionReader.ReadTaperedRectangle(obj, pa, paramStr),
                 RectangularSectionPlacement = rectangle is { } section
                     ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", obj.Type == 11,

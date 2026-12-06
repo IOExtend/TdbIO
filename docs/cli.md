@@ -181,8 +181,9 @@ and round sections, solid rectangular sections, and the supported parametric ang
 adds fixed angles, parallel channels and rectangular hollow sections.
 When a narrower type-38 round operand meets the end of its host on the same axis, the scene shows one stepped solid.
 Supported native tapered PHI sections with equal flanges are extruded from their two end heights.
-Centered hollow round polybeams use their reconstructed straight and circular path edges. Supported rectangular polybeams
-follow a horizontal circular arc at their saved height and radial offsets.
+Centered hollow round polybeams and centered rectangular bends follow their stored straight
+and circular path edges. Rectangular sections on supported horizontal arcs use their saved
+height and radial offsets.
 Scene and HTML reconstruct supported sharp single-fold BPL plates from both legs and the inner miter.
 The bolt cutter uses a fold leg when the saved penetration agrees with both of its faces.
 A shared axial shift within the native anchor tolerance is accepted when the two saved boundaries still agree
