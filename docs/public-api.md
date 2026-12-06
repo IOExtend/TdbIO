@@ -907,7 +907,10 @@ uses the corner indices of each face to preserve UV seams. Each triangle must
 have the face winding and together the triangles must reproduce the directed
 boundary, including hole edges. If one original vertex on a straight boundary
 edge was omitted, the lookup can split the saved triangle and restore the
-original UV at that vertex. When contour triangulation omits faces
+original UV at that vertex. For a folded pair of triangles on a plane with a
+constant source coordinate, the lookup can replace their shared diagonal
+when the replacement preserves the boundary and both triangles face the
+same way as the source contour. When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.
 `UnsupportedDrawableCount` counts

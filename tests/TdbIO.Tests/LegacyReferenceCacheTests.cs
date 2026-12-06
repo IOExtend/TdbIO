@@ -218,6 +218,36 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData(0f, true)]
+    [InlineData(.125f, false)]
+    public void RepairsFoldedConcaveTrianglesOnlyInTheirSourcePlane(float cornerHeight, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedConcaveMesh(18, cornerHeight));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitConcaveMesh(1, cornerHeight));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 3, 2, 3, 1, 2, 4, 5, 6 }, triangles.Item1);
+            Assert.Equal(1.75, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData("matching", true)]
     [InlineData("missing face", false)]
     [InlineData("face order reversed", false)]
