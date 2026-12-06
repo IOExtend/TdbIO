@@ -73,6 +73,8 @@ internal static class Db1TaskReader
                 Url = taskText.GetValueOrDefault(Bytes.I32(body, UrlOffset)),
                 IsCritical = ReadFlag(body, 268),
                 IsLocal = ReadFlag(body, 272),
+                ContractorCode = attributes.ReadText(id, Db1TaskAttributeReader.Field.ContractorCode),
+                ContractorName = attributes.ReadText(id, Db1TaskAttributeReader.Field.ContractorName),
             });
         }
         return result.AsReadOnly();

@@ -6,6 +6,8 @@ internal sealed class Db1TaskAttributeReader
     {
         WorkTypeCode,
         WorkTypeName,
+        ContractorCode,
+        ContractorName,
         WorkQuantity,
         PlannedProductionRate,
         PlannedWorkDuration,
@@ -31,7 +33,9 @@ internal sealed class Db1TaskAttributeReader
                 if (Bytes.I32(body, 4) != 2) continue;
                 var name = body.Slice(8, 21);
                 Field? field = name.StartsWith("TASK_WORKTYPE\0"u8) ? Field.WorkTypeCode
-                    : name.StartsWith("TASKTYPE_UDANAME\0"u8) ? Field.WorkTypeName : null;
+                    : name.StartsWith("TASKTYPE_UDANAME\0"u8) ? Field.WorkTypeName
+                    : name.StartsWith("TASK_CONTRACTOR\0"u8) ? Field.ContractorCode
+                    : name.StartsWith("CONTRACTOR_UDANAME\0"u8) ? Field.ContractorName : null;
                 if (field is not { } textField || (ambiguous && textField == Field.WorkTypeCode)) continue;
 
                 string? value = ambiguous ? null
