@@ -20,6 +20,21 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
     /// <summary>The saved completion percentage from zero to one hundred, or null when outside the supported range.</summary>
     public int? CompletionPercentage { get; internal init; }
 
+    /// <summary>The explicitly saved completion tracking mode, when recognized.</summary>
+    public Db1TaskTrackingMode? TrackingMode { get; internal init; }
+
+    /// <summary>The saved legacy flag for automatic completion tracking, when present.</summary>
+    public bool? LegacyAutomaticCompletion { get; internal init; }
+
+    /// <summary>The saved scheduling flag. True fixes both start and finish and false fixes the start only.</summary>
+    public bool? HasFixedScheduleEnd { get; internal init; }
+
+    /// <summary>The saved Task Manager lock flag, when present.</summary>
+    public bool? IsScheduleLocked { get; internal init; }
+
+    /// <summary>The saved direction of schedule changes allowed by predecessor dependencies, when recognized.</summary>
+    public Db1TaskDependencyBehavior? DependencyBehavior { get; internal init; }
+
     /// <summary>The saved task manager work type code when the assignment resolves uniquely.</summary>
     public string? WorkTypeCode { get; internal init; }
 
@@ -79,4 +94,27 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
 
     /// <summary>The zero-based row index saved by the task manager, when available.</summary>
     public int? ScheduleRowIndex { get; internal init; }
+}
+
+/// <summary>The saved Task Manager completion tracking modes.</summary>
+public enum Db1TaskTrackingMode
+{
+    /// <summary>Track using objects when linked, or at task level otherwise.</summary>
+    Automatic,
+
+    /// <summary>Track at task level.</summary>
+    Manual,
+
+    /// <summary>Track using the assigned objects.</summary>
+    LinkedToObjects,
+}
+
+/// <summary>The allowed direction of dependent task rescheduling.</summary>
+public enum Db1TaskDependencyBehavior
+{
+    /// <summary>Move the dependent task only forward.</summary>
+    ForwardOnly = 0,
+
+    /// <summary>Allow the dependent task to move forward or backward.</summary>
+    ForwardAndBackward = 1,
 }

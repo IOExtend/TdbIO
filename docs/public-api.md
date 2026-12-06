@@ -561,6 +561,14 @@ and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
 The task also exposes the saved scenario name and completion percentage.
+The completion percentage is the value stored on the task row.
+`TrackingMode` returns the explicitly stored Automatic, Manual, or
+LinkedToObjects mode. Older saves may contain `LegacyAutomaticCompletion`.
+The reader exposes both values independently, so the legacy flag does not
+substitute for a missing mode. `HasFixedScheduleEnd` distinguishes fixed start
+and finish from fixed start only. `IsScheduleLocked` is the task's saved lock.
+`DependencyBehavior` gives the allowed direction for dependent task changes.
+These attributes return null when absent, conflicting, or unrecognized.
 `ScheduleRowIndex` exposes the saved Task Manager display position when available.
 The native task list remains in file order.
 Its `Description` and `Url` resolve the saved table 50 string references.

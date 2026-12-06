@@ -8,6 +8,11 @@ internal sealed class Db1TaskAttributeReader
         WorkTypeName,
         ContractorCode,
         ContractorName,
+        TrackingMode,
+        LegacyAutomaticCompletion,
+        HasFixedScheduleEnd,
+        IsScheduleLocked,
+        DependencyBehavior,
         WorkQuantity,
         PlannedProductionRate,
         PlannedWorkDuration,
@@ -42,7 +47,11 @@ internal sealed class Db1TaskAttributeReader
                 Field? field = name.StartsWith("TASK_WORKTYPE\0"u8) ? Field.WorkTypeCode
                     : name.StartsWith("TASKTYPE_UDANAME\0"u8) ? Field.WorkTypeName
                     : name.StartsWith("TASK_CONTRACTOR\0"u8) ? Field.ContractorCode
-                    : name.StartsWith("CONTRACTOR_UDANAME\0"u8) ? Field.ContractorName : null;
+                    : name.StartsWith("CONTRACTOR_UDANAME\0"u8) ? Field.ContractorName
+                    : name.StartsWith("TRACKING_MODE\0"u8) ? Field.TrackingMode
+                    : name.StartsWith("TM_PERCENT_AUTO\0"u8) ? Field.LegacyAutomaticCompletion
+                    : name.StartsWith("SCHEDULING_MODE\0"u8) ? Field.HasFixedScheduleEnd
+                    : name.StartsWith("TASK_IS_LOCKED\0"u8) ? Field.IsScheduleLocked : null;
                 if (field is not { } textField || (ambiguous && textField == Field.WorkTypeCode)) continue;
 
                 string? value = ambiguous ? null
@@ -63,6 +72,7 @@ internal sealed class Db1TaskAttributeReader
                 Field? field = Bytes.I32(body, 4) switch
                 {
                     0 when name.StartsWith("TaskRowIndex\0"u8) => Field.ScheduleRowIndex,
+                    0 when name.StartsWith("DEP_BEHAVIOUR\0"u8) => Field.DependencyBehavior,
                     1 when name.StartsWith("QUANTITY\0"u8) => Field.WorkQuantity,
                     1 when name.StartsWith("CONSUMPTION_RATE\0"u8) => Field.PlannedProductionRate,
                     1 when name.StartsWith("PLAN_WORK\0"u8) => Field.PlannedWorkDuration,
