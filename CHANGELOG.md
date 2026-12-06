@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read saved circular hollow extrusion placements and profile dimensions from older reference caches and show them in scene properties.
 - Read stored surface area, volume, center of gravity and solid status from older reference caches and export them with scene properties.
 - Read IFC distribution port attachments and connections from older reference caches and show them in scene properties.
 - Restore recognized IFC classes, storey elevations and spatial containment in scenes from older reference caches.

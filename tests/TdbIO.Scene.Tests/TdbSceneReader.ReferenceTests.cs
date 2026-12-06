@@ -395,6 +395,42 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.DoesNotContain(scene.Elements, element => element.SourceId == "35");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExposesCircularHollowExtrusionPropertiesAndKeepsSavedMeshInstances(bool generateGeometry)
+    {
+        const string guid = "0000000000000000000025";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, guid));
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceCircularHollowExtrusionRecord(1, 25, profileName: "Duct 250"),
+            Synthetic.LegacyReferenceCircularHollowExtrusionRecord(2, 99));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = generateGeometry });
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(generateGeometry ? 4 : 0, scene.Instances.Count);
+        var placement = Assert.Single(scene.PropertySets, item => item.Name == "Extrusion");
+        var profile = Assert.Single(scene.PropertySets, item => item.Name == "IfcCircleHollowProfile");
+        var elements = scene.Elements.Where(element => element.IfcGuid == guid).ToArray();
+        Assert.Equal(2, elements.Length);
+        Assert.All(elements, element => Assert.Contains(placement.Id, element.PropertySetIds));
+        Assert.All(elements, element => Assert.Contains(profile.Id, element.PropertySetIds));
+        var placementValues = placement.Properties.ToDictionary(property => property.Name, property => property.Value);
+        Assert.Equal(9, placementValues.Count);
+        Assert.Equal(SceneValue.FromNumber(1.25, SceneUnits.Metre, "1.25 m"), placementValues["OriginX"]);
+        Assert.Equal(SceneValue.FromNumber(-0.5, SceneUnits.Metre, "-0.5 m"), placementValues["OriginY"]);
+        Assert.Equal(SceneValue.FromNumber(1, null, "1"), placementValues["XDirY"]);
+        Assert.Equal(SceneValue.FromNumber(6, SceneUnits.Metre, "6 m"), placementValues["ExtrusionX"]);
+        Assert.Equal(SceneValue.FromNumber(-8, SceneUnits.Metre, "-8 m"), placementValues["ExtrusionZ"]);
+        var profileValues = profile.Properties.ToDictionary(property => property.Name, property => property.Value);
+        Assert.Equal(3, profileValues.Count);
+        Assert.Equal(SceneValue.FromText("Duct 250"), profileValues["ProfileName"]);
+        Assert.Equal(SceneValue.FromNumber(0.125, SceneUnits.Metre, "0.125 m"), profileValues["Radius"]);
+        Assert.Equal(SceneValue.FromNumber(0.002, SceneUnits.Metre, "0.002 m"), profileValues["WallThickness"]);
+        Assert.DoesNotContain(scene.Elements, element => element.SourceId == "99");
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)
