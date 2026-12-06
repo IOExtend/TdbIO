@@ -169,6 +169,59 @@ public sealed class ModelStraightSectionTests
     }
 
     [Theory]
+    [InlineData("90*12", 0, 0, 0, 0d, 0, true)]
+    [InlineData("12X90", 10, 0, 0, 0d, 0, true)]
+    [InlineData("12X90", 10, 1, 0, 0d, 6, true)]
+    [InlineData("12X90", 10, 2, 0, 0d, -6, true)]
+    [InlineData("90*12", 0, 0, 0, 0.002, 0, false)]
+    [InlineData("90*12", 0, 0, -2, 0d, 0, false)]
+    [InlineData("90*12", 0, 0, 0, null, 0, false)]
+    public void ResolvesStraightPlMembersWithCenteredOrSideDepth(string parameters, int form, int depth,
+        float startOffset, double? frameHeight, double frameDepth, bool supported)
+    {
+        var part = Assert.Single(Open("PL", parameters, form, 0, depth, 0, 0, 0, startOffset, endOffset: 0,
+            frameHeight: frameHeight, frameDepth: frameDepth).ReadModel().Parts);
+
+        Assert.Equal(new ModelRectangularSection(90, 12), part.RectangularSection);
+        var geometry = part.ResolveRectangularMemberGeometry();
+        Assert.Equal(supported, geometry.HasValue);
+        if (geometry is { } member)
+        {
+            Assert.Equal(new ModelVector3D(0, 0, frameDepth), member.StartCenter);
+            Assert.Equal(new ModelVector3D(1000, 0, frameDepth), member.EndCenter);
+        }
+        else
+        {
+            Assert.Null(part.RectangularSectionPlacement);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0, 50, true)]
+    [InlineData(1, 100, 50, true)]
+    [InlineData(1, 100, 49.995, false)]
+    [InlineData(1, 0, 50, false)]
+    public void ResolvesPositiveISectionDepthWhenTheSavedOriginConfirmsThePlacement(
+        int plane, double frameHeight, double frameDepth, bool supported)
+    {
+        var part = Assert.Single(Open("", "SECTION", 0, plane, 1, 0, 0, 0, startOffset: 0, endOffset: 0,
+            frameHeight: frameHeight, frameDepth: frameDepth).ReadModel().Parts);
+        using var stream = new MemoryStream(Gzip(ProfileCatalogPayload([CatalogName(5, Ascii("SECTION"))],
+            [CatalogProperty(5, 2, 200), CatalogProperty(5, 3, 100), CatalogProperty(5, 4, 6), CatalogProperty(5, 5, 10),
+                CatalogProperty(5, 6, 10), CatalogProperty(5, 7, 3166)],
+            [CatalogDefinition("SECTION")])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+
+        var geometry = part.ResolveISectionMemberGeometry(catalog);
+        Assert.Equal(supported, geometry.HasValue);
+        if (geometry is { } member)
+        {
+            Assert.Equal(new ModelVector3D(0, frameHeight, 50), member.StartCenter);
+            Assert.Equal(new ModelVector3D(1000, frameHeight, 50), member.EndCenter);
+        }
+    }
+
+    [Theory]
     [InlineData("UPE", 0, 1, 0, 0, 0.0)]
     [InlineData("UPE", 1, 1, 0, 0, 0.5)]
     [InlineData("UPE", 2, 1, 0, 0, -0.5)]

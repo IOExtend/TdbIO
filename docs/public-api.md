@@ -1405,7 +1405,9 @@ the optional `angleSection` and `angleSectionPlacement` objects.
 
 `ModelPart.RectangularSection` exposes the dimensions of a straight or swept rectangular section in millimetres.
 For straight PL sections the larger dimension is along local Y and the smaller one is along local Z.
-In supported straight numeric profiles the first dimension is along local Y and the second along local Z.
+Straight PL parts accept both `*` and `X` separators. Centered PL placement with zero offsets
+requires the K10 origin to agree with the K13 start. In supported straight numeric profiles the first
+dimension is along local Y and the second along local Z.
 `ModelPart.RectangularSectionPlacement` gives the center offsets along Y and Z and the signed end
 offsets along X for supported positioning.
 Native JSON uses the optional `rectangularSection` and `rectangularSectionPlacement` objects.
@@ -1564,8 +1566,10 @@ and usable local axes. A confirmed round bolt axis through both flanges can prod
 across their root fillets when the bore clears the web. When round passages intersect and are
 normal to the same face pair, the adapter can subtract their combined outline.
 The placement gives the shift of the
-section center along local Y as a fraction of its height and along local Z as a fraction of its width. Native JSON includes these
-values in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
+section center along local Y as a fraction of its height and along local Z as a fraction of its width.
+With plane code 0 or 1 and depth code 1, the catalog section center shifts by half its width along positive
+local Z. The resolver checks the resulting start center against the stored K10 origin.
+Native JSON includes the factors in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
 sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported

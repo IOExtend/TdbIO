@@ -140,7 +140,8 @@ internal static class ParametricSectionReader
             return null;
 
         // PL uses the larger dimension as height. Numeric sections store dimensions in axis order.
-        var section = ReadRectangleDimensions(parameters.AsSpan(), allowX: numeric && part.Type == 2 && attributes.FormType == 0);
+        bool allowX = part.Type == 2 && (flatBar || attributes.FormType == 0);
+        var section = ReadRectangleDimensions(parameters.AsSpan(), allowX);
         return flatBar && section is { } dimensions
             ? new(Math.Max(dimensions.Height, dimensions.Width), Math.Min(dimensions.Height, dimensions.Width))
             : section;
@@ -210,8 +211,27 @@ internal static class ParametricSectionReader
             ? (0.5, offsets.Depth / 2.0) : null;
     }
 
+    internal static ModelISectionPlacement? ReadISectionPlacement(ObjectRow part, PositioningRow? positioning)
+    {
+        if (part is not { Type: 2, Subtype: 0 } ||
+            ReadSectionOffsets(positioning) is not { Start: 0, End: 0, Height: 0, Width: 0 } offsets)
+            return null;
+
+        return (offsets.Plane, offsets.Depth) switch
+        {
+            (0, 0) => new(0, 0),
+            (0, 1) => new(0, 0.5),
+            (1, 0) => new(0.5, 0),
+            (1, 1) => new(0.5, 0.5),
+            (1, 2) => new(0.5, -0.5),
+            (2, 0) => new(-0.5, 0),
+            _ => null,
+        };
+    }
+
     internal static ModelRectangularSectionPlacement? ReadRectanglePlacement(
-        ModelRectangularSection section, bool flatBar, bool cutter, PositioningRow? positioning)
+        ModelRectangularSection section, bool flatBar, bool cutter, PositioningRow? positioning,
+        ModelPartFrame? frame, ModelPoint? start)
     {
         if (ReadSectionOffsets(positioning) is not { Plane: 0 or 1 or 2, Depth: 0 or 1 or 2 } offsets)
             return null;
@@ -224,7 +244,15 @@ internal static class ParametricSectionReader
             if (!supported || offsets is not { Height: 0, Width: 0 })
                 return null;
         }
-        else if (flatBar ? offsets.Depth == 0 : offsets.Start != 0 || offsets.End != 0)
+        else if (flatBar && offsets.Depth == 0)
+        {
+            // A centered PL section stores the K10 origin at the K13 start point.
+            if (offsets is not { Plane: 0, Start: 0, End: 0, Height: 0, Width: 0 } ||
+                frame is not { Origin: var origin } || start is not { } point ||
+                !(double.Hypot(double.Hypot(origin.X - point.X, origin.Y - point.Y), origin.Z - point.Z) <= 0.001))
+                return null;
+        }
+        else if (!flatBar && (offsets.Start != 0 || offsets.End != 0))
             return null;
 
         return new(offsets.Start, offsets.End,
