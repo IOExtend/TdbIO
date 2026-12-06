@@ -165,6 +165,14 @@ earlier creation TimeId. This requires the stored time to be two less than the
 event's creation TimeId and a separate, earlier dependency event for a different
 object with the same marker.
 
+For an active code 98 reference-model event with zero dependency, the event's trailing
+TimeId must be one greater than its saved time. `TimeReference` must identify a table 3
+placement whose trailing TimeId is later than its creation TimeId. When that row points to
+a unique active table 47 record with both TimeIds exactly one less than the placement's
+trailing TimeId, `UpdatedReferenceModelAxesRow` exposes the axes written with the update.
+Use `AsCoordsysAxes()` to read the stored directions. Position-only updates that reuse
+earlier axes expose the placement through `TimeReference`.
+
 For a code 98 event, `PhaseDefinitionTimeReference` can identify a phase
 definition from an unkeyed section. This requires no keyed time reference,
 no stored dependency ID, and exactly one definition with the saved ID and
