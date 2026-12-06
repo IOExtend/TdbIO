@@ -49,16 +49,12 @@ public static partial class TdbSceneReader
         LegacyReferenceCircularExtrusion extrusion, double? wallThickness = null)
     {
         AddLegacyExtrusionPlacement(scene, element, extrusion.Origin, extrusion.AxisX, extrusion.Displacement);
-        var profile = new List<TrimBimProperty>(3);
-        if (extrusion.ProfileName is string name)
-            profile.Add(new("ProfileName", TrimBimPropertyKind.Text, name));
-        profile.Add(new("Radius", TrimBimPropertyKind.Length, extrusion.Radius));
+        var radius = new TrimBimProperty("Radius", TrimBimPropertyKind.Length, extrusion.Radius);
         if (wallThickness is double thickness)
-            profile.Add(new("WallThickness", TrimBimPropertyKind.Length, thickness));
-
-        string profileSetName = wallThickness.HasValue ? "IfcCircleHollowProfile" : "IfcCircleProfile";
-        if (TrimBimSceneReader.AddSavedPropertySet(scene, profileSetName, profile, LegacyGeometryPropertyUnits) is int profileId)
-            element.PropertySetIds.Add(profileId);
+            AddLegacyProfile(scene, element, "IfcCircleHollowProfile", extrusion.ProfileName,
+                [radius, new("WallThickness", TrimBimPropertyKind.Length, thickness)]);
+        else
+            AddLegacyProfile(scene, element, "IfcCircleProfile", extrusion.ProfileName, [radius]);
     }
 
     private static void AddLegacyRectangularExtrusions(SceneDocument scene, Dictionary<uint, int> objectIndices,
@@ -70,14 +66,57 @@ public static partial class TdbSceneReader
             var element = scene.Elements[index + 1];
             AddLegacyExtrusionPlacement(scene, element, extrusion.Origin, extrusion.AxisX, extrusion.Displacement);
 
-            var profile = new List<TrimBimProperty>(3);
-            if (extrusion.ProfileName is string name)
-                profile.Add(new("ProfileName", TrimBimPropertyKind.Text, name));
-            profile.Add(new("XDim", TrimBimPropertyKind.Length, extrusion.XDimension));
-            profile.Add(new("YDim", TrimBimPropertyKind.Length, extrusion.YDimension));
-            if (TrimBimSceneReader.AddSavedPropertySet(scene, "IfcRectangleProfile", profile, LegacyGeometryPropertyUnits) is int profileId)
-                element.PropertySetIds.Add(profileId);
+            AddLegacyProfile(scene, element, "IfcRectangleProfile", extrusion.ProfileName,
+                [new("XDim", TrimBimPropertyKind.Length, extrusion.XDimension), new("YDim", TrimBimPropertyKind.Length, extrusion.YDimension)]);
         }
+    }
+
+    private static void AddLegacyISectionExtrusions(SceneDocument scene, Dictionary<uint, int> objectIndices,
+        IReadOnlyDictionary<uint, LegacyReferenceISectionExtrusion> extrusions)
+    {
+        foreach (var (objectId, extrusion) in extrusions)
+        {
+            if (!objectIndices.TryGetValue(objectId, out int index)) continue;
+            var element = scene.Elements[index + 1];
+            AddLegacyExtrusionPlacement(scene, element, extrusion.Origin, extrusion.AxisX, extrusion.Displacement);
+            var section = extrusion.Section;
+            AddLegacyProfile(scene, element, "IfcIShapeProfile", extrusion.ProfileName,
+            [
+                new("OverallWidth", TrimBimPropertyKind.Length, section.Width),
+                new("OverallDepth", TrimBimPropertyKind.Length, section.Height),
+                new("WebThickness", TrimBimPropertyKind.Length, section.WebThickness),
+                new("FlangeThickness", TrimBimPropertyKind.Length, section.FlangeThickness),
+                new("FilletRadius", TrimBimPropertyKind.Length, section.RootRadius),
+            ]);
+        }
+    }
+
+    private static void AddLegacyAngleExtrusions(SceneDocument scene, Dictionary<uint, int> objectIndices,
+        IReadOnlyDictionary<uint, LegacyReferenceAngleExtrusion> extrusions)
+    {
+        foreach (var (objectId, extrusion) in extrusions)
+        {
+            if (!objectIndices.TryGetValue(objectId, out int index)) continue;
+            var element = scene.Elements[index + 1];
+            AddLegacyExtrusionPlacement(scene, element, extrusion.Origin, extrusion.AxisX, extrusion.Displacement);
+            var section = extrusion.Section;
+            AddLegacyProfile(scene, element, "IfcLShapeProfile", extrusion.ProfileName,
+            [
+                new("Depth", TrimBimPropertyKind.Length, section.Height),
+                new("Width", TrimBimPropertyKind.Length, section.Width),
+                new("Thickness", TrimBimPropertyKind.Length, section.Thickness),
+                new("FilletRadius", TrimBimPropertyKind.Length, extrusion.RootRadius),
+            ]);
+        }
+    }
+
+    private static void AddLegacyProfile(SceneDocument scene, SceneElement element, string setName, string? profileName,
+        IReadOnlyList<TrimBimProperty> dimensions)
+    {
+        IReadOnlyList<TrimBimProperty> properties = profileName == null ? dimensions
+            : [new TrimBimProperty("ProfileName", TrimBimPropertyKind.Text, profileName), .. dimensions];
+        if (TrimBimSceneReader.AddSavedPropertySet(scene, setName, properties, LegacyGeometryPropertyUnits) is int profileId)
+            element.PropertySetIds.Add(profileId);
     }
 
     private static void AddLegacyExtrusionPlacement(SceneDocument scene, SceneElement element, ModelVector3D origin,

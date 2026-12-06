@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read I-section and angle extrusion placements, section dimensions and root radii from older reference caches.
 - Read saved rectangular extrusion placements and nominal profile sizes from older reference caches.
 - Read saved solid circular extrusion placements and profile sizes from older reference caches, keeping the saved mesh for cut ends.
 - Read saved circular hollow extrusion placements and profile dimensions from older reference caches and show them in scene properties.

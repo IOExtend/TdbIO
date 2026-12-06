@@ -544,6 +544,8 @@ internal static class Cli
                 Add("circularHollowExtrusions", attributes.CircularHollowExtrusions.Count);
                 Add("circularExtrusions", attributes.CircularExtrusions.Count);
                 Add("rectangularExtrusions", attributes.RectangularExtrusions.Count);
+                Add("iSectionExtrusions", attributes.ISectionExtrusions.Count);
+                Add("angleExtrusions", attributes.AngleExtrusions.Count);
                 break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);
