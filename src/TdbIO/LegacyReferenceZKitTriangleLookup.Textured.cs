@@ -27,17 +27,18 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
 
             // Baked triangles follow the source contour order. Close each directed boundary before advancing.
             var matches = new Dictionary<int, int>();
+            int faceStart = resolved.Count;
             while (boundary.Count > 0)
             {
-                if (index == triangles.Count) return null;
+                if (index == triangles.Count) break;
                 int a = Match(triangles[index]), b = Match(triangles[index + 1]), c = Match(triangles[index + 2]);
                 if (a < 0 || b < 0 || c < 0 ||
                     !(TriangleNormal(source[a], source[b], source[c]).Dot(normal) > 0))
-                    return null;
+                    break;
 
-                AddEdge(a, b);
-                AddEdge(b, c);
-                AddEdge(c, a);
+                AccumulateBoundaryEdge(boundary, a, b);
+                AccumulateBoundaryEdge(boundary, b, c);
+                AccumulateBoundaryEdge(boundary, c, a);
                 resolved.Add(a);
                 resolved.Add(b);
                 resolved.Add(c);
@@ -45,24 +46,18 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 SkipCollapsedTriangles();
             }
 
+            if (boundary.Count > 0 && !RestoreStraightBoundaryVertex(source, normal, boundary, resolved, faceStart))
+                return null;
+
             void AppendRing(IReadOnlyList<int> ring, bool reverse)
             {
                 for (int i = 0; i < ring.Count; i++)
                 {
                     int a = ring[i], b = ring[(i + 1) % ring.Count];
                     faceVertices.Add(a);
-                    if (reverse) AddEdge(a, b);
-                    else AddEdge(b, a);
+                    if (reverse) AccumulateBoundaryEdge(boundary, a, b);
+                    else AccumulateBoundaryEdge(boundary, b, a);
                 }
-            }
-
-            void AddEdge(int a, int b)
-            {
-                if (a == b) return;
-                var edge = a < b ? (a, b) : (b, a);
-                int count = boundary.GetValueOrDefault(edge) + (a < b ? 1 : -1);
-                if (count == 0) boundary.Remove(edge);
-                else boundary[edge] = count;
             }
 
             int Match(int vertex)
@@ -93,6 +88,70 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 saved.Vertices[triangles[index + 1]], saved.Vertices[triangles[index + 2]]) == default)
                 index += 3;
         }
+    }
+
+    private static bool RestoreStraightBoundaryVertex(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
+        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart)
+    {
+        if (remaining.Count != 3 || remaining.Values.Any(count => Math.Abs(count) != 1)) return false;
+        var sides = remaining.Select(pair => pair.Value > 0 ? pair.Key : (pair.Key.Second, pair.Key.First)).ToArray();
+        var actual = new Dictionary<(int First, int Second), int>();
+        for (int i = faceStart; i < triangles.Count; i += 3)
+        {
+            AccumulateBoundaryEdge(actual, triangles[i], triangles[i + 1]);
+            AccumulateBoundaryEdge(actual, triangles[i + 1], triangles[i + 2]);
+            AccumulateBoundaryEdge(actual, triangles[i + 2], triangles[i]);
+        }
+
+        foreach (var (a, b) in sides)
+        {
+            var next = Array.Find(sides, edge => edge.Item1 == b);
+            int p = next.Item2;
+            if (next == default || p == a || p == b || !sides.Contains((p, a)) ||
+                actual.GetValueOrDefault((Math.Min(a, b), Math.Max(a, b))) != (a < b ? 1 : -1) ||
+                actual.ContainsKey((Math.Min(a, p), Math.Max(a, p))) ||
+                actual.ContainsKey((Math.Min(p, b), Math.Max(p, b))) ||
+                !IsStrictlyBetween(vertices[a], vertices[p], vertices[b]))
+                continue;
+
+            for (int i = faceStart; i < triangles.Count; i += 3)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    if (triangles[i + j] != a || triangles[i + (j + 1) % 3] != b) continue;
+                    int opposite = triangles[i + (j + 2) % 3];
+                    if (!(TriangleNormal(vertices[a], vertices[p], vertices[opposite]).Dot(normal) > 0) ||
+                        !(TriangleNormal(vertices[p], vertices[b], vertices[opposite]).Dot(normal) > 0))
+                        return false;
+
+                    // Preserve the definition UV at the straight-edge vertex omitted by the baked triangles.
+                    triangles[i] = a;
+                    triangles[i + 1] = p;
+                    triangles[i + 2] = opposite;
+                    triangles.InsertRange(i + 3, [p, b, opposite]);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsStrictlyBetween(ModelVector3D start, ModelVector3D point, ModelVector3D end)
+    {
+        var axis = new ModelVector3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z);
+        var fromStart = new ModelVector3D(point.X - start.X, point.Y - start.Y, point.Z - start.Z);
+        var fromEnd = new ModelVector3D(point.X - end.X, point.Y - end.Y, point.Z - end.Z);
+        return axis.Cross(fromStart) == default && axis.Dot(fromStart) > 0 && axis.Dot(fromEnd) < 0;
+    }
+
+    private static void AccumulateBoundaryEdge(Dictionary<(int First, int Second), int> boundary, int a, int b)
+    {
+        if (a == b) return;
+        var edge = a < b ? (a, b) : (b, a);
+        int count = boundary.GetValueOrDefault(edge) + (a < b ? 1 : -1);
+        if (count == 0) boundary.Remove(edge);
+        else boundary[edge] = count;
     }
 
     private static ModelVector3D RingNormal(IReadOnlyList<ModelVector3D> vertices, IReadOnlyList<int> ring)

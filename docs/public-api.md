@@ -905,7 +905,9 @@ the complete source contour edge set. When ZKit stores fewer positions than
 a textured definition, the lookup follows the definition's face order and
 uses the corner indices of each face to preserve UV seams. Each triangle must
 have the face winding and together the triangles must reproduce the directed
-boundary, including hole edges. When contour triangulation omits faces
+boundary, including hole edges. If one original vertex on a straight boundary
+edge was omitted, the lookup can split the saved triangle and restore the
+original UV at that vertex. When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.
 `UnsupportedDrawableCount` counts

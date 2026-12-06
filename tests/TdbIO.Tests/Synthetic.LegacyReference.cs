@@ -77,16 +77,20 @@ internal static partial class Synthetic
             U16Values(indices), U16Values(definitionEdges ?? []), new byte[12]));
     }
 
-    internal static byte[] LegacyReferenceTexturedSeamRecord(uint id)
+    internal static byte[] LegacyReferenceTexturedSeamRecord(uint id, double? boundaryVertexY = null)
     {
-        byte[] body = Concat(Le32(6), Le32(0),
-            LegacyDoubles(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0),
-            Le32(2), Le32(0),
-            Le32(3), Le32(0), Le32(0), Le32(1), Le32(2),
-            Le32(3), Le32(0), Le32(3), Le32(5), Le32(4),
-            Le32(0), Le32(0));
-        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
-            Floats(0, 0, .5f, 0, 0, .5f, 1, 0, .5f, .5f, 1, .5f)));
+        byte[] vertices = LegacyDoubles(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0);
+        byte[] first = Concat(Le32(3), Le32(0), Le32(0), Le32(1), Le32(2));
+        byte[] uvs = Floats(0, 0, .5f, 0, 0, .5f, 1, 0, .5f, .5f, 1, .5f);
+        if (boundaryVertexY is double y)
+        {
+            vertices = Concat(vertices, LegacyDoubles(.5, y, 0));
+            first = Concat(Le32(4), Le32(0), Le32(0), Le32(6), Le32(1), Le32(2));
+            uvs = Concat(uvs, Floats(.1f, .1f));
+        }
+        byte[] body = Concat(Le32(vertices.Length / 24), Le32(0), vertices, Le32(2), Le32(0), first,
+            Le32(3), Le32(0), Le32(3), Le32(5), Le32(4), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body, uvs));
     }
 
     internal static byte[] LegacyReferenceZKitTexturedSeamRecord(uint id, ushort[] indices) =>

@@ -186,6 +186,38 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData(0, true)]
+    [InlineData(0.000001, false)]
+    public void RestoresAnOmittedStraightUvVertexOnlyOnItsSourceEdge(double boundaryVertexY, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedSeamRecord(18, boundaryVertexY));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitTexturedSeamRecord(1, [0, 1, 2, 1, 3, 2]));
+        var definition = Assert.Single(definitions.Meshes);
+        var topology = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(definition);
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(topology);
+            Assert.Equal(new[] { 0, 6, 2, 6, 1, 2, 3, 5, 4 }, triangles.Item1);
+            Assert.Equal(1, triangles.Item2);
+            Assert.Equal(new TrimBimTextureCoordinate(.1f, .1f), definition.TextureCoordinates![6]);
+        }
+        else
+        {
+            Assert.Null(topology);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData("matching", true)]
     [InlineData("missing face", false)]
     [InlineData("face order reversed", false)]
