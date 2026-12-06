@@ -553,7 +553,13 @@ to north and base coordinates.
 `TeklaModel.ProjectInfo`, `PhaseDefinitions` and `BasePoints` expose the
 same saved metadata on the decoded model. The `ToJson` and `WriteJson`
 overloads with `includeProjectMetadata: true` include available
-`projectInfo`, `phaseDefinitions`, `basePoints` and `referenceModels` in native model JSON.
+`projectInfo`, `phaseDefinitions`, `basePoints`, `referenceModels` and
+`planning` in native model JSON. The `planning` section contains `tasks`,
+`dependencies` and `workTypes` in their native file order. Task `memberIds`
+preserve the saved relation order and can refer to objects or child tasks.
+Dependency endpoint IDs are preserved even when they do not resolve in
+the file. A dependency's `type` and a task's `dependencyBehavior` use their
+saved numeric codes. Optional values are omitted when unavailable.
 
 `Db1Document.ReadTasks()` and `TeklaModel.Tasks` read the active planning tasks
 from the 332-byte layout of table 87. They expose names, planned and actual dates,

@@ -49,7 +49,7 @@ internal static class Cli
           --json        Write one JSON object instead of text (info, tables, text, history).
           --pool-save-stamps  List save times from the model's string pool instead of text sections (text only).
           --indent      Format the JSON output with indentation (export only).
-          --project-metadata  Include saved project information, phases, base points and reference models in native model JSON.
+          --project-metadata  Include saved project information, phases, base points, reference models and planning data in native model JSON.
           --scene-json  Export as IOScene neutral scene JSON instead of Tekla object model JSON.
           --ifc         Force export format to IFC STEP physical file.
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.

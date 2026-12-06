@@ -122,7 +122,7 @@ Export decoded Tekla model objects to JSON, Industry Foundation Classes (IFC) or
 # Export to Tekla object model JSON
 tdbio export model.db1 model.json
 
-# Include saved project information, phases, base points and reference models
+# Include saved project information, phases, base points, reference models and planning data
 tdbio export model.db1 model.json --project-metadata
 
 # Export to neutral IOScene JSON

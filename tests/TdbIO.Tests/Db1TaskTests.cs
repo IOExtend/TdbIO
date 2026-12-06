@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
 
@@ -47,6 +48,67 @@ public sealed class Db1TaskTests
         Assert.Equal(tasks[0].MemberIds, model.Tasks[0].MemberIds);
         Assert.Equal(tasks[0].ScenarioId, model.Tasks[0].ScenarioId);
         Assert.Same(model.Tasks, model.Tasks);
+    }
+
+    [Fact]
+    public void ExportsPlanningMetadataWithSavedIdentityDatesAndRelationships()
+    {
+        var guid = new Guid("12345678-9abc-def0-1234-56789abcdef0");
+        var task = Task(10, "Parent", plannedStart: 120, plannedEnd: 360, actualStart: 180);
+        Put(task, 264, 25);
+        var dependency = RowWithId(40, 36);
+        Put(dependency, 4, 81);
+        Put(dependency, 8, 10);
+        Put(dependency, 12, 99);
+        Put(dependency, 16, 12);
+        Put(dependency, 20, -3);
+        var workType = RowWithId(50, 276);
+        Put(workType, 4, 83);
+        Ascii("Example work").CopyTo(workType, 8);
+        var doc = Open(
+            Db1Section(1, 72, [1], (4, [.. Le32(10), .. new byte[8], .. guid.ToByteArray(bigEndian: true),
+                .. Le32(80), .. new byte[40]], 1, 8)),
+            Db1Section(16, 60, [1], (4, Link(1, 80, 10, 22), 1, 8), (4, Link(2, 80, 10, 11), 1, 8)),
+            Db1Section(38, 24, [1], (4, Assignment(3, 61, 10), 1, 8), (4, Assignment(4, 62, 10), 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(5, 63, 10), 1, 8), (4, Assignment(6, 64, 10), 1, 8)),
+            Db1Section(48, 44, [1], (4, TaskNumberValue(61, "TaskRowIndex", 0, type: 0), 1, 8),
+                (4, TaskNumberValue(62, "ACT_P_WORK", 1.5), 1, 8)),
+            Db1Section(49, 120, [1], (4, TaskTextValue(63, "EXTERNAL_IDS", "MSP:008;PP:cut"), 1, 8),
+                (4, TaskTextValue(64, "TASK_IS_LOCKED", "False"), 1, 8)),
+            Db1Section(87, 332, [1], (4, Task(11, "Child"), 1, 8), (4, task, 1, 8)),
+            Db1Section(88, 36, [1], (4, dependency, 1, 8)),
+            Db1Section(90, 276, [1], (4, workType, 1, 8)));
+        var model = doc.ReadModel();
+
+        using var ordinary = JsonDocument.Parse(model.ToJson());
+        Assert.False(ordinary.RootElement.TryGetProperty("planning", out _));
+        using var metadata = JsonDocument.Parse(model.ToJson(indented: false, includeProjectMetadata: true));
+        var planning = metadata.RootElement.GetProperty("planning");
+        var exported = planning.GetProperty("tasks").EnumerateArray().ToArray();
+        Assert.Equal([11, 10], exported.Select(item => item.GetProperty("id").GetInt32()));
+        Assert.False(exported[0].TryGetProperty("objectGuid", out _));
+        Assert.False(exported[0].TryGetProperty("plannedStart", out _));
+        var parent = exported[1];
+        Assert.Equal(guid, parent.GetProperty("objectGuid").GetGuid());
+        Assert.Equal([22, 11], parent.GetProperty("memberIds").EnumerateArray().Select(id => id.GetInt32()));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(120), parent.GetProperty("plannedStart").GetDateTimeOffset());
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(180), parent.GetProperty("actualStart").GetDateTimeOffset());
+        Assert.Equal(25, parent.GetProperty("completionPercentage").GetInt32());
+        Assert.Equal(0, parent.GetProperty("scheduleRowIndex").GetInt32());
+        Assert.False(parent.GetProperty("isScheduleLocked").GetBoolean());
+        Assert.Equal(1.5, parent.GetProperty("actualPartsWorkHours").GetDouble());
+        Assert.Equal("MSP:008;PP:cut", parent.GetProperty("externalIdText").GetString());
+        var external = Assert.Single(parent.GetProperty("externalIds").EnumerateArray());
+        Assert.Equal("MSP", external.GetProperty("systemCode").GetString());
+        Assert.Equal("008", external.GetProperty("id").GetString());
+        Assert.False(parent.TryGetProperty("row", out _));
+        var link = Assert.Single(planning.GetProperty("dependencies").EnumerateArray());
+        Assert.Equal(10, link.GetProperty("primaryTaskId").GetInt32());
+        Assert.Equal(99, link.GetProperty("secondaryTaskId").GetInt32());
+        Assert.Equal(12, link.GetProperty("type").GetInt32());
+        Assert.Equal(-3, link.GetProperty("lagHours").GetInt32());
+        Assert.Equal("Example work", Assert.Single(planning.GetProperty("workTypes").EnumerateArray())
+            .GetProperty("name").GetString());
     }
 
     [Fact]

@@ -47,6 +47,7 @@ internal static partial class ModelJsonWriter
         }
 
         WriteReferenceModels(writer, model);
+        WritePlanning(writer, model);
 
         if (model.BasePoints.Count == 0) return;
         writer.WriteStartArray("basePoints");
