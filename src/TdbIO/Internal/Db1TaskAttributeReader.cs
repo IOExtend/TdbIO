@@ -1,0 +1,92 @@
+namespace TdbIO.Internal;
+
+internal sealed class Db1TaskAttributeReader
+{
+    internal enum Field
+    {
+        WorkTypeCode,
+        WorkTypeName,
+        WorkQuantity,
+        PlannedProductionRate,
+        PlannedWorkDuration,
+    }
+
+    private readonly Dictionary<(int, Field), string?> _text = new();
+    private readonly Dictionary<(int, Field), double?> _numbers = new();
+
+    internal string? ReadText(int taskId, Field field) => _text.GetValueOrDefault((taskId, field));
+    internal double? ReadNumber(int taskId, Field field) => _numbers.GetValueOrDefault((taskId, field));
+
+    internal static Db1TaskAttributeReader Read(ReadOnlySpan<byte> payload, IReadOnlyList<TableSection> sections,
+        ILookup<int, TableRow> tasks)
+    {
+        var reader = new Db1TaskAttributeReader();
+        foreach (var (rows, taskIds) in ReadAssignments(sections, tasks,
+                     StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize, StrAttrAttrRow.TableKey, StrAttrAttrRow.ExpectedRowSize))
+        {
+            bool ambiguous = rows.Skip(1).Any();
+            foreach (var row in rows)
+            {
+                var body = row.Body.Span;
+                if (Bytes.I32(body, 4) != 2) continue;
+                var name = body.Slice(8, 21);
+                Field? field = name.StartsWith("TASK_WORKTYPE\0"u8) ? Field.WorkTypeCode
+                    : name.StartsWith("TASKTYPE_UDANAME\0"u8) ? Field.WorkTypeName : null;
+                if (field is not { } textField || (ambiguous && textField == Field.WorkTypeCode)) continue;
+
+                string? value = ambiguous ? null
+                    : Bytes.Text(payload, row.Offset + 1 + 29, 81, row.TextEncoding, row.Text?.CodePage);
+                if (ambiguous || !string.IsNullOrEmpty(value))
+                    Record(reader._text, taskIds, textField, value);
+            }
+        }
+
+        foreach (var (rows, taskIds) in ReadAssignments(sections, tasks,
+                     NumAttrRow.TableKey, NumAttrRow.ExpectedRowSize, NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize))
+        {
+            bool ambiguous = rows.Skip(1).Any();
+            foreach (var row in rows)
+            {
+                var body = row.Body.Span;
+                if (Bytes.I32(body, 4) != 1) continue;
+                var name = body.Slice(16, 21);
+                Field? field = name.StartsWith("QUANTITY\0"u8) ? Field.WorkQuantity
+                    : name.StartsWith("CONSUMPTION_RATE\0"u8) ? Field.PlannedProductionRate
+                    : name.StartsWith("PLAN_WORK\0"u8) ? Field.PlannedWorkDuration : null;
+                if (field is not { } numberField) continue;
+
+                double value = Bytes.F64(body, 8);
+                Record(reader._numbers, taskIds, numberField, !ambiguous && double.IsFinite(value) ? value : null);
+            }
+        }
+        return reader;
+    }
+
+    private static IEnumerable<(IGrouping<int, TableRow> Rows, IEnumerable<int> TaskIds)> ReadAssignments(IReadOnlyList<TableSection> sections,
+        ILookup<int, TableRow> tasks, int linkKey, int linkSize, int valueKey, int valueSize)
+    {
+        var links = sections.Where(section => section.Key == linkKey && section.RowSize == linkSize)
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 0) > 0)
+            .Select(row => (TaskId: Bytes.I32(row.Body.Span, 8), ValueId: Bytes.I32(row.Body.Span, 4)))
+            .Where(link => link.ValueId > 0 && Db1TaskReader.FindTask(tasks, link.TaskId) is not null)
+            .ToLookup(link => link.ValueId, link => link.TaskId);
+        if (links.Count == 0) yield break;
+        var values = sections.Where(section => section.Key == valueKey && section.RowSize == valueSize)
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive && links.Contains(Bytes.I32(row.Body.Span, 0)))
+            .ToLookup(row => Bytes.I32(row.Body.Span, 0));
+        foreach (var group in values)
+            yield return (group, links[group.Key]);
+    }
+
+    private static void Record<T>(Dictionary<(int, Field), T> values, IEnumerable<int> taskIds, Field field, T value)
+    {
+        foreach (int taskId in taskIds)
+        {
+            var key = (taskId, field);
+            if (!values.TryAdd(key, value) && !EqualityComparer<T>.Default.Equals(values[key], value))
+                values[key] = default!;
+        }
+    }
+}
