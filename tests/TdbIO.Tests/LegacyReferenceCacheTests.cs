@@ -125,18 +125,18 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
-    public void ReadsCircularHollowExtrusionAndSkipsTheUnknownProfile()
+    public void ReadsNamedAndUnnamedCircularHollowExtrusions()
     {
-        byte[] unknown = LegacyReferenceCircularHollowExtrusionRecord(5, 18, radius: 60, thickness: 100, profile: 9);
         using var file = new MemoryStream(Gzip(Concat(
             LegacyReferenceCircularHollowExtrusionRecord(2, 25),
-            LegacyReferenceRecord(5, Concat(unknown[8..], new byte[18])),
+            LegacyReferenceCircularHollowExtrusionRecord(5, 18, radius: 60, thickness: 5, profileName: "Труба 🟦"),
             LegacyReferenceNameRecord(7, 18, "Other profile"))));
         var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
-        var entry = Assert.Single(document.CircularHollowExtrusions);
-        Assert.Equal(25U, entry.Key);
+        Assert.Equal(2, document.CircularHollowExtrusions.Count);
         Assert.Equal(new LegacyReferenceCircularHollowExtrusion(new(1250, -500, 3000), new(0, 1, 0), new(6000, 0, -8000), 125, 2),
-            entry.Value);
+            document.CircularHollowExtrusions[25]);
+        Assert.Equal(new LegacyReferenceCircularHollowExtrusion(new(1250, -500, 3000), new(0, 1, 0), new(6000, 0, -8000), 60, 5,
+            "Труба 🟦"), document.CircularHollowExtrusions[18]);
         Assert.Equal("Other profile", document.Labels[18].Name);
     }
 

@@ -403,7 +403,7 @@ public sealed class TdbSceneReferenceTests : IDisposable
         const string guid = "0000000000000000000025";
         string path = CreateInput(writeCurrent: false);
         string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, guid));
-        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceCircularHollowExtrusionRecord(1, 25),
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceCircularHollowExtrusionRecord(1, 25, profileName: "Duct 250"),
             Synthetic.LegacyReferenceCircularHollowExtrusionRecord(2, 99));
 
         var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = generateGeometry });
@@ -424,7 +424,8 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(SceneValue.FromNumber(6, SceneUnits.Metre, "6 m"), placementValues["ExtrusionX"]);
         Assert.Equal(SceneValue.FromNumber(-8, SceneUnits.Metre, "-8 m"), placementValues["ExtrusionZ"]);
         var profileValues = profile.Properties.ToDictionary(property => property.Name, property => property.Value);
-        Assert.Equal(2, profileValues.Count);
+        Assert.Equal(3, profileValues.Count);
+        Assert.Equal(SceneValue.FromText("Duct 250"), profileValues["ProfileName"]);
         Assert.Equal(SceneValue.FromNumber(0.125, SceneUnits.Metre, "0.125 m"), profileValues["Radius"]);
         Assert.Equal(SceneValue.FromNumber(0.002, SceneUnits.Metre, "0.002 m"), profileValues["WallThickness"]);
         Assert.DoesNotContain(scene.Elements, element => element.SourceId == "99");

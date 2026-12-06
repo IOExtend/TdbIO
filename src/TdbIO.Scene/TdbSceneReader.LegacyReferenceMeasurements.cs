@@ -55,11 +55,11 @@ public static partial class TdbSceneReader
                 new("ExtrusionY", TrimBimPropertyKind.Length, displacement.Y),
                 new("ExtrusionZ", TrimBimPropertyKind.Length, displacement.Z),
             ];
-            TrimBimProperty[] profile =
-            [
-                new("Radius", TrimBimPropertyKind.Length, extrusion.Radius),
-                new("WallThickness", TrimBimPropertyKind.Length, extrusion.WallThickness),
-            ];
+            var profile = new List<TrimBimProperty>(3);
+            if (extrusion.ProfileName is string name)
+                profile.Add(new("ProfileName", TrimBimPropertyKind.Text, name));
+            profile.Add(new("Radius", TrimBimPropertyKind.Length, extrusion.Radius));
+            profile.Add(new("WallThickness", TrimBimPropertyKind.Length, extrusion.WallThickness));
             if (TrimBimSceneReader.AddSavedPropertySet(scene, "Extrusion", placement, LegacyGeometryPropertyUnits) is int placementId)
                 element.PropertySetIds.Add(placementId);
             if (TrimBimSceneReader.AddSavedPropertySet(scene, "IfcCircleHollowProfile", profile, LegacyGeometryPropertyUnits) is int profileId)

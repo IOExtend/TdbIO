@@ -72,9 +72,9 @@ internal static partial class Synthetic
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(39), LegacyDoubles(volume, area, x, y, z), [isSolid]));
 
     internal static byte[] LegacyReferenceCircularHollowExtrusionRecord(uint id, uint objectId, double radius = 125,
-        double thickness = 2, uint profile = 0)
+        double thickness = 2, string profileName = "")
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(4), LegacyDoubles(1250, -500, 3000, 0, 1, 0, 6000, 0, -8000),
-            Le32(profile), LegacyDoubles(radius, thickness)));
+            LegacyAttributeText(profileName), LegacyDoubles(radius, thickness)));
 
     internal static byte[] LegacyReferenceProjectRecord(uint id, string ifcGlobalId)
         => LegacyTypedReferenceObjectRecord(id, ifcGlobalId, 91);

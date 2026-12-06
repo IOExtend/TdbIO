@@ -169,8 +169,9 @@ public readonly record struct LegacyReferenceGeometryValues(double Volume, doubl
 /// <param name="Displacement">The vector from the start to the end of the extrusion, in millimetres.</param>
 /// <param name="Radius">The outer profile radius in millimetres.</param>
 /// <param name="WallThickness">The profile wall thickness in millimetres.</param>
+/// <param name="ProfileName">The saved profile name, when present.</param>
 public readonly record struct LegacyReferenceCircularHollowExtrusion(ModelVector3D Origin, ModelVector3D AxisX,
-    ModelVector3D Displacement, double Radius, double WallThickness);
+    ModelVector3D Displacement, double Radius, double WallThickness, string? ProfileName = null);
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>
