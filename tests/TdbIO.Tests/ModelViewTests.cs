@@ -78,6 +78,31 @@ public class ModelViewTests
         Assert.Equal(default(ModelViewVisibility), views[1].Visibility);
     }
 
+    [Fact]
+    public void AppliesTypeSwitchesUsingTheResolvedComponentOwner()
+    {
+        var document = Db1Document.Create(Db1Payload([]));
+        var connection = new ModelConnection(new ObjectRow(Id: 1, ParentId: 1, AssemblyId: 0,
+            Guid: Guid.Empty, Type: 3, Subtype: 0, ExternalType: Guid.Empty, Mask1: 0, Mask2: 0, ObjFlag: 0,
+            OwnerId: 0, PrivilegeId: 0), 1, 101, null, null);
+        var group = new ModelObject(2, Guid.Empty, 4, 0, 1, 1, null);
+        var owned = new ModelObject(3, Guid.Empty, 11, 0, 1, 2, null);
+        var ordinary = new ModelObject(4, Guid.Empty, 11, 0, 1, null, null);
+        var model = new TeklaModel(document, Guid.Empty, [], [], [], [], [connection, group, owned, ordinary]);
+        const ModelViewObjectTypes bolts = ModelViewObjectTypes.Bolts;
+        const ModelViewObjectTypes holes = ModelViewObjectTypes.BoltHoles;
+        const ModelViewObjectTypes grids = ModelViewObjectTypes.Grids;
+        var visibility = new ModelViewVisibility(bolts | grids, holes);
+
+        Assert.True(visibility.IsVisible(bolts | holes | grids, model, ordinary.Id));
+        Assert.True(visibility.IsVisible(holes | grids, model, owned.Id));
+        Assert.False(visibility.IsVisible(bolts | holes, model, owned.Id));
+        Assert.False(visibility.IsVisible(ModelViewObjectTypes.Parts, model, ordinary.Id));
+        Assert.True(visibility.IsVisible(ModelViewObjectTypes.None, model, owned.Id));
+        Assert.False(new ModelViewVisibility(default, grids).IsVisible(grids, model, owned.Id));
+        Assert.Throws<ArgumentNullException>(() => visibility.IsVisible(bolts, null!, owned.Id));
+    }
+
     [Theory]
     [InlineData(112)]
     [InlineData(320)]

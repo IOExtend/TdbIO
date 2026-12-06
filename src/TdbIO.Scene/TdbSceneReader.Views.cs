@@ -59,7 +59,7 @@ public static partial class TdbSceneReader
                 if (!hiddenByType.TryGetValue(flags, out var elementIds))
                 {
                     elementIds = (flags.ModelObjects & flags.InsideComponents) == supported ? [] : Array.AsReadOnly(viewObjects
-                        .Where(entry => (GetVisibilityType(entry.Value) & ~VisibleTypes(entry.Value, model, flags)) != 0)
+                        .Where(entry => !flags.IsVisible(GetVisibilityType(entry.Value), model, entry.Value.Id))
                         .Select(entry => entry.Key).ToArray());
                     hiddenByType.Add(flags, elementIds);
                 }
@@ -93,13 +93,6 @@ public static partial class TdbSceneReader
         }
         return (new ReadOnlyDictionary<string, BoundingBox3d>(workAreas),
             new ReadOnlyDictionary<string, IReadOnlyList<long>>(hiddenElements));
-    }
-
-    private static ModelViewObjectTypes VisibleTypes(ModelObject item, TeklaModel model, ModelViewVisibility visibility)
-    {
-        return model.FindOwningComponent(item.Id) is not null
-            ? visibility.InsideComponents
-            : visibility.ModelObjects | visibility.InsideComponents;
     }
 
     private static ModelViewObjectTypes GetVisibilityType(ModelObject item) => item switch
