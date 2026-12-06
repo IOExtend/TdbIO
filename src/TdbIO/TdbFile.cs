@@ -123,6 +123,7 @@ public static class TdbFile
             TdbFileKind.Report => ReportDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ObjectGroup => ObjectGroupDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ObjectRepresentation => ObjectRepresentationDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.RectangularGridPreset => RectangularGridPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(ReadText(stream, head, cap)),
             TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(ReadText(stream, head, cap)),
             _ => throw NotRecognised(),

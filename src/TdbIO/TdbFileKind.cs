@@ -63,4 +63,7 @@ public enum TdbFileKind
 
     /// <summary>An uncompressed Tekla object representation definition with a <c>REPRESENTATIONS</c> header.</summary>
     ObjectRepresentation,
+
+    /// <summary>A saved rectangular grid property file (<c>.grd</c>).</summary>
+    RectangularGridPreset,
 }

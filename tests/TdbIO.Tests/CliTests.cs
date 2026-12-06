@@ -179,6 +179,30 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ReportsSavedGridPresetValuesAsJson()
+    {
+        string input = File("grid.grd", Ascii("""
+            dia_grid_dialog.xcoord "100 2*450"
+            dia_grid_dialog.ycoord "0 250"
+            dia_grid_dialog.zcoord "0 600"
+            dia_grid_dialog.xtext "A B C"
+            dia_grid_dialog.Magnetic 1
+            dia_grid_dialog.MagneticEnabled 1
+            """));
+
+        var result = Run("info", input, "--json");
+
+        Assert.Equal(Cli.ExitOk, result.Exit);
+        Assert.Empty(result.Err);
+        using var json = JsonDocument.Parse(result.Out);
+        Assert.Equal("RectangularGridPreset", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal("100 2*450", json.RootElement.GetProperty("coordinateX").GetString());
+        Assert.Equal("A B C", json.RootElement.GetProperty("labelX").GetString());
+        Assert.True(json.RootElement.GetProperty("magnetic").GetBoolean());
+        Assert.True(json.RootElement.GetProperty("magneticEnabled").GetBoolean());
+    }
+
+    [Fact]
     public void HistoryJsonIncludesLinksAndKeepsPrivateColumnsOut()
     {
         string file = File("history.db", HistoryChangeTests.Database());

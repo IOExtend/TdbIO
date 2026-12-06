@@ -391,6 +391,12 @@ The saved origin and spans already include the plane extensions.
 `GetPlanAxis()` gives the horizontal segment at the unextended base elevation, including the
 left and right extensions.
 
+Open a rectangular grid preset (`.grd`) with `TdbFile.Open()` to get a
+`RectangularGridPresetDocument`. It exposes the coordinate expressions, labels, origin,
+extensions and saved magnetism settings. `GetAxisPositions()` uses the same expansion
+rules as the DB1 grid definition. `Settings` retains the stored value tokens, including
+style values and switches. A preset describes the values available to apply in Tekla.
+
 `Db1Document.ReadModelPlanes()` reads the active plane records in table 138, including planes
 without a row in table 139. Each `ModelPlaneRow` has the object ID, the stored name and the second
 span. The stored name may be empty. Grid labels come from table 139. Join the plane's ID to table 3

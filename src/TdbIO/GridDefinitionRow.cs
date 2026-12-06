@@ -69,6 +69,12 @@ public readonly record struct GridDefinitionRow(int Id, string CoordinateX, stri
             _ => throw new ArgumentOutOfRangeException(nameof(axis)),
         };
 
+        foreach (var position in ExpandAxis(coordinates, labels, axis))
+            yield return position;
+    }
+
+    internal static IEnumerable<GridAxisPosition> ExpandAxis(string coordinates, string labels, GridAxis axis)
+    {
         string[] labelValues = Split(labels);
         int labelIndex = 0;
         double position = 0;

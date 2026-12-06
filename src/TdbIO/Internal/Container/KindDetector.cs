@@ -46,6 +46,7 @@ internal static class KindDetector
         else if (IsTemplate(head)) kind = TdbFileKind.Template;
         else if (HasAttributeTitle(head, "TITLE_OBJECT_GROUP"u8)) kind = TdbFileKind.ObjectGroup;
         else if (HasAttributeTitle(head, "REPRESENTATIONS"u8)) kind = TdbFileKind.ObjectRepresentation;
+        else if (RectangularGridPresetDocument.HasHeader(head)) kind = TdbFileKind.RectangularGridPreset;
         else kind = ShapeXmlKind(head);
 
         // Gzip data is never a report: Open unpacks it and rejects what it does not recognise.
