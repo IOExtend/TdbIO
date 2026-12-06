@@ -51,6 +51,56 @@ public sealed class Db1TaskTests
     }
 
     [Fact]
+    public void ReadsSavedObjectDatesUsingTheTasksConfiguredAttributes()
+    {
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, Task(10, "Parent", plannedStart: 9), 1, 8), (4, Task(11, "Child"), 1, 8)),
+            Db1Section(16, 60, [1], (4, Link(1, 80, 10, 22), 1, 8), (4, Link(2, 80, 10, 21), 1, 8),
+                (4, Link(3, 80, 10, 22), 1, 8), (4, Link(4, 80, 10, 11), 1, 8),
+                (4, Link(5, 80, 10, 23), 1, 8), (12, Link(6, 80, 10, 24), 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(1, 70, 10), 1, 8)),
+            Db1Section(49, 120, [1], (4, TaskTextValue(70, "TASK_WORKTYPE", "erect"), 1, 8)),
+            Db1Section(38, 24, [1],
+                (4, Assignment(1, 80, 21), 1, 8), (4, Assignment(2, 81, 21), 1, 8),
+                (4, Assignment(3, 82, 21), 1, 8), (4, Assignment(4, 83, 21), 1, 8),
+                (4, Assignment(5, 84, 21), 1, 8), (4, Assignment(6, 85, 21), 1, 8),
+                (4, Assignment(7, 83, 22), 1, 8), (4, Assignment(8, 83, 22), 1, 8),
+                (4, Assignment(9, 86, 22), 1, 8), (4, Assignment(10, 87, 22), 1, 8),
+                (4, Assignment(11, 81, 23), 1, 8), (4, Assignment(12, 88, 23), 1, 8),
+                (4, Assignment(13, 80, 11), 1, 8), (4, Assignment(14, 80, 24), 1, 8)),
+            Db1Section(48, 44, [1],
+                (4, TaskNumberValue(80, "ERECT_START", 123, type: 0), 1, 8),
+                (4, TaskNumberValue(81, "ERECT_END", 0, type: 0), 1, 8),
+                (4, TaskNumberValue(82, "REAL_START", 150, type: 1), 1, 8),
+                (4, TaskNumberValue(83, "REAL_END", 2_200_000_000, type: 0), 1, 8),
+                (12, TaskNumberValue(84, "ERECT_START", 7, type: 0), 1, 8),
+                (4, TaskNumberValue(85, "PLANNED_END_E", 246, type: 0), 1, 8),
+                (4, TaskNumberValue(86, "ERECT_START", 150, type: 0), 1, 8),
+                (4, TaskNumberValue(87, "ERECT_START", 151, type: 0), 1, 8),
+                (4, TaskNumberValue(88, "ERECT_START", 12.5, type: 0), 1, 8)));
+        using var catalog = new MemoryStream(Encoding.UTF8.GetBytes("""
+            <WorktypesList>
+              <Worktype id="erect" name="Erect">
+                <UdaNameForPlanned>ERECT_START</UdaNameForPlanned>
+                <UdaNameForPlannedEnd>ERECT_END</UdaNameForPlannedEnd>
+                <UdaNameForActual>REAL_START</UdaNameForActual>
+                <UdaNameForActualEnd>REAL_END</UdaNameForActualEnd>
+              </Worktype>
+            </WorktypesList>
+            """));
+        var workTypes = TaskWorkTypeCatalog.Read(catalog);
+
+        var model = doc.ReadModel();
+        var actualEnd = DateTimeOffset.FromUnixTimeSeconds(2_200_000_000);
+        Assert.Equal([
+            new Db1TaskObjectDates(22, null, null, null, actualEnd),
+            new Db1TaskObjectDates(21, DateTimeOffset.FromUnixTimeSeconds(123), null, null, actualEnd),
+        ], model.GetTaskObjectDates(10, workTypes));
+        Assert.Empty(model.GetTaskObjectDates(11, workTypes));
+        Assert.Empty(model.GetTaskObjectDates(99, workTypes));
+    }
+
+    [Fact]
     public void ExportsPlanningMetadataWithSavedIdentityDatesAndRelationships()
     {
         var guid = new Guid("12345678-9abc-def0-1234-56789abcdef0");
