@@ -169,8 +169,13 @@ internal static class StraightMemberFrameReader
     internal static ModelChannelMemberGeometry? ReadChannel(ModelPart part, ProfileCatalogDocument? catalog)
     {
         if (part.ChannelSectionPlacement is not { } placement ||
-            catalog is null || !catalog.TryGetParallelChannel(part.Profile, out var section) ||
+            catalog is null || !catalog.TryGetChannelSection(part.Profile, out var section) ||
             Read(part, 0, 0, placement.HeightFactor * section.Height, 0) is not { } frame)
+            return null;
+
+        // An MC frame stores the centre of the section envelope; the reference is on the outside web face.
+        if (section.FlangeSlope > 0 && (part.LocalFrame is not { } local ||
+            !(Distance(frame.At(frame.Start, section.Width / 2, 0), local.Origin) <= 0.001)))
             return null;
 
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);

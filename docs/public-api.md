@@ -1458,11 +1458,12 @@ plane. Passing `applyFittings: false` returns the untrimmed boundaries.
 width axis and both ordered side contours of a supported three-point BPL polybeam with one sharp fold.
 All coordinates and dimensions are in model millimetres.
 
-For supported straight UPE parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
+For supported straight UPE and MC parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
 local Y as a fraction of the section height. The outside of the web lies at the reference line along
 Z and the flanges open in the positive Z direction. Native JSON uses `channelSectionPlacement`.
-`ModelPart.ResolveChannelMemberGeometry(profileCatalog)` uses the exact parallel-flange section and
-returns the placed web centers and unit axes. `ModelPart.ResolveRectangularHollowMemberGeometry(profileCatalog)`
+`ModelPart.ResolveChannelMemberGeometry(profileCatalog)` uses the exact section and returns the placed web
+centers and unit axes. For sloped MC flanges the stored K10 origin must also agree with the center of
+the section envelope. `ModelPart.ResolveRectangularHollowMemberGeometry(profileCatalog)`
 returns the placed section centers, unit axes and exact catalog dimensions of a supported centered tube.
 Positions and dimensions are in model millimetres.
 
@@ -1585,7 +1586,7 @@ local Z. The resolver checks the resulting start center against the stored K10 o
 Native JSON includes the factors in `iSectionPlacement`. `HasDefaultPositioning` continues to report an active table
 119 record whose bytes after the ID are all zero. The scene extrudes centered circular sections
 from native D and PD profiles. The optional catalog also provides circular and rectangular hollow
-sections for centered parts, fixed angles with matching nominal dimensions, and parallel channels with supported
+sections for centered parts, fixed angles with matching nominal dimensions, and channels with supported
 placement. Without catalog radii the adapter also supports the parametric `L135×85×10` angle. The scene builds
 straight rectangular parts from their native dimensions and supported placement.
 The adapter uses `TeklaModel.ResolveRoundExtensions()` to build a single stepped mesh for each
@@ -1640,6 +1641,8 @@ cross-sectional area.
 `TryGetParallelChannel` returns the dimensions and root radius of a channel with parallel flanges
 and sharp tips. It checks the recorded section area, exposed area per metre and major-axis
 moment of inertia.
+`TryGetChannelSection` also resolves supported family 9, shape 9001 channels with sloped flanges.
+Their section includes the saved slope, thickness at half width, and circular root fillets.
 `Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
 bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
 

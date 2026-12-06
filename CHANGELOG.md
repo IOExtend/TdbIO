@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Resolve supported MC channels with sloped flanges and circular root fillets from the profile catalog.
 - Reconstruct supported straight PCTRI footing profiles as six-sided solids in native JSON and scene export.
 - Reconstruct centered slotted bolt openings with one nonzero allowance on supported plates and straight sections.
 - Read and place supported fixed angle and wide-flange sections from the US Imperial profile catalog.

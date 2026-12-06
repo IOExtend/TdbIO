@@ -225,6 +225,9 @@ public sealed class ModelStraightSectionTests
     [InlineData("UPE", 0, 1, 0, 0, 0.0)]
     [InlineData("UPE", 1, 1, 0, 0, 0.5)]
     [InlineData("UPE", 2, 1, 0, 0, -0.5)]
+    [InlineData("MC", 2, 1, 0, 0, -0.5)]
+    [InlineData("MC", 0, 1, 0, 0, null)]
+    [InlineData("MC", 2, 2, 0, 0, null)]
     [InlineData("UPE", 0, 2, 0, 0, null)]
     [InlineData("UPE", 2, 1, 1, 0, null)]
     [InlineData("UPE", 2, 1, 0, 3, null)]
@@ -232,7 +235,8 @@ public sealed class ModelStraightSectionTests
     public void ReadsConfirmedChannelPositions(string prefix, int plane, int depth, int rotation,
         float startOffset, double? factor)
     {
-        var model = Open(prefix, prefix.Length == 0 ? "UPE140" : "140", 0, plane, depth, rotation, 0, 0,
+        var model = Open(prefix, prefix == "MC" ? "5X11" : prefix.Length == 0 ? "UPE140" : "140", 0,
+            plane, depth, rotation, 0, 0,
             startOffset, endOffset: 0).ReadModel();
         Assert.Equal(factor, Assert.Single(model.Parts).ChannelSectionPlacement?.HeightFactor);
         using var json = JsonDocument.Parse(model.ToJson());

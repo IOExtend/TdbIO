@@ -1874,6 +1874,44 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(0, true)]
+    [InlineData(0.002, false)]
+    public void ExtrudesSlopedChannelsOnlyWhenTheStoredFrameMatches(double originError, bool resolved)
+    {
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii("MC-TEST"), field12: 23)],
+            [Synthetic.CatalogProperty(7, 2, 8), Synthetic.CatalogProperty(7, 3, 12),
+             Synthetic.CatalogProperty(7, 4, 10), Synthetic.CatalogProperty(7, 5, 70),
+             Synthetic.CatalogProperty(7, 6, 120), Synthetic.CatalogProperty(7, 475006, 0.1),
+             Synthetic.CatalogProperty(7, 939869, 20)],
+            [Synthetic.CatalogDefinition("MC-TEST", 9, 9001)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var frame = new ModelPartFrame(new(0, 0, originError), new(3, new(1, 0, 0), new(0, 1, 0)));
+        var model = SinglePartModel("MC-TEST", new(1, 0, 60, -35), new(2, 4000, 60, -35), type: 2,
+            frame: frame, channelPlacement: new(-0.5));
+        var part = Assert.Single(model.Parts);
+
+        var placement = part.ResolveChannelMemberGeometry(catalog);
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+        Assert.Equal(resolved ? 1 : 0, result.CatalogChannelSectionCount);
+        Assert.Equal(resolved ? 0 : 1, result.ProxyBoxCount);
+        if (!resolved)
+        {
+            Assert.Null(placement);
+            return;
+        }
+
+        Assert.Equal(new ModelVector3D(0, 0, -35), placement!.Value.StartWebCenter);
+        Assert.Equal(new ModelVector3D(4000, 0, -35), placement.Value.EndWebCenter);
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Contains(mesh.Vertices, point => Math.Abs(point.Y - 0.0515) < 1e-12 && Math.Abs(point.Z - 0.035) < 1e-12);
+        Assert.Contains(mesh.Vertices, point => Math.Abs(point.Y - 0.0382600995031) < 1e-12 && Math.Abs(point.Z + 0.025) < 1e-12);
+        double sweep = Math.PI / 2 - Math.Atan(0.1);
+        double area = 2580 + 128 * (Math.Tan(sweep / 2) - 9 * Math.Sin(sweep / 18));
+        Assert.Equal(area * 1e-6, MeasureClosedMeshEndArea(mesh), 12);
+    }
+
+    [Theory]
     [InlineData(true, false, 1)]
     [InlineData(false, false, 0)]
     [InlineData(true, true, 0)]

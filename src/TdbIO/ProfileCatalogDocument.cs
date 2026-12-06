@@ -77,7 +77,16 @@ public sealed class ProfileCatalogDocument : TdbDocument
         angleSectionsByName.TryGetValue(profileName, out section);
 
     /// <summary>Looks up a channel with parallel flanges by exact, case-sensitive name.</summary>
-    public bool TryGetParallelChannel(string profileName, out ProfileCatalogChannelSection section) =>
+    public bool TryGetParallelChannel(string profileName, out ProfileCatalogChannelSection section)
+    {
+        if (TryGetChannelSection(profileName, out section) && section.FlangeSlope == 0)
+            return true;
+        section = default;
+        return false;
+    }
+
+    /// <summary>Looks up a supported channel with parallel or sloped flanges by exact, case-sensitive name.</summary>
+    public bool TryGetChannelSection(string profileName, out ProfileCatalogChannelSection section) =>
         channelSectionsByName.TryGetValue(profileName, out section);
 
     /// <summary>Looks up a supported fixed profile outline by exact, case-sensitive name.</summary>
