@@ -64,17 +64,17 @@ internal static partial class Synthetic
     }
 
     internal static byte[] LegacyReferenceZKitCrossedContourRecord(uint id, bool displaced = false,
-        bool degenerate = false, bool alternateDiagonal = false)
+        bool degenerate = false, bool alternateDiagonal = false, float firstVertexX = 0, ushort[]? definitionEdges = null)
     {
         ushort[] indices = degenerate ? [4, 5, 6, 0, 0, 0]
             : alternateDiagonal ? [4, 5, 6, 0, 3, 1, 0, 1, 2]
             : [4, 5, 6, 0, 3, 2, 3, 1, 2];
         return LegacyReferenceRecord(id, Concat(
             Le32(1), LegacyDoubles(displaced ? 2.25 : 1.25, -7.5, 13),
-            Le32(7), Le32(1), Le32(7), Le32(indices.Length), Le32(0), Le32(0), Le32(0),
-            Floats(0, 0, 0, -2, 2, 0, -2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 2, 1, -2, 0, 1),
+            Le32(7), Le32(1), Le32(7), Le32(indices.Length), Le32(0), Le32((definitionEdges?.Length ?? 0) / 2), Le32(0),
+            Floats(firstVertexX, 0, 0, -2, 2, 0, -2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 2, 1, -2, 0, 1),
             Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6),
-            U16Values(indices), new byte[12]));
+            U16Values(indices), U16Values(definitionEdges ?? []), new byte[12]));
     }
 
     internal static byte[] LegacyReferenceZKitPathRecord(uint id)
