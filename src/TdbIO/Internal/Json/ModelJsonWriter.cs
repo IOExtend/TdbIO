@@ -867,6 +867,13 @@ internal static partial class ModelJsonWriter
         foreach (ModelVector3D point in plate.PositiveFace)
             WriteVector(writer, null, point);
         writer.WriteEndArray();
+        if (plate.ChamferCrossing is { } crossing)
+        {
+            writer.WriteStartObject("chamferCrossing");
+            writer.WriteNumber("otherEdgeStartVertexIndex", crossing.OtherEdgeStartVertexIndex);
+            writer.WriteNumber("chamferFraction", crossing.ChamferFraction);
+            writer.WriteEndObject();
+        }
         if (plate.Arcs.Count > 0)
         {
             writer.WriteStartArray("arcs");

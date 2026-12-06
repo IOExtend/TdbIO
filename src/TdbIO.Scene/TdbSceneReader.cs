@@ -353,6 +353,8 @@ public static partial class TdbSceneReader
             }
             bool hasSlots = boltSlotsByPart?.Contains(part.Id) == true;
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
+                (plate.ChamferCrossing is null || !model.Bolts.Any(bolt =>
+                    bolt.Penetrations.Any(hole => hole.First.PartId == part.Id || hole.Second.PartId == part.Id))) &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, part.PlaneOperations,
                     options.ProfileCatalog, hasSlots ? [] : boltRimsByPart?[part.Id].Select(entry => entry.Rim) ?? [],
                     out var plateMesh))

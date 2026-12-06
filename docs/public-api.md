@@ -1307,7 +1307,12 @@ All additional positioning offsets must be zero.
 Plain corners contribute
 one vertex. A supported line chamfer (code 10) contributes two vertices in boundary order. The
 line chamfer requires equal positive distances along the adjacent edges and zero height parameters.
-Chamfers must leave room on their adjacent edges. The reconstructed midplane projects local
+For convex four-corner form-2 `PL` contours with depth code 2, a single chamfer may run past one adjacent
+side when it creates a single crossing and the K10 placement matches the K13 reference. The two face
+contours preserve the extended chamfer. `ChamferCrossing`, also available as `chamferCrossing` in JSON,
+identifies the other edge and the crossing's fractional position along the first edge. Scene export splits the
+cap into two loops and retains their relative winding for plates with no further cutting operations.
+The reconstructed midplane projects local
 Z residuals of magnitude at most 0.00000001 mm to zero. For an unshifted form-2 `PL` contour
 with untrimmed corners and an orthonormal frame, the tolerance is 0.0001 mm when both K13
 reference points confirm the projected first edge on the midplane. The raw coordinates remain available in

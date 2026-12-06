@@ -93,10 +93,69 @@ internal static class CenteredPlateReader
         IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start, ModelPoint? end)
     {
         if (HasSupportedPositioning(positioning))
-            return Read(thickness, frame, contour) ?? ReadAnchoredPlanarPlate(thickness, frame, contour, positioning, start, end);
+            return Read(thickness, frame, contour) ??
+                ReadAnchoredPlanarPlate(thickness, frame, contour, positioning, start, end) ??
+                ReadOverrunningChamfer(thickness, frame, contour, positioning, start);
 
         return ReadShiftedDepthPlate(thickness, frame, contour, positioning, start) ??
             ReadEdgeReferencedPlate(thickness, frame, contour, positioning, start, end);
+    }
+
+    private static ModelPlateGeometry? ReadOverrunningChamfer(double thickness, ModelPartFrame frame,
+        IReadOnlyList<GeometryListPoint> contour, PositioningRow positioning, ModelPoint? start)
+    {
+        if (positioning.DepthCode != 2 || start is not { } anchor || contour.Count != 4 ||
+            !IsOrthonormal(frame.Axes.FirstDirection, frame.Axes.SecondDirection) ||
+            contour.Any(point => !IsFinite(point.Position) || Math.Abs(point.Position.Z) > 1e-8))
+            return null;
+
+        int cornerIndex = -1;
+        float trim = 0;
+        for (int i = 0; i < contour.Count; i++)
+        {
+            var point = contour[i];
+            if (point is { Code: 0, Parameters: (0, 0, 0, 0) }) continue;
+            var parameters = point.Parameters;
+            if (cornerIndex >= 0 || point.Code != 10 || parameters.Field256 != parameters.Field296 ||
+                !float.IsFinite(parameters.Field256) || parameters.Field256 <= 0 ||
+                parameters.Field376 != 0 || parameters.Field416 != 0)
+                return null;
+            cornerIndex = i;
+            trim = parameters.Field256;
+        }
+        if (cornerIndex < 0) return null;
+
+        var a = contour[cornerIndex].Position;
+        var b = contour[(cornerIndex + 1) % 4].Position;
+        var c = contour[(cornerIndex + 2) % 4].Position;
+        var d = contour[(cornerIndex + 3) % 4].Position;
+        double side = Turn(a, b, c);
+        if (!(side * Turn(b, c, d) > 0 && side * Turn(c, d, a) > 0 && side * Turn(d, a, b) > 0))
+            return null;
+
+        double before = EdgeLength(a, d), after = EdgeLength(a, b);
+        if (!((before < trim && trim < after) || (after < trim && trim < before)))
+            return null;
+
+        // Tekla keeps both chamfer points on their original rays, even beyond an adjacent vertex.
+        var first = TrimPoint(a, d, trim / before);
+        var second = TrimPoint(a, b, trim / after);
+        int otherEdge = before < trim ? 3 : 2;
+        var from = otherEdge == 3 ? c : b;
+        var to = otherEdge == 3 ? d : c;
+        double atFrom = Turn(first, second, from), atTo = Turn(first, second, to);
+        double atFirst = Turn(from, to, first), atSecond = Turn(from, to, second);
+        double fraction = atFirst / (atFirst - atSecond);
+        if (!(atFrom * atTo < 0 && atFirst * atSecond < 0 && fraction > 0 && fraction < 1))
+            return null;
+
+        var plate = ReadFaces(thickness, frame, [first, second, b with { Z = 0 }, c with { Z = 0 }, d with { Z = 0 }],
+            arcs: null, crossing: new(otherEdge, fraction));
+        return plate is not null && MatchesAnchor(frame.Origin, plate.Normal, anchor, -positioning.DepthOffset - thickness / 2)
+            ? plate : null;
+
+        static double Turn(ModelVector3D origin, ModelVector3D p, ModelVector3D q) =>
+            (p.X - origin.X) * (q.Y - origin.Y) - (p.Y - origin.Y) * (q.X - origin.X);
     }
 
     private static ModelPlateGeometry? ReadShiftedDepthPlate(double thickness, ModelPartFrame frame,
@@ -189,6 +248,12 @@ internal static class CenteredPlateReader
     {
         if (ReadPlanarBoundary(contour, planeToleranceMm, out var arcs) is not { } boundary)
             return null;
+        return ReadFaces(thickness, frame, boundary, arcs);
+    }
+
+    private static ModelPlateGeometry? ReadFaces(double thickness, ModelPartFrame frame,
+        IReadOnlyList<ModelVector3D> boundary, List<ModelPlateArc>? arcs, ModelPlateChamferCrossing? crossing = null)
+    {
         int count = boundary.Count;
 
         ModelVector3D a = frame.Axes.FirstDirection;
@@ -237,6 +302,7 @@ internal static class CenteredPlateReader
         }
         return double.IsFinite(twiceArea) && twiceArea != 0
             ? new ModelPlateGeometry(thickness, normal, negativeFace, positiveFace, arcs?.ToArray())
+                { ChamferCrossing = crossing }
             : null;
 
         ModelVector3D ToModelPoint(ModelVector3D point) => new(

@@ -10,6 +10,16 @@ internal static class CenteredPlateMesh
     {
         mesh = null;
         var normal = Scale(plate.Normal, 1);
+        if (plate.ChamferCrossing is { } crossing)
+        {
+            if (operations.Count != 0 || planeOperations.Count != 0 || boltRims.Any())
+                return false;
+            var crossedTop = SampleBoundary(plate.PositiveFace, plate.Arcs, normal, plate.Thickness / 2);
+            var crossedBottom = SampleBoundary(plate.NegativeFace, plate.Arcs, normal, -plate.Thickness / 2);
+            mesh = CrossedChamferMesh.Create(id, crossedTop, crossedBottom, normal,
+                crossing.OtherEdgeStartVertexIndex, crossing.ChamferFraction);
+            return mesh is not null;
+        }
         var cutSamples = FindCutSamples(plate, normal, planeOperations);
         Vector3d[] top = SampleBoundary(plate.PositiveFace, plate.Arcs, normal, plate.Thickness / 2, cutSamples);
         Vector3d[] bottom = SampleBoundary(plate.NegativeFace, plate.Arcs, normal, -plate.Thickness / 2, cutSamples);

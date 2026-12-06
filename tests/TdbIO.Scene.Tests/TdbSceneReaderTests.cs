@@ -2100,6 +2100,55 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    public void TriangulatesBothSignedLoopsOfACrossedChamfer(bool mirror, bool boltLink, bool penetration)
+    {
+        int sign = mirror ? -1 : 1;
+        ModelVector3D[] boundary = [new(40, 0, 0), new(80, 40 * sign, 0), new(80, 30 * sign, 0),
+            new(0, 30 * sign, 0), new(0, 0, 0)];
+        var plate = new ModelPlateGeometry(5, new(0, 0, 1), boundary, boundary.Select(p => p with { Z = 5 }).ToArray())
+        {
+            ChamferCrossing = new(2, 0.75),
+        };
+        var model = SinglePartModel("PL5", new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 80, 0, 0), plate: plate);
+        if (boltLink)
+        {
+            var part = Assert.Single(model.Parts);
+            var first = new ModelBoltHole(1, part.Id, part, 5, 5, 0, 0, 0);
+            var second = first with { No = 2, PointZ = 0 };
+            var bolt = new ModelBolt(301, Guid.NewGuid(), 1, 0, 1, null, null, null, null, [first, second], [])
+            {
+                ConnectedParts = [part],
+                Penetrations = penetration ? [new(first, second)] : [],
+            };
+            model = new TeklaModel(model.Document, model.ModelGuid, [], [part], [bolt], [], [part, bolt]);
+        }
+
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ModelKey = "crossed-chamfer" });
+        if (penetration)
+        {
+            Assert.Equal(0, result.CenteredPlateCount);
+            Assert.Equal(1, result.ProxyBoxCount);
+            return;
+        }
+        var mesh = Assert.Single(result.Document.Geometries);
+        Assert.Equal(1, result.CenteredPlateCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        Assert.Equal(20, mesh.Indices.Count / 3);
+        Assert.Equal(8000 / 1e9, MeasureVolume(mesh), 12);
+
+        Assert.Contains(mesh.Vertices, point => Math.Abs(point.X - 0.07) < 1e-12 &&
+            Math.Abs(point.Y - 0.03 * sign) < 1e-12 && point.Z == 0.005);
+        var normals = Assert.IsAssignableFrom<IReadOnlyList<Vector3d>>(mesh.Normals);
+        Assert.Contains(Enumerable.Range(0, mesh.Vertices.Count), index =>
+            Math.Abs(mesh.Vertices[index].Y - 0.04 * sign) < 1e-12 && mesh.Vertices[index].Z == 0.005 &&
+            normals[index].Z == -1);
+    }
+
+    [Theory]
     [InlineData(75, 5, Math.PI / 2)]
     [InlineData(80, 0, -Math.PI / 2)]
     public void TessellatesCircularCornersOnBothFaces(double centerX, double centerY, double sweep)
