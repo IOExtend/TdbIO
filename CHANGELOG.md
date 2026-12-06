@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Recognize reinforcing bars, reinforcing meshes and grids in older reference objects. Report a shared saved envelope diameter for axis-only geometry.
 - Show saved axes for external reference objects that have no other renderable geometry in an older cache.
 - Read diagonal support planes saved in older reference object records.
 - Read volumes, volume centroids and axis-aligned bounds centers saved in older reference object records.

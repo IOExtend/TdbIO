@@ -252,6 +252,8 @@ internal static partial class LegacyReferenceCacheReader
     {
         2 => "IFCANNOTATION",
         5 => "IFCBEAM",
+        9 => "IFCREINFORCINGBAR",
+        10 => "IFCREINFORCINGMESH",
         13 => "IFCBUILDINGELEMENTPROXY",
         14 => "IFCCOLUMN",
         16 => "IFCCURTAINWALL",
@@ -269,6 +271,7 @@ internal static partial class LegacyReferenceCacheReader
         46 => "IFCELEMENTASSEMBLY",
         60 => "IFCFURNISHINGELEMENT",
         61 => "IFCTRANSPORTELEMENT",
+        63 => "IFCGRID",
         65 => "IFCDISTRIBUTIONPORT",
         68 => "IFCBUILDING",
         69 => "IFCBUILDINGSTOREY",

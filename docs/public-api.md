@@ -855,7 +855,11 @@ are float pairs. `CurveSets` exposes saved lines, points and circular arcs
 in double precision, including the envelope radius when stored. The scene
 adapter uses saved axes when an older reference object has no other renderable
 geometry. It places the curves with the saved transform and color and reports
-a warning for the axis-only display. Unsupported definitions are reported separately. `UnsupportedDefinitionCount`
+a warning for the axis-only display. When all shown axes of an object have
+the same positive, finite envelope diameter, the scene lists it in metres
+under Saved axis geometry. Unsupported definitions are reported separately.
+The legacy object reader recognizes the saved IFC classes for reinforcing
+bars, reinforcing meshes and grids. `UnsupportedDefinitionCount`
 counts unhandled definitions in the native reader.
 A material's `TextureId` identifies the encoded image in
 `LegacyReferenceTexturesDocument`.

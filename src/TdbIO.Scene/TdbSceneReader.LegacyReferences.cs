@@ -217,11 +217,12 @@ public static partial class TdbSceneReader
                     AddCurveDefinition(axisDefinitions[id]);
             }
 
+            var axisDiameters = new Dictionary<uint, double?>();
             int skippedInstances = 0, renderedAxisInstances = 0;
             foreach (var instance in instances)
             {
                 if (gridInstances.Contains(instance)) continue;
-                bool isAxis = axisDefinitions.ContainsKey(instance.DefinitionId);
+                bool isAxis = axisDefinitions.TryGetValue(instance.DefinitionId, out var axis);
                 if (isAxis && representedObjects.Contains(instance.ObjectId)) continue;
                 if (!geometries.TryGetValue(instance.DefinitionId, out var geometry))
                 {
@@ -237,7 +238,16 @@ public static partial class TdbSceneReader
                     AddInstance(mesh, material.TextureId is uint texture ? AddLegacyTexture(texture) : null);
                 if (geometry.Lines is int lines) AddInstance(lines, null);
                 if (geometry.Points is int points) AddInstance(points, null);
-                if (isAxis) renderedAxisInstances++;
+                if (axis.EnvelopeRadius is double radius)
+                {
+                    renderedAxisInstances++;
+                    double diameter = 2 * radius;
+                    if (diameter <= 0 || !double.IsFinite(diameter) ||
+                        (axisDiameters.TryGetValue(instance.ObjectId, out double? previous) && previous != diameter))
+                        axisDiameters[instance.ObjectId] = null;
+                    else
+                        axisDiameters[instance.ObjectId] = diameter;
+                }
 
                 void AddInstance(int id, int? materialId) => source.Instances.Add(new SceneInstance
                 {
@@ -246,6 +256,16 @@ public static partial class TdbSceneReader
                     Transform = transform == Transform3d.Identity ? null : transform,
                     MaterialId = materialId,
                 });
+            }
+            foreach (var group in axisDiameters.Where(item => item.Value.HasValue).GroupBy(item => item.Value))
+            {
+                TrimBimProperty[] properties = [new("Envelope diameter", TrimBimPropertyKind.Length, group.Key.GetValueOrDefault())];
+                if (TrimBimSceneReader.AddSavedPropertySet(source, "Saved axis geometry", properties,
+                    LegacyMetrePropertyUnits) is int setId)
+                {
+                    foreach (var (objectId, _) in group)
+                        source.Elements[objectIndices[objectId] + 1].PropertySetIds.Add(setId);
+                }
             }
             if (renderedAxisInstances > 0)
                 diagnostics.Add(new SceneDiagnostic(SceneSeverity.Warning, "legacy-reference-axis-geometry",

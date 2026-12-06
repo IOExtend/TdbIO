@@ -736,8 +736,8 @@ public sealed class TdbSceneReferenceTests : IDisposable
         const string axisGuid = "0000000000000000000025";
         const string meshGuid = "0000000000000000000026";
         string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(firstZ: 1000, secondZ: 3000));
-        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, axisGuid),
-            Synthetic.LegacyReferenceObjectRecord(26, meshGuid));
+        string cache = CreateLegacyCache(Synthetic.LegacyTypedReferenceObjectRecord(25, axisGuid, 9),
+            Synthetic.LegacyTypedReferenceObjectRecord(26, meshGuid, 10));
         File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
             Synthetic.LegacyReferenceMeshRecord(18), Synthetic.LegacyReferenceCurvesRecord(19, envelope: 0.125))));
         File.WriteAllBytes(Path.Combine(cache, "instances.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
@@ -746,7 +746,8 @@ public sealed class TdbSceneReferenceTests : IDisposable
 
         var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true, GenerateGeometry = generateGeometry });
         var scene = result.Document;
-        Assert.Equal(2, scene.Elements.Count(item => item.SourceId == axisGuid));
+        Assert.Equal(2, scene.Elements.Count(item => item.SourceId == axisGuid && item.Category == "IFCREINFORCINGBAR"));
+        Assert.Equal(2, scene.Elements.Count(item => item.SourceId == meshGuid && item.Category == "IFCREINFORCINGMESH"));
         Assert.Empty(scene.Validate());
         if (!generateGeometry)
         {
@@ -767,19 +768,43 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(-2.34567890123, lines.Vertices[^1].Y, 10);
         Assert.Equal(new Vector3d(3, 4, 5), Assert.Single(points.Vertices));
 
+        var diameterSet = Assert.Single(scene.PropertySets, set => set.Name == "Saved axis geometry");
+        var diameter = Assert.Single(diameterSet.Properties);
+        Assert.Equal("Envelope diameter", diameter.Name);
+        Assert.Equal(SceneValue.FromNumber(0.25, SceneUnits.Metre, "0.25 m"), diameter.Value);
         var placements = scene.Elements.Where(item => item.SourceId == axisGuid).OrderBy(item => item.ModelId).ToArray();
         foreach (var placement in placements)
         {
+            Assert.Contains(diameterSet.Id, placement.PropertySetIds);
             var axis = Assert.Single(scene.Instances, item => item.ElementId == placement.Id && item.GeometryId == lines.Id);
             Assert.Equal(axis.Transform, Assert.Single(scene.Instances,
                 item => item.ElementId == placement.Id && item.GeometryId == points.Id).Transform);
             Assert.Equal(new RgbaColor(3, 17, 31, 190), axis.Color);
             var meshed = Assert.Single(scene.Elements, item => item.ModelId == placement.ModelId && item.SourceId == meshGuid);
+            Assert.DoesNotContain(diameterSet.Id, meshed.PropertySetIds);
             var meshInstance = Assert.Single(scene.Instances, item => item.ElementId == meshed.Id);
             Assert.Equal(mesh.Id, meshInstance.GeometryId);
             Assert.Equal(meshInstance.Transform, axis.Transform);
         }
         Assert.Equal(6, scene.Instances.Count);
+    }
+
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(0)]
+    [InlineData(double.MaxValue)]
+    public void OmitsSingleEnvelopeDiameterWhenSavedAxesDisagree(double radius)
+    {
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyTypedReferenceObjectRecord(25, "0000000000000000000025", 9));
+        File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
+            Synthetic.LegacyReferenceCurvesRecord(18, envelope: 0.125), Synthetic.LegacyReferenceCurvesRecord(19, envelope: radius))));
+        File.WriteAllBytes(Path.Combine(cache, "instances.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
+            Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25), Synthetic.LegacyReferenceInstanceRecord(19, 5, 3, 25))));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        Assert.Equal(8, result.Document.Instances.Count);
+        Assert.DoesNotContain(result.Document.PropertySets, set => set.Name == "Saved axis geometry");
     }
 
     [Theory]
