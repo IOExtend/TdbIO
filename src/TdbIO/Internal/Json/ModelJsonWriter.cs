@@ -280,6 +280,8 @@ internal static partial class ModelJsonWriter
                 WritePlateGeometry(writer, plate);
             if (p.BentPlateGeometry is { } bentPlate)
                 WriteBentPlateGeometry(writer, bentPlate);
+            if (p.HasOverlappingBentPlateFold)
+                writer.WriteBoolean("overlappingBentPlateFold", true);
             if (p.FlaredFootingGeometry is { } footing)
                 WriteFlaredFootingGeometry(writer, footing);
 

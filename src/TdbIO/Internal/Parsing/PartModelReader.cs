@@ -83,6 +83,8 @@ internal static class PartModelReader
             ModelISectionPlacement? sectionPlacement = ParametricSectionReader.ReadISectionPlacement(obj, position);
             if (obj.Type == 38 && round.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position))
                 sectionPlacement = new(0, 0);
+            var (bentPlate, hasOverlappingFold) = BentPlateReader.Read(obj, pa, paramStr, localFrame,
+                geometry, position, startPt, endPt);
 
             var part = new ModelPart(
                 p.Id,
@@ -140,7 +142,8 @@ internal static class PartModelReader
                 PolybeamRectangularPlacement = sweptPlacement,
                 ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),
                 CenteredPlateGeometry = explicitPlate,
-                BentPlateGeometry = BentPlateReader.Read(obj, pa, paramStr, localFrame, geometry, position, startPt, endPt),
+                BentPlateGeometry = bentPlate,
+                HasOverlappingBentPlateFold = hasOverlappingFold,
                 NumericPlateGeometry = numericPlate,
             };
 

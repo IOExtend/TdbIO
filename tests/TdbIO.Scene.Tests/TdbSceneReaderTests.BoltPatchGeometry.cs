@@ -136,7 +136,7 @@ public sealed partial class TdbSceneReaderTests
             default(PartAttrRow) with { ObjType = 2, FormType = 4, Profile = "BPL" },
             "10X100", new(new(0, 0, 5), new(1, new(1, 0, 0), new(0, -1, 0))),
             new(new(1, 3, 1), [new(default, 0), new(new(100, 0, 0), 0), new(new(100, 0, 60), 0)]),
-            default(PositioningRow) with { DepthCode = 2 }, new(1, 0, 0, 0), new(2, 100, 0, 0)));
+            default(PositioningRow) with { DepthCode = 2 }, new(1, 0, 0, 0), new(2, 100, 0, 0)).Geometry);
         var mesh = Assert.IsType<SceneGeometry>(ExtrusionMesh.Create(1,
             plate.PositiveSide.Select(Metres).ToArray(), plate.NegativeSide.Select(Metres).ToArray(), -Vector3d.UnitY));
         double original = ClosedVolume(mesh, -Vector3d.UnitZ);

@@ -1473,6 +1473,9 @@ plane. Passing `applyFittings: false` returns the untrimmed boundaries.
 `ModelPart.BentPlateGeometry` and native JSON `bentPlateGeometry` expose the width, thickness,
 width axis and both ordered side contours of a supported three-point BPL polybeam with one sharp fold.
 All coordinates and dimensions are in model millimetres.
+`ModelPart.HasOverlappingBentPlateFold` and native JSON `overlappingBentPlateFold: true` identify a sharp
+fold where the inner miter extends beyond the outgoing leg. The scene retains the part metadata and
+reports a `NoGeometry` diagnostic without emitting a mesh.
 
 For supported straight UPE and MC parts, `ModelPart.ChannelSectionPlacement` gives the center shift along
 local Y as a fraction of the section height. The outside of the web lies at the reference line along

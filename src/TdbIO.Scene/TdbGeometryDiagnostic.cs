@@ -6,7 +6,7 @@ public enum TdbGeometryDiagnosticKind
     /// <summary>The part's proxy box uses the default dimensions because none were read from the profile name.</summary>
     FallbackDimensions,
 
-    /// <summary>The part has no usable geometry (no endpoints or a degenerate axis) and got no mesh.</summary>
+    /// <summary>The part has no usable geometry and got no mesh.</summary>
     NoGeometry,
 }
 

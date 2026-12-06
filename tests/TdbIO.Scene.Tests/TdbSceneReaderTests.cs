@@ -626,6 +626,26 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void ReportsAnOverlappingFoldWithoutCreatingAProxy()
+    {
+        var model = SinglePartModel("BPL", new(1, 0, 0, 0), new(2, 100, 0, 0),
+            type: 2, subtypeOverride: 2, hasOverlappingBentPlateFold: true);
+        var result = TdbSceneReader.Read(model);
+
+        Assert.Equal(1, result.PartCount);
+        Assert.Equal(0, result.ProxyBoxCount);
+        var part = Assert.Single(result.Document.Elements, element => element.Category == "Part");
+        Assert.Empty(result.Document.Instances);
+        Assert.Empty(result.Document.Geometries);
+        var diagnostic = Assert.Single(result.GeometryDiagnostics);
+        Assert.Equal(TdbGeometryDiagnosticKind.NoGeometry, diagnostic.Kind);
+        Assert.Equal(part.Id, diagnostic.ElementId);
+        Assert.Equal(part.SourceId, diagnostic.SourceId);
+        Assert.Contains("inner miter extends beyond the outgoing leg", diagnostic.Message);
+        Assert.Empty(result.Document.Validate());
+    }
+
+    [Fact]
     public void ExplicitCatalogSuppliesDimensionsForAProxyBox()
     {
         const string profile = "CUSTOM";
@@ -3147,7 +3167,7 @@ public sealed partial class TdbSceneReaderTests
         ModelTaperedRectangularSection? taperedSection = null, bool defaultPosition = false,
         ModelTaperedISection? taperedISection = null, (Guid Id, ModelPartFrame Frame)? catalogShape = null, int id = 101,
         int? subtypeOverride = null, double? roundDepthOffset = null, (double HeightFactor, double WidthFactor)? catalogOutlinePosition = null,
-        int partClass = 3)
+        int partClass = 3, bool hasOverlappingBentPlateFold = false)
     {
         var part = new ModelPart(
             id: id,
@@ -3171,6 +3191,7 @@ public sealed partial class TdbSceneReaderTests
             coordinateSystem: null)
         {
             CenteredPlateGeometry = plate,
+            HasOverlappingBentPlateFold = hasOverlappingBentPlateFold,
             HasDefaultPositioning = defaultPosition,
             NumericPlateGeometry = numericPlate,
             LocalFrame = frame,
