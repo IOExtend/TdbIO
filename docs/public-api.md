@@ -562,6 +562,13 @@ seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
 The task also exposes the saved scenario name and completion percentage.
 
+`Db1Document.ReadTaskDependencies()` and `TeklaModel.TaskDependencies` read
+active dependencies from the 36-byte layout of table 88. They expose both
+task IDs in stored order, the timing constraint, signed lag in whole hours,
+and the saved locality flag. The GUID comes from the matching table 1 object
+when it resolves uniquely. The modification journal can also resolve code
+98 events to saved task and task dependency rows through their time markers.
+
 `TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
 schedules. The scene adapter includes assembly descendants, elements owned
 by assigned components, and positively identified reference objects from
