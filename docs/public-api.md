@@ -912,6 +912,10 @@ than one intermediate vertex must follow a source coordinate axis.
 For several such edges, the lookup checks that the directed intervals cancel
 on each exact coordinate line and retains every original boundary vertex
 involved in the subdivision.
+If the vertices differ perpendicular to the face projection, the lookup
+can apply the same check in that projection and in the stored ZKit positions.
+Both must describe the same ordered straight chains. The result retains
+the original three-dimensional coordinates and UV indices.
 If a following contour shares the same vertex indices as a hole, the
 lookup can close the first face before consuming triangles that belong
 to the following contour. Each face must match its own directed boundary.

@@ -277,6 +277,36 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData(0f, true)]
+    [InlineData(2e-9f, false)]
+    public void RestoresProjectedBoundaryOnlyWhenTheSavedVerticesAreCollinear(float boundaryOffset, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedRetracedMesh(18, 1e-9, perpendicular: true));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitRetracedMesh(1, boundaryOffset));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 2, 4, 3, 4, 0, 3, 3, 5, 2, 5, 1, 2, 6, 7, 8 }, triangles.Item1);
+            Assert.Equal(1e-9, Assert.Single(definitions.Meshes).Vertices[triangles.Item1[7]].Z);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData(0, true)]
     [InlineData(0.000001, false)]
     public void RestoresAnOmittedStraightUvVertexOnlyOnItsSourceEdge(double boundaryVertexY, bool resolves)

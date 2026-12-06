@@ -62,7 +62,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 }
                 if (winding < 0)
                 {
-                    if (RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
+                    if (RestoreBoundary(resolved, faceStart))
                     {
                         boundary.Clear();
                         break;
@@ -75,7 +75,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                     following.Contains(a) && following.Contains(b) && following.Contains(c))
                 {
                     var prefix = resolved.GetRange(faceStart, resolved.Count - faceStart);
-                    if (RestoreStraightBoundary(source, normal, boundary, prefix, 0))
+                    if (RestoreBoundary(prefix, 0))
                     {
                         sharedFacePrefix = prefix;
                         followingStart = index;
@@ -91,7 +91,7 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 index += 3;
             }
 
-            if (boundary.Count > 0 && !RestoreStraightBoundary(source, normal, boundary, resolved, faceStart))
+            if (boundary.Count > 0 && !RestoreBoundary(resolved, faceStart))
             {
                 if (sharedFacePrefix == null) return null;
                 // Leave triangles shared with the following contour for that face's own boundary check.
@@ -130,6 +130,40 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
 
                 matches.Add(vertex, match);
                 return match;
+            }
+
+            bool RestoreBoundary(List<int> faceTriangles, int start)
+            {
+                if (RestoreStraightBoundaryVertices(source, normal, boundary, faceTriangles, start) ||
+                    RestoreAxisBoundaryVertices(source, normal, boundary, faceTriangles, start))
+                    return true;
+
+                // Require the same straight intervals in the source projection and in baked coordinates.
+                var x = Math.Abs(normal.X);
+                var y = Math.Abs(normal.Y);
+                var z = Math.Abs(normal.Z);
+                int projectionAxis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+                return RestoreAxisBoundaryVertices(source, normal, boundary, faceTriangles, start, projectionAxis, ReadSavedPositions);
+            }
+
+            Dictionary<int, ModelVector3D>? ReadSavedPositions()
+            {
+                var endpoints = new HashSet<int>();
+                foreach (var (a, b) in boundary.Keys)
+                {
+                    endpoints.Add(a);
+                    endpoints.Add(b);
+                }
+
+                var positions = new Dictionary<int, ModelVector3D>();
+                for (int vertex = 0; vertex < saved.Vertices.Count; vertex++)
+                {
+                    int matched = Match(vertex);
+                    if (!endpoints.Contains(matched)) continue;
+                    var point = saved.Vertices[vertex];
+                    if (!positions.TryAdd(matched, point) && positions[matched] != point) return null;
+                }
+                return positions.Count == endpoints.Count ? positions : null;
             }
 
             bool MatchesSavedPlane(int a, int b, int c, int d)
@@ -264,37 +298,30 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         }
     }
 
-    private static bool RestoreStraightBoundary(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
-        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart) =>
-        RestoreStraightBoundaryVertices(vertices, normal, remaining, triangles, faceStart) ||
-        RestoreAxisBoundaryVertices(vertices, normal, remaining, triangles, faceStart);
-
     private static bool RestoreAxisBoundaryVertices(IReadOnlyList<ModelVector3D> vertices, ModelVector3D normal,
-        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart)
+        Dictionary<(int First, int Second), int> remaining, List<int> triangles, int faceStart,
+        int projectionAxis = -1, Func<Dictionary<int, ModelVector3D>?>? readSavedPositions = null)
     {
         if (remaining.Count < 4) return false;
-        var lines = new Dictionary<(int Axis, double First, double Second), Dictionary<int, int>>();
-        var directed = new Dictionary<(int From, int To), (int Axis, double First, double Second)>();
-        foreach (var ((a, b), count) in remaining)
+        var lines = BalancedAxisIntervals(remaining, Position, out var directed);
+        if (lines == null) return false;
+        Dictionary<int, ModelVector3D>? savedPositions = null;
+        if (readSavedPositions != null)
         {
-            if (AxisLine(vertices[a], vertices[b]) is not { } line) return false;
-            if (!lines.TryGetValue(line, out var endpoints)) lines.Add(line, endpoints = []);
-            endpoints[a] = endpoints.GetValueOrDefault(a) + count;
-            endpoints[b] = endpoints.GetValueOrDefault(b) - count;
-            directed.Add(count > 0 ? (a, b) : (b, a), line);
+            savedPositions = readSavedPositions();
+            if (savedPositions == null || BalancedAxisIntervals(remaining, vertex => savedPositions[vertex], out _) == null)
+                return false;
         }
 
-        // Zero endpoint balance on each line proves that the directed intervals cancel after subdivision.
         var nodes = new Dictionary<(int Axis, double First, double Second), int[]>();
         var positions = new Dictionary<((int Axis, double First, double Second) Line, int Vertex), int>();
         var requiredVertices = new HashSet<int>();
         foreach (var (line, endpoints) in lines)
         {
-            if (endpoints.Values.Any(count => count != 0)) return false;
-            int[] ordered = endpoints.Keys.OrderBy(index => Coordinate(vertices[index], line.Axis)).ToArray();
+            int[] ordered = endpoints.Keys.OrderBy(index => Coordinate(Position(index), line.Axis)).ToArray();
             for (int i = 0; i < ordered.Length; i++)
             {
-                if (i > 0 && Coordinate(vertices[ordered[i - 1]], line.Axis) == Coordinate(vertices[ordered[i]], line.Axis))
+                if (i > 0 && Coordinate(Position(ordered[i - 1]), line.Axis) == Coordinate(Position(ordered[i]), line.Axis))
                     return false;
                 positions.Add((line, ordered[i]), i);
                 requiredVertices.Add(ordered[i]);
@@ -325,6 +352,8 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 var ordered = nodes[line];
                 int from = positions[(line, a)], to = positions[(line, b)];
                 if (Math.Abs(from - to) < 2) continue;
+                var savedLine = savedPositions == null ? null : AxisLine(savedPositions[a], savedPositions[b]);
+                if (savedPositions != null && savedLine == null) return false;
                 int owner = pieces.FindIndex(triangle => Opposite(triangle, a, b) >= 0);
                 if (owner < 0) return false;
                 int opposite = Opposite(pieces[owner], a, b);
@@ -333,8 +362,19 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
                 for (int k = from; k != to; k += step)
                 {
                     int x = ordered[k], y = ordered[k + step];
-                    if (!(TriangleNormal(vertices[x], vertices[y], vertices[opposite]).Dot(normal) > 0))
+                    var cross = TriangleNormal(vertices[x], vertices[y], vertices[opposite]);
+                    if (!(cross.Dot(normal) > 0) || (projectionAxis >= 0 &&
+                        !(Coordinate(cross, projectionAxis) * Coordinate(normal, projectionAxis) > 0)))
                         return false;
+                    if (savedPositions != null && savedLine is { } witness)
+                    {
+                        var first = savedPositions[x];
+                        var second = savedPositions[y];
+                        bool forward = Coordinate(savedPositions[a], witness.Axis) < Coordinate(savedPositions[b], witness.Axis);
+                        if (AxisLine(first, second) != witness ||
+                            (Coordinate(first, witness.Axis) < Coordinate(second, witness.Axis)) != forward)
+                            return false;
+                    }
                     replacement.Add((x, y, opposite));
                 }
                 pieces.RemoveAt(owner);
@@ -355,6 +395,18 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
         triangles.AddRange(output);
         return true;
 
+        ModelVector3D Position(int vertex)
+        {
+            var point = vertices[vertex];
+            return projectionAxis switch
+            {
+                0 => new(0, point.Y, point.Z),
+                1 => new(point.X, 0, point.Z),
+                2 => new(point.X, point.Y, 0),
+                _ => point,
+            };
+        }
+
         static int Opposite((int A, int B, int C) triangle, int a, int b)
         {
             var (x, y, z) = triangle;
@@ -362,6 +414,25 @@ public sealed partial class LegacyReferenceZKitTriangleLookup
             if (y == a && z == b) return x;
             return z == a && x == b ? y : -1;
         }
+    }
+
+    private static Dictionary<(int Axis, double First, double Second), Dictionary<int, int>>? BalancedAxisIntervals(
+        Dictionary<(int First, int Second), int> remaining, Func<int, ModelVector3D> position,
+        out Dictionary<(int From, int To), (int Axis, double First, double Second)> directed)
+    {
+        var lines = new Dictionary<(int Axis, double First, double Second), Dictionary<int, int>>();
+        directed = [];
+        foreach (var ((a, b), count) in remaining)
+        {
+            if (AxisLine(position(a), position(b)) is not { } line) return null;
+            if (!lines.TryGetValue(line, out var endpoints)) lines.Add(line, endpoints = []);
+            endpoints[a] = endpoints.GetValueOrDefault(a) + count;
+            endpoints[b] = endpoints.GetValueOrDefault(b) - count;
+            directed.Add(count > 0 ? (a, b) : (b, a), line);
+        }
+
+        // Zero endpoint balance on each line proves that the directed intervals cancel after subdivision.
+        return lines.Values.Any(endpoints => endpoints.Values.Any(count => count != 0)) ? null : lines;
     }
 
     private static (int Axis, double First, double Second)? AxisLine(ModelVector3D a, ModelVector3D b)

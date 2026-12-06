@@ -141,20 +141,22 @@ internal static partial class Synthetic
             Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6),
             U16Values(0, 1, 2, 3, 5, 4, 0, 1, 6), new byte[12]));
 
-    internal static byte[] LegacyReferenceTexturedRetracedMesh(uint id, double offset)
+    internal static byte[] LegacyReferenceTexturedRetracedMesh(uint id, double offset, bool perpendicular = false)
     {
         byte[] body = Concat(Le32(9), Le32(0),
-            LegacyDoubles(0, 0, 0, 3, 0, 0, 0, 3, 0, 1, 0, 0, 0, 1, 0, 2, offset, 0, 0, 0, 0, 3, 0, 0, 1, 0, 1),
+            LegacyDoubles(0, 0, 0, 3, 0, 0, 0, 3, 0, 1, 0, 0, 0, 1, 0, 2,
+                perpendicular ? 0 : offset, perpendicular ? offset : 0, 0, 0, 0, 3, 0, 0, 1, 0, 1),
             Le32(2), Le32(0), Le32(8), Le32(0), Le32(0), Le32(3), Le32(1), Le32(2), Le32(4), Le32(0), Le32(5), Le32(3),
             Le32(3), Le32(0), Le32(6), Le32(7), Le32(8), Le32(0), Le32(0));
         return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
             Floats(0, 0, 1, 0, 0, 1, .25f, .1f, .1f, .25f, .5f, .1f, .5f, 0, 1, 0, .75f, .5f)));
     }
 
-    internal static byte[] LegacyReferenceZKitRetracedMesh(uint id) =>
+    internal static byte[] LegacyReferenceZKitRetracedMesh(uint id, float? boundaryOffset = null) =>
         LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
-            Le32(4), Le32(1), Le32(4), Le32(6), Le32(0), Le32(0), Le32(0),
+            Le32(boundaryOffset.HasValue ? 7 : 4), Le32(1), Le32(4), Le32(6), Le32(0), Le32(0), Le32(0),
             Floats(0, 0, 0, 0, 3, 0, -3, 0, 0, 0, 1, 1),
+            boundaryOffset is float z ? Floats(0, 1, 0, -1, 0, 0, 0, 2, z) : [],
             Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3), U16Values(0, 1, 2, 0, 1, 3), new byte[12]));
 
     internal static byte[] LegacyReferenceTexturedRoundedMesh(uint id, double offset)
