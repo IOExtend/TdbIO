@@ -561,6 +561,8 @@ and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
 The task also exposes the saved scenario name and completion percentage.
+`ScheduleRowIndex` exposes the saved Task Manager display position when available.
+The native task list remains in file order.
 Its `Description` and `Url` resolve the saved table 50 string references.
 An empty stored string is preserved and an unresolved initial identifier returns
 null. A damaged referenced chain raises `InvalidDataException`.
@@ -597,7 +599,10 @@ resolve the current catalog entry. A missing catalog entry leaves the
 saved code and name available.
 
 `TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
-schedules. The scene adapter includes assembly descendants, elements owned
+schedules. A set of sibling tasks uses the saved display order when every
+sibling has a distinct saved index. Otherwise, roots follow file order and
+children follow relationship order. Cycles are broken in file order.
+The scene adapter includes assembly descendants, elements owned
 by assigned components, and positively identified reference objects from
 the included caches. Each scenario becomes a schedule, and tasks without a
 resolved scenario use a separate schedule. Set `TaskScenarioId` to export

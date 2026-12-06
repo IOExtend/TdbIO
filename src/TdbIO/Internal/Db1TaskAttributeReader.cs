@@ -11,6 +11,7 @@ internal sealed class Db1TaskAttributeReader
         WorkQuantity,
         PlannedProductionRate,
         PlannedWorkDuration,
+        ScheduleRowIndex,
     }
 
     private readonly Dictionary<(int, Field), string?> _text = new();
@@ -52,11 +53,15 @@ internal sealed class Db1TaskAttributeReader
             foreach (var row in rows)
             {
                 var body = row.Body.Span;
-                if (Bytes.I32(body, 4) != 1) continue;
                 var name = body.Slice(16, 21);
-                Field? field = name.StartsWith("QUANTITY\0"u8) ? Field.WorkQuantity
-                    : name.StartsWith("CONSUMPTION_RATE\0"u8) ? Field.PlannedProductionRate
-                    : name.StartsWith("PLAN_WORK\0"u8) ? Field.PlannedWorkDuration : null;
+                Field? field = Bytes.I32(body, 4) switch
+                {
+                    0 when name.StartsWith("TaskRowIndex\0"u8) => Field.ScheduleRowIndex,
+                    1 when name.StartsWith("QUANTITY\0"u8) => Field.WorkQuantity,
+                    1 when name.StartsWith("CONSUMPTION_RATE\0"u8) => Field.PlannedProductionRate,
+                    1 when name.StartsWith("PLAN_WORK\0"u8) => Field.PlannedWorkDuration,
+                    _ => null,
+                };
                 if (field is not { } numberField) continue;
 
                 double value = Bytes.F64(body, 8);

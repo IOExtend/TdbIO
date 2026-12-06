@@ -32,7 +32,7 @@ public static partial class TdbSceneReader
             var emitted = new HashSet<int>();
             var deferred = new Queue<int>();
             int nested = 0;
-            foreach (var task in group.Where(task => !parents.ContainsKey(task.Id)))
+            foreach (var task in InScheduleOrder(group.Where(task => !parents.ContainsKey(task.Id))))
                 AddRoot(task);
             foreach (var task in group)
                 if (!emitted.Contains(task.Id))
@@ -67,15 +67,15 @@ public static partial class TdbSceneReader
                     ElementIds = elementIds.ToList(),
                 };
                 // IOScene counts the root as the first of its 30 supported levels.
-                foreach (int child in children[task.Id])
+                foreach (var child in InScheduleOrder(children[task.Id].Select(id => byId[id])))
                 {
-                    if (emitted.Contains(child)) continue;
+                    if (emitted.Contains(child.Id)) continue;
                     if (depth == 30)
                     {
-                        deferred.Enqueue(child);
+                        deferred.Enqueue(child.Id);
                         continue;
                     }
-                    result.Children.Add(Convert(byId[child], depth + 1));
+                    result.Children.Add(Convert(child, depth + 1));
                     nested++;
                 }
                 return result;
@@ -87,6 +87,19 @@ public static partial class TdbSceneReader
         if (omittedParents > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-hierarchy", string.Create(CultureInfo.InvariantCulture,
                 $"{omittedParents} saved task hierarchy links could not be represented in the schedule tree.")));
+    }
+
+    private static IEnumerable<Db1Task> InScheduleOrder(IEnumerable<Db1Task> tasks)
+    {
+        var siblings = tasks.ToArray();
+        if (siblings.Length < 2) return siblings;
+
+        var indices = new HashSet<int>();
+        foreach (var task in siblings)
+            if (task.ScheduleRowIndex is not int index || !indices.Add(index))
+                return siblings;
+
+        return siblings.OrderBy(task => task.ScheduleRowIndex);
     }
 
     private static Dictionary<int, HashSet<long>> TaskAttachments(SceneDocument scene, TeklaModel model,

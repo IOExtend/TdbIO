@@ -75,6 +75,7 @@ internal static class Db1TaskReader
                 IsLocal = ReadFlag(body, 272),
                 ContractorCode = attributes.ReadText(id, Db1TaskAttributeReader.Field.ContractorCode),
                 ContractorName = attributes.ReadText(id, Db1TaskAttributeReader.Field.ContractorName),
+                ScheduleRowIndex = ReadRowIndex(attributes.ReadNumber(id, Db1TaskAttributeReader.Field.ScheduleRowIndex)),
             });
         }
         return result.AsReadOnly();
@@ -82,6 +83,10 @@ internal static class Db1TaskReader
 
     internal static TableRow? FindTask(ILookup<int, TableRow> tasks, int id) =>
         TableRowIndex.FindUnique(tasks, id) is { } row && Bytes.I32(row.Body.Span, 4) == TaskType ? row : null;
+
+    private static int? ReadRowIndex(double? value) =>
+        value is double number && number >= 0 && number <= int.MaxValue && number == Math.Truncate(number)
+            ? (int)number : null;
 
     private static Dictionary<int, string> ReadTaskText(IReadOnlyList<TableSection> sections, ILookup<int, TableRow> tasks)
     {
