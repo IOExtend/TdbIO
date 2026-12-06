@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using TdbIO.Tests;
 using Xunit;
 
@@ -43,11 +44,13 @@ public sealed partial class TdbSceneReaderTests
         Assert.Empty(result.Document.Validate());
     }
 
-    [Fact]
-    public void ExportsScenariosIndependentlyAndKeepsTasksInACyclicHierarchy()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExportsScenariosIndependentlyAndKeepsTasksInACyclicHierarchy(bool withSavedOrder)
     {
         var model = ScheduledModel([(201, 301, [202]), (202, 301, [201]), (203, 302, [202]),
-            (204, 0, [])]).ReadModel();
+            (204, 0, [])], withSavedOrder ? [(201, 11), (202, 10)] : []).ReadModel();
         var result = TdbSceneReader.Read(model, new() { IncludeTaskSchedule = true });
         Assert.Equal(["Scenario 301", "Scenario 302", "Tekla planning tasks"],
             result.Document.Schedules.Select(schedule => schedule.Name));
@@ -81,12 +84,68 @@ public sealed partial class TdbSceneReaderTests
         Assert.Empty(result.Document.Validate());
     }
 
+    [Fact]
+    public void UsesSavedOrderForRootsAndChildrenIndependentlyOfStoredRows()
+    {
+        var model = ScheduledModel([(205, 301, []), (204, 301, []), (203, 301, []), (201, 301, [204, 203])],
+            [(205, 20), (204, 12), (203, 11), (201, 10)]).ReadModel();
+        Assert.Equal([205, 204, 203, 201], model.Tasks.Select(task => task.Id));
+
+        var scene = TdbSceneReader.Read(model, new() { IncludeTaskSchedule = true }).Document;
+
+        var roots = Assert.Single(scene.Schedules).Tasks;
+        Assert.Equal(["201", "205"], roots.Select(task => task.Id));
+        Assert.Equal(["203", "204"], roots[0].Children.Select(task => task.Id));
+        Assert.Empty(scene.Validate());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreservesAGroupWithMissingOrRepeatedIndicesWithoutAffectingOtherGroups(bool duplicate)
+    {
+        (int Id, int Index)[] indices = [(201, 10), (202, 11), (205, 20), (206, 21)];
+        if (duplicate) indices = [.. indices, (203, 11)];
+        var model = ScheduledModel([(205, 301, [206]), (206, 301, []), (203, 301, []),
+            (201, 301, [203, 202]), (202, 301, [])], indices).ReadModel();
+
+        var scene = TdbSceneReader.Read(model, new() { IncludeTaskSchedule = true }).Document;
+
+        var roots = Assert.Single(scene.Schedules).Tasks;
+        Assert.Equal(["201", "205"], roots.Select(task => task.Id));
+        Assert.Equal(["203", "202"], roots[0].Children.Select(task => task.Id));
+        Assert.Equal("206", Assert.Single(roots[1].Children).Id);
+        Assert.Empty(scene.Validate());
+    }
+
     private static ModelMacroComponent Macro(int id, int parent) => new(new ObjectRow(id, parent, 0, Guid.Empty,
         4, 0, Guid.Empty, 0, 0, 0, 0, 0), 1, 30_000_076, 897, null, null);
 
-    private static Db1Document ScheduledModel((int Id, int Scenario, int[] Members)[] tasks) =>
+    private static Db1Document ScheduledModel((int Id, int Scenario, int[] Members)[] tasks,
+        (int Id, int Index)[]? rowIndices = null) =>
         Db1Document.Create(Synthetic.Db1TablesPayload(
-            [Synthetic.Db1Section(null, 4, [1]), .. ScheduleSections(tasks)]));
+            [Synthetic.Db1Section(null, 4, [1]), .. ScheduleSections(tasks), .. IndexSections(rowIndices ?? [])]));
+
+    private static byte[][] IndexSections((int Id, int Index)[] entries)
+    {
+        if (entries.Length == 0) return [];
+        return
+        [
+            Synthetic.Db1Section(38, 24, [1], entries.Select((entry, i) => Active(
+                [.. Synthetic.Le32(3000 + i), .. Synthetic.Le32(2000 + i), .. Synthetic.Le32(entry.Id), .. new byte[12]]))
+                .ToArray()),
+            Synthetic.Db1Section(48, 44, [1], entries.Select((entry, i) => Active(IndexValue(2000 + i, entry.Index))).ToArray()),
+        ];
+
+        static byte[] IndexValue(int id, int index)
+        {
+            var row = new byte[44];
+            Synthetic.Le32(id).CopyTo(row, 0);
+            BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(8), index);
+            Synthetic.Ascii("TaskRowIndex").CopyTo(row, 16);
+            return row;
+        }
+    }
 
     internal static byte[][] ScheduleSections((int Id, int Scenario, int[] Members)[] tasks)
     {

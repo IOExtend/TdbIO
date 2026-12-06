@@ -383,6 +383,29 @@ public sealed class Db1TaskTests
         return row;
     }
 
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(0, int.MaxValue, int.MaxValue)]
+    [InlineData(0, -1, null)]
+    [InlineData(0, 1.5, null)]
+    [InlineData(0, 2147483648d, null)]
+    [InlineData(0, double.NaN, null)]
+    [InlineData(1, 3, null)]
+    public void ReadsOnlyValidSavedScheduleRowIndices(int type, double number, int? expected)
+    {
+        var doc = Open(
+            Db1Section(87, 332, [1], (4, Task(11, "First in file"), 1, 8), (4, Task(10, "Second in file"), 1, 8)),
+            Db1Section(38, 24, [1], (4, Assignment(1, 51, 11), 1, 8), (4, Assignment(2, 52, 10), 1, 8)),
+            Db1Section(48, 44, [1], (4, TaskNumberValue(51, "TaskRowIndex", number, type), 1, 8),
+                (4, TaskNumberValue(52, "TaskRowIndex", 1, 0), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Equal([11, 10], tasks.Select(task => task.Id));
+        Assert.Equal(expected, tasks[0].ScheduleRowIndex);
+        Assert.Equal(1, tasks[1].ScheduleRowIndex);
+        Assert.Equal(tasks.Select(task => task.ScheduleRowIndex), doc.ReadModel().Tasks.Select(task => task.ScheduleRowIndex));
+    }
+
     private static byte[] Assignment(int id, int value, int father) =>
         [.. Le32(id), .. Le32(value), .. Le32(father), .. Le32(11), .. new byte[8]];
 
@@ -395,10 +418,10 @@ public sealed class Db1TaskTests
         return row;
     }
 
-    private static byte[] TaskNumberValue(int id, string name, double value)
+    private static byte[] TaskNumberValue(int id, string name, double value, int type = 1)
     {
         byte[] row = RowWithId(id, 44);
-        Put(row, 4, 1);
+        Put(row, 4, type);
         BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(8), value);
         Encoding.ASCII.GetBytes(name).CopyTo(row, 16);
         return row;

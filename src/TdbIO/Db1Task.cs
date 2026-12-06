@@ -58,4 +58,7 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
 
     /// <summary>The saved task manager contractor name when available.</summary>
     public string? ContractorName { get; internal init; }
+
+    /// <summary>The zero-based row index saved by the task manager, when available.</summary>
+    public int? ScheduleRowIndex { get; internal init; }
 }
