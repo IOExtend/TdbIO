@@ -20,6 +20,23 @@ public sealed class TaskCalendar
     /// <summary>Reads a nonworkingdays.nwd stream at its current position and leaves it open.</summary>
     /// <exception cref="InvalidDataException">The calendar is malformed or uses an unsupported version.</exception>
     public static TaskCalendar Read(Stream stream) => TaskCalendarReader.Read(stream);
+
+    /// <summary>Returns working time between two local wall-clock timestamps according to the saved schedule.</summary>
+    /// <param name="start">The local start, with <see cref="DateTimeKind.Unspecified"/> kind.</param>
+    /// <param name="end">The local end, with <see cref="DateTimeKind.Unspecified"/> kind.</param>
+    /// <param name="modelTimeZone">The model time zone used to convert the saved UTC events of a version 2.0 calendar.</param>
+    /// <exception cref="ArgumentException">The input times are not local wall times or a version 2.0 calendar has no time zone.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The end precedes the start.</exception>
+    /// <exception cref="InvalidDataException">The applied schedule contains invalid working intervals.</exception>
+    public TimeSpan GetWorkingTime(DateTime start, DateTime end, TimeZoneInfo? modelTimeZone = null)
+    {
+        if (start.Kind != DateTimeKind.Unspecified) throw new ArgumentException("Expected a local wall time.", nameof(start));
+        if (end.Kind != DateTimeKind.Unspecified) throw new ArgumentException("Expected a local wall time.", nameof(end));
+        if (end < start) throw new ArgumentOutOfRangeException(nameof(end), "The end precedes the start.");
+        if (Version == "2.0") ArgumentNullException.ThrowIfNull(modelTimeZone);
+        return end == start ? TimeSpan.Zero :
+            TaskCalendarWorkingTime.Calculate(Events, start, end, Version == "2.0" ? modelTimeZone : null);
+    }
 }
 
 /// <summary>A saved weekly schedule entry or dated exception.</summary>
