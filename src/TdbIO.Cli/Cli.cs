@@ -542,6 +542,7 @@ internal static class Cli
                 Add("propertySets", attributes.PropertySets.Count);
                 Add("calculatedGeometryValues", attributes.CalculatedGeometryValues.Count);
                 Add("circularHollowExtrusions", attributes.CircularHollowExtrusions.Count);
+                Add("circularExtrusions", attributes.CircularExtrusions.Count);
                 break;
             case LegacyReferenceDefinitionsDocument definitions:
                 Add("polygonMeshes", definitions.Meshes.Count);

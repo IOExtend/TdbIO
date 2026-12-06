@@ -125,11 +125,12 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
-    public void ReadsNamedAndUnnamedCircularHollowExtrusions()
+    public void ReadsSolidAndHollowCircularExtrusions()
     {
         using var file = new MemoryStream(Gzip(Concat(
             LegacyReferenceCircularHollowExtrusionRecord(2, 25),
             LegacyReferenceCircularHollowExtrusionRecord(5, 18, radius: 60, thickness: 5, profileName: "Труба 🟦"),
+            LegacyReferenceCircularExtrusionRecord(6, 28, radius: 80, profileName: "Круг 🟦"),
             LegacyReferenceNameRecord(7, 18, "Other profile"))));
         var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
         Assert.Equal(2, document.CircularHollowExtrusions.Count);
@@ -138,10 +139,14 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(new LegacyReferenceCircularHollowExtrusion(new(1250, -500, 3000), new(0, 1, 0), new(6000, 0, -8000), 60, 5,
             "Труба 🟦"), document.CircularHollowExtrusions[18]);
         Assert.Equal("Other profile", document.Labels[18].Name);
+        var (objectId, solid) = Assert.Single(document.CircularExtrusions);
+        Assert.Equal(28U, objectId);
+        Assert.Equal(new LegacyReferenceCircularExtrusion(new(1250, -500, 3000), new(0, 1, 0), new(6000, 0, -8000), 80, "Круг 🟦"),
+            solid);
     }
 
     [Fact]
-    public void RejectsMalformedCircularHollowExtrusion()
+    public void RejectsMalformedCircularExtrusion()
     {
         byte[] valid = LegacyReferenceCircularHollowExtrusionRecord(1, 25);
         byte[] zeroDirection = valid.ToArray();
@@ -151,6 +156,10 @@ public sealed class LegacyReferenceCacheTests
         OpenFails(LegacyReferenceCircularHollowExtrusionRecord(1, 25, radius: double.PositiveInfinity), "profile dimensions");
         OpenFails(LegacyReferenceCircularHollowExtrusionRecord(1, 25, thickness: 125), "profile dimensions");
         OpenFails(Concat(valid, LegacyReferenceCircularHollowExtrusionRecord(2, 25)), "Duplicate");
+        byte[] solid = LegacyReferenceCircularExtrusionRecord(3, 27);
+        OpenFails(LegacyReferenceRecord(3, solid[8..^1]), "extrusion length");
+        OpenFails(LegacyReferenceCircularExtrusionRecord(3, 27, radius: 0), "profile dimensions");
+        OpenFails(Concat(solid, LegacyReferenceCircularExtrusionRecord(4, 27)), "Duplicate");
 
         static void OpenFails(byte[] bytes, string reason)
         {
