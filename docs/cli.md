@@ -33,8 +33,8 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
 | `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
-The command comes first; options may come before or after the file. The kind of the file is found from its content, not
-from its extension (reports, which have no signature, are recognised by the `.xsr` file name).
+The command comes first. Options may come before or after the file. Detection checks the content.
+Reports use the `.xsr` extension, and rectangular grid presets require the `.grd` extension and matching property fields.
 
 ## Options
 
@@ -42,7 +42,7 @@ from its extension (reports, which have no signature, are recognised by the `.xs
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--pool-save-stamps` | `text` | Lists the string pool's save stamps by head ID, row offset, and saved date and time. JSON uses the `poolSaveStamps` array. |
-| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots and profile catalogs. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
+| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots, profile catalogs and rectangular grid presets. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, base points, reference models with their source paths and revisions, and saved planning data. |
 | `--shape-catalog <path>` | `export --scene-json`, `export --html` | Draws catalog items using a model folder or Tekla `.tsc` shape archive. Repeat the option in priority order. |
@@ -67,6 +67,9 @@ Use `--encoding cp1252` for a model saved with a Western European code page when
 A byte outside the selected encoding is an input error. For model drawing text under `info`, the command reports a
 warning and omits the drawing count.
 
+`tdbio info grid.grd --json` reports the saved coordinate expressions, labels, magnetism
+value and its enable switch. When present, `origin` is ordered X, Y, Z and `extensions`
+contains the left and right values for X, Y and Z in that order.
 
 With `--model-views` in HTML export, an exact saved filter name selects a local
 `attributes/<name>.VObjGrp` file next to the DB1. The viewer combines supported

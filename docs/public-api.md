@@ -40,6 +40,7 @@ The kind of each document:
 | `Report` | `ReportDocument` | no signature: content that is not recognised, in a file whose name ends with `.xsr` |
 | `ObjectGroup` | `ObjectGroupDocument` | uncompressed text starting with `TITLE_OBJECT_GROUP`, after an optional UTF-8 byte order mark and blank lines |
 | `ObjectRepresentation` | `ObjectRepresentationDocument` | uncompressed text starting with `REPRESENTATIONS`, after an optional UTF-8 byte order mark and blank lines |
+| `RectangularGridPreset` | `RectangularGridPresetDocument` | a `.grd` file with rectangular grid property fields |
 
 An `Xsteel` file with any other type byte is `Unknown` for `DetectKind`; `Open` throws `InvalidDataException` naming the
 type byte. Gzip data is never a report, whatever its file name.
@@ -390,6 +391,14 @@ The saved origin and spans already include the plane extensions.
 `GridPlaneGeometry.Extensions` gives the four stored grid-plane extensions. For a vertical plane,
 `GetPlanAxis()` gives the horizontal segment at the unextended base elevation, including the
 left and right extensions.
+
+Open a rectangular grid preset (`.grd`) with `TdbFile.Open()` to get a
+`RectangularGridPresetDocument`. It exposes the coordinate expressions, labels, origin,
+extensions and saved magnetism settings. `GetAxisPositions()` uses the same expansion
+rules as the DB1 grid definition. `Settings` retains the stored value tokens, including
+style values and switches. A preset describes the values available to apply in Tekla.
+When opening a stream, pass a `.grd` file name so the reader can distinguish a rectangular
+preset from a radial one with the same structure.
 
 `Db1Document.ReadModelPlanes()` reads the active plane records in table 138, including planes
 without a row in table 139. Each `ModelPlaneRow` has the object ID, the stored name and the second

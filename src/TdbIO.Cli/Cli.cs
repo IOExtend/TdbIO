@@ -554,6 +554,23 @@ internal static class Cli
                 Add("version", representation.Version);
                 Add("rules", representation.Rules.Count);
                 break;
+            case RectangularGridPresetDocument preset:
+                Add("encoding", preset.EncodingName);
+                Add("name", preset.Name);
+                Add("coordinateX", preset.CoordinateX);
+                Add("coordinateY", preset.CoordinateY);
+                Add("coordinateZ", preset.CoordinateZ);
+                Add("labelX", preset.LabelX);
+                Add("labelY", preset.LabelY);
+                Add("labelZ", preset.LabelZ);
+                Add("magnetic", preset.IsMagnetic);
+                Add("magneticEnabled", preset.MagneticEnabled);
+                if (preset.Origin is { } origin)
+                    Add("origin", new[] { origin.X, origin.Y, origin.Z });
+                if (preset.Extensions is { } extensions)
+                    Add("extensions", new[] { extensions.LeftX, extensions.RightX, extensions.LeftY,
+                        extensions.RightY, extensions.LeftZ, extensions.RightZ });
+                break;
             case ObjectGroupDocument objectGroup:
                 Add("encoding", objectGroup.EncodingName);
                 Add("version", objectGroup.Version);
