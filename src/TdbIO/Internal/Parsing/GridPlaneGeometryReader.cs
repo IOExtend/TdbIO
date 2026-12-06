@@ -7,14 +7,54 @@ internal static class GridPlaneGeometryReader
 
     internal static IReadOnlyList<GridPlaneGeometry> Read(IReadOnlyList<TableSection> sections)
     {
-        TableRow[] labels = TableRowIndex.ReadActiveRows(sections, GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize,
-            "grid plane label").ToArray();
+        var labels = ReadLabels(sections);
         if (labels.Length == 0) return [];
 
-        var origins = TableRowIndex.ReadActiveRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize, "coordinate system")
-            .ToLookup(row => Bytes.I32(row.Body.Span, 0));
-        var directions = TableRowIndex.ReadActiveRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize,
-            "coordinate system directions").ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset));
+        var (origins, directions) = ReadCoordinates(sections);
+        return ReadPlanes(sections, labels, origins, directions);
+    }
+
+    internal static IReadOnlyList<RectangularGridGeometry> ReadRectangularGrids(IReadOnlyList<TableSection> sections)
+    {
+        var definitions = TableRowIndex.ReadActiveRows(sections, GridDefinitionRow.TableKey, GridDefinitionRow.ExpectedRowSize,
+            "grid definition").Select(row => row.AsGridDefinition()).ToArray();
+        if (definitions.Length == 0) return [];
+
+        var labels = ReadLabels(sections);
+        var (origins, directions) = ReadCoordinates(sections);
+        var planes = labels.Length == 0 ? [] : ReadPlanes(sections, labels, origins, directions);
+        var byGrid = planes.ToLookup(plane => plane.GridId);
+        var grids = new List<RectangularGridGeometry>(definitions.Length);
+        foreach (var definition in definitions)
+        {
+            CoordsysRow? coordinateSystem = null;
+            CoordsysAxesRow? axes = null;
+            if (TableRowIndex.FindUnique(origins, definition.Id) is { } origin)
+            {
+                var position = ReadOrigin(origin, "grid");
+                coordinateSystem = position;
+                axes = TableRowIndex.FindUnique(directions, position.AttrId)?.AsCoordsysAxes();
+            }
+            grids.Add(new RectangularGridGeometry(definition, coordinateSystem, axes,
+                Array.AsReadOnly(byGrid[definition.Id].ToArray())));
+        }
+        return grids;
+    }
+
+    private static TableRow[] ReadLabels(IReadOnlyList<TableSection> sections) =>
+        TableRowIndex.ReadActiveRows(sections, GridPlaneLabelRow.TableKey, GridPlaneLabelRow.ExpectedRowSize,
+            "grid plane label").ToArray();
+
+    private static (ILookup<int, TableRow> Origins, ILookup<int, TableRow> Directions)
+        ReadCoordinates(IReadOnlyList<TableSection> sections) =>
+        (TableRowIndex.ReadActiveRows(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize, "coordinate system")
+            .ToLookup(row => Bytes.I32(row.Body.Span, 0)),
+         TableRowIndex.ReadActiveRows(sections, CoordsysAxesRow.TableKey, CoordsysAxesRow.ExpectedRowSize,
+            "coordinate system directions").ToLookup(row => Bytes.I32(row.Body.Span, CoordsysAxesRow.IdOffset)));
+
+    private static IReadOnlyList<GridPlaneGeometry> ReadPlanes(IReadOnlyList<TableSection> sections,
+        TableRow[] labels, ILookup<int, TableRow> origins, ILookup<int, TableRow> directions)
+    {
         var extents = TableRowIndex.ReadActiveRows(sections, ModelPlaneRow.TableKey, ModelPlaneRow.ExpectedRowSize,
             "grid plane extent").ToLookup(row => Bytes.I32(row.Body.Span, 0));
         var gridOwners = ReadGridOwners(sections);
@@ -24,9 +64,7 @@ internal static class GridPlaneGeometryReader
         {
             GridPlaneLabelRow label = labelRow.AsGridPlaneLabel();
             TableRow origin = ReadSingleGridCoordinateRow(origins[label.Id], labelRow.Offset + 1, "origin");
-            CoordsysRow coordinateSystem = origin.AsCoordsys();
-            if (!double.IsFinite(coordinateSystem.X) || !double.IsFinite(coordinateSystem.Y) || !double.IsFinite(coordinateSystem.Z))
-                throw FormatError.At("grid plane origin must be finite", origin.Offset + 1 + 8);
+            var coordinateSystem = ReadOrigin(origin, "grid plane");
 
             CoordsysAxesRow axes = ReadSingleGridCoordinateRow(directions[coordinateSystem.AttrId],
                 origin.Offset + 1 + 4, "direction").AsCoordsysAxes();
@@ -44,6 +82,14 @@ internal static class GridPlaneGeometryReader
             });
         }
         return planes;
+    }
+
+    private static CoordsysRow ReadOrigin(TableRow row, string name)
+    {
+        var origin = row.AsCoordsys();
+        if (!double.IsFinite(origin.X) || !double.IsFinite(origin.Y) || !double.IsFinite(origin.Z))
+            throw FormatError.At($"{name} origin must be finite", row.Offset + 1 + 8);
+        return origin;
     }
 
     private static Dictionary<int, int?> ReadGridOwners(IReadOnlyList<TableSection> sections)

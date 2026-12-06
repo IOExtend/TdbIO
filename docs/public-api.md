@@ -367,6 +367,12 @@ It preserves the three coordinate expressions and three label strings. `GridDefi
 expands repetitions, accumulates X and Y spacings and preserves Z elevations. It pairs each position with its
 stored label when available. Positions are local to the definition. Actual model plane coordinates can differ
 from these values. Match the model grid's object ID to `GridDefinitionRow.Id`.
+`GridDefinitionRow.Extensions` gives the six default extensions along the grid axes in millimetres.
+
+`Db1Document.ReadRectangularGridGeometry()` returns each definition with its saved placement
+and member planes. It resolves the grid ID through table 3 and that row's `AttrId` through table 47.
+The origin and directions are optional when their records are missing or ambiguous. Individual
+member planes preserve their own placement and extensions.
 
 `Db1Document.ReadGridPlaneGeometry()` resolves the actual saved geometry of the grid planes in table 139.
 It joins the plane ID to table 3 and the coordinate system's `AttrId` to table 47. The result includes the
