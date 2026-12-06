@@ -6,7 +6,7 @@ internal static class CutPrismReader
 
     internal static ModelCutPrismGeometry? Read(ModelPlateGeometry tool)
     {
-        if (tool.Arcs.Count != 0 || tool.NegativeFace.Count < 3)
+        if (tool.ChamferCrossing is not null || tool.Arcs.Count != 0 || tool.NegativeFace.Count < 3)
             return null;
 
         var loop = tool.NegativeFace;

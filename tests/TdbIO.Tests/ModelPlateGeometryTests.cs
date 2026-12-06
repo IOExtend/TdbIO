@@ -100,6 +100,28 @@ public sealed class ModelPlateGeometryTests
     }
 
     [Fact]
+    public void ReadsTheSignedBoundaryOfAChamferPastOneSide()
+    {
+        var model = Open(objType: 2, form: 2, pointCode: 10, corner: new(40, 40, 0, 0),
+            depthMode: 2, depthOffset: 5, referenceOffset: -11.25).ReadModel();
+        var part = Assert.Single(model.Parts);
+        var plate = Assert.IsType<ModelPlateGeometry>(part.CenteredPlateGeometry);
+        Assert.Equal(new ModelPlateChamferCrossing(2, 0.75), plate.ChamferCrossing);
+        Assert.Equal([new(16.25, 60, 30), new(16.25, 100, 70), new(16.25, 100, 60),
+            new(16.25, 20, 60), new(16.25, 20, 30)], plate.PositiveFace);
+        Assert.Null(plate.ResolveConvexPrismGeometry());
+        using var json = JsonDocument.Parse(model.ToJson());
+        var crossing = json.RootElement.GetProperty("parts")[0].GetProperty("centeredPlateGeometry")
+            .GetProperty("chamferCrossing");
+        Assert.Equal(2, crossing.GetProperty("otherEdgeStartVertexIndex").GetInt32());
+        Assert.Equal(0.75, crossing.GetProperty("chamferFraction").GetDouble());
+
+        var displaced = Assert.Single(Open(objType: 2, form: 2, pointCode: 10, corner: new(40, 40, 0, 0),
+            depthMode: 2, depthOffset: 5, referenceOffset: -10.25).ReadModel().Parts);
+        Assert.Null(displaced.CenteredPlateGeometry);
+    }
+
+    [Fact]
     public void RejectsAdjacentChamfersThatOverlapOnTheirSharedEdge()
     {
         var part = Assert.Single(Open(pointCode: 10, corner: new(20, 20, 0, 0),

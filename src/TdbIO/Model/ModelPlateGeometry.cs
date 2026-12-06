@@ -28,6 +28,10 @@ public sealed class ModelPlateGeometry
     /// <summary>The circular edges of both face boundaries, ordered by vertex index.</summary>
     public IReadOnlyList<ModelPlateArc> Arcs { get; }
 
+    /// <summary>The single crossing formed when a straight chamfer extends beyond a neighboring side.</summary>
+    public ModelPlateChamferCrossing? ChamferCrossing { get; internal init; }
+
+
     /// <summary>Resolves the boundary planes of a straight-edged convex plate or plate tool.</summary>
     /// <returns>The prism in model millimetres, or null for an unsupported contour.</returns>
     public ModelCutPrismGeometry? ResolveConvexPrismGeometry() => Internal.CutPrismReader.Read(this);
@@ -40,3 +44,8 @@ public sealed class ModelPlateGeometry
 /// <param name="Radius">The stored corner radius in millimetres.</param>
 /// <param name="SweepRadians">The signed sweep from the start vertex around the plate normal.</param>
 public readonly record struct ModelPlateArc(int StartVertexIndex, ModelVector3D Center, double Radius, double SweepRadians);
+
+/// <summary>A crossing shared by both face boundaries. The chamfer connects vertex 0 to vertex 1.</summary>
+/// <param name="OtherEdgeStartVertexIndex">The start vertex of the intersected edge in boundary order.</param>
+/// <param name="ChamferFraction">The crossing position along the chamfer from its start, between zero and one.</param>
+public readonly record struct ModelPlateChamferCrossing(int OtherEdgeStartVertexIndex, double ChamferFraction);

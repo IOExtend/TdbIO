@@ -122,7 +122,8 @@ internal static partial class BoltReferenceFrameReader
 
     private static bool IsPlateReference(ModelBoltPenetration passage) =>
         passage.FirstLocalPoint.HasValue && passage.SecondLocalPoint.HasValue &&
-        passage.First.Part?.CenteredPlateGeometry is { Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 };
+        passage.First.Part?.CenteredPlateGeometry is
+            { ChamferCrossing: null, Arcs.Count: 0, PositiveFace.Count: >= 3, NegativeFace.Count: >= 3 };
 
     private static ModelBoltFrame? Resolve(ModelBolt bolt, bool allowSectionMembers, ProfileCatalogDocument? catalog,
         out List<PassagePart>? verifiedParts)
