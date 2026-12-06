@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using TdbIO.Tests;
 using Xunit;
 
@@ -42,6 +43,63 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal("part:101", byId[Assert.Single(child.ElementIds)].SourceId);
         Assert.Equal("task-schedule-member", Assert.Single(result.Diagnostics).Code);
         Assert.Empty(result.Document.Validate());
+    }
+
+    [Fact]
+    public void ProjectsSavedDatesOnlyOntoAssignedSceneElements()
+    {
+        var workType = new byte[120];
+        Synthetic.Le32(70).CopyTo(workType, 0);
+        Synthetic.Le32(2).CopyTo(workType, 4);
+        Synthetic.Ascii("TASK_WORKTYPE").CopyTo(workType, 8);
+        Synthetic.Ascii("install").CopyTo(workType, 29);
+        var doc = Db1Document.Create(Synthetic.Db1TablesPayload([
+            Synthetic.Db1Section(null, 4, [1]),
+            .. ScheduleSections([(201, 301, [10, 101, 102])]),
+            Synthetic.Db1Section(39, 24, [1], Active(Assignment(1, 70, 201))),
+            Synthetic.Db1Section(49, 120, [1], Active(workType)),
+            Synthetic.Db1Section(38, 24, [1], Active(Assignment(1, 80, 10)), Active(Assignment(2, 81, 101)),
+                Active(Assignment(3, 82, 102)), Active(Assignment(4, 83, 102))),
+            Synthetic.Db1Section(48, 44, [1], Active(Date(80, "BEGIN", 150)), Active(Date(81, "BEGIN", 170)),
+                Active(Date(82, "BEGIN", 220)), Active(Date(83, "ACT_DONE", 290))),
+        ]));
+        var assembly = new ModelAssembly(10, Guid.Empty, 1, 0, 1, null, "Assembly", "", 0, 0, 0, 0);
+        var part = new ModelPart(101, Guid.Empty, 2, 0, 1, null, 10, "BEAM", "HEA300", "S355", "B",
+            1, 1, 1, "", new(1, 0, 0, 0), new(2, 1000, 0, 0), 1000, null) { Assembly = assembly };
+        var weld = new ModelWeld(102, Guid.Empty, 13, 0, 1, null, null, 0);
+        var model = new TeklaModel(doc, Guid.Empty, [assembly], [part], [], [weld], [assembly, part, weld]);
+        using var xml = new MemoryStream(Encoding.UTF8.GetBytes("""
+            <WorktypesList><Worktype id="install" name="Install">
+            <UdaNameForPlanned>BEGIN</UdaNameForPlanned>
+            <UdaNameForActualEnd>ACT_DONE</UdaNameForActualEnd>
+            </Worktype></WorktypesList>
+            """));
+        var catalog = TaskWorkTypeCatalog.Read(xml);
+
+        var scene = TdbSceneReader.Read(model, new() { GenerateGeometry = false, TaskWorkTypes = catalog }).Document;
+
+        Assert.Empty(scene.Validate());
+        var task = Assert.Single(Assert.Single(scene.Schedules).Tasks);
+        var elements = scene.Elements.ToDictionary(element => element.Id);
+        Assert.Equal(["asm:10", "part:101", "weld:102"], task.ElementIds.Select(id => elements[id].SourceId));
+        Assert.Equal(["asm:10", "weld:102"], task.ElementDates.Select(dates => elements[dates.ElementId].SourceId));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(150), task.ElementDates[0].PlannedStart);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(220), task.ElementDates[1].PlannedStart);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(290), task.ElementDates[1].ActualEnd);
+        Assert.Null(task.ElementDates[1].PlannedEnd);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(120), task.PlannedStart);
+
+        static byte[] Assignment(int id, int value, int owner) =>
+            [.. Synthetic.Le32(id), .. Synthetic.Le32(value), .. Synthetic.Le32(owner), .. new byte[12]];
+
+        static byte[] Date(int id, string name, int seconds)
+        {
+            var row = new byte[44];
+            Synthetic.Le32(id).CopyTo(row, 0);
+            BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(8), seconds);
+            Synthetic.Ascii(name).CopyTo(row, 16);
+            return row;
+        }
     }
 
     [Theory]

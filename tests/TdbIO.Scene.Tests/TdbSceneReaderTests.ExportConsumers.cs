@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.Text.Json;
 using IOViewer.Exporters;
 using TdbIO.CommandLine;
+using static TdbIO.Tests.Synthetic;
 using Xunit;
 
 namespace TdbIO.Scene.Tests;
@@ -41,6 +43,75 @@ public sealed partial class TdbSceneReaderTests
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HtmlCarriesObjectDatesWhenTheCliReceivesAWorkTypeCatalog()
+    {
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        var folder = Directory.CreateTempSubdirectory("tdbio-schedule-dates-");
+        try
+        {
+            string model = Path.Combine(folder.FullName, "model.db1");
+            string catalog = Path.Combine(folder.FullName, "Worktypes.xml");
+            string html = Path.Combine(folder.FullName, "model.html");
+            const string xml = """
+                <WorktypesList><Worktype id="install" name="Install">
+                  <UdaNameForPlanned>START</UdaNameForPlanned>
+                  <UdaNameForPlannedEnd>FINISH</UdaNameForPlannedEnd>
+                </Worktype></WorktypesList>
+                """;
+            var workType = new byte[120];
+            Le32(70).CopyTo(workType, 0);
+            Le32(2).CopyTo(workType, 4);
+            Ascii("TASK_WORKTYPE").CopyTo(workType, 8);
+            Ascii("install").CopyTo(workType, 29);
+            byte[] db = Db1TablesPayload([
+                Db1Section(null, 4, [1]),
+                Db1Section(2, 92, [1], Active([.. Le32(10), .. new byte[88]])),
+                .. ScheduleSections([(201, 301, [10])]),
+                Db1Section(38, 24, [1], Active(Assignment(1, 80, 10)), Active(Assignment(2, 81, 10))),
+                Db1Section(39, 24, [1], Active(Assignment(1, 70, 201))),
+                Db1Section(48, 44, [1], Active(Date(80, "START", 200)), Active(Date(81, "FINISH", 260))),
+                Db1Section(49, 120, [1], Active(workType)),
+            ]);
+            File.WriteAllBytes(model, Gzip(db));
+            File.WriteAllText(catalog, xml);
+
+            Assert.Equal(Cli.ExitUsage, Cli.Run(["export", model, catalog, "--html", "--task-work-types", catalog], output, errors));
+            Assert.Equal(xml, File.ReadAllText(catalog));
+            Assert.Equal(Cli.ExitOk, Cli.Run(["export", model, html, "--html", "--task-work-types", catalog], output, errors));
+
+            string page = File.ReadAllText(html);
+            const string tag = "<script id=\"ioviewer-meta\" type=\"application/json\">";
+            int start = page.IndexOf(tag, StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            start += tag.Length;
+            using var meta = JsonDocument.Parse(page.AsMemory(start, page.IndexOf("</script>", start, StringComparison.Ordinal) - start));
+            var task = Assert.Single(meta.RootElement.GetProperty("timeliner").GetProperty("tasks").EnumerateArray());
+            var dates = Assert.Single(task.GetProperty("elementDates").EnumerateArray());
+            Assert.Equal(Assert.Single(task.GetProperty("attachedElements").EnumerateArray()).GetInt64(),
+                dates.GetProperty("elementId").GetInt64());
+            Assert.Equal("1970-01-01T00:03:20Z", dates.GetProperty("start").GetString());
+            Assert.Equal("1970-01-01T00:04:20Z", dates.GetProperty("end").GetString());
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        static byte[] Assignment(int id, int value, int owner) =>
+            [.. Le32(id), .. Le32(value), .. Le32(owner), .. new byte[12]];
+
+        static byte[] Date(int id, string name, int seconds)
+        {
+            var row = new byte[44];
+            Le32(id).CopyTo(row, 0);
+            BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(8), seconds);
+            Ascii(name).CopyTo(row, 16);
+            return row;
         }
     }
 

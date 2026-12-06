@@ -17,7 +17,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
               [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
               [--rebar-model-options <file>] [--transparent-parts] [--model-views] [--grid-axes]
-              [--task-schedule] [--task-scenario <id>]
+              [--task-schedule] [--task-scenario <id>] [--task-work-types <file>]
        tdbio --help | -h | --version
 ```
 
@@ -51,6 +51,7 @@ Reports use the `.xsr` extension. Grid preset detection checks both the extensio
 | `--grid-axes` | DB1 scene JSON and HTML export | Includes labeled straight grid axes at their saved elevations. With `--reference-models`, also includes labeled axes that match a complete straight-line definition in an older reference cache. |
 | `--task-schedule` | DB1 scene JSON and HTML export | Includes saved planning tasks and their assignments to scene elements. HTML requires a single scenario for playback. |
 | `--task-scenario <id>` | DB1 scene JSON and HTML export | Enables schedule export and selects a saved scenario by ID. Use 0 to select tasks without a resolved scenario. |
+| `--task-work-types <file>` | DB1 scene JSON and HTML export | Enables schedule export and reads saved dates for individual task elements using the supplied `Worktypes.xml`. Playback uses a complete planned date pair for an element when available. |
 | `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and restores saved part, bolt passage, weld and reinforcement visibility. Objects with a decoded connection or macro component in their parent chain use the component switches. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
@@ -62,6 +63,8 @@ inspect the 4D schedule and the assignments it makes to external model
 objects. When the DB1 contains more than one scenario, the HTML exporter
 lists the available IDs for `--task-scenario`. Scene JSON keeps each
 scenario as a separate schedule.
+Add `--task-work-types Worktypes.xml` to include dates saved on the assigned
+objects. Add `--reference-models` when those objects are in linked caches.
 To inspect saved dependencies and lag, export native JSON with
 `--project-metadata` and read `planning.dependencies`.
 

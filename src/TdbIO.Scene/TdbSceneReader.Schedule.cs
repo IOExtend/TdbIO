@@ -7,7 +7,8 @@ public static partial class TdbSceneReader
 {
     private static void AddTaskSchedules(SceneDocument scene, TeklaModel model, IReadOnlyList<Db1Task> tasks,
         IReadOnlyDictionary<long, ModelObject> nativeElements, IReadOnlyDictionary<int, long> assemblies,
-        IReadOnlyList<(int ObjectId, long ElementId)>? linkedElements, List<SceneDiagnostic> diagnostics)
+        IReadOnlyList<(int ObjectId, long ElementId)>? linkedElements, TaskWorkTypeCatalog? workTypes,
+        List<SceneDiagnostic> diagnostics)
     {
         var taskIds = model.Tasks.Select(task => task.Id).ToHashSet();
         var members = tasks.SelectMany(task => task.MemberIds).Where(id => !taskIds.Contains(id)).ToHashSet();
@@ -66,6 +67,8 @@ public static partial class TdbSceneReader
                     Progress = task.CompletionPercentage.GetValueOrDefault() / 100.0,
                     ElementIds = elementIds.ToList(),
                 };
+                if (workTypes is not null)
+                    AddElementDates(result, model.GetTaskObjectDates(task.Id, workTypes), attachments);
                 // IOScene counts the root as the first of its 30 supported levels.
                 foreach (var child in InScheduleOrder(children[task.Id].Select(id => byId[id])))
                 {
@@ -87,6 +90,29 @@ public static partial class TdbSceneReader
         if (omittedParents > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-hierarchy", string.Create(CultureInfo.InvariantCulture,
                 $"{omittedParents} saved task hierarchy links could not be represented in the schedule tree.")));
+    }
+
+    private static void AddElementDates(SceneTask task, IReadOnlyList<Db1TaskObjectDates> dates,
+        Dictionary<int, HashSet<long>> attachments)
+    {
+        if (dates.Count == 0) return;
+        var byElement = new Dictionary<long, Db1TaskObjectDates?>();
+        foreach (var entry in dates)
+        {
+            if (!attachments.TryGetValue(entry.ObjectId, out var elements)) continue;
+            // A scene element can be assigned directly and through an assembly or component.
+            var timing = entry with { ObjectId = 0 };
+            foreach (long element in elements)
+                if (!byElement.TryAdd(element, timing) && byElement[element] != timing)
+                    byElement[element] = null;
+        }
+        foreach (var (id, saved) in byElement.OrderBy(item => item.Key))
+            if (saved is { } value)
+                task.ElementDates.Add(new()
+                {
+                    ElementId = id, PlannedStart = value.PlannedStart, PlannedEnd = value.PlannedEnd,
+                    ActualStart = value.ActualStart, ActualEnd = value.ActualEnd,
+                });
     }
 
     private static IEnumerable<Db1Task> InScheduleOrder(IEnumerable<Db1Task> tasks)

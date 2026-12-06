@@ -58,6 +58,9 @@ public sealed class TdbSceneOptions
     /// <summary>Includes only the tasks of this saved scenario and enables schedule export. Zero selects tasks without a resolved scenario.</summary>
     public int? TaskScenarioId { get; set; }
 
+    /// <summary>Optional work type catalog for the dates saved on individual task elements. Enables schedule export.</summary>
+    public TaskWorkTypeCatalog? TaskWorkTypes { get; set; }
+
     /// <summary>
     /// Folder containing the reference model cache directory. Null uses the DB1 input folder.
     /// Supply a folder when reading references from an in-memory model.

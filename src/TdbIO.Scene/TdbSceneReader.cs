@@ -110,7 +110,8 @@ public static partial class TdbSceneReader
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var componentPropertySets = new Dictionary<int, int>();
-        IReadOnlyList<Db1Task> scheduleTasks = options.IncludeTaskSchedule || options.TaskScenarioId.HasValue ? model.Tasks : [];
+        IReadOnlyList<Db1Task> scheduleTasks = options.IncludeTaskSchedule || options.TaskScenarioId.HasValue ||
+            options.TaskWorkTypes is not null ? model.Tasks : [];
         if (options.TaskScenarioId is int scenarioId)
             scheduleTasks = scheduleTasks.Where(task => task.ScenarioId.GetValueOrDefault() == scenarioId).ToArray();
         var sceneObjects = options.ModelViews is { Count: > 0 } || scheduleTasks.Count > 0
@@ -1164,7 +1165,8 @@ public static partial class TdbSceneReader
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics, referenceTaskElements, referenceCacheFiles);
         if (scheduleTasks.Count > 0)
-            AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements, diagnostics);
+            AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements,
+                options.TaskWorkTypes, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
         var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, sceneObjects, diagnostics);
         diagnostics.AddRange(scene.Validate());

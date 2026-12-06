@@ -27,7 +27,7 @@ internal static class Cli
                       [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                       [--transparent-parts] [--model-views] [--grid-axes]
-                      [--task-schedule] [--task-scenario <id>]
+                      [--task-schedule] [--task-scenario <id>] [--task-work-types <file>]
                tdbio --help | -h | --version
 
         Commands:
@@ -59,6 +59,7 @@ internal static class Cli
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --task-schedule               Include saved planning tasks in DB1 scene JSON or HTML.
           --task-scenario <id>          Export the tasks of one saved scenario by its DB1 identifier.
+          --task-work-types <file>      Include saved object dates using the supplied Worktypes.xml.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
           --shape-catalog <path>  Read a model folder or .tsc archive for scene JSON or HTML. Repeat in priority order.
@@ -100,7 +101,8 @@ internal static class Cli
         bool IncludeReferenceModels,
         string? ReferenceVisibilityPath,
         bool IncludeTaskSchedule,
-        int? TaskScenarioId);
+        int? TaskScenarioId,
+        string? TaskWorkTypesPath);
 
     // A usage error found while parsing or after the kind is known.
     private sealed class UsageException(string message) : Exception(message);
@@ -209,6 +211,7 @@ internal static class Cli
         bool gridAxes = false;
         bool taskSchedule = false;
         int? taskScenarioId = null;
+        string? taskWorkTypesPath = null;
 
         for (int i = 1; i < args.Length; i++)
         {
@@ -280,6 +283,13 @@ internal static class Cli
                     !int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out int scenarioId))
                     throw new UsageException("Option '--task-scenario' needs a DB1 scenario identifier or 0 for tasks without a resolved scenario.");
                 taskScenarioId = scenarioId;
+            }
+            else if (arg == "--task-work-types" && name == "export")
+            {
+                if (taskWorkTypesPath != null) throw new UsageException("Option '--task-work-types' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--task-work-types' needs a Worktypes.xml file path.");
+                taskWorkTypesPath = args[++i];
             }
             else if (arg == "--reference-visibility" && name == "export")
             {
@@ -396,14 +406,16 @@ internal static class Cli
             throw new UsageException("Reference model options apply to DB1 scene JSON and HTML exports.");
         if (referenceVisibilityPath != null && outputPath != null && AreSameFile(referenceVisibilityPath, outputPath))
             throw new UsageException("The output file path must not be the same as the reference visibility file.");
-        bool includeTaskSchedule = taskSchedule || taskScenarioId.HasValue;
+        bool includeTaskSchedule = taskSchedule || taskScenarioId.HasValue || taskWorkTypesPath != null;
         if (includeTaskSchedule && !sceneJson && !html)
             throw new UsageException("Task schedule options apply to DB1 scene JSON and HTML exports.");
+        if (taskWorkTypesPath != null && outputPath != null && AreSameFile(taskWorkTypesPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the task work type catalog.");
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPaths.ToArray(),
             roundBarAliases.ToArray(), reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
-            modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath, includeTaskSchedule, taskScenarioId);
+            modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath, includeTaskSchedule, taskScenarioId, taskWorkTypesPath);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -935,7 +947,7 @@ internal static class Cli
                 }
                 else SceneJson.Save(scene, tmp);
             }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPaths, cmd.ReinforcementCatalogPath,
-                cmd.ReinforcementModelOptionsPath, referenceInputs, viewAttributeInputs);
+                cmd.ReinforcementModelOptionsPath, referenceInputs, viewAttributeInputs, cmd.TaskWorkTypesPath);
         }
         else if (cmd.Indent)
         {
@@ -958,6 +970,11 @@ internal static class Cli
             IncludeTaskSchedule = cmd.IncludeTaskSchedule,
             TaskScenarioId = cmd.TaskScenarioId,
         };
+        if (cmd.TaskWorkTypesPath is { } workTypes)
+        {
+            using var stream = File.OpenRead(workTypes);
+            options.TaskWorkTypes = TaskWorkTypeCatalog.Read(stream);
+        }
         if (cmd.IncludeReferenceModels)
         {
             options.IncludeReferenceModels = true;
@@ -1156,7 +1173,7 @@ internal static class Cli
     private static void WriteFileAtomically(string inputPath, string outputPath, Action<string> writeAction,
         string? catalogPath = null, IReadOnlyList<string>? shapeCatalogPaths = null, string? reinforcementCatalogPath = null,
         string? reinforcementModelOptionsPath = null, IReadOnlyList<string>? referenceInputs = null,
-        IReadOnlyList<string>? viewAttributeInputs = null)
+        IReadOnlyList<string>? viewAttributeInputs = null, string? taskWorkTypesPath = null)
     {
         CheckInputPaths();
 
@@ -1203,6 +1220,8 @@ internal static class Cli
                 throw new UsageException("The output file path must not be the same as the reinforcement catalog.");
             if (reinforcementModelOptionsPath != null && AreSameFile(reinforcementModelOptionsPath, outputPath))
                 throw new UsageException("The output file path must not be the same as the reinforcement model options.");
+            if (taskWorkTypesPath != null && AreSameFile(taskWorkTypesPath, outputPath))
+                throw new UsageException("The output file path must not be the same as the task work type catalog.");
             if (referenceInputs?.Any(path => AreSameFile(path, outputPath)) == true)
                 throw new UsageException("The output file path must not be the same as a reference cache or visibility file.");
             if (viewAttributeInputs?.Any(path => AreSameFile(path, outputPath)) == true)
