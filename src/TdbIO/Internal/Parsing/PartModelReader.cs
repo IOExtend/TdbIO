@@ -78,7 +78,7 @@ internal static class PartModelReader
                 Guid.TryParseExact(paramStr, "D", out var shapeId) ? shapeId : null;
             ModelRoundSection? round = polybeamPath is null ? ParametricSectionReader.ReadRound(obj, pa, paramStr) :
                 ParametricSectionReader.ReadPolybeamRound(obj, pa, paramStr, position);
-            ModelISectionPlacement? sectionPlacement = ReadISectionPlacement(obj, position);
+            ModelISectionPlacement? sectionPlacement = ParametricSectionReader.ReadISectionPlacement(obj, position);
             if (obj.Type == 38 && round.HasValue && ParametricSectionReader.HasUnshiftedSectionPosition(position))
                 sectionPlacement = new(0, 0);
 
@@ -129,7 +129,8 @@ internal static class PartModelReader
                 RectangularSection = rectangle ?? sweptRectangle,
                 TaperedRectangularSection = ParametricSectionReader.ReadTaperedRectangle(obj, pa, paramStr),
                 RectangularSectionPlacement = rectangle is { } section
-                    ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", obj.Type == 11, position)
+                    ? ParametricSectionReader.ReadRectanglePlacement(section, pa.Profile == "PL", obj.Type == 11,
+                        position, localFrame, startPt)
                     : null,
                 PolybeamRectangularPlacement = sweptPlacement,
                 ChannelSectionPlacement = ParametricSectionReader.ReadChannelPlacement(obj, pa, paramStr, position),
@@ -173,23 +174,6 @@ internal static class PartModelReader
             ? GeometryPointListReader.Read(points[id], rootRow.Offset + 1 + 16)
             : null;
         return new ModelPartGeometry(root, list);
-    }
-
-    private static ModelISectionPlacement? ReadISectionPlacement(ObjectRow part, PositioningRow? positioning)
-    {
-        if (part is not { Type: 2, Subtype: 0 } || positioning is not
-            { Field4: 0, Field8: 0, Field12: 0, Field16: 0, Field20: 0, Field24: 0,
-              PlaneOffset: 0, Field36: 0, Field40: 0, DepthOffset: 0 } row)
-            return null;
-
-        return (row.PlaneCode, row.DepthCode) switch
-        {
-            (0, 0) => new(0, 0),
-            (1, 0) => new(0.5, 0),
-            (2, 0) => new(-0.5, 0),
-            (1, 2) => new(0.5, -0.5),
-            _ => null,
-        };
     }
 
     private static TableRow? FindLinkedRow(ILookup<int, TableRow> index, int id, long offset, string name)

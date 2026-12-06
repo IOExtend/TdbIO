@@ -103,9 +103,13 @@ internal static class StraightMemberFrameReader
 
     internal static ModelISectionMemberGeometry? ReadISection(ModelPart part, ProfileCatalogDocument? catalog)
     {
-        if (part is not { ISectionPlacement: { } placement, TaperedISection: null } ||
+        if (part is not { ISectionPlacement: { } placement, TaperedISection: null, LocalFrame.Origin: var center } ||
             catalog is null || !catalog.TryGetParallelISection(part.Profile, out var section) ||
             Read(part, 0, 0, placement.HeightFactor * section.Height, placement.WidthFactor * section.Width) is not { } frame)
+            return null;
+
+        // Depth code 1 locates the reference on the negative width face. K10 stores the section center.
+        if (part.StoredPositioning is { DepthCode: 1 } && !(Distance(frame.Start, center) <= 0.001))
             return null;
 
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);

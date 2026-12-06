@@ -8,7 +8,9 @@ public sealed class ModelPartPositioningTests
 {
     [Theory]
     [InlineData(0, 0, 0.0, 0.0)]
+    [InlineData(0, 1, 0.0, 0.5)]
     [InlineData(1, 0, 0.5, 0.0)]
+    [InlineData(1, 1, 0.5, 0.5)]
     [InlineData(2, 0, -0.5, 0.0)]
     [InlineData(1, 2, 0.5, -0.5)]
     public void ResolvesTheSupportedISectionPlacement(int plane, int depth, double heightFactor, double widthFactor)
