@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read custom profile names and extrusion frames from older reference caches and expose them as scene properties.
 - Read nominal channel extrusion dimensions and placement from older reference caches and expose them as scene properties.
 - Read I-section and angle extrusion placements, section dimensions and root radii from older reference caches.
 - Read saved rectangular extrusion placements and nominal profile sizes from older reference caches.
