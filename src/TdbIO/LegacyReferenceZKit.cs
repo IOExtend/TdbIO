@@ -58,6 +58,12 @@ public readonly record struct LegacyReferenceZKitMesh(uint Id, ModelVector3D Ori
     /// <summary>The second saved group of polygon edges, in file order.</summary>
     public IReadOnlyList<LegacyReferenceZKitEdge> SecondEdges { get; init; } = [];
 
+    /// <summary>The saved axis envelope, when its diameter and endpoints can be decoded.</summary>
+    public LegacyReferenceZKitAxisEnvelope? AxisEnvelope { get; init; }
+
+    /// <summary>The original trailer bytes when <see cref="AxisEnvelope"/> cannot be decoded.</summary>
+    public ReadOnlyMemory<byte> UnparsedTrailer { get; init; }
+
     /// <summary>Enumerates the saved line segments in cache coordinates, in metres.</summary>
     public IEnumerable<TrimBimLineSegment> ReadLineSegments()
     {
@@ -69,6 +75,13 @@ public readonly record struct LegacyReferenceZKitMesh(uint Id, ModelVector3D Ori
     private ModelVector3D Place(ModelVector3D local) =>
         new(Origin.X + local.X, Origin.Y + local.Y, Origin.Z + local.Z);
 }
+
+/// <summary>A saved approximate axial envelope for a ZKit mesh.</summary>
+/// <param name="StartOffset">The offset from the mesh origin to the first endpoint, in metres.</param>
+/// <param name="EndOffset">The offset from the mesh origin to the second endpoint, in metres.</param>
+/// <param name="Diameter">The stored envelope diameter in metres.</param>
+public readonly record struct LegacyReferenceZKitAxisEnvelope(ModelVector3D StartOffset, ModelVector3D EndOffset,
+    double Diameter);
 
 /// <summary>Zero-based indices for one saved triangle corner.</summary>
 /// <param name="VertexIndex">The index into the saved position list.</param>

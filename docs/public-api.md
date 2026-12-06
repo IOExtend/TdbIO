@@ -869,7 +869,11 @@ with its own position and normal index. `LegacyReferenceZKitMesh.FirstEdges`
 and `SecondEdges` return the two saved polygon edge groups in file order.
 Each edge holds two vertex indices and two associated normal indices.
 The groups preserve the stored classification independently of the angle
-between the normals. The drawable link table
+between the normals. `AxisEnvelope` gives the saved approximate envelope for a
+mesh, with a diameter and two axis endpoints. The diameter and endpoint
+offsets from `Origin` are in metres. `UnparsedTrailer` retains the original
+bytes for unsupported trailers or envelopes with invalid values.
+The drawable link table
 (`objects.tsfodat`) identifies the foreign object, layer and material for
 each ZKit key. The scene adapter uses these two tables when the ordinary
 definition and instance pair is incomplete. For materials that require

@@ -4,6 +4,7 @@ internal static partial class LegacyReferenceCacheReader
 {
     private const int DrawableLinkSize = 3 * sizeof(uint);
     private const int ZKitMeshHeaderSize = 56;
+    private const int ZKitAxisEnvelopeSize = 36;
 
     public static LegacyReferenceDrawablesDocument ReadDrawables(byte[] data)
     {
@@ -50,7 +51,7 @@ internal static partial class LegacyReferenceCacheReader
         long packedSize = 12L * ((long)vertices + normals) + 4L * ((long)corners + firstEdgePairs + secondEdgePairs)
             + 2L * ((long)triangleIndices + lineIndices);
         Bytes.Need(offset, packedSize, end, "ZKit mesh buffers");
-        if (end - offset - packedSize is not (12 or 36))
+        if (end - offset - packedSize is not (12 or ZKitAxisEnvelopeSize))
             throw FormatError.At("Invalid ZKit mesh trailer size", offset + packedSize);
         if (triangleIndices % 3 != 0) throw FormatError.At("Invalid ZKit triangle index count", body + 40);
         if (lineIndices % 2 != 0) throw FormatError.At("Invalid ZKit line index count", body + 44);
@@ -72,12 +73,29 @@ internal static partial class LegacyReferenceCacheReader
 
         var triangles = ReadZKitIndices(data, ref offset, (int)triangleIndices, corners);
         var lines = ReadZKitIndices(data, ref offset, (int)lineIndices, vertices);
+        var firstEdges = ReadZKitEdges(data, ref offset, (int)(firstEdgePairs / 2), vertices, normals);
+        var secondEdges = ReadZKitEdges(data, ref offset, (int)(secondEdgePairs / 2), vertices, normals);
+        var envelope = ReadZKitAxisEnvelope(data, offset, end - offset);
         return new LegacyReferenceZKitMesh(id, origin, Array.AsReadOnly(points), Array.AsReadOnly(directions),
             Array.AsReadOnly(pairs), Array.AsReadOnly(triangles), Array.AsReadOnly(lines))
         {
-            FirstEdges = ReadZKitEdges(data, ref offset, (int)(firstEdgePairs / 2), vertices, normals),
-            SecondEdges = ReadZKitEdges(data, ref offset, (int)(secondEdgePairs / 2), vertices, normals),
+            FirstEdges = firstEdges,
+            SecondEdges = secondEdges,
+            AxisEnvelope = envelope,
+            UnparsedTrailer = envelope is null ? data.AsSpan(offset, end - offset).ToArray() : default,
         };
+    }
+
+    private static LegacyReferenceZKitAxisEnvelope? ReadZKitAxisEnvelope(byte[] data, int offset, int size)
+    {
+        if (size != ZKitAxisEnvelopeSize || Bytes.U32(data, offset) != 2) return null;
+
+        double diameter = Bytes.F64(data, offset + 4);
+        var start = ReadZKitVector(data, offset + 12);
+        var end = ReadZKitVector(data, offset + 24);
+        if (!double.IsFinite(diameter) || diameter < 0 || !IsFinite(start) || !IsFinite(end))
+            return null;
+        return new LegacyReferenceZKitAxisEnvelope(start, end, diameter);
     }
 
     private static IReadOnlyList<LegacyReferenceZKitEdge> ReadZKitEdges(byte[] data, ref int offset, int count,
@@ -104,13 +122,16 @@ internal static partial class LegacyReferenceCacheReader
         var vectors = new ModelVector3D[count];
         for (int index = 0; index < vectors.Length; index++)
         {
-            var vector = new ModelVector3D(Bytes.F32(data, offset), Bytes.F32(data, offset + 4), Bytes.F32(data, offset + 8));
+            var vector = ReadZKitVector(data, offset);
             if (!IsFinite(vector)) throw FormatError.At("Non-finite ZKit mesh vector", offset);
             vectors[index] = vector;
             offset += 12;
         }
         return vectors;
     }
+
+    private static ModelVector3D ReadZKitVector(byte[] data, int offset) =>
+        new(Bytes.F32(data, offset), Bytes.F32(data, offset + 4), Bytes.F32(data, offset + 8));
 
     private static ushort[] ReadZKitIndices(byte[] data, ref int offset, int count, uint bound)
     {

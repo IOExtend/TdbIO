@@ -224,6 +224,52 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsZKitMeshEnvelopeAfterTheEdgeBuffers()
+    {
+        byte[] trailer = LegacyReferenceZKitAxisTrailer(.123456789012345, -1.5f, .25f, .75f, 3.5f, 1.25f, -.5f);
+        using var stream = new MemoryStream(Gzip(LegacyReferenceZKitMeshRecord(11,
+            firstEdgeValues: [0, 1, 1, 0], secondEdgeValues: [1, 0, 2, 0], trailer: trailer)));
+
+        var document = Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(stream, "zkit.tsfodat"));
+        var mesh = Assert.Single(document.Meshes);
+        Assert.Equal(new LegacyReferenceZKitAxisEnvelope(new(-1.5, .25, .75), new(3.5, 1.25, -.5), .123456789012345),
+            mesh.AxisEnvelope);
+        Assert.Equal(new(10, 20, 30), mesh.Origin);
+        Assert.True(mesh.UnparsedTrailer.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData(0, 12)]
+    [InlineData(99, 36)]
+    public void PreservesUnrecognizedZKitMeshTrailers(int tag, int size)
+    {
+        byte[] trailer = Enumerable.Range(0, size).Select(value => (byte)value).ToArray();
+        Le32(tag).CopyTo(trailer, 0);
+        using var stream = new MemoryStream(Gzip(LegacyReferenceZKitMeshRecord(11, trailer: trailer)));
+
+        var document = Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(stream, "zkit.tsfodat"));
+        var mesh = Assert.Single(document.Meshes);
+        Assert.Null(mesh.AxisEnvelope);
+        Assert.Equal(trailer, mesh.UnparsedTrailer.ToArray());
+    }
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(double.NaN, 0)]
+    [InlineData(1, float.PositiveInfinity)]
+    public void KeepsMeshWithAnInvalidZKitAxisEnvelope(double diameter, float startX)
+    {
+        byte[] trailer = LegacyReferenceZKitAxisTrailer(diameter, startX, 0, 0, 1, 0, 0);
+        using var stream = new MemoryStream(Gzip(LegacyReferenceZKitMeshRecord(11, trailer: trailer)));
+
+        var document = Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(stream, "zkit.tsfodat"));
+        var mesh = Assert.Single(document.Meshes);
+        Assert.Null(mesh.AxisEnvelope);
+        Assert.Equal(trailer, mesh.UnparsedTrailer.ToArray());
+        Assert.Equal(new ushort[] { 0, 1, 2 }, mesh.TriangleCornerIndices);
+    }
+
+    [Fact]
     public void RejectsZKitIndicesAndCountsThatCrossTheirBuffers()
     {
         byte[] invalidIndex = LegacyReferenceZKitMeshRecord(11, lastTriangleCorner: 3);
