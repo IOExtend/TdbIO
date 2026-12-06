@@ -835,6 +835,11 @@ object key. The origin and local limits are in metres. The local Y direction
 is the cross product of the stored X and Z directions in that order. Empty
 and malformed boxes are omitted. The scene reports the three dimensions in
 the source cache's frame as element properties.
+`LegacyReferenceObjectsDocument.Measurements` returns volumes in cubic metres
+and saved volume centroids and axis-aligned bounds centers in cache metres.
+The scene exposes the bounds center with the saved mesh measurements. It uses
+the volume and centroid from this record for objects without calculated
+geometry attributes in `attributes.tsfodat`.
 
 `LegacyReferenceDefinitionsDocument.Meshes` returns stored polygon meshes
 with 32-bit vertex indices, including hole contours and their outer contour

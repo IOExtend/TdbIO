@@ -11,9 +11,10 @@ public static partial class TdbSceneReader
         [TrimBimPropertyKind.Length] = new(TrimBimPropertyKind.Length, "MILLIMETRE", 1, 0.001),
     };
 
-    private static readonly Dictionary<TrimBimPropertyKind, TrimBimPropertyUnit> LegacyBoundsPropertyUnits = new()
+    private static readonly Dictionary<TrimBimPropertyKind, TrimBimPropertyUnit> LegacyMetrePropertyUnits = new()
     {
         [TrimBimPropertyKind.Length] = new(TrimBimPropertyKind.Length, "METRE", 1, 1),
+        [TrimBimPropertyKind.Volume] = new(TrimBimPropertyKind.Volume, "CUBIC_METRE", 1, 1),
     };
 
     private static void AddLegacyOrientedBounds(SceneDocument scene, Dictionary<uint, int> objectIndices,
@@ -30,7 +31,36 @@ public static partial class TdbSceneReader
                 new("Size Z", TrimBimPropertyKind.Length, size.Z),
             ];
             if (TrimBimSceneReader.AddSavedPropertySet(scene, "Saved oriented bounds", properties,
-                LegacyBoundsPropertyUnits) is int setId)
+                LegacyMetrePropertyUnits) is int setId)
+                scene.Elements[index + 1].PropertySetIds.Add(setId);
+        }
+    }
+
+    private static void AddLegacyObjectMeasurements(SceneDocument scene, Dictionary<uint, int> objectIndices,
+        IReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements> measurements,
+        IReadOnlyDictionary<uint, LegacyReferenceGeometryValues>? calculatedGeometry)
+    {
+        foreach (var (objectId, values) in measurements)
+        {
+            if (!objectIndices.TryGetValue(objectId, out int index)) continue;
+            var boundsCenter = values.AxisAlignedBoundsCenter;
+            var centroid = values.VolumeCentroid;
+            TrimBimProperty[] center =
+            [
+                new("Bounds center X", TrimBimPropertyKind.Length, boundsCenter.X),
+                new("Bounds center Y", TrimBimPropertyKind.Length, boundsCenter.Y),
+                new("Bounds center Z", TrimBimPropertyKind.Length, boundsCenter.Z),
+            ];
+            IReadOnlyList<TrimBimProperty> properties = calculatedGeometry?.ContainsKey(objectId) == true ? center :
+            [
+                new("Volume", TrimBimPropertyKind.Volume, values.Volume),
+                new("Volume centroid X", TrimBimPropertyKind.Length, centroid.X),
+                new("Volume centroid Y", TrimBimPropertyKind.Length, centroid.Y),
+                new("Volume centroid Z", TrimBimPropertyKind.Length, centroid.Z),
+                .. center,
+            ];
+            if (TrimBimSceneReader.AddSavedPropertySet(scene, "Saved mesh measurements", properties,
+                LegacyMetrePropertyUnits) is int setId)
                 scene.Elements[index + 1].PropertySetIds.Add(setId);
         }
     }

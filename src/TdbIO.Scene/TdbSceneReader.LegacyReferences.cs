@@ -164,7 +164,10 @@ public static partial class TdbSceneReader
         if (attributes != null)
             TrimBimSceneReader.AddCoordinateReferences(source, attributes.CoordinateReferences.Select(entry => entry.Reference));
         if (foreignObjects != null)
+        {
             AddLegacyOrientedBounds(source, objectIndices, foreignObjects.OrientedBounds);
+            AddLegacyObjectMeasurements(source, objectIndices, foreignObjects.Measurements, calculatedGeometry);
+        }
 
         var gridAttributes = includeGridAxes && attributes is { GridAxes.Count: > 0 } ? attributes : null;
         var definitions = generateGeometry ? Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat")

@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read volumes, volume centroids and axis-aligned bounds centers saved in older reference object records.
 - Read oriented bounds from older reference caches and include their saved dimensions in scene properties.
 - Read labeled straight grid axes from older reference caches and include matching axes in scene and HTML exports.
 - Read the saved IFC project origin and map conversion in older reference caches and show them on the reference scene root.

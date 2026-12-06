@@ -14,6 +14,7 @@ internal static partial class LegacyReferenceCacheReader
     private const int ObjectFixedSize = ObjectGeometryKeyCountOffset + sizeof(uint);
     private const int IfcIdentitySize = 96;
     private const int IdentityTagSize = 3 * sizeof(uint);
+    private const int ExtendedObjectGeometrySize = 256;
     private static readonly Encoding Utf16Encoding = new UnicodeEncoding(false, false, true);
 
     public static TdbFileKind KindFromName(string? fileName)
@@ -99,6 +100,7 @@ internal static partial class LegacyReferenceCacheReader
     {
         var objects = new List<LegacyReferenceObject>();
         var orientedBounds = new Dictionary<uint, LegacyReferenceOrientedBounds>();
+        var measurements = new Dictionary<uint, LegacyReferenceObjectMeasurements>();
         var ids = new HashSet<uint>();
         foreach (var (id, body, size) in ReadRecords(data))
         {
@@ -113,8 +115,13 @@ internal static partial class LegacyReferenceCacheReader
             string? ifcGlobalId = ReadObjectIfcGlobalId(data, identityOffset, end);
             string? ifcTypeName = ifcGlobalId != null && Bytes.U32(data, body + 52) == 2
                 ? ReadIfcTypeName(Bytes.U32(data, body + 56)) : null;
-            if (ReadObjectOrientedBounds(data, identityOffset, end) is { } bounds)
-                orientedBounds.Add(id, bounds);
+            if (ObjectGeometryBlockOffset(data, identityOffset, end) is int geometryOffset)
+            {
+                if (ReadObjectOrientedBounds(data, end) is { } bounds)
+                    orientedBounds.Add(id, bounds);
+                if (end - geometryOffset == ExtendedObjectGeometrySize && ReadObjectMeasurements(data, geometryOffset) is { } saved)
+                    measurements.Add(id, saved);
+            }
             objects.Add(new LegacyReferenceObject(id, ifcGlobalId)
             {
                 IfcTypeName = ifcTypeName,
@@ -123,7 +130,8 @@ internal static partial class LegacyReferenceCacheReader
             });
         }
         return new LegacyReferenceObjectsDocument(objects.AsReadOnly(),
-            new ReadOnlyDictionary<uint, LegacyReferenceOrientedBounds>(orientedBounds));
+            new ReadOnlyDictionary<uint, LegacyReferenceOrientedBounds>(orientedBounds),
+            new ReadOnlyDictionary<uint, LegacyReferenceObjectMeasurements>(measurements));
     }
 
     public static LegacyReferenceHierarchyDocument ReadHierarchy(byte[] data)
@@ -168,25 +176,37 @@ internal static partial class LegacyReferenceCacheReader
             ? null : origin.Z;
     }
 
-    private static LegacyReferenceOrientedBounds? ReadObjectOrientedBounds(byte[] data, int identity, int end)
+    private static int? ObjectGeometryBlockOffset(byte[] data, int identity, int end)
     {
-        const int frameAndBoundsSize = 124;
         const int shortBlockSize = 132;
-        const int longBlockSize = 256;
         int size = end - identity - IfcIdentitySize;
-        if (size is not (shortBlockSize or longBlockSize) || Bytes.U32(data, identity) != IfcIdentitySize ||
+        if (size is not (shortBlockSize or ExtendedObjectGeometrySize) || Bytes.U32(data, identity) != IfcIdentitySize ||
             Bytes.U32(data, identity + 4) is not (1 or 2))
             return null;
         int block = identity + IfcIdentitySize;
         if (size == shortBlockSize ? Bytes.U32(data, block + 4) != 0 :
             Bytes.U32(data, block + 4) != 124 || Bytes.U32(data, block + 8) != 2)
             return null;
+        return block;
+    }
 
+    private static LegacyReferenceObjectMeasurements? ReadObjectMeasurements(byte[] data, int block)
+    {
+        double volume = Bytes.F64(data, block + 12);
+        var centroid = ReadVectorComponents(data, block + 20);
+        var center = ReadVectorComponents(data, block + 108);
+        return double.IsFinite(volume) && volume >= 0 && IsFinite(centroid) && IsFinite(center)
+            ? new LegacyReferenceObjectMeasurements(volume, centroid, center) : null;
+    }
+
+    private static LegacyReferenceOrientedBounds? ReadObjectOrientedBounds(byte[] data, int end)
+    {
         // Both layouts end with the same frame, interleaved limits and a trailing row value.
+        const int frameAndBoundsSize = 124;
         int offset = end - frameAndBoundsSize;
-        var origin = Vector(offset);
-        var axisX = Vector(offset + 24);
-        var axisZ = Vector(offset + 48);
+        var origin = ReadVectorComponents(data, offset);
+        var axisX = ReadVectorComponents(data, offset + 24);
+        var axisZ = ReadVectorComponents(data, offset + 48);
         int limits = offset + 72;
         var minimum = new ModelVector3D(Bytes.F64(data, limits), Bytes.F64(data, limits + 16), Bytes.F64(data, limits + 32));
         var maximum = new ModelVector3D(Bytes.F64(data, limits + 8), Bytes.F64(data, limits + 24), Bytes.F64(data, limits + 40));
@@ -202,10 +222,7 @@ internal static partial class LegacyReferenceCacheReader
             return null;
         return bounds;
 
-        ModelVector3D Vector(int at) => new(Bytes.F64(data, at), Bytes.F64(data, at + 8), Bytes.F64(data, at + 16));
-        static bool IsFinite(ModelVector3D vector) =>
-            double.IsFinite(vector.X) && double.IsFinite(vector.Y) && double.IsFinite(vector.Z);
-        static bool IsUnit(ModelVector3D vector) => IsFinite(vector) && Math.Abs(vector.Dot(vector) - 1) <= directionTolerance;
+        static bool IsUnit(ModelVector3D vector) => Math.Abs(vector.Dot(vector) - 1) <= directionTolerance;
     }
 
     private static string? ReadIfcTypeName(uint code) => code switch
@@ -257,9 +274,15 @@ internal static partial class LegacyReferenceCacheReader
 
     private static ModelVector3D ReadVector(byte[] data, int offset)
     {
-        double x = Bytes.F64(data, offset), y = Bytes.F64(data, offset + 8), z = Bytes.F64(data, offset + 16);
-        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z))
+        var vector = ReadVectorComponents(data, offset);
+        if (!IsFinite(vector))
             throw FormatError.At("Non-finite reference cache coordinate", offset);
-        return new ModelVector3D(x, y, z);
+        return vector;
     }
+
+    private static ModelVector3D ReadVectorComponents(byte[] data, int offset) =>
+        new(Bytes.F64(data, offset), Bytes.F64(data, offset + 8), Bytes.F64(data, offset + 16));
+
+    private static bool IsFinite(ModelVector3D vector) =>
+        double.IsFinite(vector.X) && double.IsFinite(vector.Y) && double.IsFinite(vector.Z);
 }

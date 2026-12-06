@@ -761,6 +761,57 @@ public sealed class TdbSceneReferenceTests : IDisposable
             set.Properties.Select(property => property.Value));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UsesSavedVolumeOnlyWhenCalculatedGeometryIsMissing(bool generateGeometry)
+    {
+        const string calculatedGuid = "0000000000000000000025";
+        const string savedGuid = "0000000000000000000026";
+        string path = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, calculatedGuid),
+            Synthetic.LegacyReferenceObjectRecord(26, savedGuid));
+        var calculatedRecord = Synthetic.LegacyReferenceCalculatedGeometryRecord(1, 25, 8.5, 20, 1000, 2000, 3000, 1);
+        WriteLegacyAttributes(cache, calculatedRecord);
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, GenerateGeometry = generateGeometry };
+        var before = TdbSceneReader.Read(path, options).Document;
+
+        var bounds = new LegacyReferenceOrientedBounds(default, new(1, 0, 0), new(0, 0, 1), default, new(1, 2, 3));
+        var measured = new LegacyReferenceObjectMeasurements(2.25, new(3.5, 4.125, -5.25), new(-7, 9, 10));
+        CreateLegacyCache(
+            Synthetic.LegacyReferenceOrientedBoundsRecord(25, calculatedGuid, bounds, extended: true, measurements: measured),
+            Synthetic.LegacyReferenceOrientedBoundsRecord(26, savedGuid, bounds, extended: true,
+                measurements: measured with { AxisAlignedBoundsCenter = new(6.5, -8.125, 9.25) }));
+        var result = TdbSceneReader.Read(path, options);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        Assert.Equal(before.Geometries.Select(g => g.Vertices), scene.Geometries.Select(g => g.Vertices));
+        Assert.Equal(before.Instances.Select(i => i.Transform), scene.Instances.Select(i => i.Transform));
+        var storedCalculation = Assert.Single(before.PropertySets, set => set.Name == "CalculatedGeometryValues");
+        var resultCalculation = Assert.Single(scene.PropertySets, set => set.Name == "CalculatedGeometryValues");
+        Assert.Equal(storedCalculation.Properties.Select(p => (p.Name, p.Value)),
+            resultCalculation.Properties.Select(p => (p.Name, p.Value)));
+
+        var calculated = FindMeasurements(calculatedGuid);
+        Assert.Equal(new[] { "Bounds center X", "Bounds center Y", "Bounds center Z" }, calculated.Properties.Select(p => p.Name));
+        Assert.Equal(SceneValue.FromNumber(-7, SceneUnits.Metre, "-7 m"), calculated.Properties[0].Value);
+
+        var fallback = FindMeasurements(savedGuid);
+        Assert.Equal(new[] { "Volume", "Volume centroid X", "Volume centroid Y", "Volume centroid Z",
+            "Bounds center X", "Bounds center Y", "Bounds center Z" }, fallback.Properties.Select(p => p.Name));
+        Assert.Equal(SceneValue.FromNumber(2.25, SceneUnits.CubicMetre, "2.25 m3"), fallback.Properties[0].Value);
+        Assert.Equal(SceneValue.FromNumber(-5.25, SceneUnits.Metre, "-5.25 m"), fallback.Properties[3].Value);
+        Assert.Equal(SceneValue.FromNumber(6.5, SceneUnits.Metre, "6.5 m"), fallback.Properties[4].Value);
+
+        ScenePropertySet FindMeasurements(string guid)
+        {
+            var placements = scene.Elements.Where(element => element.SourceId == guid).ToArray();
+            Assert.Equal(2, placements.Length);
+            return Assert.Single(scene.PropertySets, set => set.Name == "Saved mesh measurements" &&
+                placements.All(element => element.PropertySetIds.Contains(set.Id)));
+        }
+    }
+
     private static IEnumerable<SceneProperty> TeklaIds(SceneDocument scene, SceneElement element) =>
         scene.PropertySets.Where(set => element.PropertySetIds.Contains(set.Id))
             .SelectMany(set => set.Properties)

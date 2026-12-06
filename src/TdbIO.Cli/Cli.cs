@@ -533,6 +533,7 @@ internal static class Cli
                 Add("ifcTypes", objects.Objects.Count(item => item.IfcTypeName is not null));
                 Add("storeys", objects.Objects.Count(item => item.IfcTypeName == "IFCBUILDINGSTOREY"));
                 Add("orientedBounds", objects.OrientedBounds.Count);
+                Add("objectMeasurements", objects.Measurements.Count);
                 break;
             case LegacyReferenceHierarchyDocument hierarchy:
                 Add("relationships", hierarchy.Relations.Count);

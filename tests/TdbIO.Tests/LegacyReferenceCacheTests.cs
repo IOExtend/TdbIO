@@ -83,6 +83,52 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsExtendedObjectMeasurementsInCacheUnits()
+    {
+        const string ifcId = "0000000000000000000001";
+        var bounds = new LegacyReferenceOrientedBounds(new(51.5, -2.25, 8.75), new(0, 1, 0), new(0, 0, 1),
+            new(-1, 2.5, -4), new(4, 8, -4));
+        var measurements = new LegacyReferenceObjectMeasurements(2.125, new(4.5, -7.75, 8.125), new(6.5, 4.75, -2.25));
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceOrientedBoundsRecord(7, ifcId, bounds, extended: true, measurements: measurements),
+            LegacyReferenceOrientedBoundsRecord(9, null, bounds, extended: true, measurements: measurements with { Volume = 0 }),
+            LegacyReferenceOrientedBoundsRecord(13, ifcId, bounds))));
+        var document = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+
+        Assert.Equal(2, document.Measurements.Count);
+        Assert.Equal(measurements, document.Measurements[7]);
+        Assert.Equal(measurements with { Volume = 0 }, document.Measurements[9]);
+        Assert.Equal(3, document.OrientedBounds.Count);
+        Assert.Equal(ifcId, document.Objects[0].IfcGlobalId);
+        Assert.Null(document.Objects[1].IfcGlobalId);
+    }
+
+    [Fact]
+    public void KeepsBoundsAndIdentityWhenOptionalObjectMeasurementsAreInvalid()
+    {
+        const string ifcId = "0000000000000000000001";
+        var bounds = new LegacyReferenceOrientedBounds(default, new(1, 0, 0), new(0, 0, 1), default, new(1, 2, 3));
+        var measurements = new LegacyReferenceObjectMeasurements(3.125, new(4, 5, 6), new(7, 8, 9));
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceOrientedBoundsRecord(1, ifcId, bounds, extended: true, measurements: measurements with { Volume = -1 }),
+            LegacyReferenceOrientedBoundsRecord(2, ifcId, bounds, extended: true, measurements: measurements with
+            {
+                VolumeCentroid = new(double.NaN, 0, 0),
+            }),
+            LegacyReferenceOrientedBoundsRecord(3, ifcId, bounds, extended: true, measurements: measurements with
+            {
+                AxisAlignedBoundsCenter = new(0, double.PositiveInfinity, 0),
+            }),
+            LegacyReferenceOrientedBoundsRecord(4, ifcId, bounds with { AxisX = default }, extended: true, measurements: measurements))));
+        var document = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(file, "foreignobjects.tsfodat"));
+
+        Assert.Equal(4, document.Objects.Count);
+        Assert.All(document.Objects, item => Assert.Equal(ifcId, item.IfcGlobalId));
+        Assert.Equal(3, document.OrientedBounds.Count);
+        Assert.Equal(new KeyValuePair<uint, LegacyReferenceObjectMeasurements>(4, measurements), Assert.Single(document.Measurements));
+    }
+
+    [Fact]
     public void ReadsKnownIfcTypesAndUsesDistinctStoreyPlacementsOnly()
     {
         const string ifcId = "0000000000000000000001";
