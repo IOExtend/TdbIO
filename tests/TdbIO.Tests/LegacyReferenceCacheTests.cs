@@ -125,6 +125,41 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsCircularHollowExtrusionAndSkipsTheUnknownProfile()
+    {
+        byte[] unknown = LegacyReferenceCircularHollowExtrusionRecord(5, 18, radius: 60, thickness: 100, profile: 9);
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceCircularHollowExtrusionRecord(2, 25),
+            LegacyReferenceRecord(5, Concat(unknown[8..], new byte[18])),
+            LegacyReferenceNameRecord(7, 18, "Other profile"))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        var entry = Assert.Single(document.CircularHollowExtrusions);
+        Assert.Equal(25U, entry.Key);
+        Assert.Equal(new LegacyReferenceCircularHollowExtrusion(new(1250, -500, 3000), new(0, 1, 0), new(6000, 0, -8000), 125, 2),
+            entry.Value);
+        Assert.Equal("Other profile", document.Labels[18].Name);
+    }
+
+    [Fact]
+    public void RejectsMalformedCircularHollowExtrusion()
+    {
+        byte[] valid = LegacyReferenceCircularHollowExtrusionRecord(1, 25);
+        byte[] zeroDirection = valid.ToArray();
+        Array.Clear(zeroDirection, 8 + 56, 3 * sizeof(double));
+        OpenFails(LegacyReferenceRecord(1, valid[8..^1]), "extrusion length");
+        OpenFails(zeroDirection, "extrusion frame");
+        OpenFails(LegacyReferenceCircularHollowExtrusionRecord(1, 25, radius: double.PositiveInfinity), "profile dimensions");
+        OpenFails(LegacyReferenceCircularHollowExtrusionRecord(1, 25, thickness: 125), "profile dimensions");
+        OpenFails(Concat(valid, LegacyReferenceCircularHollowExtrusionRecord(2, 25)), "Duplicate");
+
+        static void OpenFails(byte[] bytes, string reason)
+        {
+            using var stream = new MemoryStream(Gzip(bytes));
+            Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => TdbFile.Open(stream, "attributes.tsfodat")).Message);
+        }
+    }
+
+    [Fact]
     public void RejectsMalformedCalculatedGeometry()
     {
         byte[] valid = LegacyReferenceCalculatedGeometryRecord(1, 25, 0, 1, 0, 0, 0, 0);

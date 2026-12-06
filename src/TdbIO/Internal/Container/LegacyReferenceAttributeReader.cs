@@ -5,6 +5,10 @@ namespace TdbIO.Internal;
 internal static partial class LegacyReferenceCacheReader
 {
     private const int AttributeHeaderSize = 8;
+    private const uint ExtrusionAttribute = 4;
+    private const int ExtrusionProfileOffset = 9 * sizeof(double);
+    private const uint CircularHollowProfile = 0;
+    private const int CircularHollowExtrusionSize = ExtrusionProfileOffset + sizeof(uint) + 2 * sizeof(double);
     private const uint ObjectNameAttribute = 29;
     private const uint PropertySetAttribute = 30;
     private const int PropertySetHeaderSize = 22;
@@ -23,6 +27,7 @@ internal static partial class LegacyReferenceCacheReader
         var labels = new Dictionary<uint, LegacyReferenceObjectLabel>();
         var materialNames = new Dictionary<uint, string>();
         var calculatedGeometry = new Dictionary<uint, LegacyReferenceGeometryValues>();
+        var circularHollowExtrusions = new Dictionary<uint, LegacyReferenceCircularHollowExtrusion>();
         var seen = new HashSet<(uint ObjectId, uint Kind)>();
         var propertySets = new List<LegacyReferencePropertySet>();
         var propertySetIds = new HashSet<uint>();
@@ -31,6 +36,13 @@ internal static partial class LegacyReferenceCacheReader
             if (size < AttributeHeaderSize) throw FormatError.At("Invalid reference cache attribute size", body - 4);
             uint objectId = Bytes.U32(data, body);
             uint kind = Bytes.U32(data, body + sizeof(uint));
+            if (kind == ExtrusionAttribute)
+            {
+                var extrusion = ReadCircularHollowExtrusion(data, body + AttributeHeaderSize, size - AttributeHeaderSize);
+                if (extrusion is { } saved && !circularHollowExtrusions.TryAdd(objectId, saved))
+                    throw FormatError.At("Duplicate reference cache circular hollow extrusion attribute", body);
+                continue;
+            }
             if (kind == PropertySetAttribute)
             {
                 if (!propertySetIds.Add(id)) throw FormatError.At("Duplicate reference cache property set ID", body);
@@ -81,7 +93,28 @@ internal static partial class LegacyReferenceCacheReader
         }
         return new LegacyReferenceAttributesDocument(new ReadOnlyDictionary<uint, LegacyReferenceObjectLabel>(labels),
             new ReadOnlyDictionary<uint, string>(materialNames), propertySets.AsReadOnly(),
-            new ReadOnlyDictionary<uint, LegacyReferenceGeometryValues>(calculatedGeometry));
+            new ReadOnlyDictionary<uint, LegacyReferenceGeometryValues>(calculatedGeometry),
+            new ReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion>(circularHollowExtrusions));
+    }
+
+    private static LegacyReferenceCircularHollowExtrusion? ReadCircularHollowExtrusion(byte[] data, int offset, int size)
+    {
+        if (size < ExtrusionProfileOffset + sizeof(uint) ||
+            Bytes.U32(data, offset + ExtrusionProfileOffset) != CircularHollowProfile)
+            return null;
+        if (size != CircularHollowExtrusionSize)
+            throw FormatError.At("Invalid reference cache circular hollow extrusion length", offset);
+        var origin = ReadVector(data, offset);
+        var axisX = ReadVector(data, offset + 3 * sizeof(double));
+        var displacement = ReadVector(data, offset + 6 * sizeof(double));
+        if (axisX == default || displacement == default)
+            throw FormatError.At("Invalid reference cache extrusion frame", offset);
+        int radiusOffset = offset + ExtrusionProfileOffset + sizeof(uint);
+        double radius = Bytes.F64(data, radiusOffset);
+        double thickness = Bytes.F64(data, radiusOffset + sizeof(double));
+        if (!double.IsFinite(radius) || !double.IsFinite(thickness) || thickness <= 0 || thickness >= radius)
+            throw FormatError.At("Invalid reference cache circular hollow profile dimensions", radiusOffset);
+        return new LegacyReferenceCircularHollowExtrusion(origin, axisX, displacement, radius, thickness);
     }
 
     private static LegacyReferenceGeometryValues ReadCalculatedGeometry(byte[] data, int offset, int size)
