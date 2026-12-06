@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Read the saved Task Manager report properties and unit labels from WorkTypeProperties.xml.
 - Read the stored axis and diameter of approximate ZKit mesh envelopes and retain unparsed trailers.
 - Read the two polygon edge groups and their associated normal indices in older ZKit reference meshes.
 - Recover incomplete legacy meshes from matching ZKit triangles when the saved topology adds missing surface area.
