@@ -12,14 +12,22 @@ internal sealed class Db1ModificationTimeReferenceReader
     internal static Db1ModificationTimeReferenceReader Create(IReadOnlyList<TableSection> sections, IReadOnlyList<TableRow> events)
     {
         var requested = new HashSet<ReferenceKey>();
+        var childRequests = new HashSet<ReferenceKey>();
+        var referenceModelIds = Db1ReferenceModelReader.ReadRows(sections)
+            .Select(row => Bytes.I32(row.Body.Span, 0)).ToHashSet();
         foreach (var row in events)
         {
             var modification = row.AsObjectModification();
-            if (UsesTimeReference(row, modification))
-                requested.Add(new ReferenceKey(modification.Id, row.Marker, (long)modification.ModTime - 1));
+            if (!UsesTimeReference(row, modification)) continue;
+            var key = new ReferenceKey(modification.Id, row.Marker, (long)modification.ModTime - 1);
+            requested.Add(key);
+            if (HasReferenceUpdateTime(row, modification) && row.CreationTimeId < key.TimeId &&
+                referenceModelIds.Contains(key.ObjectId))
+                childRequests.Add(key);
         }
 
-        return new Db1ModificationTimeReferenceReader(ReadCandidates(sections, requested));
+        return new Db1ModificationTimeReferenceReader(ReadCandidates(sections, requested)
+            .Concat(ReadReferenceChildCandidates(sections, events, childRequests)));
     }
 
     internal Db1ModificationTimeReference? Find(TableRow row, ObjectModificationRow modification, TableRow? modelObject)
@@ -61,6 +69,9 @@ internal sealed class Db1ModificationTimeReferenceReader
                 row.IsActive && modification.DependencyId == 0 && row.DeletionTimeId == timeId + 2 &&
                 modelObject?.AsObject() is { Type: 48, Subtype: 0 } &&
                 target.Row.DeletionTimeId == timeId && target.Row.CreationTimeId < timeId,
+            98 when key is Db1ReferenceModelReader.ObjectIdentityTableKey or ObjectModificationRow.TableKey =>
+                HasReferenceUpdateTime(row, modification) && row.CreationTimeId < timeId &&
+                modelObject?.AsObject() is { Type: 48, Subtype: 0 },
             98 => target.Row.DeletionTimeId == timeId &&
                 key is ObjectRow.TableKey or AssemblyRow.TableKey or CoordsysRow.TableKey or PointRow.TableKey or
                     WeldingRow.TableKey or StrAttrRow.TableKey or ReinforcementPathReader.DefinitionTableKey or
@@ -69,6 +80,38 @@ internal sealed class Db1ModificationTimeReferenceReader
             105 => key == NumAttrRow.TableKey && target.Row.CreationTimeId == timeId,
             _ => false,
         };
+    }
+
+    private static bool HasReferenceUpdateTime(TableRow row, ObjectModificationRow modification) =>
+        modification is { ModType: 98, DependencyId: 0 } && row.IsActive &&
+        row.DeletionTimeId == (long)modification.ModTime + 1 && row.CreationTimeId < row.DeletionTimeId;
+
+    private static IEnumerable<(ReferenceKey, Db1ModificationTimeReference)> ReadReferenceChildCandidates(
+        IReadOnlyList<TableSection> sections, IReadOnlyList<TableRow> events, HashSet<ReferenceKey> requested)
+    {
+        if (requested.Count == 0) yield break;
+        var requestedOwners = requested.Select(key => key.ObjectId).ToHashSet();
+        var ownersByChild = new Dictionary<int, int>();
+        foreach (var (identity, childId, _, referenceModelId) in Db1ReferenceModelReader.ReadObjectIdentityRows(sections))
+        {
+            if (referenceModelId is not int ownerId || !requestedOwners.Contains(ownerId)) continue;
+            ownersByChild.Add(childId, ownerId);
+            var key = new ReferenceKey(ownerId, identity.Marker, identity.CreationTimeId);
+            if (identity.CreationTimeId == identity.DeletionTimeId && requested.Contains(key))
+                yield return (key, new Db1ModificationTimeReference(Db1ReferenceModelReader.ObjectIdentityTableKey, identity));
+        }
+
+        if (ownersByChild.Count == 0) yield break;
+        foreach (var row in events)
+        {
+            var modification = row.AsObjectModification();
+            if (!HasReferenceUpdateTime(row, modification) ||
+                !ownersByChild.TryGetValue(modification.Id, out int ownerId)) continue;
+
+            var key = new ReferenceKey(ownerId, row.Marker, row.CreationTimeId);
+            if (requested.Contains(key))
+                yield return (key, new Db1ModificationTimeReference(ObjectModificationRow.TableKey, row));
+        }
     }
 
     private static IEnumerable<(ReferenceKey, Db1ModificationTimeReference)> ReadCandidates(

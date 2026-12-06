@@ -268,6 +268,91 @@ public sealed class Db1ModificationEventTests
         }
     }
 
+    [Fact]
+    public void ResolvesSavedIdentityAndJournalRowsOfTheSameReferenceModel()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1),
+                (4, Body(72, 31, 0, 0, 0, 0, 0, 0, 48), 1, 1), (4, Body(72, 32, 0, 0, 0, 0, 0, 0, 48), 1, 1),
+                (4, Body(72, 33, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(55, 361, [1], (4, Body(361, 30), 1, 1), (4, Body(361, 32), 1, 1)),
+            Db1Section(16, 60, [1], (4, Body(60, 41, 48, 30, 31), 1, 1), (4, Body(60, 42, 48, 32, 33), 1, 1)),
+            Db1Section(75, 140, [1], (4, Body(140, 31, 0, 0, 2), 100, 100), (4, Body(140, 33), 55, 55)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, 0, 101), 60, 102),
+                (4, Body(20, 91, 32, 98, 0, 111), 90, 112), (4, Body(20, 92, 33, 98, 0, 130), 110, 131)));
+
+        var events = document.ReadModificationEvents().ToArray();
+        var reference = Assert.IsType<Db1ModificationTimeReference>(events[0].TimeReference);
+        Assert.Equal(75, reference.TableKey);
+        Assert.Equal(31, BinaryPrimitives.ReadInt32LittleEndian(reference.Row.Body.Span));
+        Assert.Equal(new Db1ModificationTimeReference(132, events[2].Row), events[1].TimeReference);
+
+        var model = document.ReadModel();
+        Assert.Equal(events[0], Assert.Single(model.GetModificationEvents(30)));
+        Assert.Equal(events[1], Assert.Single(model.GetModificationEvents(32)));
+    }
+
+    [Theory]
+    [InlineData(32, 4, 0, 60, 100, 100, 102)]
+    [InlineData(30, 12, 0, 60, 100, 100, 102)]
+    [InlineData(30, 4, 9, 60, 100, 100, 102)]
+    [InlineData(30, 4, 0, 100, 100, 100, 102)]
+    [InlineData(30, 4, 0, 60, 99, 100, 102)]
+    [InlineData(30, 4, 0, 60, 100, 100, 103)]
+    public void LeavesUnverifiedReferenceChildTimeLinksUnresolved(int owner, int marker, int dependency,
+        int eventCreation, int identityCreation, int identityEnd, int eventEnd)
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1),
+                (4, Body(72, 31, 0, 0, 0, 0, 0, 0, 48), 1, 1), (4, Body(72, 32, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(55, 361, [1], (4, Body(361, 30), 1, 1), (4, Body(361, 32), 1, 1)),
+            Db1Section(16, 60, [1], (4, Body(60, 41, 48, owner, 31), 1, 1)),
+            Db1Section(75, 140, [1], ((byte)marker, Body(140, 31), identityCreation, identityEnd)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, dependency, 101), eventCreation, eventEnd)));
+
+        Assert.Null(Assert.Single(document.ReadModificationEvents()).TimeReference);
+    }
+
+    [Theory]
+    [InlineData(12, 0, 130, 131)]
+    [InlineData(4, 7, 130, 131)]
+    [InlineData(4, 0, 130, 132)]
+    [InlineData(4, 0, 99, 100)]
+    public void LeavesAnUnverifiedChildJournalEventUnresolved(int marker, int dependency, int storedTime, int endTime)
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1),
+                (4, Body(72, 31, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(55, 361, [1], (4, Body(361, 30), 1, 1)),
+            Db1Section(16, 60, [1], (4, Body(60, 41, 48, 30, 31), 1, 1)),
+            Db1Section(75, 140, [1], (4, Body(140, 31), 55, 55)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, 0, 101), 60, 102),
+                ((byte)marker, Body(20, 91, 31, 98, dependency, storedTime), 100, endTime)));
+
+        var parent = Assert.Single(document.ReadModificationEvents(), item => item.Modification.Id == 30);
+        Assert.Null(parent.TimeReference);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LeavesCompetingReferenceTimeLinksUnresolved(bool childEvent)
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 30, 0, 0, 0, 0, 0, 0, 48), 1, 1),
+                (4, Body(72, 31, 0, 0, 0, 0, 0, 0, 48), 1, 1)),
+            Db1Section(55, 361, [1], (4, Body(361, 30), 1, 1)),
+            Db1Section(16, 60, [1], (4, Body(60, 41, 48, 30, 31), 1, 1)),
+            Db1Section(75, 140, [1], (4, Body(140, 31), 100, 100)),
+            childEvent
+                ? Db1Section(132, 20, [1], (4, Body(20, 91, 31, 98, 0, 130), 100, 131))
+                : Db1Section(3, 40, [1], (4, Body(40, 30), 90, 100)),
+            Db1Section(132, 20, [1], (4, Body(20, 90, 30, 98, 0, 101), 60, 102)));
+
+        var parent = Assert.Single(document.ReadModificationEvents(), item => item.Modification.Id == 30);
+        Assert.Null(parent.TimeReference);
+    }
+
     [Theory]
     [InlineData(99, 99, 4, 12, 1, true)]
     [InlineData(90, 90, 4, 12, 1, false)]

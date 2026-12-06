@@ -6,7 +6,7 @@ internal static class Db1ReferenceModelReader
 {
     internal const int TableKey = 55;
     internal const int ExpectedRowSize = 361;
-    private const int ObjectIdentityTableKey = 75;
+    internal const int ObjectIdentityTableKey = 75;
     private const int ObjectIdentityRowSize = 140;
     private const int ReferenceObjectRelationType = 48;
     private const int RevisionTableKey = 123;
@@ -57,10 +57,18 @@ internal static class Db1ReferenceModelReader
         return references.AsReadOnly();
     }
 
-    internal static IReadOnlyList<Db1ReferenceModelObjectIdentity> ReadObjectIdentities(IReadOnlyList<TableSection> sections)
+    internal static IReadOnlyList<Db1ReferenceModelObjectIdentity> ReadObjectIdentities(IReadOnlyList<TableSection> sections) =>
+        ReadObjectIdentityRows(sections).Select(entry =>
+            new Db1ReferenceModelObjectIdentity(entry.Row, entry.Id, entry.ObjectGuid, ReadIfcGlobalId(entry.Row))
+            {
+                ReferenceModelId = entry.ReferenceModelId,
+            }).ToList().AsReadOnly();
+
+    internal static IEnumerable<(TableRow Row, int Id, Guid ObjectGuid, int? ReferenceModelId)> ReadObjectIdentityRows(
+        IReadOnlyList<TableSection> sections)
     {
         var identities = TableRowIndex.Create(sections, ObjectIdentityTableKey, ObjectIdentityRowSize);
-        if (identities.Count == 0) return [];
+        if (identities.Count == 0) yield break;
 
         var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize);
         var referenceModelIds = ReadRows(sections)
@@ -74,7 +82,6 @@ internal static class Db1ReferenceModelReader
             .SelectMany(section => section.Rows)
             .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) == ReferenceObjectRelationType)
             .ToLookup(row => Bytes.I32(row.Body.Span, 12));
-        var results = new List<Db1ReferenceModelObjectIdentity>(identities.Count);
         foreach (var group in identities)
         {
             int id = group.Key;
@@ -89,12 +96,8 @@ internal static class Db1ReferenceModelReader
                 if (owner != id && referenceModelIds.Contains(owner)) referenceModelId = owner;
             }
 
-            results.Add(new Db1ReferenceModelObjectIdentity(row, id, obj.Guid, ReadIfcGlobalId(row))
-            {
-                ReferenceModelId = referenceModelId,
-            });
+            yield return (row, id, obj.Guid, referenceModelId);
         }
-        return results.AsReadOnly();
     }
 
     private static string? ReadIfcGlobalId(TableRow row)
@@ -174,7 +177,7 @@ internal static class Db1ReferenceModelReader
         };
     }
 
-    private static IEnumerable<TableRow> ReadRows(IReadOnlyList<TableSection> sections) =>
+    internal static IEnumerable<TableRow> ReadRows(IReadOnlyList<TableSection> sections) =>
         sections.Where(section => section.Key == TableKey && section.RowSize == ExpectedRowSize)
             .SelectMany(section => section.Rows).Where(row => row.IsActive);
 

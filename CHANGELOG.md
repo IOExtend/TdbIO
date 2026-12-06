@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Added
 
+- Resolve reference model journal links to stored child identities and child events.
 - Link saved reference object identities to their owning reference model insertions.
 - Expose saved reference model axes written with a placement update in the DB1 modification journal.
 - Resolve saved reference model updates in the DB1 modification journal when the event matches the updated row.
