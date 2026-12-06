@@ -78,4 +78,76 @@ public sealed class PolygonCapTriangulationTests
 
         Assert.Null(PolygonCapTriangulation.TriangulateCap(rings, PolygonCapTriangulation.TwiceArea(rings)));
     }
+
+    [Fact]
+    public void ReferenceFaceCancelsARetracedEdge()
+    {
+        Vector3d[] vertices = [new(0, 0, 0), new(4, 0, 0), new(2, 0, 0), new(2, 2, 0), new(0, 2, 0)];
+        var triangles = TrimBimMeshTriangulation.TriangulateMesh(vertices, null, [(Enumerable.Range(0, 5), null)],
+            out int faces, out int skipped);
+
+        Assert.Equal(1, faces);
+        Assert.Equal(0, skipped);
+        Assert.Equal(new[] { 0, 2, 3, 4 }, triangles.Distinct().Order());
+        Assert.Equal(4, triangles.Chunk(3).Sum(t => TriangleArea(vertices, t)));
+    }
+
+    [Fact]
+    public void ReferenceFaceSplitsAtAStoredVertexOnAnotherEdge()
+    {
+        Vector3d[] vertices =
+        [
+            new(1, 2, 0), new(2, 1, 0), new(2, 0, 0), new(0, 0, 0),
+            new(0, 4, 0), new(1, 4, 0), new(0, 2, 0),
+        ];
+        var triangles = TrimBimMeshTriangulation.TriangulateMesh(vertices, null, [(Enumerable.Range(0, 7).Reverse(), null)],
+            out int faces, out int skipped);
+
+        Assert.Equal(1, faces);
+        Assert.Equal(0, skipped);
+        Assert.Equal(12, triangles.Count);
+        Assert.Equal(4.5, triangles.Chunk(3).Sum(t => TriangleArea(vertices, t)));
+        var upper = Assert.Single(triangles.Chunk(3), t => t.Contains(4));
+        Assert.Equal(new[] { 4, 5, 6 }, upper.Order());
+    }
+
+    [Fact]
+    public void ReferenceFaceKeepsAHoleConnectedByARetracedEdge()
+    {
+        Vector3d[] vertices =
+        [
+            new(0, 0, 0), new(6, 0, 0), new(6, 6, 0), new(0, 6, 0),
+            new(2, 2, 0), new(2, 4, 0), new(4, 4, 0), new(4, 2, 0),
+        ];
+        int[] boundary = [0, 1, 2, 3, 0, 4, 5, 6, 7, 4];
+        var triangles = TrimBimMeshTriangulation.TriangulateMesh(vertices, null, [(boundary, null)],
+            out int faces, out int skipped);
+
+        Assert.Equal(1, faces);
+        Assert.Equal(0, skipped);
+        Assert.Equal(32, triangles.Chunk(3).Sum(t => TriangleArea(vertices, t)));
+        Assert.Equal(Enumerable.Range(0, 8), triangles.Distinct().Order());
+    }
+
+    [Fact]
+    public void ReferenceFaceRejectsACrossingThatRequiresANewVertex()
+    {
+        Vector3d[] vertices = [new(0, 0, 0), new(4, 4, 0), new(0, 3, 0), new(2, 0, 0)];
+        var triangles = TrimBimMeshTriangulation.TriangulateMesh(vertices, null, [(Enumerable.Range(0, 4), null)],
+            out int faces, out int skipped);
+
+        Assert.Equal(1, faces);
+        Assert.Equal(1, skipped);
+        Assert.Empty(triangles);
+    }
+
+    private static double TriangleArea(Vector3d[] vertices, int[] triangle)
+    {
+        var a = vertices[triangle[0]];
+        var b = vertices[triangle[1]];
+        var c = vertices[triangle[2]];
+        double area = Vector3d.Cross(b - a, c - a).Z * 0.5;
+        Assert.True(area > 0);
+        return area;
+    }
 }
