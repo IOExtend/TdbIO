@@ -507,6 +507,37 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ReportsAndExportsNativeBoltCatalogs()
+    {
+        string screws = File("screwdb.db", NativeBoltCatalogTests.Catalog(116, NativeBoltCatalogTests.Element("Screw", 1, 40)));
+        string assemblies = File("assdb.db", NativeBoltCatalogTests.Catalog(355, NativeBoltCatalogTests.Assembly("ASSEMBLY")));
+
+        var info = Run("info", screws, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var infoJson = JsonDocument.Parse(info.Out);
+        Assert.Equal("BoltCatalog", infoJson.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, infoJson.RootElement.GetProperty("elements").GetInt32());
+
+        var boltExport = Run("export", screws);
+        Assert.Equal(Cli.ExitOk, boltExport.Exit);
+        using var boltJson = JsonDocument.Parse(boltExport.Out);
+        Assert.Equal(6, boltJson.RootElement.GetProperty("elements")[0].GetProperty("parameters").GetProperty("p6").GetInt32());
+
+        var assemblyInfo = Run("info", assemblies, "--json");
+        Assert.Equal(Cli.ExitOk, assemblyInfo.Exit);
+        using var assemblyInfoJson = JsonDocument.Parse(assemblyInfo.Out);
+        Assert.Equal("BoltAssemblyCatalog", assemblyInfoJson.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, assemblyInfoJson.RootElement.GetProperty("assemblies").GetInt32());
+
+        var export = Run("export", assemblies, "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var exportJson = JsonDocument.Parse(export.Out);
+        var row = exportJson.RootElement.GetProperty("assemblies")[0];
+        Assert.Equal("Spécial", row.GetProperty("shortName").GetString());
+        Assert.Equal("SCREW", row.GetProperty("screwStandard").GetString());
+    }
+
+    [Fact]
     public void ReportsSavedGridPresetValuesAsJson()
     {
         string input = File("grid.grd", Ascii("""

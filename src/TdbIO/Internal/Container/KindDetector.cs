@@ -64,7 +64,11 @@ internal static class KindDetector
             GridLinePresetDocument.HasHeader(head)) kind = TdbFileKind.GridLinePreset;
         else if (fileName?.EndsWith(".mvi", StringComparison.OrdinalIgnoreCase) == true &&
             ModelViewPresetDocument.HasHeader(head)) kind = TdbFileKind.ModelViewPreset;
-        else kind = ShapeXmlKind(head);
+        else
+        {
+            kind = BoltCatalogReader.Detect(head);
+            if (kind == TdbFileKind.Unknown) kind = ShapeXmlKind(head);
+        }
 
         // Gzip data is never a report: Open unpacks it and rejects what it does not recognise.
         if (kind == TdbFileKind.Unknown && !Gzip.IsGzip(head) && fileName != null

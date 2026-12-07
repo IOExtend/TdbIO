@@ -117,4 +117,10 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed version 3 material catalog (<c>matdb.bin</c>).</summary>
     MaterialCatalog,
+
+    /// <summary>A version 3 bolt element catalog (<c>screwdb.db</c>).</summary>
+    BoltCatalog,
+
+    /// <summary>A version 3 bolt assembly catalog (<c>assdb.db</c>).</summary>
+    BoltAssemblyCatalog,
 }

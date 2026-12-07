@@ -44,6 +44,8 @@ The kind of each document:
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
 | `MaterialCatalog` | `MaterialCatalogDocument` | a gzip-compressed version 3 material catalog (`matdb.bin`) |
+| `BoltCatalog` | `BoltCatalogDocument` | an uncompressed version 3 bolt element catalog (`screwdb.db`) |
+| `BoltAssemblyCatalog` | `BoltAssemblyCatalogDocument` | an uncompressed version 3 bolt assembly catalog (`assdb.db`) |
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
 | `Template` | `TemplateDocument` | uncompressed text whose first word is `template`, after an optional UTF-8 byte order mark and blank lines |
 | `Report` | `ReportDocument` | no signature: content that is not recognised, in a file whose name ends with `.xsr` |
@@ -1456,6 +1458,16 @@ matches `Field280` at the model's single-precision storage resolution. An
 unknown or ambiguous standard or length yields null.
 The catalog retains the element dimensions, type codes and six numeric
 parameters, and the assembly's nut and washer standard references.
+
+`TdbFile.Open` opens uncompressed version 3 `screwdb.db` and `assdb.db`
+as `BoltCatalogDocument` and `BoltAssemblyCatalogDocument`. The component
+document returns the stored dimensions in millimetres, weight, type code
+and six numeric parameters. These are the single-precision values from
+the binary file, widened to the API's double-precision element fields.
+Use `FindAssembly(standard)` to resolve the model's stored assembly name,
+then pass the result's `ScrewStandard` and the model diameter to
+`BoltCatalogDocument.FindScrews`. The documents retain their original
+bytes in `Payload` and support `ToJson`, `WriteJson` and CLI `info` and `export`.
 
 `ModelPart.StoredPositioning` and `ModelBolt.StoredPositioning` return the
 unique active table 119 record for the saved positioning ID, when available.

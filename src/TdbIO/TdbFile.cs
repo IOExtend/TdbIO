@@ -135,6 +135,10 @@ public static class TdbFile
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
             TdbFileKind.DrawingSnapshot => DrawingSnapshotDocument.Create(
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
+            TdbFileKind.BoltCatalog => BoltCatalogDocument.Create(
+                InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
+            TdbFileKind.BoltAssemblyCatalog => BoltAssemblyCatalogDocument.Create(
+                InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
             TdbFileKind.TrimBim => TrimBimDocument.Create(InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength")),
             TdbFileKind.Nc1 => Nc1Document.Create(ReadText(stream, head, cap)),
             TdbFileKind.Template => TemplateDocument.Create(ReadText(stream, head, cap), options.TextEncoding),

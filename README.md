@@ -5,7 +5,7 @@
 TdbIO is a .NET library and command line tool that reads Tekla Structures files directly from disk, without Tekla
 Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawings (`.dg`),
 drawing snapshots (`.dg.dpm`), drawing layouts (`.lay`), shape definitions and geometries (`.xml`, `.tez`), DBV@ files, id range and GUID map files,
-`history.db`, profile and material catalogs (`profdb.bin`, `matdb.bin`), grid presets (`.grd`, `.rgrd`, `.grdp`),
+`history.db`, profile, material and bolt catalogs (`profdb.bin`, `matdb.bin`, `screwdb.db`, `assdb.db`), grid presets (`.grd`, `.rgrd`, `.grdp`),
 DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
 
 ## What it does
@@ -221,6 +221,8 @@ extension and the property fields.
 | `.db2`, `xslib.db2` and their `.bak` copies | `Db2` | Header, records and numbering series labels | Row bytes and the stored series words |
 | DBV@ files (gzip data that unpacks to `DBV@`) | `Dbv` | Name, GUID records, number lists, `C9` records, table sections and rows | Most numbers, row bodies |
 | `matdb.bin` | `MaterialCatalog` | Version 3 material grades, type codes, aliases, densities, elastic and thermal properties, numeric design properties and their labels | Unclassified record fields and the 320-byte section |
+| `screwdb.db` | `BoltCatalog` | Version 3 component standards, dimensions, type codes, weight and six stored numeric parameters | Unclassified record fields |
+| `assdb.db` | `BoltAssemblyCatalog` | Version 3 assembly standards, grades, short names and screw, nut and washer references | Unclassified record fields |
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
 | TrimBIM caches (`.trb`, TRB8) | `TrimBim` | Source object GUIDs, names, classes, descriptions, placements, relationships and geometry | Original cache bytes |
