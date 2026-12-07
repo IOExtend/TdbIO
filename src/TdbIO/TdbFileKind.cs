@@ -105,4 +105,7 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed reference import diagnostics table named <c>info.tsfodat</c>.</summary>
     LegacyReferenceInfo,
+
+    /// <summary>A gzip-compressed reference polygonal solid table named <c>solids.tsfodat</c>.</summary>
+    LegacyReferenceSolids,
 }

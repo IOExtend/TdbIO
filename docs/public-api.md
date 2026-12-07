@@ -39,6 +39,7 @@ The kind of each document:
 | `LegacyReferenceDefinitions` | `LegacyReferenceDefinitionsDocument` | a gzip geometry definition table named `definitions.tsfodat` |
 | `LegacyReferenceTextures` | `LegacyReferenceTexturesDocument` | a gzip image table named `textures.tsfodat` |
 | `LegacyReferenceInfo` | `LegacyReferenceInfoDocument` | a gzip import diagnostics table named `info.tsfodat` |
+| `LegacyReferenceSolids` | `LegacyReferenceSolidsDocument` | a gzip table of polygonal records named `solids.tsfodat` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
@@ -927,6 +928,14 @@ both edge groups and indexed line segments across ZKit mesh drawables.
 and metres, when present. `tdbio info` reports the message, class row and
 unsupported record counts, the saved primitive totals, and whether saved
 bounds are present.
+
+`LegacyReferenceSolidsDocument.Solids` returns the saved polygonal records
+with kind 2 or 3. Each record has its own key and an `ObjectId` in the
+foreign object table. The vertices retain their stored XYZ positions. The
+exterior contours are in face order, followed by holes that refer to the
+corresponding exterior using `OuterContourIndex`. Empty geometry records
+remain in the list. Use `tdbio info` for counts of records, faces and holes.
+The geometry can differ from the display geometry in the instance tables.
 
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.

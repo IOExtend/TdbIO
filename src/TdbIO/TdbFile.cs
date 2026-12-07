@@ -121,6 +121,7 @@ public static class TdbFile
                 TdbFileKind.LegacyReferenceDrawables => LegacyReferenceCacheReader.ReadDrawables(payload),
                 TdbFileKind.LegacyReferenceZKit => LegacyReferenceCacheReader.ReadZKit(payload),
                 TdbFileKind.LegacyReferenceInfo => LegacyReferenceCacheReader.ReadInfo(payload),
+                TdbFileKind.LegacyReferenceSolids => LegacyReferenceCacheReader.ReadSolids(payload),
                 _ => throw NotRecognised(),
             };
         }

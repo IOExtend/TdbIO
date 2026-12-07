@@ -31,6 +31,7 @@ internal static partial class LegacyReferenceCacheReader
         if (string.Equals(name, "objects.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceDrawables;
         if (string.Equals(name, "zkit.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceZKit;
         if (string.Equals(name, "info.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceInfo;
+        if (string.Equals(name, "solids.tsfodat", StringComparison.OrdinalIgnoreCase)) return TdbFileKind.LegacyReferenceSolids;
         return TdbFileKind.Unknown;
     }
 
@@ -53,6 +54,8 @@ internal static partial class LegacyReferenceCacheReader
             TdbFileKind.LegacyReferenceAttributes => size >= AttributeHeaderSize,
             TdbFileKind.LegacyReferenceDrawables => size == DrawableLinkSize,
             TdbFileKind.LegacyReferenceZKit or TdbFileKind.LegacyReferenceInfo => size >= sizeof(uint),
+            TdbFileKind.LegacyReferenceSolids => head.Length >= RecordHeaderSize + SolidRecordHeaderSize
+                && size >= SolidRecordHeaderSize && Bytes.U32(head, RecordHeaderSize + 8) == size - SolidRecordHeaderSize,
             _ => false,
         };
     }

@@ -108,6 +108,27 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void InfoCountsLegacyReferenceSolidsAndTheirContours()
+    {
+        byte[] vertices = new byte[3 * 3 * sizeof(double)];
+        byte[] mesh = Concat(Le32(3), Le32(1), vertices, Le32(1), Le32(3),
+            Le32(0), Le32(1), Le32(2), Le32(3), Le32(2), Le32(1), Le32(0));
+        string file = File("solids.tsfodat", Gzip(Concat(
+            LegacyReferenceRecord(6, Concat(Le32(49), Le32(3), Le32(mesh.Length), mesh)),
+            LegacyReferenceRecord(8, Concat(Le32(49), Le32(50), Le32(0))))));
+        var info = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        Assert.Empty(info.Err);
+        using var decoded = JsonDocument.Parse(info.Out);
+        var json = decoded.RootElement;
+        Assert.Equal("LegacyReferenceSolids", json.GetProperty("kind").GetString());
+        Assert.Equal(1, json.GetProperty("solids").GetInt32());
+        Assert.Equal(1, json.GetProperty("solidFaces").GetInt32());
+        Assert.Equal(1, json.GetProperty("solidHoleContours").GetInt32());
+        Assert.Equal(1, json.GetProperty("unsupportedRecords").GetInt32());
+    }
+
+    [Fact]
     public void InfoShowsSavedLegacyReferenceLayerNames()
     {
         string file = File("layers.tsfodat", Gzip(Concat(Le32(1), Le32(22),
