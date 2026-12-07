@@ -110,10 +110,9 @@ public static partial class TdbSceneReader
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var componentPropertySets = new Dictionary<int, int>();
-        IReadOnlyList<Db1Task> scheduleTasks = options.IncludeTaskSchedule || options.TaskScenarioId.HasValue ? model.Tasks : [];
-        if (options.TaskScenarioId is int scenarioId)
-            scheduleTasks = scheduleTasks.Where(task => task.ScenarioId.GetValueOrDefault() == scenarioId).ToArray();
-        var sceneObjects = options.ModelViews is { Count: > 0 } || scheduleTasks.Count > 0
+        IReadOnlyList<Db1TaskHierarchy> taskHierarchies = options.IncludeTaskSchedule || options.TaskScenarioId.HasValue
+            ? model.ResolveTaskHierarchies(options.TaskScenarioId) : [];
+        var sceneObjects = options.ModelViews is { Count: > 0 } || taskHierarchies.Count > 0
             ? new Dictionary<long, ModelObject>()
             : null;
         var asmElementMap = new Dictionary<int, long>(model.Assemblies.Count);
@@ -1157,14 +1156,14 @@ public static partial class TdbSceneReader
             elementsWithGeometry++;
         }
 
-        var referenceTaskElements = scheduleTasks.Count > 0 && options.IncludeReferenceModels
+        var referenceTaskElements = taskHierarchies.Count > 0 && options.IncludeReferenceModels
             ? new List<(int ObjectId, long ElementId)>()
             : null;
         var referenceCacheFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics, referenceTaskElements, referenceCacheFiles);
-        if (scheduleTasks.Count > 0)
-            AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements,
+        if (taskHierarchies.Count > 0)
+            AddTaskSchedules(scene, model, taskHierarchies, sceneObjects!, asmElementMap, referenceTaskElements,
                 options.GenerateGeometry && reinforcementCatalog is null, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
         var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, sceneObjects, diagnostics);

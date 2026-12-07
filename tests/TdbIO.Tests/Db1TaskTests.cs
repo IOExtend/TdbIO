@@ -6,7 +6,7 @@ using static TdbIO.Tests.Synthetic;
 
 namespace TdbIO.Tests;
 
-public sealed class Db1TaskTests
+public sealed partial class Db1TaskTests
 {
     [Theory]
     [InlineData(96)]
