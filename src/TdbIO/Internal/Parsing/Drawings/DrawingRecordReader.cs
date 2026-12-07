@@ -7,6 +7,7 @@ internal static class DrawingRecordReader
     internal const int ViewShorteningRowSize = 32;
     internal const int ModelObjectReferenceRowSize = 664;
     internal const int MarkRowSize = 584;
+    internal const int ObjectIndexRowSize = 24;
 
     private const int ViewModelObjectGuidOffset = 25;
     private const int FirstViewCoordinateSystemOffset = 49;
@@ -34,6 +35,10 @@ internal static class DrawingRecordReader
         return new DrawingModelObjectReference(row, Bytes.U32(payload, row + 5), Bytes.U32(payload, row + 9),
             Bytes.Guid(payload, row + 17));
     }
+
+    public static DrawingObjectIndexEntry ReadObjectIndexEntry(ReadOnlySpan<byte> payload, long row) =>
+        new(row, Bytes.U32(payload, row + 1), Bytes.U32(payload, row + 5),
+            Bytes.U32(payload, row + 9), Bytes.U32(payload, row + 13));
 
     public static DrawingViewPlacementLink ReadViewPlacementLink(ReadOnlyMemory<byte> payload, long row)
     {

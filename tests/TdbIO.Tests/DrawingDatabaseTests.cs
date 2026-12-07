@@ -140,12 +140,19 @@ public sealed class DrawingDatabaseTests
         WriteViewDouble(shortening, 25, 30);
         sections[10] = Section(32, [1], Row(shortening));
         sections[19] = Section(45, [1], Row(TextBody(41, 0, 8, Ascii("<view/>"))));
+        byte[] index = ViewBody(24, 259, 81, 6);
+        BinaryPrimitives.WriteUInt32LittleEndian(index.AsSpan(12), 91);
+        sections[27] = Section(24, [1], Row(index), Row(ViewBody(24, 264, 91, 6)));
         byte[] tail = Enumerable.Repeat((byte)0xA5, 40).ToArray();
         sections[47] = Section(60, [1], Row(Concat(Le32(82), Le32(6), Le32(7), Le32(4), Le32(2), tail)));
 
         var drawing = Open(Payload(sections));
         Assert.Equal(new DrawingModelObjectReference(drawing.Sections[5].GetRow(0).Offset, 81, 6, FirstGuid),
             Assert.Single(drawing.ReadModelObjectReferences()));
+        Assert.Equal(
+            [new DrawingObjectIndexEntry(drawing.Sections[27].GetRow(0).Offset, 259, 81, 6, 91),
+             new DrawingObjectIndexEntry(drawing.Sections[27].GetRow(1).Offset, 264, 91, 6, 0)],
+            drawing.ReadObjectIndex());
         var geometries = drawing.ReadViewGeometry().ToArray();
         Assert.Equal(2, geometries.Length);
         var geometry = geometries[0];

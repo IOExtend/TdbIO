@@ -8,6 +8,7 @@ public sealed partial class DrawingDatabaseDocument
     private const int ViewSectionOrdinal = 6;
     private const int MarkSectionOrdinal = 8;
     private const int ViewShorteningSectionOrdinal = 10;
+    private const int ObjectIndexSectionOrdinal = 27;
     private const int ViewPlacementLinkSectionOrdinal = 47;
 
     /// <summary>Reads the stored view identifiers and numbers in file order.</summary>
@@ -26,6 +27,12 @@ public sealed partial class DrawingDatabaseDocument
     public IEnumerable<DrawingModelObjectReference> ReadModelObjectReferences() =>
         ReadDrawingRowOffsets(ModelObjectReferenceSectionOrdinal, DrawingRecordReader.ModelObjectReferenceRowSize,
             "model object reference").Select(row => DrawingRecordReader.ReadModelObjectReference(Payload.Span, row));
+
+    /// <summary>Reads the saved object type codes, identifiers and view numbers in index order.</summary>
+    /// <exception cref="InvalidDataException">The object index section is malformed.</exception>
+    public IEnumerable<DrawingObjectIndexEntry> ReadObjectIndex() =>
+        ReadDrawingRowOffsets(ObjectIndexSectionOrdinal, DrawingRecordReader.ObjectIndexRowSize, "object index")
+            .Select(row => DrawingRecordReader.ReadObjectIndexEntry(Payload.Span, row));
 
     /// <summary>Reads nonzero view label text links in view and field order.</summary>
     /// <exception cref="InvalidDataException">The view section or one of its records is malformed.</exception>

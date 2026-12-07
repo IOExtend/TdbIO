@@ -537,6 +537,7 @@ intervals and placement directions.
 `ReadNumericProperties()`, `ReadTextProperties()` and their link readers expose the saved
 property values and scopes. `ReadNextObjectId()` returns the saved object counter when present.
 `ReadViewPropertyPresets()` resolves the saved view preset assignments.
+`ReadObjectIndex()` returns the stored type codes, object identifiers and view numbers in index order.
 `tdbio info` and `tdbio tables` summarize the tables.
 
 ## Drawing layouts

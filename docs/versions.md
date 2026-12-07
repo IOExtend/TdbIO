@@ -96,6 +96,8 @@ Table 19 uses the drawing text-row body with linked fragments and NUL-terminated
 Tables 20 and 22 hold numeric and text property links. Their properties are in tables 21
 and 23. Their body layouts match those of the type 0x20 property rows. A nonzero scope
 in a `gr_cl_view_prop` link names a view in table 6.
+Table 27 uses the drawing object index layout. Its first three u32 fields are the type code,
+object identifier and view number.
 The meaning of the two trailer integers remains unspecified.
 
 ### Drawing layout files
