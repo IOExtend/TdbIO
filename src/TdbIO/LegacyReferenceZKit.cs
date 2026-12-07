@@ -8,6 +8,11 @@ public sealed class LegacyReferenceDrawablesDocument : TdbDocument
 
     /// <summary>The drawable links in saved order.</summary>
     public IReadOnlyList<LegacyReferenceDrawableLink> Links { get; }
+
+    /// <summary>Enumerates equivalent geometry instances in saved order. ZKit drawables are already placed in cache coordinates.</summary>
+    public IEnumerable<LegacyReferenceInstance> ReadPlacedInstances() =>
+        Links.Select(link => new LegacyReferenceInstance(link.Id, link.MaterialId, link.LayerId, link.ObjectId,
+            default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
 }
 
 /// <summary>A saved association between a drawable and its presentation data.</summary>
@@ -43,6 +48,11 @@ public sealed class LegacyReferenceZKitDocument : TdbDocument
 
     /// <summary>Saved axis paths in cache coordinates, in metres.</summary>
     public IReadOnlyList<LegacyReferenceCurveSet> CurveSets { get; }
+
+    /// <summary>Enumerates saved paths followed by the line segments of drawables without triangles.</summary>
+    public IEnumerable<LegacyReferenceCurveSet> ReadCurveDefinitions() =>
+        CurveSets.Concat(Meshes.Where(mesh => mesh.TriangleCornerIndices.Count == 0)
+            .Select(mesh => new LegacyReferenceCurveSet(mesh.Id, Array.AsReadOnly(mesh.ReadLineSegments().ToArray()), [])));
 
     /// <summary>The number of drawable records with unsupported geometry layouts.</summary>
     public int UnsupportedDrawableCount { get; }

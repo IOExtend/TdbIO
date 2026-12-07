@@ -164,6 +164,8 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(TdbFileKind.LegacyReferenceDrawables, TdbFile.DetectKind(links, "objects.tsfodat"));
         var table = Assert.IsType<LegacyReferenceDrawablesDocument>(TdbFile.Open(links, "objects.tsfodat"));
         Assert.Equal(new LegacyReferenceDrawableLink(11, 5, 3, 25), Assert.Single(table.Links));
+        Assert.Equal(new LegacyReferenceInstance(11, 5, 3, 25, default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)),
+            Assert.Single(table.ReadPlacedInstances()));
 
         using var geometry = new MemoryStream(Gzip(Concat(LegacyReferenceZKitMeshRecord(11),
             LegacyReferenceZKitPathRecord(12), LegacyReferenceRecord(13, Le32(99)))));
@@ -183,6 +185,14 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(new TrimBimLineSegment(new(1, 0, 0), new(4, 0, 0)), Assert.Single(path.Segments));
         Assert.Equal(Math.PI / 2, Assert.Single(path.Arcs).SweepRadians);
         Assert.Equal(1, zkit.UnsupportedDrawableCount);
+
+        var lineOnly = mesh with { Id = 14, TriangleCornerIndices = [] };
+        var curves = new LegacyReferenceZKitDocument([mesh, lineOnly], zkit.CurveSets, zkit.UnsupportedDrawableCount)
+            .ReadCurveDefinitions().ToArray();
+        Assert.Equal(new uint[] { 12, 14 }, curves.Select(curve => curve.Id));
+        Assert.Equal(mesh.ReadLineSegments(), curves[1].Segments);
+        Assert.Empty(curves[1].Arcs);
+        Assert.Null(curves[1].EnvelopeRadius);
     }
 
     [Theory]
@@ -609,6 +619,30 @@ public sealed class LegacyReferenceCacheTests
 
         Assert.Equal(new LegacyReferenceGridAxis[] { new(25, "Аа 🟦", start, end), new(25, "Aa", end, start),
             new(27, null, start, end) }, document.GridAxes);
+    }
+
+    [Fact]
+    public void ResolvesOnlyCompleteAndDistinctGridPlacementsInSavedOrder()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceGridAxisRecord(1, 25, "A", new(1000, 2000, 0), new(4000, 2000, 0)),
+            LegacyReferenceGridAxisRecord(2, 25, "1", new(2000, 1000, 0), new(2000, 3000, 0)))));
+        var attributes = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        TrimBimLineSegment first = new(new(4.00000000025, 2, 0), new(1, 2, 0));
+        TrimBimLineSegment second = new(new(2, 1, 0), new(2, 3, 0));
+        var definition = new LegacyReferenceCurveSet(18, [second, first], []);
+        var placed = new LegacyReferenceInstance(18, 5, 3, 25, new(5, 6, 7), new(0, 1, 0), new(-1, 0, 0), new(0, 0, 1));
+        var otherPlacement = placed with { Origin = new(8, 9, 10) };
+        var results = attributes.ResolveGridPlacements(
+            [placed with { ObjectId = 26 }, placed, placed, placed with { DefinitionId = 17 }, otherPlacement], [definition]).ToArray();
+
+        Assert.Equal(new[] { placed, otherPlacement }, results.Select(match => match.Instance));
+        Assert.All(results, match => Assert.Equal(attributes.GridAxes, match.Axes));
+        Assert.Empty(attributes.ResolveGridPlacements([placed], [definition with { Segments = [first] }]));
+        Assert.Empty(attributes.ResolveGridPlacements([placed], [definition with { Segments = [first, new(first.End, first.Start)] }]));
+        Assert.Empty(attributes.ResolveGridPlacements([placed], [definition with { Segments = [first, new(second.Start, second.Start)] }]));
+        Assert.Empty(attributes.ResolveGridPlacements([placed], [definition with { EnvelopeRadius = 0.1 }]));
+        Assert.Empty(attributes.ResolveGridPlacements([placed], [definition with { Arcs = [default] }]));
     }
 
     [Fact]

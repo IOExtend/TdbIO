@@ -17,6 +17,7 @@ API between minor releases.
 - Read placed triangles, lines and axis paths from older ZKit reference caches. Use them if the definition and instance tables are incomplete.
 - Recognize reinforcing bars, reinforcing meshes and grids in older reference objects. Report a shared saved envelope diameter for axis-only geometry.
 - Show saved axes for external reference objects that have no other renderable geometry in an older cache.
+- Match saved reference grid axes to placed line definitions in the native reader.
 - Read diagonal support planes saved in older reference object records.
 - Read volumes, volume centroids and axis-aligned bounds centers saved in older reference object records.
 - Read oriented bounds from older reference caches and include their saved dimensions in scene properties.

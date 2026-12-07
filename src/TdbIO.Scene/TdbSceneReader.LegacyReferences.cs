@@ -35,7 +35,7 @@ public static partial class TdbSceneReader
             HasFile("objects.tsfodat") && HasFile("zkit.tsfodat");
         var instanceTable = useZKit ? null : Open<LegacyReferenceInstancesDocument>("instances.tsfodat");
         var instances = instanceTable?.Instances
-            ?? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat").Links.Select(AsPlacedInstance).ToArray();
+            ?? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat").ReadPlacedInstances().ToArray();
         if (useZKit) cacheFiles.Add(Path.Combine(directory, "zkit.tsfodat"));
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
         var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
@@ -180,9 +180,9 @@ public static partial class TdbSceneReader
         var definitions = useZKit ? null : generateGeometry ? Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat")
             : gridAttributes != null ? ReadOptional<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
                 "legacy-reference-grid", "grid definitions") : null;
-        var curves = zkit == null ? definitions?.CurveSets ?? [] : ReadZKitCurves(zkit);
+        var curves = zkit == null ? definitions?.CurveSets ?? [] : zkit.ReadCurveDefinitions().ToArray();
         var gridInstances = gridAttributes != null
-            ? AddLegacyGridAxes(source, gridAttributes.GridAxes, instances, curves, gridAttributes.Labels) : [];
+            ? AddLegacyGridAxes(source, gridAttributes, instances, curves) : [];
 
         if (generateGeometry)
         {
