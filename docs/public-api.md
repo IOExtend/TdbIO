@@ -767,6 +767,13 @@ relative to the model folder for IFC, IFCZIP, DWG, DXF, SKP and OBJ revisions wi
 supported hash. IFC inputs use the cache extension `.ifczip`.
 `CachedTrimBimRelativePath` gives the expected `.trb` path for the same revision.
 Open an available cache file explicitly using `TdbFile.Open`.
+
+The legacy cache's `LegacyReferenceAttributesDocument.IfcGlobalIds` reads the
+`GUID` attributes by foreign object key. The scene adapter uses these identities
+where `foreignobjects.tsfodat` provides no IFC GlobalId. This retains identified
+objects without geometry and preserves saved hierarchy and property links.
+`tdbio info` reports how many recognized identities the attribute table contains.
+
 `TrimBimDocument.ReadObjectGuids()` enumerates the stored source GUID vector
 in file order. In IFC caches these are the expanded source IFC GlobalIds.
 The vector can be empty. `Payload` retains the original file bytes.
@@ -830,12 +837,6 @@ colors are stored as RGBA. Layer names retain their saved text and
 are in cache coordinates. An instance also exposes the saved geometry
 definition and foreign object keys. `tdbio info` reports the table row count
 and lists the layer names for a layer table.
-
-`LegacyReferenceAttributesDocument.IfcGlobalIds` reads the `GUID` identity
-attributes by foreign object key. The scene adapter uses this source where
-`foreignobjects.tsfodat` provides no IFC GlobalId. It retains identified objects without geometry and
-keeps saved hierarchy and property links available. `tdbio info`
-reports the number of recognized identities in an opened attribute table.
 
 `LegacyReferenceAttributesDocument.CoordinateReferences` returns saved project
 coordinate references from `attributes.tsfodat` in table order. Each entry
