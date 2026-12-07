@@ -78,6 +78,9 @@ physical layout of DB1 and DBV@ sections. It reads the DB1 id map and transactio
 and exposes the stored table rows without assembling model objects. `ShapeCatalogArchive` reads the
 single-shape `.tsc` container. `ShapeCatalogFiles` indexes shape definitions and geometry by GUID in the
 supplied catalog order.
+The SQLite header, page and record readers live in `Internal/Container`.
+`Internal/Parsing/History` reads the Tekla history schema and joins revisions and object actions.
+The decoded history records live in `Model/History`.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 The native DB1 attribute decoders live in `Internal/Parsing/Attributes`.

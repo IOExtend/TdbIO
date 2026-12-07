@@ -19,17 +19,30 @@ public sealed class HistoryChangeTests
         stream.Position = 1;
         HistoryChanges history = HistoryDocument.ReadChanges(stream);
         Assert.True(stream.CanRead);
-        Assert.Equal([new HistoryRevision(1, -2, true), new HistoryRevision(129, null, false)], history.Revisions);
+        Assert.Equal([new HistoryRevision(1, -2, true) { UserId = 8 }, new HistoryRevision(129, null, false)], history.Revisions);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(-2), history.Revisions[0].TimeUtc);
+        Assert.Null(history.Revisions[1].TimeUtc);
         Assert.Equal(
             [
                 new HistoryObjectAction(1, 42, ItemGuid, 14, 3)
                 {
+                    OwnerId = 9,
                     CreationTimeGuid = CreationTimeGuid,
                     ActionTimeGuid = ActionTimeGuid,
                 },
                 new HistoryObjectAction(129, 43, OtherItemGuid, 14, null),
             ],
             history.ObjectActions);
+    }
+
+    [Theory]
+    [InlineData(-62_135_596_801L)]
+    [InlineData(253_402_300_800L)]
+    public void OutOfRangeRevisionTimeRemainsAvailableAsRawSeconds(long seconds)
+    {
+        var revision = new HistoryRevision(1, seconds, true);
+        Assert.Equal(seconds, revision.StoredTime);
+        Assert.Null(revision.TimeUtc);
     }
 
     [Theory]
@@ -107,10 +120,10 @@ public sealed class HistoryChangeTests
 
         var nil = (0, Array.Empty<byte>());
         Leaf(file.AsSpan(PageSize, PageSize), 0,
-            Cell(1, Record(nil, nil, Text("Private test comment"), nil, (5, [255, 255, 255, 255, 255, 254]), (9, []), nil, nil)),
+            Cell(1, Record(nil, nil, Text("Private test comment"), (1, [8]), (5, [255, 255, 255, 255, 255, 254]), (9, []), nil, nil)),
             Cell(129, Record(nil, nil, nil, nil, nil, (8, []), nil, nil)));
         Leaf(file.AsSpan(2 * PageSize, PageSize), 0,
-            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray()), (1, [14]), nil, Blob(CreationTimeGuid.ToByteArray()))),
+            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray()), (1, [14]), (1, [9]), Blob(CreationTimeGuid.ToByteArray()))),
             Cell(43, Record(nil, nil, Blob(OtherItemGuid.ToByteArray()), (1, [14]), nil, nil)));
 
         Span<byte> parent = file.AsSpan(3 * PageSize, PageSize);

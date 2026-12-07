@@ -10,9 +10,9 @@ internal sealed class SqliteTableReader
 
     internal SqliteTableReader(byte[] file)
     {
-        if (!file.AsSpan().StartsWith("SQLite format 3\0"u8))
+        if (!file.AsSpan().StartsWith(SqliteHeader.Signature))
             throw FormatError.At("not an SQLite 3 database", 0);
-        Bytes.Need(0, HistoryReader.HeadLength, file.Length, "SQLite header");
+        Bytes.Need(0, SqliteHeader.Length, file.Length, "SQLite header");
         int size = Bytes.U16BE(file, 16);
         _pageSize = size == 1 ? 65536 : size;
         _usable = _pageSize - file[20];
@@ -41,7 +41,7 @@ internal sealed class SqliteTableReader
         {
             int pageStart = TakePage(entry.PageNumber, entry.PointerOffset);
             ReadOnlySpan<byte> page = _file.AsSpan(pageStart, _usable);
-            int header = entry.PageNumber == 1 ? HistoryReader.HeadLength : 0;
+            int header = entry.PageNumber == 1 ? SqliteHeader.Length : 0;
             bool interior = page[header] == 5;
             if (!interior && page[header] != 13)
                 throw FormatError.At("expected a SQLite rowid table page", pageStart + header);

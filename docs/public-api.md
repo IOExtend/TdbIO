@@ -2190,12 +2190,15 @@ The adapter applies solid cuts to closed meshes and draws open shapes as surface
 UTF-8 Tekla history schema for `revision`, `model_item`, and `model_item_revision`. It reads a saved copy of the
 main database file. Journal and write-ahead log contents are outside this snapshot.
 
-`HistoryChanges.Revisions` lists the revision ID, raw stored time and commit flag. `HistoryChanges.ObjectActions`
+`HistoryChanges.Revisions` lists the revision ID, raw Unix seconds, commit flag and author ID.
+`TimeUtc` converts the stored time to UTC and returns null for a missing or out-of-range value.
+`HistoryChanges.ObjectActions`
 links each action with its revision ID and item ID and exposes the object's model GUID, type and raw action code.
 `Kind` reports `Added`, `Modified`, or `Removed` for codes 1, 2, and 3. Other values and `null` give `Unknown`.
 Use the model GUID to link actions to object records. `CreationTimeGuid` and `ActionTimeGuid` contain the
-identifiers stored on the item and on the action, respectively. The API preserves missing values as `null`. The optional
-`TdbReadOptions.MaxUnpackedLength` caps how many bytes are read.
+identifiers stored on the item and on the action, respectively. `OwnerId` identifies the history
+item's owner. Author and owner IDs are local to the history database. The API preserves missing
+values as `null`. `TdbReadOptions.MaxUnpackedLength` caps how many bytes are read.
 
 ## DSTV NC files
 

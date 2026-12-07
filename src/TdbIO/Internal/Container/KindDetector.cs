@@ -49,7 +49,7 @@ internal static class KindDetector
         else if (DrawingLayoutHeader.TryRead(head, out _, out _)) kind = TdbFileKind.DrawingLayout;
         else if (DrawingSnapshotDocument.HasHeader(head)) kind = TdbFileKind.DrawingSnapshot;
         else if (TrimBimDocument.HasHeader(head)) kind = TdbFileKind.TrimBim;
-        else if (head.StartsWith("SQLite format 3\0"u8)) kind = TdbFileKind.History;
+        else if (head.StartsWith(SqliteHeader.Signature)) kind = TdbFileKind.History;
         else if (Nc1Reader.HasHeader(head)) kind = TdbFileKind.Nc1;
         else if (IsTemplate(head)) kind = TdbFileKind.Template;
         else if (HasAttributeTitle(head, "TITLE_OBJECT_GROUP"u8)) kind = TdbFileKind.ObjectGroup;
