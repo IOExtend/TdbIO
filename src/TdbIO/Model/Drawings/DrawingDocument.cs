@@ -76,23 +76,14 @@ public sealed partial class DrawingDocument : TdbDocument
         return section;
     }
 
-    private DrawingViewCoordinateSystem ReadCoordinateSystem(long offset, string coordinateName)
-    {
-        const int pointLength = 3 * sizeof(double);
-        return new DrawingViewCoordinateSystem(ReadFinitePoint(offset, coordinateName),
-            ReadFinitePoint(offset + pointLength, coordinateName), ReadFinitePoint(offset + 2 * pointLength, coordinateName));
-    }
+    private DrawingViewCoordinateSystem ReadCoordinateSystem(long offset, string coordinateName) =>
+        DrawingRecordReader.ReadCoordinateSystem(_payload, offset, coordinateName);
 
     private DrawingPoint3D ReadFinitePoint(long offset, string name) =>
-        new(ReadFiniteCoordinate(offset, name), ReadFiniteCoordinate(offset + sizeof(double), name),
-            ReadFiniteCoordinate(offset + 2 * sizeof(double), name));
+        DrawingRecordReader.ReadFinitePoint(_payload, offset, name);
 
-    private double ReadFiniteCoordinate(long offset, string name)
-    {
-        double coordinate = Bytes.F64(_payload, offset);
-        if (!double.IsFinite(coordinate)) throw FormatError.At($"{name} must be finite", offset);
-        return coordinate;
-    }
+    private double ReadFiniteCoordinate(long offset, string name) =>
+        DrawingRecordReader.ReadFiniteCoordinate(_payload, offset, name);
 
     internal static DrawingDocument Create(byte[] payload, Encoding? textEncoding)
     {

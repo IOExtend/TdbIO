@@ -87,8 +87,11 @@ and that many u32 descriptors. Each row starts with flag `0x04` and contains the
 followed by two pairs of a little-endian u32 and a 16-byte GUID in .NET byte order.
 The stride is the body width plus 41 bytes. A zero flag ends the table.
 
-View identifier and number records are in zero-based table 6. Drawing dimensions in
-millimetres are the same paired f64 fields described above, in tables 9 and 11.
+Model object references, views, mark text links, view shortening intervals and view
+placement links use the same body layouts as type 0x20, in zero-based tables 5, 6, 8, 10
+and 47, respectively. Type 259 model object GUIDs
+are stored in network byte order inside the body.
+Drawing dimensions in millimetres are the same paired f64 fields described above, in tables 9 and 11.
 Table 19 uses the drawing text-row body with linked fragments and NUL-terminated final fragments.
 The meaning of the two trailer integers remains unspecified.
 

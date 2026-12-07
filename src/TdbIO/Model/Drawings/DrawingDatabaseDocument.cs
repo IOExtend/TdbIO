@@ -3,9 +3,8 @@ using TdbIO.Internal;
 namespace TdbIO;
 
 /// <summary>A gzip-wrapped Xsteel drawing database (<c>.dg</c>) of version 9.52 with type byte 0x23.</summary>
-public sealed class DrawingDatabaseDocument : TdbDocument
+public sealed partial class DrawingDatabaseDocument : TdbDocument
 {
-    private const int ViewSectionOrdinal = 6;
     private const int SizeSectionOrdinal = 9;
     private const int SizeCopySectionOrdinal = 11;
     private const int TextSectionOrdinal = 19;
@@ -30,15 +29,6 @@ public sealed class DrawingDatabaseDocument : TdbDocument
 
     /// <summary>The validated tables in file order.</summary>
     public IReadOnlyList<DrawingDatabaseSection> Sections { get; }
-
-    /// <summary>Reads the stored view identifiers and numbers in file order.</summary>
-    /// <exception cref="InvalidDataException">The view section or one of its records is malformed.</exception>
-    public IEnumerable<DrawingView> ReadViews()
-    {
-        var section = ReadSection(ViewSectionOrdinal, DrawingRecordReader.ViewRowSize, "view");
-        for (int i = 0; i < section.Count; i++)
-            yield return DrawingRecordReader.ReadView(Payload.Span, section.RowsOffset + i * section.RowStride);
-    }
 
     /// <summary>Reads the width and height in millimetres and checks their second stored copy.</summary>
     /// <exception cref="InvalidDataException">A size is missing or invalid, or the two copies differ.</exception>

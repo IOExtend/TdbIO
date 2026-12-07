@@ -527,6 +527,11 @@ Each section provides its offsets, row body width, stored descriptors and row co
 `GetRow(index)` returns the saved flag, the body bytes and the two trailer pairs
 with their raw integers and GUIDs. Offsets refer to the unpacked `Payload`.
 `ReadViews()` gives the saved view identifiers and numbers.
+`ReadViewGeometry()` gives their stored coordinate systems, bounds, scale and paper positions.
+`ReadViewShorteningIntervals()` and `ReadViewPlacementLinks()` give the saved view-relative
+intervals and placement directions.
+`ReadModelObjectReferences()` preserves the view numbers and model object GUIDs.
+`ReadViewLabelLinks()` and `ReadMarkTextLinks()` link to the text head IDs in the same drawing.
 `ReadSize()` reads and compares the two stored copies of the paper dimensions.
 `ReadTextSection()` joins the stored text fragments, including embedded XML bytes.
 `tdbio info` and `tdbio tables` summarize the tables.

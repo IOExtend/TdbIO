@@ -107,6 +107,80 @@ public sealed class DrawingDatabaseTests
         Assert.Equal(Concat(fragment, Ascii("end")), chain.Text.ToArray());
     }
 
+    [Fact]
+    public void ReadsViewGeometryAndLinksWithTheirOriginalOffsets()
+    {
+        byte[][] sections = Enumerable.Range(0, 48).Select(_ => Section(1, [1])).ToArray();
+        byte[] reference = ViewBody(664, 259, 81, 6);
+        FirstGuid.ToByteArray(bigEndian: true).CopyTo(reference, 16);
+        sections[5] = Section(664, [1], Row(reference));
+
+        byte[] view = ViewBody(4740, 260, 12, 6);
+        WriteViewDouble(view, 49, 10);
+        WriteViewDouble(view, 73, 11);
+        WriteViewDouble(view, 105, 1);
+        WriteViewDouble(view, 129, 60);
+        WriteViewDouble(view, 145, 30);
+        WriteViewDouble(view, 353, 150);
+        WriteViewDouble(view, 361, 45);
+        WriteViewDouble(view, 385, 10);
+        WriteViewDouble(view, 409, 4);
+        FirstGuid.ToByteArray(bigEndian: true).CopyTo(view, 24);
+        BinaryPrimitives.WriteUInt32LittleEndian(view.AsSpan(2792), 41);
+        byte[] related = ViewBody(4740, 260, 13, 7);
+        WriteViewDouble(related, 385, 20);
+        sections[6] = Section(4740, [1], Row(view), Row(related));
+
+        byte[] mark = ViewBody(584, 264, 91, 6);
+        BinaryPrimitives.WriteUInt32LittleEndian(mark.AsSpan(408), 41);
+        sections[8] = Section(584, [1], Row(mark));
+        byte[] shortening = ViewBody(32, 72, 6, 17);
+        WriteViewDouble(shortening, 17, 20);
+        WriteViewDouble(shortening, 25, 30);
+        sections[10] = Section(32, [1], Row(shortening));
+        sections[19] = Section(45, [1], Row(TextBody(41, 0, 8, Ascii("<view/>"))));
+        byte[] tail = Enumerable.Repeat((byte)0xA5, 40).ToArray();
+        sections[47] = Section(60, [1], Row(Concat(Le32(82), Le32(6), Le32(7), Le32(4), Le32(2), tail)));
+
+        var drawing = Open(Payload(sections));
+        Assert.Equal(new DrawingModelObjectReference(drawing.Sections[5].GetRow(0).Offset, 81, 6, FirstGuid),
+            Assert.Single(drawing.ReadModelObjectReferences()));
+        var geometries = drawing.ReadViewGeometry().ToArray();
+        Assert.Equal(2, geometries.Length);
+        var geometry = geometries[0];
+        Assert.Equal(new DrawingView(drawing.Sections[6].GetRow(0).Offset, 12, 6), geometry.View);
+        Assert.Equal(new DrawingPoint3D(10, 0, 0), geometry.FirstCoordinateSystem?.Origin);
+        Assert.Null(geometry.SecondCoordinateSystem);
+        Assert.Equal(new DrawingPlanarBounds(0, 60, 0, 30), geometry.FirstPlanarBounds);
+        Assert.Equal(new DrawingPoint2D(150, 45), geometry.PaperOrigin);
+        Assert.Equal(10, geometry.StoredScale);
+        Assert.Equal(4, geometry.StoredShorteningGap);
+        Assert.Equal(FirstGuid, geometry.ModelObjectGuid);
+        Assert.Null(geometries[1].ModelObjectGuid);
+        var text = Assert.Single(drawing.ReadTextSection().Chains);
+        Assert.Equal(new DrawingViewLabelLink(geometry.View, 2793, text.HeadId), Assert.Single(drawing.ReadViewLabelLinks()));
+        var markLinks = drawing.ReadMarkTextLinks().ToArray();
+        Assert.Equal(5, markLinks.Length);
+        Assert.Equal(new DrawingMarkTextLink(drawing.Sections[8].GetRow(0).Offset, 409, 91, 6, text.HeadId), markLinks[0]);
+        Assert.Equal(new DrawingViewShorteningInterval(drawing.Sections[10].GetRow(0).Offset, 72, 6, 17, 0, 20, 30),
+            Assert.Single(drawing.ReadViewShorteningIntervals()));
+        var placement = Assert.Single(drawing.ReadViewPlacementLinks());
+        Assert.Equal(6u, placement.ViewNumber);
+        Assert.Equal(7u, placement.RelatedViewNumber);
+        Assert.Equal(DrawingViewPlacementDirection.NegativeX, placement.Direction);
+        Assert.Equal(tail, placement.RawTail.ToArray());
+    }
+
+    [Fact]
+    public void ReportsTheFileOffsetOfAnInvalidViewScale()
+    {
+        byte[][] sections = Enumerable.Range(0, 7).Select(_ => Section(1, [1])).ToArray();
+        sections[6] = Section(4740, [1], Row(ViewBody(4740, 260, 12, 6)));
+        var drawing = Open(Payload(sections));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewGeometry().ToArray());
+        Assert.Equal((long)drawing.Sections[6].GetRow(0).Offset + 385, error.Data["Offset"]);
+    }
+
     internal static byte[] BasicPayload() =>
         Payload(Section(4, [1, 0], Row(Le32(21)), Row(Le32(22))), Section(7, [1]));
 
@@ -122,6 +196,12 @@ public sealed class DrawingDatabaseTests
 
     private static byte[] TextBody(uint id, uint next, uint tag, byte[] content) =>
         Concat(Le32(id), Le32(next), Le32(tag), Le32(0), content, new byte[29 - content.Length]);
+
+    private static byte[] ViewBody(int width, uint first, uint second, uint third) =>
+        Concat(Le32(first), Le32(second), Le32(third), new byte[width - 12]);
+
+    private static void WriteViewDouble(byte[] body, int rowOffset, double value) =>
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(rowOffset - 1), value);
 
     private static byte[] SizeBody(int length, uint type, int sizeOffset, double width, double height)
     {
