@@ -34,9 +34,7 @@ internal static class Db1ModificationEventReader
                 (NumAttrRow.TableKey, NumAttrRow.ExpectedRowSize) or (StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize))
             .SelectMany(section => section.Rows.Select(row => new Dependency(section.Key.GetValueOrDefault(), row)))
             .ToLookup(entry => Bytes.I32(entry.Row.Body.Span, 0));
-        var groupedDependencies = sections
-            .Where(section => section.Key == BoltHoleSnapshotRow.TableKey && section.RowSize == BoltHoleSnapshotRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
+        var groupedDependencies = Db1BoltHoleSnapshotReader.ReadRows(sections)
             .ToLookup(row => (Bytes.I32(row.Body.Span, 0), Bytes.I32(row.Body.Span, 8), row.Marker));
 
         foreach (var row in events)

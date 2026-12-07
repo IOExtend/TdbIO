@@ -95,7 +95,8 @@ In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 The native DB1 attribute decoders live in `Internal/Parsing/Attributes`.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
-offsets. The DBV@ settings and schema decoders live in `Internal/Parsing/Environment`.
+offsets. `Db1AttributeChoiceReader` resolves numeric choices against the environment schema.
+The DBV@ settings and schema decoders live in `Internal/Parsing/Environment`.
 The decoded attribute schema lives in `Model/Attributes`.
 The DB1 string pool reader in `Internal/Parsing/Strings` assembles complete strings
 for the object model, planning tasks and save stamp reads. Its public records live in `Model/Strings`.
@@ -130,8 +131,12 @@ Both drawing formats use `DrawingRecordReader` to decode paper dimensions, view 
 links to text and model objects. Each document supplies the row offsets from its own table framing.
 Drawing snapshot commands and bolt-pattern decoding live in `Internal/Parsing/Drawings`.
 Drawing documents and decoded records live in `Model/Drawings`.
-`Db1OwnerRecordReader`, `Db1DrawingTableReader` and `Db1AttributeChoiceReader` handle the
-table layouts for the corresponding `Db1Document` methods.
+`Db1DrawingTableReader` handles the model database's drawing table in `Internal/Parsing/Drawings`.
+The project, base point, phase and owner record readers live in `Internal/Parsing/Metadata`,
+and their public records live in `Model/Metadata`.
+The DB1 modification journal and bolt hole snapshot readers live in `Internal/Parsing/Modifications`,
+with public records in `Model/Modifications`. The journal uses the snapshot reader to find its grouped rows.
+The linked ID list layout shared by references and reinforcement is read in `Internal/Parsing`.
 `ComponentOwnership` resolves the native parent chains used for component visibility.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows. `ProfileCatalogOutlineReader` indexes the section contours

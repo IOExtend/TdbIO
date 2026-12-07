@@ -117,9 +117,7 @@ public sealed partial class Db1Document
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
     public IEnumerable<Db1BoltHoleSnapshot> ReadBoltHoleSnapshots() => HoldsOnlyTextSections()
         ? []
-        : ReadTables().Where(section => section.Key == BoltHoleSnapshotRow.TableKey &&
-                section.RowSize == BoltHoleSnapshotRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows).Select(row => new Db1BoltHoleSnapshot(row, row.AsBoltHoleSnapshot()));
+        : Db1BoltHoleSnapshotReader.Read(ReadTables());
 
     /// <summary>Reads active owner records from the 164- and 180-byte layouts of table 62.</summary>
     /// <returns>The supported owner records in file order, or an empty list when there are none.</returns>
