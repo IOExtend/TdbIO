@@ -70,9 +70,11 @@ public class DbvTests
     }
 
     [Theory]
-    [InlineData("EnvModelOptions")]
-    [InlineData("EnvDrawingOptions")]
-    public void ReadsBothStoredValuesOfEachKnownOptionLayout(string name)
+    [InlineData("EnvModelOptions", (byte)0x01)]
+    [InlineData("EnvModelOptions", (byte)0x04)]
+    [InlineData("EnvDrawingOptions", (byte)0x01)]
+    [InlineData("EnvDrawingOptions", (byte)0x04)]
+    public void ReadsBothStoredValuesOfEachKnownOptionLayout(string name, byte marker)
     {
         byte[] boolean = OptionBody(86, "OPTION_SWITCH");
         boolean[72] = 1;
@@ -93,15 +95,16 @@ public class DbvTests
             Prologue = [1, 2, 0, 0, 0, 1],
             Sections =
             [
-                DbvSection(98, OptionDescriptors(12), (1, integer, 0x415, 0x419)),
-                DbvSection(86, OptionDescriptors(10), (1, boolean, 0x41B, 0x41B)),
-                DbvSection(2130, OptionDescriptors(10), (1, text, 0x420, 0x420)),
-                DbvSection(114, OptionDescriptors(12), (1, real, 0x421, 0x425)),
+                DbvSection(98, OptionDescriptors(12), (marker, integer, 0x415, 0x419)),
+                DbvSection(86, OptionDescriptors(10), (marker, boolean, 0x41B, 0x41B)),
+                DbvSection(2130, OptionDescriptors(10), (marker, text, 0x420, 0x420)),
+                DbvSection(114, OptionDescriptors(12), (marker, real, 0x421, 0x425)),
             ],
         };
         using var stream = new MemoryStream(Gzip(parts.Build()));
         var doc = Assert.IsType<DbvDocument>(TdbFile.Open(stream, options: new TdbReadOptions { TextEncoding = System.Text.Encoding.Latin1 }));
         var entries = doc.ReadOptions().ToArray();
+        Assert.DoesNotContain(doc.Warnings, warning => warning.Contains("row type", StringComparison.Ordinal));
         Assert.Equal(4, entries.Length);
         Assert.Equal(new DbvOption<int>(doc.Sections[0].Rows[0], "OPTION_COUNT", 0x411, -40, 75), entries[0]);
         Assert.Equal(new DbvOption<bool>(doc.Sections[1].Rows[0], "OPTION_SWITCH", 0x411, true, false), entries[1]);
@@ -178,12 +181,18 @@ public class DbvTests
         return result;
     }
 
-    [Fact]
-    public void ReadsEnvironmentAttributeSchemaAndResolvesForwardLinks()
+    [Theory]
+    [InlineData((byte)0x01)]
+    [InlineData((byte)0x04)]
+    public void ReadsEnvironmentAttributeSchemaAndResolvesForwardLinks(byte marker)
     {
         byte[] select = AttributeBody(104, 120, "PICK_CODE", "j_pick");
         BinaryPrimitives.WriteInt32LittleEndian(select.AsSpan(88), -8);
-        byte[] named = AttributeBody(172, 122, "USER_NAME", "");
+        BinaryPrimitives.WriteUInt32LittleEndian(select.AsSpan(100), 160);
+        byte[] factor = AttributeBody(116, 121, "USER_FACTOR");
+        BinaryPrimitives.WriteUInt32LittleEndian(factor.AsSpan(112), 161);
+        byte[] named = AttributeBody(172, 122, "USER_NAME");
+        BinaryPrimitives.WriteUInt32LittleEndian(named.AsSpan(168), 162);
         named[25] = 0xE9;
         byte[] choice = new byte[77];
         Concat(Le32(150u), Le32(120u), Le32(1u), Le32(unchecked((uint)-8))).CopyTo(choice, 0);
@@ -194,15 +203,20 @@ public class DbvTests
             Prologue = [1, 3, 0, 0, 0, 1],
             Sections =
             [
-                DbvSection(12, [1, 1, 1, 1], (1, Concat(Le32(140u), Le32(100u), Le32(120u)), 0x402, 0x403),
-                    (1, Concat(Le32(141u), Le32(100u), Le32(121u)), 0x404, 0x404),
-                    (1, Concat(Le32(142u), Le32(100u), Le32(122u)), 0x405, 0x405)),
-                DbvSection(77, [1, 1, 1, 0, 0, 0], (1, choice, 0x406, 0x406)),
-                DbvSection(25, [1, 1, 0], (1, AttributeBody(25, 100, "example_object"), 0x408, 0x408)),
-                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (1, select, 0x409, 0x409)),
-                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (1, AttributeBody(116, 121, "USER_FACTOR", ""), 0x410, 0x410)),
-                DbvSection(172, [1, 1, 0, 0, 0, 1], (1, named, 0x411, 0x411)),
-                DbvSection(25, [1, 0, 0], (1, new byte[25], 0x412, 0x412)),
+                DbvSection(12, [1, 1, 1, 1], (marker, Concat(Le32(140u), Le32(100u), Le32(120u)), 0x402, 0x403),
+                    (marker, Concat(Le32(141u), Le32(100u), Le32(121u)), 0x404, 0x404),
+                    (marker, Concat(Le32(142u), Le32(100u), Le32(122u)), 0x405, 0x405)),
+                DbvSection(77, [1, 1, 1, 0, 0, 0], (marker, choice, 0x406, 0x406)),
+                DbvSection(25, [1, 1, 0], (marker, AttributeBody(25, 100, "example_object"), 0x408, 0x408)),
+                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (marker, select, 0x409, 0x409)),
+                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (marker, factor, 0x410, 0x410)),
+                DbvSection(172, [1, 1, 0, 0, 0, 1], (marker, named, 0x411, 0x411)),
+                DbvSection(32, [1, 1, 0, 0, 0, 0, 0, 0, 0],
+                    (marker, AttributeSettingsBody(161, 1, 31), 0x412, 0x412),
+                    (marker, AttributeSettingsBody(160, 0, 1), 0x413, 0x413),
+                    (marker, AttributeSettingsBody(162, 2, 2), 0x414, 0x414)),
+                DbvSection(32, [1, 1, 0, 0, 0, 0, 0, 0, 1], (marker, new byte[32], 0x415, 0x415)),
+                DbvSection(25, [1, 0, 0], (marker, new byte[25], 0x416, 0x416)),
             ],
         };
         using var stream = new MemoryStream(Gzip(parts.Build()));
@@ -217,6 +231,14 @@ public class DbvTests
                 new DbvAttributeDefinition(doc.Sections[5].Rows[0], 122, "USER_NAME", "é", null),
             ],
             schema.Definitions);
+        Assert.Equal(new uint?[] { 160, 161, 162 }, schema.Definitions.Select(definition => definition.SettingsId));
+        Assert.Equal(
+            [
+                new DbvAttributeSettings(doc.Sections[6].Rows[0], 161, 31, true),
+                new DbvAttributeSettings(doc.Sections[6].Rows[1], 160, 1, false),
+                new DbvAttributeSettings(doc.Sections[6].Rows[2], 162, 2, null),
+            ],
+            schema.Settings);
         Assert.Equal(
             [
                 new DbvAttributeAssignment(doc.Sections[0].Rows[0], 140, 100, 120),
@@ -225,8 +247,51 @@ public class DbvTests
             ],
             schema.Assignments);
         Assert.Equal(new DbvAttributeChoice(doc.Sections[1].Rows[0], 150, 120, 1, -8, "j_other"), Assert.Single(schema.Choices));
+        Assert.Equal(schema.Choices[0], schema.FindDefaultChoice(120));
+        Assert.Null(schema.FindDefaultChoice(121));
         Assert.Single(doc.Sections[^1].Rows);
+        Assert.DoesNotContain(doc.Warnings, warning => warning.Contains("row type", StringComparison.Ordinal));
         Assert.Empty(doc.ReadOptions());
+    }
+
+    [Theory]
+    [InlineData(-1, false, 151u)]
+    [InlineData(5, false, 152u)]
+    [InlineData(2, false, null)]
+    [InlineData(-1, true, null)]
+    public void FindsOnlyUniqueDefaultChoiceByStoredCode(int defaultCode, bool duplicate, uint? expectedId)
+    {
+        byte[] definition = AttributeBody(104, 120, "USER_STATE");
+        BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(88), defaultCode);
+        var choices = new List<(byte, byte[], uint, uint)>
+        {
+            (1, ChoiceBody(152, 120, 2, 5), 0x401, 0x401),
+            (1, ChoiceBody(151, 120, 0, -1), 0x402, 0x402),
+        };
+        if (duplicate)
+            choices.Add((1, ChoiceBody(153, 120, 3, -1), 0x403, 0x403));
+
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(77, [1, 1, 1, 0, 0, 0], choices.ToArray()),
+                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (1, definition, 0x404, 0x404)),
+            ],
+        };
+        var schema = Assert.IsType<DbvAttributeSchema>(DbvDocument.Create(parts.Build()).ReadAttributeSchema());
+        Assert.Equal(expectedId, schema.FindDefaultChoice(120)?.Id);
+        Assert.Null(schema.FindDefaultChoice(999));
+        Assert.Equal(choices.Count, schema.Choices.Count);
+    }
+
+    private static byte[] ChoiceBody(uint id, uint attributeId, uint index, int code)
+    {
+        var body = new byte[77];
+        Concat(Le32(id), Le32(attributeId), Le32(index), Le32(unchecked((uint)code))).CopyTo(body, 0);
+        return body;
     }
 
     [Theory]
@@ -283,6 +348,38 @@ public class DbvTests
         Assert.Empty(schema.Definitions);
         Assert.Empty(schema.Assignments);
         Assert.Empty(schema.Choices);
+        Assert.Empty(schema.Settings);
+    }
+
+    [Fact]
+    public void DefinitionsCanHaveMissingOrUnresolvedSettings()
+    {
+        byte[] unlinked = AttributeBody(104, 120, "USER_STATE");
+        byte[] unresolved = AttributeBody(116, 121, "USER_FACTOR");
+        BinaryPrimitives.WriteUInt32LittleEndian(unresolved.AsSpan(112), 500);
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (1, unlinked, 0x401, 0x401)),
+                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (1, unresolved, 0x402, 0x402)),
+                DbvSection(32, [1, 1, 0, 0, 0, 0, 0, 0, 0], (2, AttributeSettingsBody(500, 1, 31), 0x403, 0x403)),
+            ],
+        };
+        var schema = Assert.IsType<DbvAttributeSchema>(DbvDocument.Create(parts.Build()).ReadAttributeSchema());
+        Assert.Equal(new uint?[] { null, 500 }, schema.Definitions.Select(definition => definition.SettingsId));
+        Assert.Empty(schema.Settings);
+    }
+
+    private static byte[] AttributeSettingsBody(uint id, uint specialFlag, uint valueTypeCode)
+    {
+        var body = new byte[32];
+        BinaryPrimitives.WriteUInt32LittleEndian(body, id);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(8), specialFlag);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(20), valueTypeCode);
+        return body;
     }
 
     private static byte[] AttributeBody(int width, uint id, string name, string label = "")

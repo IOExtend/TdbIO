@@ -58,6 +58,19 @@ public class TemplateTests
     }
 
     [Fact]
+    public void ExponentsAreReadInCoordinatesAndScalars()
+    {
+        using var stream = new MemoryStream(Synthetic.Ascii(
+            "template { origin = (4.5E+1, -1.234567890123456e-15); scale = 2e0; };"));
+        var root = Assert.IsType<TemplateDocument>(TdbFile.Open(stream)).Root;
+
+        var coordinates = root.GetValue("origin")!.Items;
+        Assert.Equal(["4.5E+1", "-1.234567890123456e-15"], coordinates.Select(item => item.Text));
+        Assert.Equal([45m, -0.0000000000000012345678901235m], coordinates.Select(item => item.Number!.Value));
+        Assert.Equal(2m, root.GetValue("scale")!.Number);
+    }
+
+    [Fact]
     public void TheFourEscapesAreResolvedAndNothingElseChanges()
     {
         var root = Parse("""template { a = "q\"x\" \n\r\t"; b = "x\r\r\n"; """ + "c = \"\u00B2 \u00A0\"; };");
@@ -142,6 +155,10 @@ public class TemplateTests
     [InlineData("template { a = é; };", 15, 1)] // a letter outside ASCII
     [InlineData("template { a = -x; };", 15, 1)] // minus without a digit
     [InlineData("template { a = 1.; };", 16, 1)] // decimal point without a digit
+    [InlineData("template { a = 1e; };", 16, 1)] // exponent without digits
+    [InlineData("template { a = 1E+; };", 16, 1)] // exponent sign without digits
+    [InlineData("template { a = 1e-foo; };", 16, 1)] // exponent with an identifier
+    [InlineData("template { a = 1e29; };", 15, 1)] // exponent overflows the decimal value
     [InlineData("template { a = ; };", 15, 1)] // no value
     [InlineData("template { a = (1 2); };", 18, 1)] // no comma
     [InlineData("template { a = (); };", 16, 1)] // empty tuple

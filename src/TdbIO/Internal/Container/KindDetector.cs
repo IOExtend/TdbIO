@@ -17,18 +17,20 @@ internal static class KindDetector
                 XsteelHeader.Db1Type => TdbFileKind.Db1,
                 XsteelHeader.Db2Type => TdbFileKind.Db2,
                 XsteelHeader.DrawingType => TdbFileKind.Drawing,
+                XsteelHeader.DrawingDatabaseType => TdbFileKind.DrawingDatabase,
                 _ => TdbFileKind.Unknown,
             };
         }
-        if (head.StartsWith("IdRangeMapper"u8)) return TdbFileKind.IdRanges;
-        if (head.StartsWith("!Guid mapping for "u8)) return TdbFileKind.GuidMapper;
+        if (head.StartsWith(IdRangeReader.Signature)) return TdbFileKind.IdRanges;
+        if (head.StartsWith(GuidMapperReader.Signature)) return TdbFileKind.GuidMapper;
         if (head.StartsWith("DBV@"u8)) return TdbFileKind.Dbv;
-        if (ProfileCatalogDocument.HasHeader(head)) return TdbFileKind.ProfileCatalog;
+        if (ProfileCatalogReader.HasHeader(head)) return TdbFileKind.ProfileCatalog;
+        if (MaterialCatalogReader.HasHeader(head)) return TdbFileKind.MaterialCatalog;
         return ShapeXmlKind(head);
     }
 
     /// <summary>The kind of a file from its first bytes as stored. Gzip data is classified by its unpacked head.
-    /// Reports, grid presets and older reference cache files also require a file name.</summary>
+    /// Reports, property presets and older reference cache files also require a file name.</summary>
     public static TdbFileKind FromRaw(ReadOnlySpan<byte> head, string? fileName)
     {
         TdbFileKind kind;
@@ -46,10 +48,10 @@ internal static class KindDetector
             }
         }
         else if (DrawingLayoutHeader.TryRead(head, out _, out _)) kind = TdbFileKind.DrawingLayout;
-        else if (DrawingSnapshotDocument.HasHeader(head)) kind = TdbFileKind.DrawingSnapshot;
-        else if (TrimBimDocument.HasHeader(head)) kind = TdbFileKind.TrimBim;
-        else if (head.StartsWith("SQLite format 3\0"u8)) kind = TdbFileKind.History;
-        else if (Nc1Reader.HasHeader(head)) kind = TdbFileKind.Nc1;
+        else if (DrawingSnapshotHeaderReader.HasHeader(head)) kind = TdbFileKind.DrawingSnapshot;
+        else if (TrimBimContainerReader.HasHeader(head)) kind = TdbFileKind.TrimBim;
+        else if (head.StartsWith(SqliteHeader.Signature)) kind = TdbFileKind.History;
+        else if (Nc1LineReader.HasHeader(head)) kind = TdbFileKind.Nc1;
         else if (IsTemplate(head)) kind = TdbFileKind.Template;
         else if (HasAttributeTitle(head, "TITLE_OBJECT_GROUP"u8)) kind = TdbFileKind.ObjectGroup;
         else if (HasAttributeTitle(head, "REPRESENTATIONS"u8)) kind = TdbFileKind.ObjectRepresentation;
@@ -57,10 +59,16 @@ internal static class KindDetector
         else if (fileName?.EndsWith(".grd", StringComparison.OrdinalIgnoreCase) == true &&
             RectangularGridPresetDocument.HasHeader(head)) kind = TdbFileKind.RectangularGridPreset;
         else if (fileName?.EndsWith(".rgrd", StringComparison.OrdinalIgnoreCase) == true &&
-            GridPresetFields.HasLayoutHeader(head)) kind = TdbFileKind.RadialGridPreset;
+            RectangularGridPresetDocument.HasLayoutHeader(head)) kind = TdbFileKind.RadialGridPreset;
         else if (fileName?.EndsWith(".grdp", StringComparison.OrdinalIgnoreCase) == true &&
             GridLinePresetDocument.HasHeader(head)) kind = TdbFileKind.GridLinePreset;
-        else kind = ShapeXmlKind(head);
+        else if (fileName?.EndsWith(".mvi", StringComparison.OrdinalIgnoreCase) == true &&
+            ModelViewPresetDocument.HasHeader(head)) kind = TdbFileKind.ModelViewPreset;
+        else
+        {
+            kind = BoltCatalogReader.Detect(head);
+            if (kind == TdbFileKind.Unknown) kind = ShapeXmlKind(head);
+        }
 
         // Gzip data is never a report: Open unpacks it and rejects what it does not recognise.
         if (kind == TdbFileKind.Unknown && !Gzip.IsGzip(head) && fileName != null

@@ -24,8 +24,10 @@ public sealed partial class TeklaModel
     private readonly Lazy<IReadOnlyList<Db1PhaseDefinition>> _phaseDefinitions;
     private readonly Lazy<IReadOnlyList<Db1BasePoint>> _basePoints;
     private readonly Lazy<IReadOnlyList<Db1Task>> _tasks;
+    private readonly Lazy<Dictionary<int, Db1Task>> _tasksById;
     private readonly Lazy<IReadOnlyList<Db1TaskDependency>> _taskDependencies;
     private readonly Lazy<IReadOnlyList<Db1TaskWorkType>> _taskWorkTypes;
+    private readonly Lazy<IReadOnlyList<Db1TaskScenario>> _taskScenarios;
     private readonly Lazy<IReadOnlyList<Db1ReferenceModel>> _referenceModels;
     private readonly Lazy<IReadOnlyList<Db1ReferenceModelObjectIdentity>> _referenceModelObjectIdentities;
     private readonly Lazy<ILookup<int, Db1ReferenceModelObjectIdentity>> _referenceModelObjectsByOwner;
@@ -58,8 +60,10 @@ public sealed partial class TeklaModel
             activeOnly: true).ToList().AsReadOnly());
         _basePoints = new(() => Internal.Db1BasePointReader.Read(Document.Payload, metadataSections.Value));
         _tasks = new(() => Internal.Db1TaskReader.Read(Document.Payload.Span, metadataSections.Value));
+        _tasksById = new(() => Tasks.ToDictionary(task => task.Id));
         _taskDependencies = new(() => Internal.Db1TaskDependencyReader.Read(metadataSections.Value));
         _taskWorkTypes = new(() => Internal.Db1TaskWorkTypeReader.Read(Document.Payload.Span, metadataSections.Value));
+        _taskScenarios = new(() => Internal.Db1TaskScenarioReader.Read(Document.Payload.Span, metadataSections.Value));
         _referenceModels = new(() => Internal.Db1ReferenceModelReader.Read(metadataSections.Value));
         _referenceModelObjectIdentities = new(() => Internal.Db1ReferenceModelReader.ReadObjectIdentities(metadataSections.Value));
         _referenceModelObjectsByOwner = new(() => ReferenceModelObjectIdentities
@@ -114,6 +118,9 @@ public sealed partial class TeklaModel
 
     /// <summary>The active saved construction planning tasks in file order.</summary>
     public IReadOnlyList<Db1Task> Tasks => _tasks.Value;
+
+    /// <summary>The active saved Task Manager scenarios in file order, including scenarios without tasks.</summary>
+    public IReadOnlyList<Db1TaskScenario> TaskScenarios => _taskScenarios.Value;
 
     /// <summary>The active saved planning dependencies in file order.</summary>
     public IReadOnlyList<Db1TaskDependency> TaskDependencies => _taskDependencies.Value;

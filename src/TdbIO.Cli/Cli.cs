@@ -18,26 +18,27 @@ internal static class Cli
     public const int ExitInput = 2;
 
     internal const string UsageText = """
-        Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
+        Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252|cp932]
                tdbio tables <file> [--json]
                tdbio text <file> [--json] [--pool-save-stamps]
                tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
-                      [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-                      [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
+                      [--encoding ascii|utf-8|cp1251|cp1252|cp932] [--profile-catalog <file>]
+                      [--material-catalog <file>] [--shape-catalog <path>]
+                      [--round-bar-alias <prefix>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
-                      [--transparent-parts] [--model-views] [--grid-axes]
+                      [--transparent-parts] [--model-views | --model-view <id>] [--grid-axes]
                       [--task-schedule] [--task-scenario <id>]
                tdbio --help | -h | --version
 
         Commands:
           info      The kind of the file and its main values.
-          tables    The table sections of a model database (.db1) or a DBV@ file, one line each.
+          tables    The table sections of a model database (.db1), DBV@ file, or Xsteel type 0x23 drawing (.dg).
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
           history   Revisions and object actions in a main history.db file.
           export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
                     TrimBIM caches (.trb) export as scene JSON or a 3D HTML viewer.
-                    Drawing snapshots (.dg.dpm), profile catalogs (profdb.bin) and shape files (.xml, .tez)
+                    Drawing snapshots (.dg.dpm), catalogs (profdb.bin, matdb.bin, screwdb.db, assdb.db) and shape files (.xml, .tez)
                     export as native JSON.
 
         Arguments:
@@ -55,18 +56,20 @@ internal static class Cli
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
           --transparent-parts          Display model parts at 50% opacity in DB1 scene JSON or HTML.
           --model-views                Include named saved model views in DB1 scene JSON or HTML.
+          --model-view <id>            Include one saved model view and apply its object representation.
           --grid-axes                  Include saved straight grid axes in DB1 scene JSON or HTML.
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --task-schedule               Include saved planning tasks in DB1 scene JSON or HTML.
           --task-scenario <id>          Export the tasks of one saved scenario by its DB1 identifier.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
+          --material-catalog <file> Use the given material catalog for model view and appearance filters.
           --shape-catalog <path>  Read a model folder or .tsc archive for scene JSON or HTML. Repeat in priority order.
           --round-bar-alias <prefix>  Use an exact additional solid round bar prefix in DB1 JSON or HTML exports.
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
           --rebar-model-options <file>    Use the model's options_model.db for supported plane-cut bars.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
-                        drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
+                        drawing snapshots (.dg.dpm) and catalogs (profdb.bin, matdb.bin, screwdb.db, assdb.db), instead of detecting it (info, export).
 
         Warnings go to stderr and do not change the exit code.
         Exit codes: 0 done, 1 usage error, 2 input error (missing, malformed or unsupported file).
@@ -89,6 +92,7 @@ internal static class Cli
         bool Html,
         Encoding? Encoding,
         string? ProfileCatalogPath,
+        string? MaterialCatalogPath,
         string[] ShapeCatalogPaths,
         string[] RoundBarAliases,
         string? ReinforcementCatalogPath,
@@ -96,6 +100,7 @@ internal static class Cli
         bool PoolSaveStamps,
         bool TransparentParts,
         bool IncludeModelViews,
+        int? ModelViewId,
         bool IncludeGridAxes,
         bool IncludeReferenceModels,
         string? ReferenceVisibilityPath,
@@ -134,8 +139,10 @@ internal static class Cli
             {
                 TdbFileKind kind = TdbFile.DetectKind(command.Path);
                 if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv
-                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog or TdbFileKind.ObjectGroup or TdbFileKind.ObjectRepresentation))
-                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots, profile catalogs and object group or representation files only.");
+                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog or TdbFileKind.MaterialCatalog
+                    or TdbFileKind.BoltCatalog or TdbFileKind.BoltAssemblyCatalog
+                    or TdbFileKind.ObjectGroup or TdbFileKind.ObjectRepresentation))
+                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots, catalogs and object group or representation files only.");
             }
 
             TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions
@@ -146,8 +153,10 @@ internal static class Cli
             if (command.RoundBarAliases.Length != 0 && doc is not Db1Document)
                 throw new UsageException("Option '--round-bar-alias' applies to model databases (.db1).");
 
-            // Everything is read before anything is written, so an error never leaves half an output.
-            var output = new StringWriter();
+            // Scene exporters read and check the scene before writing to stdout. Other commands keep their buffered output.
+            using var buffer = command is { Name: "export", SceneJson: true, OutputPath: null }
+                ? null : new StringWriter();
+            TextWriter output = (TextWriter?)buffer ?? stdout;
             string? error = null;
             var commandWarnings = new List<string>();
             switch (command.Name)
@@ -157,7 +166,7 @@ internal static class Cli
                 case "export": commandWarnings.AddRange(Export(output, doc, command)); break;
                 default: Text(output, doc, command.Json, command.PoolSaveStamps); break;
             }
-            stdout.Write(output.ToString());
+            if (buffer != null) stdout.Write(buffer.ToString());
             foreach (string warning in doc.Warnings) stderr.WriteLine($"tdbio: warning: {warning}");
             foreach (string warning in commandWarnings) stderr.WriteLine($"tdbio: warning: {warning}");
             if (error != null)
@@ -191,6 +200,7 @@ internal static class Cli
         string? outputPath = null;
         string? encodingName = null;
         string? profileCatalogPath = null;
+        string? materialCatalogPath = null;
         var shapeCatalogPaths = new List<string>();
         var roundBarAliases = new List<string>();
         string? reinforcementCatalogPath = null;
@@ -206,6 +216,7 @@ internal static class Cli
         bool referenceModels = false;
         bool transparentParts = false;
         bool modelViews = false;
+        int? modelViewId = null;
         bool gridAxes = false;
         bool taskSchedule = false;
         int? taskScenarioId = null;
@@ -258,6 +269,14 @@ internal static class Cli
                 if (modelViews) throw new UsageException("Option '--model-views' is repeated.");
                 modelViews = true;
             }
+            else if (arg == "--model-view" && name == "export")
+            {
+                if (modelViewId.HasValue) throw new UsageException("Option '--model-view' is repeated.");
+                if (i + 1 == args.Length ||
+                    !int.TryParse(args[++i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int viewId))
+                    throw new UsageException("Option '--model-view' needs a saved DB1 view identifier.");
+                modelViewId = viewId;
+            }
             else if (arg == "--grid-axes" && name == "export")
             {
                 if (gridAxes) throw new UsageException("Option '--grid-axes' is repeated.");
@@ -294,6 +313,13 @@ internal static class Cli
                 if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
                     throw new UsageException("Option '--profile-catalog' needs a file path.");
                 profileCatalogPath = args[++i];
+            }
+            else if (arg == "--material-catalog" && name == "export")
+            {
+                if (materialCatalogPath != null) throw new UsageException("Option '--material-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--material-catalog' needs a file path.");
+                materialCatalogPath = args[++i];
             }
             else if (arg == "--shape-catalog" && name == "export")
             {
@@ -372,6 +398,10 @@ internal static class Cli
             throw new UsageException("Option '--profile-catalog' applies to scene JSON and HTML exports.");
         if (profileCatalogPath != null && outputPath != null && AreSameFile(profileCatalogPath, outputPath))
             throw new UsageException("The output file path must not be the same as the profile catalog.");
+        if (materialCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--material-catalog' applies to scene JSON and HTML exports.");
+        if (materialCatalogPath != null && outputPath != null && AreSameFile(materialCatalogPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the material catalog.");
         if (shapeCatalogPaths.Count > 0 && !sceneJson && !html)
             throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
         if (roundBarAliases.Count > 0 && ifc)
@@ -389,6 +419,10 @@ internal static class Cli
             throw new UsageException("Option '--transparent-parts' applies to DB1 scene JSON and HTML exports.");
         if (modelViews && !sceneJson && !html)
             throw new UsageException("Option '--model-views' applies to DB1 scene JSON and HTML exports.");
+        if (modelViewId.HasValue && !sceneJson && !html)
+            throw new UsageException("Option '--model-view' applies to DB1 scene JSON and HTML exports.");
+        if (modelViewId.HasValue && modelViews)
+            throw new UsageException("Options '--model-view' and '--model-views' are mutually exclusive.");
         if (gridAxes && !sceneJson && !html)
             throw new UsageException("Option '--grid-axes' applies to DB1 scene JSON and HTML exports.");
         bool includeReferenceModels = referenceModels || referenceVisibilityPath != null;
@@ -401,9 +435,10 @@ internal static class Cli
             throw new UsageException("Task schedule options apply to DB1 scene JSON and HTML exports.");
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
-            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPaths.ToArray(),
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, materialCatalogPath, shapeCatalogPaths.ToArray(),
             roundBarAliases.ToArray(), reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
-            modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath, includeTaskSchedule, taskScenarioId);
+            modelViews || modelViewId.HasValue, modelViewId, gridAxes, includeReferenceModels, referenceVisibilityPath,
+            includeTaskSchedule, taskScenarioId);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -412,10 +447,15 @@ internal static class Cli
         "ascii" => Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
         // With the identifier the encoding has a preamble, so the library drops a byte order mark at the start.
         "utf-8" => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true),
-        "cp1251" or "cp1252" => CodePagesEncodingProvider.Instance.GetEncoding(name == "cp1251" ? 1251 : 1252,
-            EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!,
+        "cp1251" => WindowsCodePage(1251),
+        "cp1252" => WindowsCodePage(1252),
+        "cp932" => WindowsCodePage(932),
         _ => throw new UsageException($"Unknown encoding '{name}'."),
     };
+
+    private static Encoding WindowsCodePage(int page) =>
+        CodePagesEncodingProvider.Instance.GetEncoding(page, EncoderFallback.ExceptionFallback,
+            DecoderFallback.ExceptionFallback)!;
 
     private static string? Info(TextWriter w, TdbDocument doc, bool json, List<string> infoWarnings)
     {
@@ -468,6 +508,13 @@ internal static class Cli
                 Add("contentOffset", drawing.ContentOffset);
                 Add("contentLength", drawing.Content.Length);
                 break;
+            case DrawingDatabaseDocument drawing:
+                Add("version", drawing.Version);
+                Add("contentOffset", drawing.ContentOffset);
+                Add("contentLength", drawing.Payload.Length - drawing.ContentOffset);
+                Add("sections", drawing.Sections.Count);
+                Add("rows", drawing.Sections.Sum(section => (long)section.Count));
+                break;
             case DrawingLayoutDocument layout:
                 Add("version", layout.Version);
                 Add("headerEntries", layout.HeaderEntryCount);
@@ -488,12 +535,31 @@ internal static class Cli
                 Add("profiles", profiles.Profiles.Count);
                 Add("properties", profiles.Properties.Count);
                 Add("definitions", profiles.Definitions.Count);
+                Add("textProperties", profiles.TextProperties.Count);
+                Add("propertyDefinitions", profiles.PropertyDefinitions.Count);
+                break;
+            case MaterialCatalogDocument materials:
+                Add("version", materials.Version);
+                Add("sections", materials.Sections.Count);
+                Add("grades", materials.Grades.Count);
+                Add("properties", materials.Properties.Count);
+                Add("propertyDefinitions", materials.PropertyDefinitions.Count);
+                Add("labels", materials.Labels.Count);
+                break;
+            case BoltCatalogDocument bolts:
+                Add("version", bolts.Version);
+                Add("elements", bolts.Elements.Count);
+                break;
+            case BoltAssemblyCatalogDocument assemblies:
+                Add("version", assemblies.Version);
+                Add("assemblies", assemblies.Assemblies.Count);
                 break;
             case ShapeDefinitionDocument shape:
-                Add("version", shape.Version);
+                if (shape.Version.Length > 0) Add("version", shape.Version);
                 Add("name", shape.Name);
                 Add("shapeId", shape.ShapeId.ToString("D"));
                 Add("geometryId", shape.GeometryId.ToString("D"));
+                if (shape.IsSolid is bool solid) Add("isSolid", solid);
                 break;
             case ShapeGeometryDocument geometry:
                 Add("geometryId", geometry.GeometryId?.ToString("D"));
@@ -540,6 +606,7 @@ internal static class Cli
                 Add("relationships", hierarchy.Relations.Count);
                 break;
             case LegacyReferenceAttributesDocument attributes:
+                Add("ifcGlobalIds", attributes.IfcGlobalIds.Count);
                 Add("objectLabels", attributes.Labels.Count);
                 Add("materialNames", attributes.MaterialNames.Count);
                 Add("propertySets", attributes.PropertySets.Count);
@@ -570,6 +637,25 @@ internal static class Cli
                 break;
             case LegacyReferenceTexturesDocument textures:
                 Add("textures", textures.Textures.Count);
+                break;
+            case LegacyReferenceSolidsDocument solids:
+                Add("solids", solids.Solids.Count);
+                Add("solidFaces", solids.Solids.Sum(solid => (long)solid.Polygons.Count(polygon => polygon.OuterContourIndex == null)));
+                Add("solidHoleContours", solids.Solids.Sum(solid => (long)solid.Polygons.Count(polygon => polygon.OuterContourIndex != null)));
+                Add("unsupportedRecords", solids.UnsupportedRecordCount);
+                break;
+            case LegacyReferenceInfoDocument referenceInfo:
+                Add("importMessages", referenceInfo.ImportMessages.Count);
+                Add("classCounts", referenceInfo.ClassCounts.Count);
+                if (referenceInfo.PrimitiveCounts is { } primitives)
+                {
+                    Add("zKitTriangles", primitives.Triangles);
+                    Add("zKitFirstEdges", primitives.FirstEdges);
+                    Add("zKitSecondEdges", primitives.SecondEdges);
+                    Add("zKitLines", primitives.Lines);
+                }
+                Add("hasSavedBounds", referenceInfo.SavedBounds.HasValue);
+                Add("unsupportedRecords", referenceInfo.UnsupportedRecordCount);
                 break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
@@ -609,6 +695,28 @@ internal static class Cli
                 Add("encoding", representation.EncodingName);
                 Add("version", representation.Version);
                 Add("rules", representation.Rules.Count);
+                break;
+            case ModelViewPresetDocument viewPreset:
+                Add("encoding", viewPreset.EncodingName);
+                Add("viewName", viewPreset.ViewName);
+                Add("filterName", viewPreset.FilterName);
+                Add("representationName", viewPreset.RepresentationName);
+                Add("representationEnabled", viewPreset.RepresentationEnabled);
+                Add("projection", viewPreset.Projection.ToString());
+                Add("projectionEnabled", viewPreset.ProjectionEnabled);
+                Add("depthUp", viewPreset.DepthUp);
+                Add("depthDown", viewPreset.DepthDown);
+                Add("depthUpEnabled", viewPreset.DepthUpEnabled);
+                Add("depthDownEnabled", viewPreset.DepthDownEnabled);
+                Add("planePointsEnabled", viewPreset.PlanePointsEnabled);
+                if (viewPreset.PlanePoints is { } planePoints)
+                    Add("planePoints", new[] { planePoints.First, planePoints.Second, planePoints.Third }
+                        .Select(point => new[] { point.X, point.Y, point.Z }).ToArray());
+                Add("gridVisible", viewPreset.GridVisible);
+                Add("gridPlanesVisible", viewPreset.GridPlanesVisible);
+                Add("pourBreaksVisible", viewPreset.PourBreaksVisible);
+                Add("reinforcementVisible", viewPreset.ReinforcementVisible);
+                Add("reinforcementInsideComponentsVisible", viewPreset.ReinforcementInsideComponentsVisible);
                 break;
             case RectangularGridPresetDocument preset:
                 Add("encoding", preset.EncodingName);
@@ -690,14 +798,14 @@ internal static class Cli
 
     private static void Tables(TextWriter w, TdbDocument doc, bool json)
     {
-        IReadOnlyList<TableSection> sections = doc switch
+        IEnumerable<object?[]> rows = doc switch
         {
-            Db1Document db1 => db1.ReadTables(),
-            DbvDocument dbv => dbv.Sections,
-            _ => throw new WrongKindException($"'tables' needs a model database (.db1) or a DBV@ file, not {doc.Kind}."),
+            Db1Document db1 => TableRows(db1.ReadTables()),
+            DbvDocument dbv => TableRows(dbv.Sections),
+            DrawingDatabaseDocument drawing => drawing.Sections.Select(s => new object?[]
+                { s.Ordinal, new Hex(s.Offset), null, s.RowSize, s.Descriptors, s.Count, new Hex(s.End) }),
+            _ => throw new WrongKindException($"'tables' needs a model database (.db1), DBV@ file, or type 0x23 drawing (.dg), not {doc.Kind}."),
         };
-        var rows = sections.Select(s => new object?[]
-            { s.Ordinal, new Hex(s.Offset), s.Key, s.RowSize, s.Descriptors, s.Rows.Count, new Hex(s.End) }).ToList();
 
         if (json)
         {
@@ -709,6 +817,9 @@ internal static class Cli
             });
         }
         else Output.WriteTsv(w, TableColumns, rows);
+
+        static IEnumerable<object?[]> TableRows(IReadOnlyList<TableSection> sections) => sections.Select(s => new object?[]
+            { s.Ordinal, new Hex(s.Offset), s.Key, s.RowSize, s.Descriptors, s.Rows.Count, new Hex(s.End) });
     }
 
     private static void Text(TextWriter w, TdbDocument doc, bool json, bool poolSaveStamps)
@@ -791,10 +902,14 @@ internal static class Cli
     {
         if (cmd.ProjectMetadata && doc is not Db1Document)
             throw new UsageException("Option '--project-metadata' applies to native model JSON.");
+        if (cmd.MaterialCatalogPath != null && doc is not Db1Document)
+            throw new UsageException("Option '--material-catalog' applies to model databases (.db1).");
         if (cmd.TransparentParts && doc is not Db1Document)
             throw new UsageException("Option '--transparent-parts' applies to model databases (.db1).");
         if (cmd.IncludeModelViews && doc is not Db1Document)
-            throw new UsageException("Option '--model-views' applies to model databases (.db1).");
+            throw new UsageException(cmd.ModelViewId.HasValue
+                ? "Option '--model-view' applies to model databases (.db1)."
+                : "Option '--model-views' applies to model databases (.db1).");
         if (cmd.IncludeGridAxes && doc is not Db1Document)
             throw new UsageException("Option '--grid-axes' applies to model databases (.db1).");
         if (cmd.IncludeReferenceModels && doc is not Db1Document)
@@ -805,6 +920,12 @@ internal static class Cli
             return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
         if (doc is ProfileCatalogDocument catalog)
             return ExportNativeJson(w, cmd, catalog.ToJson, catalog.WriteJson, "Profile catalog");
+        if (doc is MaterialCatalogDocument materials)
+            return ExportNativeJson(w, cmd, materials.ToJson, materials.WriteJson, "Material catalog");
+        if (doc is BoltCatalogDocument bolts)
+            return ExportNativeJson(w, cmd, bolts.ToJson, bolts.WriteJson, "Bolt catalog");
+        if (doc is BoltAssemblyCatalogDocument assemblies)
+            return ExportNativeJson(w, cmd, assemblies.ToJson, assemblies.WriteJson, "Bolt assembly catalog");
         if (doc is ShapeDefinitionDocument shape)
             return ExportNativeJson(w, cmd, shape.ToJson, shape.WriteJson, "Shape definition");
         if (doc is ShapeGeometryDocument geometry)
@@ -814,7 +935,7 @@ internal static class Cli
 
         var geometryWarnings = new List<string>();
         if (doc is not Db1Document db1)
-            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm), profile catalog (profdb.bin) or shape file, not {doc.Kind}.");
+            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm), catalog (profdb.bin, matdb.bin, screwdb.db, assdb.db) or shape file, not {doc.Kind}.");
         var model = db1.ReadModel();
         model.ValidateFiniteNumbers();
 
@@ -839,13 +960,17 @@ internal static class Cli
             var viewAttributeInputs = new List<string>();
             if (cmd.IncludeModelViews)
             {
-                options.ModelViews = db1.ReadModelViews();
+                options.ModelViews = SelectModelViews(db1.ReadModelViews(), cmd.ModelViewId);
                 if (cmd.Html)
                     viewAttributeInputs.AddRange(LoadModelViewFilters(cmd, options, geometryWarnings));
                 viewAttributeInputs.AddRange(LoadObjectRepresentation(cmd, options, geometryWarnings));
             }
+            if (LoadViewMaterialCatalog(cmd, options, geometryWarnings) is { } materialCatalogInput)
+                viewAttributeInputs.Add(materialCatalogInput);
             if (cmd.IncludeGridAxes) options.GridPlanes = db1.ReadGridPlaneGeometry();
             var sceneResult = TdbSceneReader.Read(model, options);
+            if (cmd.ModelViewId is int viewId && !sceneResult.ViewpointBounds.ContainsKey(viewId.ToString(CultureInfo.InvariantCulture)))
+                throw new InvalidDataException("The selected model view does not define a usable camera.");
             if (cmd.TaskScenarioId is int scenario && sceneResult.Document.Schedules.Count == 0)
                 throw new UsageException(string.Create(CultureInfo.InvariantCulture, $"No saved tasks were found for scenario {scenario}."));
             if (cmd.Html && sceneResult.Document.Schedules.Count > 1)
@@ -926,26 +1051,31 @@ internal static class Cli
                         }
                     HtmlViewerExporter.Save(viewer, tmp);
                 }
-                else if (cmd.Indent)
+                else
                 {
-                    using var fs = File.Create(tmp);
-                    var options = SceneJson.CreateOptions();
-                    options.WriteIndented = true;
-                    System.Text.Json.JsonSerializer.Serialize(fs, scene, options);
+                    using var stream = File.Create(tmp);
+                    WriteJson(stream);
                 }
-                else SceneJson.Save(scene, tmp);
             }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPaths, cmd.ReinforcementCatalogPath,
                 cmd.ReinforcementModelOptionsPath, referenceInputs, viewAttributeInputs);
         }
-        else if (cmd.Indent)
-        {
-            var options = SceneJson.CreateOptions();
-            options.WriteIndented = true;
-            w.WriteLine(System.Text.Json.JsonSerializer.Serialize(scene, options));
-        }
         else
         {
-            w.WriteLine(SceneJson.Write(scene));
+            Output.WriteUtf8Line(w, WriteJson);
+        }
+
+        void WriteJson(Stream stream)
+        {
+            if (cmd.Indent)
+            {
+                var options = SceneJson.CreateOptions();
+                options.WriteIndented = true;
+                System.Text.Json.JsonSerializer.Serialize(stream, scene, options);
+            }
+            else
+            {
+                SceneJson.Write(scene, stream);
+            }
         }
     }
 
@@ -980,6 +1110,15 @@ internal static class Cli
                 ? modelOptions
                 : throw new WrongKindException("Option '--rebar-model-options' needs an EnvModelOptions database.");
         return options;
+    }
+
+    private static IReadOnlyList<ModelViewRow> SelectModelViews(IReadOnlyList<ModelViewRow> views, int? viewId)
+    {
+        if (viewId is not int id) return views;
+        var matches = views.Where(view => view.Id == id).ToArray();
+        if (matches is not [var selected] || string.IsNullOrWhiteSpace(selected.Name))
+            throw new UsageException(string.Create(CultureInfo.InvariantCulture, $"No unique named model view was found for ID {id}."));
+        return matches;
     }
 
     private static IReadOnlyList<string> LoadModelViewFilters(Command cmd, TdbSceneOptions options, List<string> warnings)
@@ -1057,6 +1196,37 @@ internal static class Cli
             warnings.Add($"The saved object representation could not be read. {error.Message}");
         }
         return inputs;
+    }
+
+    private static string? LoadViewMaterialCatalog(Command cmd, TdbSceneOptions options, List<string> warnings)
+    {
+        if (cmd.MaterialCatalogPath is { } explicitPath)
+        {
+            options.MaterialCatalog = ReadCatalog(explicitPath);
+            return explicitPath;
+        }
+
+        var groups = (options.ModelViewFilters?.Values ?? []).Concat(options.RepresentationGroups?.Values ?? []);
+        if (!groups.Any(group => group.RequiresMaterialCatalog)) return null;
+
+        string directory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path))!;
+        string path = Path.Combine(directory, "matdb.bin");
+        if (!File.Exists(path)) return null;
+        try
+        {
+            options.MaterialCatalog = ReadCatalog(path);
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or WrongKindException
+            or IOException or UnauthorizedAccessException)
+        {
+            warnings.Add($"The model's material catalog could not be read. {error.Message}");
+        }
+
+        return path;
+
+        MaterialCatalogDocument ReadCatalog(string catalogPath) =>
+            TdbFile.Open(catalogPath, new TdbReadOptions { TextEncoding = cmd.Encoding }) as MaterialCatalogDocument
+                ?? throw new WrongKindException("Expected a supported material catalog (matdb.bin).");
     }
 
     private static ILookup<string, string> LocalAttributes(string modelPath, string extension)

@@ -11,9 +11,6 @@ public sealed record TrimBimSceneResult(SceneDocument Document, IReadOnlyList<Sc
 /// <summary>Converts polygon meshes and curve sets in a TrimBIM cache into a neutral scene.</summary>
 public static partial class TrimBimSceneReader
 {
-    private const int NoParent = -1;
-    private const int AmbiguousParent = -2;
-
     /// <summary>Reads the cache and converts its supported geometry into a scene.</summary>
     /// <param name="path">Path to the TrimBIM cache.</param>
     /// <param name="metresPerUnit">Metres in one cache unit. IFC-derived caches use metres.</param>
@@ -58,10 +55,10 @@ public static partial class TrimBimSceneReader
         scene.Elements.Add(new SceneElement { Id = rootId, ModelId = modelId, Kind = SceneNodeKind.Model, Name = key });
         var placements = document.ReadObjectPlacements().ToArray();
         var relations = document.ReadObjectRelations().ToArray();
-        int[] parents = ReadParents(relations, placements.Length, out var spatialParents, out int discardedParents);
-        if (discardedParents > 0)
+        var hierarchy = TrimBimObjectHierarchy.Resolve(relations, placements.Length);
+        if (hierarchy.DiscardedParentCount > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "trimbim-parent",
-                string.Create(CultureInfo.InvariantCulture, $"TrimBIM left {discardedParents} objects at the scene root after encountering conflicting or cyclic parents.")));
+                string.Create(CultureInfo.InvariantCulture, $"TrimBIM left {hierarchy.DiscardedParentCount} objects at the scene root after encountering conflicting or cyclic parents.")));
         var groupMembers = relations.Where(relation => relation.IsGroupMembership)
             .ToLookup(relation => relation.ParentObjectIndex, relation => relation.ChildObjectIndex);
         var labels = document.ReadObjectLabels().ToDictionary(label => label.ObjectIndex);
@@ -72,7 +69,7 @@ public static partial class TrimBimSceneReader
             var label = labels.GetValueOrDefault(index);
             var element = new SceneElement
             {
-                Id = ElementId(index), ModelId = modelId, ParentId = parents[index] < 0 ? rootId : ElementId(parents[index]),
+                Id = ElementId(index), ModelId = modelId, ParentId = hierarchy.GetParentIndex(index) is int parent ? ElementId(parent) : rootId,
                 SourceId = globalId, IfcGuid = globalId,
                 Kind = groupMembers.Contains(index) || IsIfcGroup(label.TypeName)
                     ? SceneNodeKind.Group : SceneNodeKind.Element,
@@ -82,7 +79,7 @@ public static partial class TrimBimSceneReader
             AddObjectMetadata(scene, element, label.Description);
             scene.Elements.Add(element);
         }
-        AddLevels(scene, parents, spatialParents, index => ReadLevelElevation(placements[index], metresPerUnit));
+        AddLevels(scene, hierarchy, index => ReadLevelElevation(placements[index], metresPerUnit));
         AddPropertySets(scene, document);
         AddGroupMemberships(scene, groupMembers);
         AddCoordinateReferences(scene, document.ReadCoordinateReferences());
@@ -165,55 +162,6 @@ public static partial class TrimBimSceneReader
     internal static string? TextureMimeType(ReadOnlySpan<byte> bytes)
         => bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
             : bytes.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }) ? "image/jpeg" : null;
-
-    internal static int[] ReadParents(IReadOnlyList<TrimBimObjectRelation> relations, int count,
-        out int[] spatialParents, out int discarded)
-    {
-        var parent = new int[count];
-        spatialParents = new int[count];
-        Array.Fill(parent, NoParent);
-        Array.Fill(spatialParents, NoParent);
-        foreach (var relation in relations)
-        {
-            if (!relation.IsHierarchy) continue;
-            int child = relation.ChildObjectIndex;
-            var candidates = relation.KindCode == 2 ? spatialParents : parent;
-            int previous = candidates[child];
-            if (previous == NoParent) candidates[child] = relation.ParentObjectIndex;
-            else if (previous != relation.ParentObjectIndex) candidates[child] = AmbiguousParent;
-        }
-
-        var visited = new bool[count];
-        var onPath = new bool[count];
-        var path = new List<int>();
-        discarded = 0;
-        // An element may be nested under another element and also contained in a storey.
-        for (int i = 0; i < count; i++)
-            if (parent[i] == NoParent) parent[i] = spatialParents[i];
-        for (int i = 0; i < count; i++)
-        {
-            if (parent[i] == AmbiguousParent) discarded++;
-            int index = i;
-            while (index >= 0 && !visited[index] && !onPath[index])
-            {
-                path.Add(index);
-                onPath[index] = true;
-                index = parent[index];
-            }
-            if (index >= 0 && onPath[index])
-            {
-                parent[path[^1]] = NoParent;
-                discarded++;
-            }
-            foreach (int node in path)
-            {
-                visited[node] = true;
-                onPath[node] = false;
-            }
-            path.Clear();
-        }
-        return parent;
-    }
 
     private static long ElementId(int index) => index + 2L;
     internal static bool IsIfcGroup(string? typeName) => typeName is "IFCGROUP" or "IFCSYSTEM" or "IFCBUILDINGSYSTEM"

@@ -6,7 +6,7 @@ namespace TdbIO;
 /// <summary>A saved property file for an individual model grid line (.grdp).</summary>
 public sealed class GridLinePresetDocument : TdbDocument
 {
-    private GridLinePresetDocument(GridPresetFields fields) : base(TdbFileKind.GridLinePreset, [])
+    private GridLinePresetDocument(AttributePresetFields fields) : base(TdbFileKind.GridLinePreset, [])
     {
         EncodingName = fields.EncodingName;
         Settings = fields.Settings;
@@ -42,8 +42,8 @@ public sealed class GridLinePresetDocument : TdbDocument
     public IReadOnlyDictionary<string, string> Settings { get; }
 
     internal static bool HasHeader(ReadOnlySpan<byte> data) =>
-        GridPresetFields.ContentStart(data).StartsWith("dia_grid_plane_dialog."u8);
+        AttributePresetFields.ContentStart(data).StartsWith("dia_grid_plane_dialog."u8);
 
     internal static GridLinePresetDocument Create(byte[] data, Encoding? encoding) =>
-        new(GridPresetFields.Read(data, encoding, "dia_grid_plane_dialog."));
+        new(AttributePresetFields.Read(data, encoding, "dia_grid_plane_dialog.", "Grid preset"));
 }

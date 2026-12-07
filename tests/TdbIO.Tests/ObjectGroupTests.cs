@@ -39,16 +39,19 @@ public class ObjectGroupTests
         }
         """;
 
-    [Fact]
-    public void DetectsAndReadsSavedRuleFieldsWithoutAFileExtension()
+    [Theory]
+    [InlineData("1.04")]
+    [InlineData("1.05")]
+    public void DetectsAndReadsSavedRuleFieldsWithoutAFileExtension(string version)
     {
-        string input = Group.Replace("VALUE", "Valu\u00e9", StringComparison.Ordinal);
+        string input = Group.Replace("1.05", version, StringComparison.Ordinal)
+            .Replace("VALUE", "Valu\u00e9", StringComparison.Ordinal);
         using var stream = new MemoryStream([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(input)]);
         Assert.Equal(TdbFileKind.ObjectGroup, TdbFile.DetectKind(stream));
         Assert.Equal(0, stream.Position);
 
         var document = Assert.IsType<ObjectGroupDocument>(TdbFile.Open(stream));
-        Assert.Equal("1.05", document.Version);
+        Assert.Equal(version, document.Version);
         Assert.Equal("utf-8", document.EncodingName);
         Assert.Collection(document.Rules,
             rule => Assert.Equal(new(1, true, "co_part", "proCLASS", "albl_Class", "==", "albl_Equals", "3", 0, "&&"), rule),
@@ -176,6 +179,127 @@ public class ObjectGroupTests
         Assert.False(predicate(new ModelObject(2, Guid.Empty, 5, 0, 1, null, null, attributes)));
     }
 
+    [Theory]
+    [InlineData("==", "1", true, false)]
+    [InlineData("==", "0", false, true)]
+    [InlineData("!=", "1", false, true)]
+    public void MatchesPrimaryPartUsingResolvedAssemblyMembership(string comparison, string value, bool mainMatches,
+        bool secondaryMatches)
+    {
+        var primary = Part("BEAM", "box", 1);
+        var secondary = Part("PLATE", "flat", 1);
+        var assembly = new ModelAssembly(2, Guid.Empty, 3, 0, 1, null, "ASSEMBLY", "A", 1, 1, 0, 0)
+        {
+            MainPart = primary,
+        };
+        primary.Assembly = assembly;
+        secondary.Assembly = assembly;
+
+        var rule = Rule("co_part", "proPrimaryPart", comparison, value);
+        var predicate = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([rule]));
+        Assert.Equal(mainMatches, predicate(primary));
+        Assert.Equal(secondaryMatches, predicate(secondary));
+        Assert.False(predicate(assembly));
+
+        assembly.MainPart = null;
+        Assert.True(predicate(secondary));
+        var confirmed = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([rule], includeUnresolved: false));
+        Assert.False(confirmed(secondary));
+        Assert.False(confirmed(Part("STANDALONE", "box", 1)));
+        Assert.Null(Internal.ObjectGroupFilter.Compile([rule with { Value = "2" }]));
+    }
+
+    [Fact]
+    public void MatchesEndPatternsAgainstPartNamesAndPourTypes()
+    {
+        var partRule = Rule("co_part", "proNAME", "*ENDS*", "\" JOINT\" *-[AB]");
+        var partFilter = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([partRule]));
+        Assert.True(partFilter(Part("EDGE JOINT", "box", 1)));
+        Assert.True(partFilter(Part("EDGE NORTH-B", "box", 1)));
+        Assert.False(partFilter(Part("EDGE JOINT NORTH", "box", 1)));
+        Assert.False(partFilter(Part("EDGE joint", "box", 1)));
+
+        var pourRule = Rule("co_pour_object", "proPOUR_TYPE", "*ENDS*", "WALL");
+        var pourFilter = Assert.IsType<Predicate<ModelObject>>(Internal.ObjectGroupFilter.Compile([pourRule]));
+        var pour = new ModelPourObject(default, 1, null, null) { PourType = "CORE WALL" };
+        Assert.True(pourFilter(pour));
+        pour.PourType = "WALL FOOTING";
+        Assert.False(pourFilter(pour));
+        Assert.False(pourFilter(Part("CORE WALL", "box", 1)));
+    }
+
+    [Fact]
+    public void EvaluatesAnAssemblyNameFromALegacyGroup()
+    {
+        const string input = """
+            TITLE_OBJECT_GROUP
+            {
+                Version= 1.04
+                Count= 1
+                SECTION_OBJECT_GROUP
+                {
+                    0
+                    1
+                    co_assembly
+                    proNAME
+                    albl_Name
+                    ==
+                    albl_Equals
+                    FRAME*
+                    0
+                    Empty
+                }
+            }
+            """;
+        using var stream = new MemoryStream(Encoding.ASCII.GetBytes(input));
+        var group = Assert.IsType<ObjectGroupDocument>(TdbFile.Open(stream));
+        var criterion = Assert.IsType<Predicate<ModelObject>>(group.CreateModelFilter());
+
+        var assembly = new ModelAssembly(2, Guid.Empty, 3, 0, 1, null, "FRAME 1", "A", 1, 1, 0, 0);
+        Assert.True(criterion(assembly));
+        Assert.False(criterion(Part("FRAME 1", "box", 1)));
+    }
+
+    [Theory]
+    [InlineData("==", true, false)]
+    [InlineData("!=", false, true)]
+    public void UsesTheCatalogForMaterialTypeRules(string comparison, bool concreteMatches, bool steelMatches)
+    {
+        using var stream = new MemoryStream(Synthetic.Gzip(MaterialCatalogTests.Payload(
+            MaterialCatalogTests.Grade(1, "Literal concrete", "Steel alias"),
+            MaterialCatalogTests.Grade(2, "Literal steel", "Concrete alias"),
+            MaterialCatalogTests.Grade(5, "Unambiguous timber", "Ambiguous"),
+            MaterialCatalogTests.Grade(6, "Unambiguous other", "Ambiguous"),
+            MaterialCatalogTests.Grade(99, "Unknown type"))));
+        var catalog = Assert.IsType<MaterialCatalogDocument>(TdbFile.Open(stream));
+
+        var rule = Rule("TemplateCategory", "MATERIAL_TYPE", comparison, "CONCRETE");
+        Assert.Null(Internal.ObjectGroupFilter.Compile([rule]));
+
+        var confirmed = Assert.IsType<Predicate<ModelObject>>(
+            Internal.ObjectGroupFilter.Compile([rule], includeUnresolved: false, materialCatalog: catalog));
+        var liberal = Assert.IsType<Predicate<ModelObject>>(
+            Internal.ObjectGroupFilter.Compile([rule], includeUnresolved: true, materialCatalog: catalog));
+
+        var part = Part("PLATE", "box", 1, material: "Concrete alias");
+        Assert.Equal(concreteMatches, confirmed(part));
+        Assert.Equal(steelMatches, confirmed(Part("PLATE", "box", 1, material: "Steel alias")));
+        var assembly = new ModelAssembly(2, Guid.Empty, 3, 0, 1, null, "ASSEMBLY", "A", 1, 1, 0, 0)
+        {
+            MainPart = part,
+        };
+        Assert.Equal(concreteMatches, confirmed(assembly));
+        assembly.MainPart = null;
+        Assert.False(confirmed(assembly));
+        Assert.True(liberal(assembly));
+        foreach (string material in new[] { "", "Ambiguous", "Unknown type", "Missing" })
+        {
+            var unresolved = Part("PLATE", "box", 1, material: material);
+            Assert.False(confirmed(unresolved));
+            Assert.True(liberal(unresolved));
+        }
+    }
+
     [Fact]
     public void RejectsUnsupportedRulesAndUnbalancedExpressionsAsAWhole()
     {
@@ -190,8 +314,8 @@ public class ObjectGroupTests
         new(opening, true, category, property, property, comparison, comparison, value, closing, connector);
 
     private static ModelPart Part(string name, string profile, int classNumber,
-        IReadOnlyDictionary<string, string>? attributes = null) =>
-        new(1, Guid.Empty, 2, 0, 1, null, null, name, profile, "Concrete", "P", 1, 1, classNumber, "",
+        IReadOnlyDictionary<string, string>? attributes = null, string material = "Concrete") =>
+        new(1, Guid.Empty, 2, 0, 1, null, null, name, profile, material, "P", 1, 1, classNumber, "",
             null, null, 100, null, stringAttributes: attributes);
 
 }

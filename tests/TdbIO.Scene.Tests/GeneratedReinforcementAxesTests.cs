@@ -64,12 +64,24 @@ public sealed class GeneratedReinforcementAxesTests
     }
 
     [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 4)]
-    public void SceneUsesTheStoredGradeAndSizeForTranslatedOrCutGroups(bool cut, int meshes)
+    [InlineData(false, false, 1)]
+    [InlineData(true, false, 4)]
+    [InlineData(false, true, 1)]
+    [InlineData(true, true, 4)]
+    public void SceneUsesTheStoredGradeAndSizeForTranslatedOrCutGroups(bool cut, bool barOffsets, int meshes)
     {
         var group = CreateGroup(285);
         var source = group.Source!;
+        if (barOffsets)
+        {
+            var definition = source.StoredSubtype9Definition!;
+            source.StoredBarOffsets = new(10, 20, 20);
+            source.BarOffsetDefinition = definition with
+            {
+                Elements8 = [definition.Elements8[0] with { LegFacePlacement = new(1, 0, true) }],
+            };
+            source.StoredSubtype9Definition = null;
+        }
         if (cut) ApplyObliqueCut(source);
         using var input = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(Synthetic.Db1Section(null, 4, [1]))));
         var document = Assert.IsType<Db1Document>(TdbFile.Open(input));
@@ -95,6 +107,16 @@ public sealed class GeneratedReinforcementAxesTests
         Assert.Equal(group.IfcGuid, element.IfcGuid);
         Assert.All(scene.Document.Instances, instance => Assert.Equal(element.Id, instance.ElementId));
         Assert.Equal(20, group.ResolveBarGeometry(options.ReinforcementCatalog, options.ReinforcementModelOptions)!.ActualDiameter);
+
+        var geometry = group.ResolveBarGeometry(options.ReinforcementCatalog, options.ReinforcementModelOptions)!;
+        var start = cut ? geometry.CutAxes[0].Start : geometry.TranslatedAxes!.ReferencePath.Vertices[0];
+        Assert.Equal(new ModelVector3D(985, 2010, 3020), start);
+        if (barOffsets)
+        {
+            source.ModifierIds = [1];
+            Assert.Null(group.ResolveBarGeometry(options.ReinforcementCatalog, options.ReinforcementModelOptions));
+            source.ModifierIds = [];
+        }
 
         using var conflicting = new MemoryStream("TEST Undefined 8 U 8 20\nTEST Undefined 8 U 8 10"u8.ToArray());
         options.ReinforcementCatalog = ReinforcementCatalog.Read(conflicting);

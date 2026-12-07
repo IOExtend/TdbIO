@@ -40,6 +40,49 @@ internal static class Output
         w.WriteLine(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length));
     }
 
+    /// <summary>Writes UTF-8 incrementally to the text writer and ends the line after a complete document.</summary>
+    public static void WriteUtf8Line(TextWriter writer, Action<Stream> write)
+    {
+        using var stream = new Utf8TextStream(writer);
+        write(stream);
+        stream.Complete();
+        writer.WriteLine();
+    }
+
+    private sealed class Utf8TextStream(TextWriter writer) : Stream
+    {
+        private readonly Decoder decoder = new UTF8Encoding(false, true).GetDecoder();
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => writer.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Span<char> characters = stackalloc char[4096];
+            while (!buffer.IsEmpty)
+            {
+                decoder.Convert(buffer, characters, flush: false, out int consumed, out int written, out _);
+                if (written > 0) writer.Write(characters[..written]);
+                buffer = buffer[consumed..];
+            }
+        }
+
+        internal void Complete()
+        {
+            Span<char> characters = stackalloc char[2];
+            int written = decoder.GetChars([], characters, flush: true);
+            if (written > 0) writer.Write(characters[..written]);
+        }
+    }
+
     /// <summary>Writes each field as a JSON property.</summary>
     public static void WriteProperties(Utf8JsonWriter json, IEnumerable<KeyValuePair<string, object?>> fields)
     {

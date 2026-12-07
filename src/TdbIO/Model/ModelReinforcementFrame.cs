@@ -13,4 +13,9 @@ public readonly record struct ModelReinforcementFrame(
         Origin.X + point.X * AxisX.X + point.Y * AxisY.X + point.Z * AxisZ.X,
         Origin.Y + point.X * AxisX.Y + point.Y * AxisY.Y + point.Z * AxisZ.Y,
         Origin.Z + point.X * AxisX.Z + point.Y * AxisY.Z + point.Z * AxisZ.Z);
+
+    internal ModelVector3D ToModelVector(ModelVector3D vector) => new(
+        vector.X * AxisX.X + vector.Y * AxisY.X + vector.Z * AxisZ.X,
+        vector.X * AxisX.Y + vector.Y * AxisY.Y + vector.Z * AxisZ.Y,
+        vector.X * AxisX.Z + vector.Y * AxisY.Z + vector.Z * AxisZ.Z);
 }

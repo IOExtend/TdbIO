@@ -76,20 +76,51 @@ The unit declared in an IFC file belongs to the IFC exporter.
 `Internal/Container` handles bounded input, gzip, file signatures and headers, and the
 physical layout of DB1 and DBV@ sections. It reads the DB1 id map and transaction index
 and exposes the stored table rows without assembling model objects. `ShapeCatalogArchive` reads the
-single-shape `.tsc` container. `ShapeCatalogFiles` indexes shape definitions and geometry by GUID in the
-supplied catalog order.
+single-shape `.tsc` container. `CatalogSectionReader` frames the sections shared by the
+profile, material and bolt catalogs. The profile, material, bolt and shape readers live in `Internal/Parsing/Catalogs`,
+and the catalog documents and records live in `Model/Catalogs`. `ShapeCatalogFiles` links the parsed
+shape definitions and geometry by GUID in the supplied catalog order.
+The GUID map line reader and the ID range record reader also live in `Internal/Container`.
+The identifier documents and lookup APIs live in `Model/Identifiers`.
+`Internal/Container/AttributePresetFields` reads text property fields shared by grid and model view presets.
+The DB1 table 251 decoder lives in `Internal/Parsing/Views`; the view records and model view preset
+document live in `Model/Views`.
+The SQLite header, page and record readers live in `Internal/Container`.
+`Internal/Parsing/History` reads the Tekla history schema and joins revisions and object actions.
+The history object linker resolves saved action identities against DB1 table 1.
+The decoded history records live in `Model/History`.
+DSTV line framing lives in `Internal/Container/Nc1LineReader`. The block parser
+lives in `Internal/Parsing/Dstv` and the decoded NC records in `Model/Dstv`.
+The template lexer and block parser live in `Internal/Parsing/Templates`, and their
+decoded documents and values in `Model/Templates`. Finished report line and page
+framing lives in `Internal/Container/ReportReader`, with the report document in `Model/Reports`.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
+The native DB1 attribute decoders live in `Internal/Parsing/Attributes`.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
-offsets. `GeometryPointListReader` assembles the stored point-list blocks shared by parts, bolts,
+offsets. `Db1AttributeChoiceReader` resolves numeric choices against the environment schema.
+The DBV@ settings and schema decoders live in `Internal/Parsing/Environment`.
+The decoded attribute schema lives in `Model/Attributes`.
+The DB1 string pool reader in `Internal/Parsing/Strings` assembles complete strings
+for the object model, planning tasks and save stamp reads. Its public records live in `Model/Strings`.
+`GeometryPointListReader` assembles the stored point-list blocks shared by parts, bolts,
 and reinforcement. `BoltModelReader` resolves bolt groups and hole rows, and
 `BoltPenetrationReader` pairs the saved penetration spans.
 `WeldModelReader` reads weld objects, seam attributes and their shared reference text.
 `WeldGeometryReader` links the saved polygon records and uses `WeldSeamPathReader` for continued seams.
 `AssemblyModelReader` reads assembly records and resolves their saved numbering.
-`Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
+The numbering decoders live in `Internal/Parsing/Numbering`.
+`Db1NumberingReferenceReader` reads numbering associations and historical rows.
+`Db2NumberingReader` decodes the saved numbering series from records framed by `Internal/Container/Db2Reader`.
+The decoded DB2 numbering series live in `Model/Numbering`.
 `AssemblyMembershipLinker` sets assembly, part, bolt, weld and reinforcement memberships.
-`ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
+In `Internal/Parsing/Reinforcement`, `ReinforcementRelationshipReader` links reinforcement hosts
+and splice endpoints. The other readers there resolve native definitions, coordinate frames,
+paths, modifiers, and generated group records. The algorithms in `Internal/Geometry/Reinforcement`
+use decoded model geometry and frames to resolve contours, spacing, bends, and generated bars.
+The pour object and unit models live in `Model/Pours`. The model builder, generated
+reinforcement reader and modification journal share the type-99 relation decoder in
+`Internal/Parsing/Pours` and apply their own row status and transaction rules.
 `ModelObjectReader` resolves remaining native objects and stored reinforcement numbering.
 `ComponentModelReader` recognizes table 6 connections and supported table 37 macro records, and links their stored inputs.
 `ConnectionInputReader` resolves the connection objects, positioning point and secondary object list.
@@ -99,12 +130,29 @@ It joins rectangular grid definitions to their saved placement and members.
 `GridPlaneGeometry` resolves the finite perimeter from the saved frame and spans.
 The grid and attribute-choice readers use `TableRowIndex.ReadActiveRows` when the public
 read requires unexpected row sizes to produce a format error.
-`Db1OwnerRecordReader`, `Db1DrawingTableReader` and `Db1AttributeChoiceReader` handle the
-table layouts for the corresponding `Db1Document` methods.
+Drawing and layout section framing lives in `Internal/Container`. A document shares its
+validated section prefix across readers, and validates later sections as requested.
+Type 0x23 drawing database framing and GUID trailers live in `DrawingDatabaseReader`.
+Both drawing formats use `DrawingRecordReader` to decode paper dimensions, view geometry and
+links to text and model objects. Each document supplies the row offsets from its own table framing.
+Drawing snapshot headers, commands and bolt-pattern decoding live in `Internal/Parsing/Drawings`.
+Drawing documents and decoded records live in `Model/Drawings`.
+`Db1DrawingTableReader` handles the model database's drawing table in `Internal/Parsing/Drawings`.
+The project, base point, phase and owner record readers live in `Internal/Parsing/Metadata`,
+and their public records live in `Model/Metadata`.
+The DB1 modification journal and bolt hole snapshot readers live in `Internal/Parsing/Modifications`,
+with public records in `Model/Modifications`. The journal uses the snapshot reader to find its grouped rows.
+The linked ID list layout shared by references and reinforcement is read in `Internal/Parsing`.
 `ComponentOwnership` resolves the native parent chains used for component visibility.
 `GeometryOperationLinker` resolves the solid operands and plane operations from
 the active DB1 relationship rows. `ProfileCatalogOutlineReader` indexes the section contours
 decoded from the profile catalog rows.
+The Task Manager decoders for DB1 records, the working calendar, and XML catalog
+inputs live in `Internal/Parsing/Planning`. The decoded tasks, scenarios,
+dependencies, catalogs, and calendar calculations live in `Model/Planning`.
+`TeklaModel` selects tasks and their saved links. `Db1TaskHierarchy` resolves the tree from those links.
+Native JSON and scene export consume the planning model APIs.
+
 The model entities and their geometry value types live under `src/TdbIO/Model`.
 `TeklaModel` owns the object collections and lookup API. The database documents and
 their raw row decoders live at the engine root.
@@ -124,16 +172,27 @@ Table 119 is decoded through `PositioningRow` before placement rules interpret t
 `TrimBimObjectPlacement` composes the stored object and local geometry placements for
 TrimBIM meshes and curve sets. The scene adapter selects its coordinate scale and
 converts the resolved placement to an IOScene transform.
+Reference DB1 and property unit readers live in `Internal/Parsing/References`.
+Legacy reference table detection and record framing live in `Internal/Container/LegacyReferenceCacheReader`.
+The typed decoders for those tables live in `Internal/Parsing/References/Legacy`.
+Geometry derived from decoded reference meshes, such as matching custom extrusion end profiles,
+lives in `Internal/Geometry/References`.
+The reference metadata, legacy cache documents, and TrimBIM documents live in `Model/References`.
+`Internal/Container/TrimBimContainerReader` validates the TRB8 header, FlatBuffer tables, vectors, and strings.
 `Db1ReferenceModel` resolves a linked model's saved origin and scaled directions.
 The adapter converts the origin to metres and places the cached geometry in the scene.
 `ReferenceModelRow` decodes table 55 for both the current model and the resolved
 time references in the modification journal.
 `Internal/Json` serializes the native model. Native object group and representation
 rules evaluate against `ModelObject`. Saved view type switches use native component
-ownership. `ModelViewRow` resolves display axes and the work area with saved view
+ownership. `Internal/Container/AttributeTextReader` frames the group and representation text blocks.
+Their readers and filter compiler live in `Internal/Parsing/Views`. Their public documents,
+appearance evaluator and class palette live in `Model/Views`.
+`ModelViewRow` resolves display axes and the work area with saved view
 depth. The scene adapter selects the display types for its geometry, supplies
 default colors, and builds a scene camera from the native view.
-The CLI locates local attribute files for export.
+The native filter compiler resolves template material types from an optional material
+catalog. The CLI locates the local catalog and attribute files for the scene adapter.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the
 public API of `TdbIO`. No engine project references an IOScene type or

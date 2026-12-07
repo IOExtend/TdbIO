@@ -6,7 +6,7 @@ using static TdbIO.Tests.Synthetic;
 
 namespace TdbIO.Tests;
 
-public sealed class Db1TaskTests
+public sealed partial class Db1TaskTests
 {
     [Theory]
     [InlineData(96)]
@@ -46,8 +46,106 @@ public sealed class Db1TaskTests
         var model = doc.ReadModel();
         Assert.Equal(tasks.Select(task => task.Id), model.Tasks.Select(task => task.Id));
         Assert.Equal(tasks[0].MemberIds, model.Tasks[0].MemberIds);
+        Assert.Equal([11], model.GetTaskMembers(10).ChildTaskIds);
+        Assert.Equal([61], model.GetTaskMembers(10).AssignedObjectIds);
         Assert.Equal(tasks[0].ScenarioId, model.Tasks[0].ScenarioId);
         Assert.Same(model.Tasks, model.Tasks);
+    }
+
+    [Fact]
+    public void ReadsSavedScenariosIncludingEmptyAndSharedMembership()
+    {
+        byte[] first = RowWithId(31, 96);
+        Ascii("Erection").CopyTo(first, 4);
+        byte[] empty = RowWithId(30, 272);
+        Encoding.UTF8.GetBytes("Préparation").CopyTo(empty, 4);
+        var doc = OpenUtf8(
+            Db1Section(87, 332, [1], (4, Task(10, "First"), 1, 8), (4, Task(11, "Second"), 1, 8),
+                (12, Task(12, "Deleted"), 1, 4)),
+            Db1Section(91, 224, [1], (4, Definition(20, 4), 1, 8), (4, Definition(21, 1), 1, 8)),
+            Db1Section(92, 96, [1], (4, first, 1, 8), (4, RowWithId(32, 96), 1, 8),
+                (4, RowWithId(33, 96), 1, 8), (12, RowWithId(34, 96), 1, 4), (4, RowWithId(35, 96), 1, 8)),
+            Db1Section(92, 272, [1], (4, empty, 1, 8)),
+            Db1Section(16, 60, [1], (4, Link(1, 86, 20, 31), 1, 8), (4, Link(2, 86, 20, 30), 1, 8),
+                (4, Link(3, 86, 20, 32), 1, 8), (4, Link(4, 86, 21, 33), 1, 8), (4, Link(5, 86, 20, 34), 1, 8),
+                (4, Link(6, 86, 20, 35), 1, 8), (4, Link(7, 86, 21, 35), 1, 8),
+                (4, Link(8, 87, 31, 11), 1, 8), (4, Link(9, 87, 31, 10), 1, 8), (4, Link(10, 87, 31, 11), 1, 8),
+                (4, Link(11, 87, 32, 10), 1, 8), (4, Link(12, 87, 31, 12), 1, 8), (4, Link(13, 87, 31, 99), 1, 8),
+                (12, Link(14, 87, 30, 11), 1, 4)));
+
+        var scenarios = doc.ReadTaskScenarios();
+        Assert.Equal([31, 32, 30], scenarios.Select(scenario => scenario.Id));
+        Assert.Equal(["Erection", null, "Préparation"], scenarios.Select(scenario => scenario.Name));
+        Assert.Equal([11, 10], scenarios[0].TaskIds);
+        Assert.Equal([10], scenarios[1].TaskIds);
+        Assert.Empty(scenarios[2].TaskIds);
+
+        var model = doc.ReadModel();
+        Assert.Same(model.TaskScenarios, model.TaskScenarios);
+        Assert.Equal(scenarios.Select(scenario => scenario.Id), model.TaskScenarios.Select(scenario => scenario.Id));
+        Assert.Null(model.Tasks[0].ScenarioId);
+        Assert.Equal(31, model.Tasks[1].ScenarioId);
+        Assert.Equal("Erection", model.Tasks[1].ScenarioName);
+    }
+
+    [Fact]
+    public void ReadsScenarioNameAttributeIndependentlyOfMembership()
+    {
+        byte[] scenario = RowWithId(30, 96);
+        Ascii("Current name").CopyTo(scenario, 4);
+        byte[] savedName = TaskTextValue(50, "SCENARIO_UDANAME", "");
+        Encoding.UTF8.GetBytes("Имя сценария").CopyTo(savedName, 29);
+        var doc = OpenUtf8(
+            Db1Section(87, 332, [1], (4, Task(10, "Linked"), 1, 8), (4, Task(11, "Unlinked"), 1, 8),
+                (4, Task(12, "Conflicting"), 1, 8), (4, Task(13, "Empty attribute"), 1, 8)),
+            Db1Section(91, 224, [1], (4, Definition(20, 4), 1, 8)),
+            Db1Section(92, 96, [1], (4, scenario, 1, 8)),
+            Db1Section(16, 60, [1], (4, Link(1, 86, 20, 30), 1, 8), (4, Link(2, 87, 30, 10), 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(1, 50, 10), 1, 8), (4, Assignment(2, 50, 11), 1, 8),
+                (4, Assignment(3, 50, 12), 1, 8), (4, Assignment(4, 51, 12), 1, 8),
+                (4, Assignment(5, 52, 13), 1, 8)),
+            Db1Section(49, 120, [1], (4, savedName, 1, 8),
+                (4, TaskTextValue(51, "SCENARIO_UDANAME", "Conflicting name"), 1, 8),
+                (4, TaskTextValue(52, "SCENARIO_UDANAME", ""), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Equal(new[] { "Имя сценария", "Имя сценария", null, null },
+            tasks.Select(task => task.ScenarioNameAttribute));
+        Assert.Equal("Current name", tasks[0].ScenarioName);
+        Assert.Null(tasks[1].ScenarioName);
+
+        var model = doc.ReadModel();
+        Assert.Equal(tasks.Select(task => task.ScenarioNameAttribute), model.Tasks.Select(task => task.ScenarioNameAttribute));
+        using var json = JsonDocument.Parse(model.ToJson(indented: false, includeProjectMetadata: true));
+        var exported = json.RootElement.GetProperty("planning").GetProperty("tasks");
+        Assert.Equal("Имя сценария", exported[1].GetProperty("scenarioNameAttribute").GetString());
+        Assert.False(exported[1].TryGetProperty("scenarioId", out _));
+        Assert.False(exported[2].TryGetProperty("scenarioNameAttribute", out _));
+    }
+
+    [Fact]
+    public void ExportsScenarioMetadataWhenNoTasksHaveBeenSaved()
+    {
+        byte[] row = RowWithId(30, 96);
+        Ascii("Empty scenario").CopyTo(row, 4);
+        var doc = Open(
+            Db1Section(91, 224, [1], (4, Definition(20, 4), 1, 8)),
+            Db1Section(92, 96, [1], (4, row, 1, 8)),
+            Db1Section(16, 60, [1], (4, Link(1, 86, 20, 30), 1, 8)));
+        Assert.Empty(doc.ReadTasks());
+        Assert.Empty(Open().ReadTaskScenarios());
+
+        var model = doc.ReadModel();
+        using var ordinary = JsonDocument.Parse(model.ToJson());
+        Assert.False(ordinary.RootElement.TryGetProperty("planning", out _));
+        using var metadata = JsonDocument.Parse(model.ToJson(indented: false, includeProjectMetadata: true));
+        var planning = metadata.RootElement.GetProperty("planning");
+        Assert.Empty(planning.GetProperty("tasks").EnumerateArray());
+        var scenario = Assert.Single(planning.GetProperty("scenarios").EnumerateArray());
+        Assert.Equal(30, scenario.GetProperty("id").GetInt32());
+        Assert.Equal("Empty scenario", scenario.GetProperty("name").GetString());
+        Assert.Empty(scenario.GetProperty("taskIds").EnumerateArray());
+        Assert.False(scenario.TryGetProperty("row", out _));
     }
 
     [Fact]
@@ -57,7 +155,7 @@ public sealed class Db1TaskTests
             Db1Section(87, 332, [1], (4, Task(10, "Parent", plannedStart: 9), 1, 8), (4, Task(11, "Child"), 1, 8)),
             Db1Section(16, 60, [1], (4, Link(1, 80, 10, 22), 1, 8), (4, Link(2, 80, 10, 21), 1, 8),
                 (4, Link(3, 80, 10, 22), 1, 8), (4, Link(4, 80, 10, 11), 1, 8),
-                (4, Link(5, 80, 10, 23), 1, 8), (12, Link(6, 80, 10, 24), 1, 8)),
+                (4, Link(5, 80, 10, 23), 1, 8), (12, Link(6, 80, 10, 24), 1, 8), (4, Link(7, 80, 10, 11), 1, 8)),
             Db1Section(39, 24, [1], (4, Assignment(1, 70, 10), 1, 8)),
             Db1Section(49, 120, [1], (4, TaskTextValue(70, "TASK_WORKTYPE", "erect"), 1, 8)),
             Db1Section(38, 24, [1],
@@ -91,6 +189,11 @@ public sealed class Db1TaskTests
         var workTypes = TaskWorkTypeCatalog.Read(catalog);
 
         var model = doc.ReadModel();
+        Assert.Equal([22, 21, 22, 11, 23, 11], model.Tasks[0].MemberIds);
+        Assert.Equal([11], model.GetTaskMembers(10).ChildTaskIds);
+        Assert.Equal([22, 21, 23], model.GetTaskMembers(10).AssignedObjectIds);
+        Assert.Empty(model.GetTaskMembers(99).ChildTaskIds);
+        Assert.Empty(model.GetTaskMembers(99).AssignedObjectIds);
         var actualEnd = DateTimeOffset.FromUnixTimeSeconds(2_200_000_000);
         Assert.Equal([
             new Db1TaskObjectDates(22, null, null, null, actualEnd),

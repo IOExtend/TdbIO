@@ -10,7 +10,7 @@ internal enum SectionMode
     /// <summary><c>.db1</c>: an optional key before and a closer after keyed sections; strict markers and descriptors.</summary>
     Db1,
 
-    /// <summary>DBV@: sections follow each other with no gap; unexpected row types and descriptors give warnings.</summary>
+    /// <summary>DBV@: sections follow each other with no gap; unknown row markers and descriptors give warnings.</summary>
     Dbv,
 }
 
@@ -177,12 +177,12 @@ internal static class SectionWalker
             }
             if (mode == SectionMode.Db1 && marker is not (0x04 or 0x0C))
                 throw Error(ordinal, string.Create(CultureInfo.InvariantCulture, $"row marker 0x{marker:X2} is not 0x04 or 0x0C"), p);
-            if (mode == SectionMode.Dbv && marker != 1 && firstOddType < 0) firstOddType = p;
+            if (mode == SectionMode.Dbv && !DbvReader.IsDataMarker(marker) && firstOddType < 0) firstOddType = p;
             if (rowSize + 9L > length - p) throw Error(ordinal, "row runs past the end", p);
             p += rowSize + 9L;
             rows++;
         }
-        if (firstOddType >= 0) warnings?.Add(Warning(ordinal, offset, "has a row type other than 1", firstOddType));
+        if (firstOddType >= 0) warnings?.Add(Warning(ordinal, offset, "has an unknown row type", firstOddType));
 
         if (key is not null)
         {

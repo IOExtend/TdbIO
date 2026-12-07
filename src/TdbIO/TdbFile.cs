@@ -32,7 +32,7 @@ public static class TdbFile
     /// is not disposed. Never throws for
     /// the content: data that is short, cut or not recognised gives <see cref="TdbFileKind.Unknown"/>.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used for reports, grid presets and older reference cache files.</param>
+    /// <param name="fileName">The file name, used for reports, property presets and older reference cache files.</param>
     /// <returns>The kind of the data.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not readable.</exception>
@@ -68,7 +68,7 @@ public static class TdbFile
     /// <summary>Reads the data from the current position to the end into the document of its kind. The stream need not be
     /// seekable and is not disposed.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used for reports, grid presets and older reference cache files.</param>
+    /// <param name="fileName">The file name, used for reports, property presets and older reference cache files.</param>
     /// <param name="options">Read options; null for the defaults.</param>
     /// <returns>The document; its type depends on <see cref="TdbDocument.Kind"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -104,22 +104,26 @@ public static class TdbFile
                 TdbFileKind.Db1 => Db1Document.Create(payload, options.TextEncoding, options.RoundBarProfileAliases),
                 TdbFileKind.Db2 => Db2Document.Create(payload),
                 TdbFileKind.Drawing => DrawingDocument.Create(payload, options.TextEncoding),
+                TdbFileKind.DrawingDatabase => DrawingDatabaseReader.Read(payload, options.TextEncoding),
                 TdbFileKind.IdRanges => IdRangeDocument.Create(payload),
                 TdbFileKind.GuidMapper => GuidMapperDocument.Create(payload),
                 TdbFileKind.Dbv => DbvDocument.Create(payload, options.TextEncoding),
                 TdbFileKind.ProfileCatalog => ProfileCatalogDocument.Create(payload, options.TextEncoding),
+                TdbFileKind.MaterialCatalog => MaterialCatalogDocument.Create(payload, options.TextEncoding),
                 TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(payload),
                 TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(payload),
-                TdbFileKind.LegacyReferenceLayers => LegacyReferenceCacheReader.ReadLayers(payload),
-                TdbFileKind.LegacyReferenceMaterials => LegacyReferenceCacheReader.ReadMaterials(payload),
-                TdbFileKind.LegacyReferenceInstances => LegacyReferenceCacheReader.ReadInstances(payload),
-                TdbFileKind.LegacyReferenceDefinitions => LegacyReferenceCacheReader.ReadDefinitions(payload),
-                TdbFileKind.LegacyReferenceTextures => LegacyReferenceCacheReader.ReadTextures(payload),
-                TdbFileKind.LegacyReferenceObjects => LegacyReferenceCacheReader.ReadObjects(payload),
-                TdbFileKind.LegacyReferenceHierarchy => LegacyReferenceCacheReader.ReadHierarchy(payload),
-                TdbFileKind.LegacyReferenceAttributes => LegacyReferenceCacheReader.ReadAttributes(payload),
-                TdbFileKind.LegacyReferenceDrawables => LegacyReferenceCacheReader.ReadDrawables(payload),
-                TdbFileKind.LegacyReferenceZKit => LegacyReferenceCacheReader.ReadZKit(payload),
+                TdbFileKind.LegacyReferenceLayers => LegacyReferenceRecordReader.ReadLayers(payload),
+                TdbFileKind.LegacyReferenceMaterials => LegacyReferenceRecordReader.ReadMaterials(payload),
+                TdbFileKind.LegacyReferenceInstances => LegacyReferenceRecordReader.ReadInstances(payload),
+                TdbFileKind.LegacyReferenceDefinitions => LegacyReferenceRecordReader.ReadDefinitions(payload),
+                TdbFileKind.LegacyReferenceTextures => LegacyReferenceRecordReader.ReadTextures(payload),
+                TdbFileKind.LegacyReferenceObjects => LegacyReferenceRecordReader.ReadObjects(payload),
+                TdbFileKind.LegacyReferenceHierarchy => LegacyReferenceRecordReader.ReadHierarchy(payload),
+                TdbFileKind.LegacyReferenceAttributes => LegacyReferenceRecordReader.ReadAttributes(payload),
+                TdbFileKind.LegacyReferenceDrawables => LegacyReferenceRecordReader.ReadDrawables(payload),
+                TdbFileKind.LegacyReferenceZKit => LegacyReferenceRecordReader.ReadZKit(payload),
+                TdbFileKind.LegacyReferenceInfo => LegacyReferenceRecordReader.ReadInfo(payload),
+                TdbFileKind.LegacyReferenceSolids => LegacyReferenceRecordReader.ReadSolids(payload),
                 _ => throw NotRecognised(),
             };
         }
@@ -129,9 +133,13 @@ public static class TdbFile
             TdbFileKind.History => HistoryDocument.Create(head, n + InputReader.CountRest(stream, cap, n)),
             TdbFileKind.DrawingLayout => DrawingLayoutDocument.Create(
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
-            TdbFileKind.DrawingSnapshot => DrawingSnapshotDocument.Create(
+            TdbFileKind.DrawingSnapshot => DrawingSnapshotHeaderReader.Read(
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
-            TdbFileKind.TrimBim => TrimBimDocument.Create(InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength")),
+            TdbFileKind.BoltCatalog => BoltCatalogDocument.Create(
+                InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
+            TdbFileKind.BoltAssemblyCatalog => BoltAssemblyCatalogDocument.Create(
+                InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
+            TdbFileKind.TrimBim => TrimBimContainerReader.Read(InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength")),
             TdbFileKind.Nc1 => Nc1Document.Create(ReadText(stream, head, cap)),
             TdbFileKind.Template => TemplateDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.Report => ReportDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
@@ -140,6 +148,7 @@ public static class TdbFile
             TdbFileKind.RectangularGridPreset => RectangularGridPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.RadialGridPreset => RadialGridPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.GridLinePreset => GridLinePresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.ModelViewPreset => ModelViewPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(ReadText(stream, head, cap)),
             TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(ReadText(stream, head, cap)),
             _ => throw NotRecognised(),

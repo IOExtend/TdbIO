@@ -68,6 +68,7 @@ public class Nc1Tests
         Assert.Equal("drawing-Y", doc.DrawingIdentification);
         Assert.Equal("phase-Z", doc.PhaseIdentification);
         Assert.Equal("I", doc.ProfileTypeCode);
+        Assert.Null(doc.PlateDimensions);
         Assert.Equal(100.5m, doc.Length);
         Assert.Equal(98.25m, doc.SecondaryLength);
         Assert.Equal(204m, doc.ProfileHeight);
@@ -85,6 +86,25 @@ public class Nc1Tests
         Assert.Equal(fields, doc.Fields);
         string rebuilt = string.Concat(doc.Blocks.SelectMany(b => b.RawLines.Prepend(b.Code)).Select(l => l + "\r\n"));
         Assert.Equal(data, Encoding.ASCII.GetBytes(rebuilt));
+    }
+
+    [Theory]
+    [InlineData("B")]
+    [InlineData("B  ")]
+    public void ReadsPlateDimensionsFromTheirHeaderSlots(string profileCode)
+    {
+        string[] fields = [.. Synthetic.Nc1Fields];
+        fields[7] = profileCode;
+        fields[8] = "100.5 98.25";
+        fields[9] = "50.25";
+        fields[10] = "72";
+        fields[11] = "7";
+        fields[12] = "12.5";
+        var doc = Read(Synthetic.Nc1([.. Synthetic.Nc1Header(fields), .. Synthetic.Nc1Rectangle(), "EN"]));
+
+        Assert.Equal(new Nc1PlateDimensions(100.5m, 50.25m, 12.5m), doc.PlateDimensions);
+        Assert.Equal(98.25m, doc.SecondaryLength);
+        Assert.Equal(profileCode, doc.ProfileTypeCode);
     }
 
     [Fact]

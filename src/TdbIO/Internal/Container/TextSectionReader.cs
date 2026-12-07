@@ -69,14 +69,13 @@ internal static class TextSectionReader
     }
 
     /// <summary>Reads the rows of a drawing text section whose framing has already been checked.</summary>
-    public static TextSection ReadDrawingSection(ReadOnlySpan<byte> data, DrawingSection section)
+    public static TextSection ReadDrawingSection(ReadOnlySpan<byte> data, int sectionOffset, int rowsOffset, int count,
+        int stride)
     {
-        int start = (int)section.Offset + DrawingSectionReader.HeaderLength;
-        int end = start + section.Rows.Length;
-        var rows = new List<TextRow>((int)section.Count);
-        for (int position = start; position < end; position += DrawingRowLength)
-            rows.Add(ReadRow(data, position));
-        return JoinRows(data, (int)section.Offset, rows, DrawingRowLength, detectSaveStamps: false);
+        var rows = new List<TextRow>(count);
+        for (int i = 0; i < count; i++)
+            rows.Add(ReadRow(data, rowsOffset + i * stride));
+        return JoinRows(data, sectionOffset, rows, DrawingRowLength, detectSaveStamps: false);
     }
 
     private static TextSection JoinRows(

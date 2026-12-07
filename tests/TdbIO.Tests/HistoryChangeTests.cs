@@ -19,17 +19,95 @@ public sealed class HistoryChangeTests
         stream.Position = 1;
         HistoryChanges history = HistoryDocument.ReadChanges(stream);
         Assert.True(stream.CanRead);
-        Assert.Equal([new HistoryRevision(1, -2, true), new HistoryRevision(129, null, false)], history.Revisions);
+        Assert.Equal([new HistoryRevision(1, -2, true) { UserId = 8 }, new HistoryRevision(129, null, false)], history.Revisions);
+        Assert.Equal(DateTimeOffset.UnixEpoch.AddSeconds(-2), history.Revisions[0].TimeUtc);
+        Assert.Null(history.Revisions[1].TimeUtc);
         Assert.Equal(
             [
                 new HistoryObjectAction(1, 42, ItemGuid, 14, 3)
                 {
+                    OwnerId = 9,
                     CreationTimeGuid = CreationTimeGuid,
                     ActionTimeGuid = ActionTimeGuid,
                 },
                 new HistoryObjectAction(129, 43, OtherItemGuid, 14, null),
             ],
             history.ObjectActions);
+    }
+
+    [Fact]
+    public void ModelItemGuidAndTypeMatchTheCorrespondingDb1Object()
+    {
+        var body = new byte[ObjectRow.ExpectedRowSize];
+        ItemGuid.ToByteArray(bigEndian: true).CopyTo(body, 12);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(28), 14);
+        byte[] payload = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(ObjectRow.TableKey, ObjectRow.ExpectedRowSize, [1], (12, body, 4, 8)));
+        using var modelFile = new MemoryStream(Synthetic.Gzip(payload));
+        var document = Assert.IsType<Db1Document>(TdbFile.Open(modelFile));
+
+        using var historyFile = new MemoryStream(Database());
+        var history = HistoryDocument.ReadChanges(historyFile);
+        var references = document.ReadHistoryObjectReferences(history).ToArray();
+        Assert.Equal(history.ObjectActions, references.Select(reference => reference.Action));
+        var modelRow = Assert.Single(references[0].ModelRows);
+        var modelObject = modelRow.AsObject();
+        HistoryObjectAction removal = references[0].Action;
+        Assert.Equal(modelObject.Guid, removal.ObjectGuid);
+        Assert.Equal((long)modelObject.Type, removal.ObjectType);
+        Assert.True(modelRow.IsDeleted);
+        Assert.Equal(4L, modelRow.CreationTimeId);
+        Assert.Equal(8L, modelRow.DeletionTimeId);
+        Assert.Empty(references[1].ModelRows);
+        Assert.Equal(CreationTimeGuid, removal.CreationTimeGuid);
+        Assert.Equal(ActionTimeGuid, removal.ActionTimeGuid);
+    }
+
+    [Fact]
+    public void HistoryReferencesPreserveAllMatchesAndSkipEmptyIdentities()
+    {
+        byte[] payload = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(ObjectRow.TableKey, ObjectRow.ExpectedRowSize, [1],
+                (12, ObjectBody(ItemGuid, 14), 4, 8),
+                (4, ObjectBody(ItemGuid, 15), 8, 8),
+                (4, ObjectBody(ItemGuid, 14), 9, 9),
+                (4, ObjectBody(Guid.Empty, 14), 12, 12)));
+        var model = Db1Document.Create(payload);
+        var history = new HistoryChanges([], [
+            new(1, 42, ItemGuid, 14, 3),
+            new(2, 42, ItemGuid, 14, 1),
+            new(3, 43, ItemGuid, null, 2),
+            new(4, 44, ItemGuid, 16, 1),
+            new(5, 45, Guid.Empty, 14, 1),
+        ]);
+
+        var references = model.ReadHistoryObjectReferences(history).ToArray();
+        Assert.Equal(history.ObjectActions, references.Select(reference => reference.Action));
+        Assert.Equal([4L, 9L], references[0].ModelRows.Select(row => row.CreationTimeId));
+        Assert.Equal(references[0].ModelRows, references[1].ModelRows);
+        Assert.Equal([4L, 8L, 9L], references[2].ModelRows.Select(row => row.CreationTimeId));
+        Assert.Empty(references[3].ModelRows);
+        Assert.Empty(references[4].ModelRows);
+
+        static byte[] ObjectBody(Guid guid, int type)
+        {
+            var body = new byte[ObjectRow.ExpectedRowSize];
+            guid.ToByteArray(bigEndian: true).CopyTo(body, 12);
+            BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(28), type);
+            return body;
+        }
+    }
+
+    [Theory]
+    [InlineData(-62_135_596_801L)]
+    [InlineData(253_402_300_800L)]
+    public void OutOfRangeRevisionTimeRemainsAvailableAsRawSeconds(long seconds)
+    {
+        var revision = new HistoryRevision(1, seconds, true);
+        Assert.Equal(seconds, revision.StoredTime);
+        Assert.Null(revision.TimeUtc);
     }
 
     [Theory]
@@ -107,11 +185,11 @@ public sealed class HistoryChangeTests
 
         var nil = (0, Array.Empty<byte>());
         Leaf(file.AsSpan(PageSize, PageSize), 0,
-            Cell(1, Record(nil, nil, Text("Private test comment"), nil, (5, [255, 255, 255, 255, 255, 254]), (9, []), nil, nil)),
+            Cell(1, Record(nil, nil, Text("Private test comment"), (1, [8]), (5, [255, 255, 255, 255, 255, 254]), (9, []), nil, nil)),
             Cell(129, Record(nil, nil, nil, nil, nil, (8, []), nil, nil)));
         Leaf(file.AsSpan(2 * PageSize, PageSize), 0,
-            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray()), (1, [14]), nil, Blob(CreationTimeGuid.ToByteArray()))),
-            Cell(43, Record(nil, nil, Blob(OtherItemGuid.ToByteArray()), (1, [14]), nil, nil)));
+            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray(bigEndian: true)), (1, [14]), (1, [9]), Blob(CreationTimeGuid.ToByteArray()))),
+            Cell(43, Record(nil, nil, Blob(OtherItemGuid.ToByteArray(bigEndian: true)), (1, [14]), nil, nil)));
 
         Span<byte> parent = file.AsSpan(3 * PageSize, PageSize);
         parent[0] = 5;

@@ -34,7 +34,7 @@ public partial class SampleTests
     [SkippableFact]
     public void EveryHistoryFileOpens() => ForEachContainer(TdbFileKind.History, "history files", [".db"], file =>
     {
-        byte[] head = new byte[HistoryReader.HeadLength];
+        byte[] head = new byte[SqliteHeader.Length];
         int length;
         using (var stream = File.OpenRead(file)) length = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
         var document = HistoryDocument.Create(head.AsSpan(0, length), new FileInfo(file).Length);

@@ -79,6 +79,23 @@ public sealed class DrawingDocumentTests
     public void CutSectionReportsItsOffset(int length, long offset) =>
         AssertInvalidSectionsAt(DrawingWithSections()[..length], offset);
 
+    [Fact]
+    public void InterleavedEnumerationsKeepValidSectionsBeforeMalformedTail()
+    {
+        byte[] payload = DrawingWithSections()[..53];
+        var drawing = Assert.IsType<DrawingDocument>(TdbFile.Open(new MemoryStream(Gzip(payload))));
+        using var first = drawing.ReadSections().GetEnumerator();
+        Assert.True(first.MoveNext());
+
+        using var second = drawing.ReadSections().GetEnumerator();
+        Assert.True(second.MoveNext());
+        Assert.Equal(first.Current, second.Current);
+
+        Assert.Equal(49L, Assert.Throws<InvalidDataException>(() => first.MoveNext()).Data["Offset"]);
+        Assert.Equal(49L, Assert.Throws<InvalidDataException>(() => second.MoveNext()).Data["Offset"]);
+        Assert.Equal(33L, drawing.ReadSections().First().Offset);
+    }
+
     [Theory]
     [InlineData(26, 1)]
     [InlineData(37, 0)]

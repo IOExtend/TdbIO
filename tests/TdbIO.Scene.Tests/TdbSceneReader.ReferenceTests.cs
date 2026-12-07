@@ -122,6 +122,50 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(SceneValue.FromText(secondGuid.ToString("D")), Assert.Single(TeklaIds(result.Document, second)).Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UsesLegacyAttributeIdentityAndKeepsTheForeignObjectIdentityWhenPresent(bool keepForeignObjects)
+    {
+        const string attributeId = "0000000000000000000025";
+        const string primaryId = "0000000000000000000027";
+        const string parentId = "0000000000000000000099";
+        const string metadataOnlyId = "0000000000000000000100";
+        string chosenId = keepForeignObjects ? primaryId : attributeId;
+        Guid firstGuid = new("cf9bd9a6-e0ab-44a7-8d86-a37902e0bd00");
+        Guid secondGuid = new("db84100b-7b65-4cf9-84b0-66a2570326d4");
+        string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(identities:
+            [(11, firstGuid, chosenId), (12, secondGuid, chosenId)]));
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, primaryId));
+        if (!keepForeignObjects) File.Delete(Path.Combine(cache, "foreignobjects.tsfodat"));
+
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceIdentityAttributeRecord(1, 25, attributeId),
+            Synthetic.LegacyReferenceIdentityAttributeRecord(2, 99, parentId),
+            Synthetic.LegacyReferenceNameRecord(3, 99, "Parent"),
+            Synthetic.LegacyReferenceIdentityAttributeRecord(4, 100, metadataOnlyId));
+        WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRelationRecord(1, 1, 99, 25));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(4, result.Document.Instances.Count);
+        foreach (var model in result.Document.Models.Skip(1))
+        {
+            var parent = Assert.Single(result.Document.Elements, element => element.ModelId == model.Id && element.SourceId == parentId);
+            var child = Assert.Single(result.Document.Elements, element => element.ModelId == model.Id && element.SourceId == chosenId);
+            Assert.Equal(chosenId, child.IfcGuid);
+            Assert.Equal(parent.Id, child.ParentId);
+            Assert.Equal("Parent", parent.Name);
+            var metadataOnly = Assert.Single(result.Document.Elements,
+                element => element.ModelId == model.Id && element.SourceId == metadataOnlyId);
+            Assert.Equal(metadataOnlyId, metadataOnly.IfcGuid);
+            Assert.DoesNotContain(result.Document.Instances, instance => instance.ElementId == metadataOnly.Id);
+
+            var expected = model.Key.EndsWith(Synthetic.FirstReferenceGuid.ToString("D"), StringComparison.Ordinal)
+                ? firstGuid : secondGuid;
+            Assert.Equal(SceneValue.FromText(expected.ToString("D")), Assert.Single(TeklaIds(result.Document, child)).Value);
+        }
+    }
+
     [Fact]
     public void SkipsAnAmbiguousIdentityWithinOnePlacement()
     {
@@ -302,6 +346,23 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(generateGeometry ? 4 : 0, scene.Instances.Count);
         Assert.All(scene.Instances, instance => Assert.Equal(new RgbaColor(3, 17, 31, 190), instance.Color));
         Assert.Empty(scene.Materials);
+    }
+
+    [Fact]
+    public void AppliesTheMechanicalFastenerClassInEachReferencePlacement()
+    {
+        const string fastener = "0000000000000000000025";
+        string input = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, fastener));
+        WriteLegacyAttributes(cache,
+            Synthetic.LegacyReferenceIdentityAttributeRecord(1, 25, fastener),
+            Synthetic.LegacyReferencePropertySetRecord(2, 25, "IfcMechanicalFastener",
+                Synthetic.LegacyReferenceNumberProperty("NominalDiameter", 5, 20),
+                Synthetic.LegacyReferenceNumberProperty("NominalLength", 5, 100)));
+
+        var result = TdbSceneReader.Read(input, new() { IncludeReferenceModels = true });
+        Assert.Equal(2, result.Document.Elements.Count(item => item.IfcGuid == fastener && item.Category == "IFCMECHANICALFASTENER"));
+        Assert.Equal(4, result.Document.Instances.Count);
     }
 
     [Theory]
@@ -765,6 +826,52 @@ public sealed class TdbSceneReferenceTests : IDisposable
         }
 
         void WriteTable(string file, byte[] record) => File.WriteAllBytes(Path.Combine(cache, file), Synthetic.Gzip(record));
+    }
+
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    public void PlacesVerifiedZKitGridLabelsWhenTheDefinitionTableIsMissing(bool generateGeometry, bool keepFrame, bool hasBounds)
+    {
+        const string gridId = "0000000000000000000025";
+        string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(firstZ: 1000, secondZ: 3000));
+        var bounds = new LegacyReferenceOrientedBounds(new(91, -39, 13), new(0, 1, 0), new(0, 0, 1), default, new(4, 3, 0));
+        string cache = CreateLegacyCache(hasBounds ? Synthetic.LegacyReferenceOrientedBoundsRecord(25, gridId, bounds)
+            : Synthetic.LegacyReferenceObjectRecord(25, gridId));
+        string definitions = Path.Combine(cache, "definitions.tsfodat");
+        string instances = Path.Combine(cache, "instances.tsfodat");
+        File.WriteAllBytes(definitions, Synthetic.Gzip(Synthetic.LegacyReferenceGridDefinitionRecord(18,
+            new(new(1, 2, 0), new(4, 2, 0)), new(new(2, 1, 0), new(2, 3, 0)))));
+        File.WriteAllBytes(instances, Synthetic.Gzip(Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25)));
+        File.WriteAllBytes(Path.Combine(cache, "objects.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceDrawableRecord(1, 5, 3, 25)));
+        File.WriteAllBytes(Path.Combine(cache, "zkit.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceZKitGridRecord(1)));
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceNameRecord(5, 25, "Named grid"),
+            Synthetic.LegacyReferenceGridAxisRecord(1, 25, "A", new(1000, 2000, 0), new(4000, 2000, 0)),
+            Synthetic.LegacyReferenceGridAxisRecord(2, 25, "1", new(2000, 1000, 0), new(2000, 3000, 0)));
+
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, IncludeReferenceGridAxes = true, GenerateGeometry = generateGeometry };
+        var ordinary = TdbSceneReader.Read(path, options).Document;
+        Assert.Equal(2, ordinary.Grids.Count);
+        File.Delete(definitions);
+        if (!keepFrame) File.Delete(instances);
+        var fallback = TdbSceneReader.Read(path, options);
+        Assert.Empty(fallback.Diagnostics);
+        if (keepFrame || hasBounds)
+        {
+            Assert.Equal(ordinary.Grids.Select(ReadLines), fallback.Document.Grids.Select(ReadLines));
+            Assert.Empty(fallback.Document.Instances);
+        }
+        else
+        {
+            Assert.Empty(fallback.Document.Grids);
+            Assert.Equal(2, fallback.Document.Instances.Count);
+        }
+
+        static (string Name, Vector3d Start, Vector3d End)[] ReadLines(SceneGridSystem grid) =>
+            grid.Lines.Select(line => (line.Name, line.Start, line.End)).ToArray();
     }
 
     [Theory]

@@ -34,8 +34,8 @@ public static partial class TdbSceneReader
         bool useZKit = (!HasFile("instances.tsfodat") || !HasFile("definitions.tsfodat")) &&
             HasFile("objects.tsfodat") && HasFile("zkit.tsfodat");
         var instanceTable = useZKit ? null : Open<LegacyReferenceInstancesDocument>("instances.tsfodat");
-        var instances = instanceTable?.Instances
-            ?? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat").Links.Select(AsPlacedInstance).ToArray();
+        var drawables = useZKit ? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat") : null;
+        var instances = instanceTable?.Instances ?? drawables!.ReadPlacedInstances().ToArray();
         if (useZKit) cacheFiles.Add(Path.Combine(directory, "zkit.tsfodat"));
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
         var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
@@ -46,6 +46,8 @@ public static partial class TdbSceneReader
         var savedRelations = hierarchy?.Relations ?? [];
         var attributes = ReadOptional<LegacyReferenceAttributesDocument>("attributes.tsfodat",
             "legacy-reference-attributes", "object attributes");
+        var mechanicalFasteners = attributes != null && foreignObjects != null
+            ? attributes.ReadMechanicalFastenerIds(foreignObjects).ToHashSet() : [];
         var instancesByObject = instances.ToLookup(instance => instance.ObjectId);
         var usableRelations = new List<LegacyReferenceRelation>();
         int invalidRelations = 0;
@@ -78,6 +80,7 @@ public static partial class TdbSceneReader
             .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
             .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId))
             .Union(objects.Values.Where(item => item.IfcTypeName != null).Select(item => item.Id))
+            .Union(attributes?.IfcGlobalIds.Keys.Where(key => objects.GetValueOrDefault(key).IfcGlobalId is null) ?? [])
             .Union(calculatedGeometry?.Keys.Where(HasObject) ?? [])
             .Union(circularHollowExtrusions?.Keys.Where(HasObject) ?? [])
             .Union(circularExtrusions?.Keys.Where(HasObject) ?? [])
@@ -89,10 +92,10 @@ public static partial class TdbSceneReader
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
-        int[] parents = TrimBimSceneReader.ReadParents(relations, objectKeys.Length, out var spatialParents, out int discardedParents);
-        if (discardedParents > 0)
+        var objectHierarchy = TrimBimObjectHierarchy.Resolve(relations, objectKeys.Length);
+        if (objectHierarchy.DiscardedParentCount > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "legacy-reference-parent",
-                string.Create(CultureInfo.InvariantCulture, $"The older cache left {discardedParents} objects at the scene root after encountering conflicting or cyclic parents.")));
+                string.Create(CultureInfo.InvariantCulture, $"The older cache left {objectHierarchy.DiscardedParentCount} objects at the scene root after encountering conflicting or cyclic parents.")));
         var groupMembers = relations.Where(relation => relation.IsGroupMembership)
             .ToLookup(relation => relation.ParentObjectIndex, relation => relation.ChildObjectIndex);
         var layerProperties = new Dictionary<uint, int>();
@@ -101,16 +104,16 @@ public static partial class TdbSceneReader
             uint objectKey = objectKeys[index];
             string id = objectKey.ToString(CultureInfo.InvariantCulture);
             var savedObject = objects.GetValueOrDefault(objectKey);
-            string? ifcGlobalId = savedObject.IfcGlobalId;
+            string? ifcGlobalId = savedObject.IfcGlobalId ?? attributes?.IfcGlobalIds.GetValueOrDefault(objectKey);
             var label = attributes?.Labels.GetValueOrDefault(objectKey) ?? default;
             var element = new SceneElement
             {
-                Id = ElementId(index), ModelId = 1, ParentId = parents[index] < 0 ? 1 : ElementId(parents[index]),
+                Id = ElementId(index), ModelId = 1, ParentId = objectHierarchy.GetParentIndex(index) is int parent ? ElementId(parent) : 1,
                 SourceId = ifcGlobalId ?? id, IfcGuid = ifcGlobalId,
                 Kind = groupMembers.Contains(index) || TrimBimSceneReader.IsIfcGroup(savedObject.IfcTypeName)
                     ? SceneNodeKind.Group : SceneNodeKind.Element,
                 Name = label.Name ?? $"Object {id}",
-                Category = savedObject.IfcTypeName ?? string.Empty,
+                Category = savedObject.IfcTypeName ?? (mechanicalFasteners.Contains(objectKey) ? "IFCMECHANICALFASTENER" : string.Empty),
             };
             foreach (uint layerId in instancesByObject[objectKey].Select(instance => instance.LayerId).Distinct())
             {
@@ -133,7 +136,7 @@ public static partial class TdbSceneReader
                 attributes?.MaterialNames.GetValueOrDefault(objectKey));
             source.Elements.Add(element);
         }
-        TrimBimSceneReader.AddLevels(source, parents, spatialParents,
+        TrimBimSceneReader.AddLevels(source, objectHierarchy,
             index => objects.GetValueOrDefault(objectKeys[index]).StoreyElevation);
         TrimBimSceneReader.AddGroupMemberships(source, groupMembers);
         var units = (attributes != null && foreignObjects != null ? attributes.ReadPropertyUnits(foreignObjects) : [])
@@ -180,9 +183,25 @@ public static partial class TdbSceneReader
         var definitions = useZKit ? null : generateGeometry ? Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat")
             : gridAttributes != null ? ReadOptional<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
                 "legacy-reference-grid", "grid definitions") : null;
-        var curves = zkit == null ? definitions?.CurveSets ?? [] : ReadZKitCurves(zkit);
+        var curves = zkit == null ? definitions?.CurveSets ?? [] : zkit.ReadCurveDefinitions().ToArray();
+        var gridPlacements = gridAttributes?.ResolveGridPlacements(instances, curves) ?? [];
+        if (gridAttributes != null && zkit != null && drawables != null)
+        {
+            var gridFrames = HasFile("instances.tsfodat")
+                ? ReadOptional<LegacyReferenceInstancesDocument>("instances.tsfodat", "legacy-reference-grid", "grid placements") : null;
+            var byInstance = new Dictionary<LegacyReferenceInstance, LegacyReferenceGridPlacement>();
+            if (gridFrames != null)
+                foreach (var placement in gridAttributes.ResolveZKitGridPlacements(gridFrames, drawables, zkit))
+                    byInstance.TryAdd(placement.Instance, placement);
+            foreach (var placement in gridPlacements)
+                byInstance.TryAdd(placement.Instance, placement);
+            if (gridFrames == null && foreignObjects != null)
+                foreach (var placement in gridAttributes.RecoverZKitGridPlacements(foreignObjects, drawables, zkit))
+                    byInstance.TryAdd(placement.Instance, placement);
+            gridPlacements = instances.Where(byInstance.ContainsKey).Select(instance => byInstance[instance]);
+        }
         var gridInstances = gridAttributes != null
-            ? AddLegacyGridAxes(source, gridAttributes.GridAxes, instances, curves, gridAttributes.Labels) : [];
+            ? AddLegacyGridAxes(source, gridAttributes.Labels, gridPlacements) : [];
 
         if (generateGeometry)
         {
@@ -358,7 +377,8 @@ public static partial class TdbSceneReader
 
         bool HasFile(string fileName) => File.Exists(Path.Combine(directory, fileName));
 
-        bool HasObject(uint key) => instancesByObject.Contains(key) || objects.ContainsKey(key);
+        bool HasObject(uint key) => instancesByObject.Contains(key) || objects.ContainsKey(key) ||
+            attributes?.IfcGlobalIds.ContainsKey(key) == true;
 
         static long ElementId(int index) => index + 2L;
 

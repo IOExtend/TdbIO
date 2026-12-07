@@ -29,6 +29,17 @@ public sealed class ShapeDocumentTests
         </Polymesh>
         """;
 
+    internal const string LegacyDefinition = """
+        <ImportPart><Info>
+          <Name>Legacy shape</Name>
+          <BrepStorageId>e2a016f7-c480-4c34-8db9-c89d8f9b2164</BrepStorageId>
+          <Guid>d682c4b0-9364-47e7-8003-d65430ab4bfe</Guid>
+          <CoordSys><Origin /><AxisX X="1000"/><AxisY Y="1000"/></CoordSys>
+          <Extrema><MinPoint Y="-3"/><MaxPoint X="4" Y="6" Z="8"/></Extrema>
+          <IsSolid>True</IsSolid>
+        </Info></ImportPart>
+        """;
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -72,6 +83,52 @@ public sealed class ShapeDocumentTests
         Assert.Equal(2, shape.GeometryTypeCode);
         Assert.Equal("ABC", shape.Fingerprint);
         Assert.Null(shape.BrepType);
+    }
+
+    [Fact]
+    public void ReadsLegacyDefinitionWithSparseCoordinateAttributes()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(LegacyDefinition));
+        var shape = Assert.IsType<ShapeDefinitionDocument>(TdbFile.Open(stream));
+
+        Assert.Empty(shape.Version);
+        Assert.Equal(new Guid(ArchiveGeometryId), shape.GeometryId);
+        Assert.Equal(new ModelVector3D(0, -3, 0), shape.Minimum);
+        Assert.Equal(new ModelVector3D(4, 6, 8), shape.Maximum);
+        Assert.True(shape.IsSolid);
+        Assert.Equal(new ShapeCoordinateSystem(default, new(1000, 0, 0), new(0, 1000, 0)), shape.CoordinateSystem);
+        using var json = JsonDocument.Parse(shape.ToJson());
+        Assert.True(json.RootElement.GetProperty("isSolid").GetBoolean());
+        Assert.Equal(1000, json.RootElement.GetProperty("coordinateSystem").GetProperty("axisY").GetProperty("y").GetDouble());
+        Assert.False(json.RootElement.TryGetProperty("geometryTypeCode", out _));
+    }
+
+    [Fact]
+    public void ResolvesLegacyMeshByRootGuidAmongShapeDefinitions()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = root.CreateSubdirectory("Shapes");
+            File.WriteAllText(Path.Combine(folder.FullName, "definition.xml"), LegacyDefinition);
+            string legacyMesh = Geometry.Replace("<Points>", "").Replace("</Points>", "");
+            File.WriteAllText(Path.Combine(folder.FullName, "mesh.xml"), legacyMesh);
+            var shapeId = new Guid(ArchiveShapeId);
+
+            var catalog = ShapeCatalog.Open(root.FullName);
+            Assert.True(catalog.TryGetGeometry(shapeId, out var geometry));
+            Assert.Equal(6, geometry.Points.Count);
+            Assert.Equal([0, 1, 2, 0], Assert.Single(geometry.Faces).OuterLoop);
+            Assert.Equal([3, 5, 4], Assert.Single(Assert.Single(geometry.Faces).InnerLoops));
+
+            var geometryFolder = root.CreateSubdirectory("ShapeGeometries");
+            File.WriteAllText(Path.Combine(geometryFolder.FullName, $"{ArchiveGeometryId}.xml"), Geometry);
+            Assert.False(ShapeCatalog.Open(root.FullName).TryGetGeometry(shapeId, out _));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Theory]
@@ -137,6 +194,7 @@ public sealed class ShapeDocumentTests
     [InlineData("<Index>5</Index>", "<Index>6</Index>", "shape vertex index")]
     [InlineData("<Index>5</Index>", "", "at least three")]
     [InlineData("<X>2.5</X>", "<X>NaN</X>", "finite coordinate")]
+    [InlineData("</Points>", "</Points><Point><X>0</X><Y>0</Y><Z>0</Z></Point>", "both wrapped and direct points")]
     [InlineData("</Polymesh>", "</Polymesh><Other />", "invalid shape XML")]
     public void RejectsMalformedShapeGeometryWithAnOffset(string find, string replacement, string message)
     {

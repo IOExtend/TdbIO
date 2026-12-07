@@ -102,4 +102,25 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed placed geometry table named <c>zkit.tsfodat</c>.</summary>
     LegacyReferenceZKit,
+
+    /// <summary>A gzip-compressed reference import diagnostics table named <c>info.tsfodat</c>.</summary>
+    LegacyReferenceInfo,
+
+    /// <summary>A gzip-compressed reference polygonal solid table named <c>solids.tsfodat</c>.</summary>
+    LegacyReferenceSolids,
+
+    /// <summary>A gzip-compressed drawing database (<c>.dg</c>) with Xsteel type byte 0x23.</summary>
+    DrawingDatabase,
+
+    /// <summary>A model view property preset (<c>.mvi</c>), recognised by its name and property header.</summary>
+    ModelViewPreset,
+
+    /// <summary>A gzip-compressed version 3 material catalog (<c>matdb.bin</c>).</summary>
+    MaterialCatalog,
+
+    /// <summary>A version 3 bolt element catalog (<c>screwdb.db</c>).</summary>
+    BoltCatalog,
+
+    /// <summary>A version 3 bolt assembly catalog (<c>assdb.db</c>).</summary>
+    BoltAssemblyCatalog,
 }

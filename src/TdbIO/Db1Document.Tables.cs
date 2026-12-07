@@ -37,6 +37,12 @@ public sealed partial class Db1Document
     public IReadOnlyList<Db1Task> ReadTasks() => HoldsOnlyTextSections()
         ? [] : Db1TaskReader.Read(Payload.Span, ReadTables());
 
+    /// <summary>Reads active saved Task Manager scenarios, including scenarios without tasks.</summary>
+    /// <returns>The scenarios in table 92 order with their directly linked active tasks.</returns>
+    /// <exception cref="InvalidDataException">The model tables or scenario text cannot be read.</exception>
+    public IReadOnlyList<Db1TaskScenario> ReadTaskScenarios() => HoldsOnlyTextSections()
+        ? [] : Db1TaskScenarioReader.Read(Payload.Span, ReadTables());
+
     /// <summary>Reads active planning dependencies from the supported table 88 layout.</summary>
     /// <returns>The dependencies in file order, with the stored task IDs even when an endpoint is unresolved.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
@@ -81,6 +87,18 @@ public sealed partial class Db1Document
     public IEnumerable<Db1NumberingReference> ReadNumberingReferences() =>
         HoldsOnlyTextSections() ? [] : Db1NumberingReferenceReader.Read(ReadTables());
 
+    /// <summary>Matches history actions to stored object rows in this model snapshot by GUID and optional type code.</summary>
+    /// <param name="history">The history of the corresponding model.</param>
+    /// <returns>One entry per action in history order, including entries with no matching row.</returns>
+    /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
+    public IEnumerable<HistoryObjectReference> ReadHistoryObjectReferences(HistoryChanges history)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        return history.ObjectActions.Count == 0
+            ? []
+            : HistoryObjectLinker.Read(HoldsOnlyTextSections() ? [] : ReadTables(), history.ObjectActions);
+    }
+
     /// <summary>Reads saved table 132 modification events, including superseded rows.</summary>
     /// <returns>The events in file order with their supported object and dependency references.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
@@ -99,9 +117,7 @@ public sealed partial class Db1Document
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
     public IEnumerable<Db1BoltHoleSnapshot> ReadBoltHoleSnapshots() => HoldsOnlyTextSections()
         ? []
-        : ReadTables().Where(section => section.Key == BoltHoleSnapshotRow.TableKey &&
-                section.RowSize == BoltHoleSnapshotRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows).Select(row => new Db1BoltHoleSnapshot(row, row.AsBoltHoleSnapshot()));
+        : Db1BoltHoleSnapshotReader.Read(ReadTables());
 
     /// <summary>Reads active owner records from the 164- and 180-byte layouts of table 62.</summary>
     /// <returns>The supported owner records in file order, or an empty list when there are none.</returns>

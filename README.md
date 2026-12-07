@@ -5,7 +5,7 @@
 TdbIO is a .NET library and command line tool that reads Tekla Structures files directly from disk, without Tekla
 Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawings (`.dg`),
 drawing snapshots (`.dg.dpm`), drawing layouts (`.lay`), shape definitions and geometries (`.xml`, `.tez`), DBV@ files, id range and GUID map files,
-`history.db`, version 10 profile catalogs (`profdb.bin`), grid presets (`.grd`, `.rgrd`, `.grdp`),
+`history.db`, profile, material and bolt catalogs (`profdb.bin`, `matdb.bin`, `screwdb.db`, `assdb.db`), grid presets (`.grd`, `.rgrd`, `.grdp`),
 DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
 
 ## What it does
@@ -146,6 +146,8 @@ tdbio export model.db1 viewer.html
 tdbio export sheet.dg.dpm sheet.json
 ```
 
+With `--scene-json` and no output path, the CLI streams the scene JSON to standard output.
+
 Every command takes `--json` to write one JSON object instead of text. Warnings go to standard error and do not change
 the exit code. The IFC, scene and HTML exports warn on standard error how many parts are drawn as proxy boxes; the
 scene and HTML exports also name the parts whose box has the default dimensions and the parts with no usable geometry.
@@ -212,7 +214,7 @@ The documentation site with the API reference is at <https://ioextend.github.io/
 
 ## Supported files
 
-File detection checks the content. Reports use the `.xsr` extension. Grid preset detection checks both the
+File detection checks the content. Reports use the `.xsr` extension. Property preset detection checks both the
 extension and the property fields.
 
 | Files | Kind | Read | Given raw, not decoded |
@@ -220,6 +222,9 @@ extension and the property fields.
 | `.db1`, `xslib.db1` and their `.bak` copies | `Db1` | Header (version, model GUID), id map, text sections and chains, save stamp dates, table sections and rows, typed rows of the most used tables, the object model (`ReadModel`) | Rows of the other tables, the meaning of section keys, descriptor words and of the two numbers after each row, the id map values, the bytes before the first table section, text bytes from 0x80 |
 | `.db2`, `xslib.db2` and their `.bak` copies | `Db2` | Header, records and numbering series labels | Row bytes and the stored series words |
 | DBV@ files (gzip data that unpacks to `DBV@`) | `Dbv` | Name, GUID records, number lists, `C9` records, table sections and rows | Most numbers, row bodies |
+| `matdb.bin` | `MaterialCatalog` | Version 3 material grades, type codes, aliases, densities, elastic and thermal properties, numeric design properties and their labels | Unclassified record fields and the 320-byte section |
+| `screwdb.db` | `BoltCatalog` | Version 3 component standards, dimensions, type codes, weight and six stored numeric parameters | Unclassified record fields |
+| `assdb.db` | `BoltAssemblyCatalog` | Version 3 assembly standards, grades, short names and screw, nut and washer references | Unclassified record fields |
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
 | TrimBIM caches (`.trb`, TRB8) | `TrimBim` | Source object GUIDs, names, classes, descriptions, placements, relationships and geometry | Original cache bytes |
@@ -231,7 +236,9 @@ extension and the property fields.
 | `.grd` | `RectangularGridPreset` | Coordinate expressions, labels, origin, extensions and magnetism settings | Other saved value tokens, including style values |
 | `.rgrd` | `RadialGridPreset` | Radius, angle and elevation expressions, labels, origin and magnetism settings | Other saved value tokens, including style values |
 | `.grdp` | `GridLinePreset` | Label, depth, extension pairs, magnetism, drawing visibility and their enable switches | Other saved value tokens, including style values |
+| `.mvi` | `ModelViewPreset` | Model view name, filter, representation, projection, depth, plane points and selected visibility switches | Other saved property tokens |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
+| Drawing databases (`.dg`) | `DrawingDatabase` | `DrawingDatabaseDocument` | Xsteel type 0x23, version 9.52 tables, row GUID pairs, text chains, view identifiers and size |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
 | Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, views, ordered graphic commands and native JSON |
 
@@ -246,11 +253,10 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 - The legacy IFC output uses rectangular proxies for straight parts. The scene adapter reconstructs supported
   sections, shapes and cuts and reports parts with approximate or missing geometry. See the
   [scene adapter API](docs/public-api.md#scene-adapter) for the supported geometry.
-- The text chains of model databases are given as bytes. The text values of decoded rows are single-byte in the code
-  page of the system that saved the model. A value is read as ASCII or UTF-8 when its bytes are; the other values are
-  read in code page 1251 or 1252, chosen once for the whole file. `TdbReadOptions.TextEncoding` (`--encoding` of the
-  command line tool) sets the encoding instead. The choice between the two pages cannot tell Cyrillic from Latin letters
-  with diacritics, so give the encoding for a model saved with a Western European page.
+- The text chains of model databases are given as bytes. The default decoder reads valid ASCII and UTF-8 values as
+  such and chooses code page 1251 or 1252 for the remaining values of the file. Use `TdbReadOptions.TextEncoding`
+  or the CLI's `--encoding` for a known encoding, including Japanese models saved in code page 932
+  (`tdbio export model.db1 --encoding cp932`).
 - See the [drawing API](docs/public-api.md#drawing-files) for the supported drawing properties.
 - The history reader uses a snapshot of the main SQLite file with the known Tekla schema. Journals and write-ahead
   logs are outside this snapshot.

@@ -23,6 +23,20 @@ public class GuidMapperTests
     [Fact]
     public void HeaderOnlyHasNoPairs() => Assert.Empty(GuidMapperDocument.Create(Synthetic.GuidMapperText()).Pairs);
 
+    [Fact]
+    public void FindsOneMappingByFirstGuid()
+    {
+        var document = GuidMapperDocument.Create(Synthetic.GuidMapperText($"{G1} {G2}", $"{G2} {G3}", $"{G3} {G2}"));
+        Assert.Equal(Guid.Parse(G2), document.FindMappedGuid(Guid.Parse(G1)));
+        Assert.Equal(Guid.Parse(G3), document.FindMappedGuid(Guid.Parse(G2)));
+        Assert.Equal(Guid.Parse(G2), document.FindMappedGuid(Guid.Parse(G3)));
+        Assert.Null(document.FindMappedGuid(Guid.Empty));
+
+        var zeroTarget = GuidMapperDocument.Create(Synthetic.GuidMapperText($"{G1} {Guid.Empty:D}"));
+        Assert.Equal(Guid.Empty, zeroTarget.FindMappedGuid(Guid.Parse(G1)));
+        Assert.Null(zeroTarget.FindMappedGuid(Guid.Empty));
+    }
+
     [Theory]
     [InlineData(G1 + " " + G2 + "\r", 2)]
     [InlineData(G1 + "  " + G2, 2)]

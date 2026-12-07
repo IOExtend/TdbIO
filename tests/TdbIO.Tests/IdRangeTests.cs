@@ -36,6 +36,29 @@ public class IdRangeTests
     }
 
     [Fact]
+    public void FindsContainingRangeWithExclusiveEnd()
+    {
+        var document = IdRangeDocument.Create(Synthetic.IdRangeFile(131, (100, A, 0, 20), (121, B, 0, 10)));
+        Assert.Null(document.FindRange(99));
+        Assert.Equal(document.Ranges[0], document.FindRange(100));
+        Assert.Equal(document.Ranges[0], document.FindRange(119));
+        Assert.Null(document.FindRange(120));
+        Assert.Equal(document.Ranges[1], document.FindRange(121));
+        Assert.Null(document.FindRange(131));
+    }
+
+    [Fact]
+    public void FindsFirstStoredRangeWhenRangesOverlap()
+    {
+        var document = IdRangeDocument.Create(Synthetic.IdRangeFile(0,
+            (uint.MaxValue, A, 0, 0), (uint.MaxValue - 1, B, 0, 2), (uint.MaxValue, A, 0, 1)));
+
+        Assert.Equal(1UL << 32, document.Ranges[1].EndExclusive);
+        Assert.Equal(document.Ranges[1], document.FindRange(uint.MaxValue));
+        Assert.Null(document.FindRange(0));
+    }
+
+    [Fact]
     public void MagicAndMarkerMustMatch()
     {
         var magic = Synthetic.IdRangeFile(0);

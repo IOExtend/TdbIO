@@ -20,13 +20,17 @@ internal static class TableRowIndex
     internal static ILookup<int, TableRow> Create(IReadOnlyList<TableSection> sections, int key,
         int rowSize, int idOffset = 0, int? alternateRowSize = null, Func<int, bool>? includeId = null)
     {
-        var active = sections.Where(section => section.Key == key &&
-                (section.RowSize == rowSize || section.RowSize == alternateRowSize))
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive);
+        var active = EnumerateMatchingActiveRows(sections, key, rowSize, alternateRowSize);
         if (includeId is not null) active = active.Where(row => includeId(Bytes.I32(row.Body.Span, idOffset)));
         return active.ToLookup(row => Bytes.I32(row.Body.Span, idOffset));
     }
+
+    internal static IEnumerable<TableRow> EnumerateMatchingActiveRows(IReadOnlyList<TableSection> sections, int key,
+        int rowSize, int? alternateRowSize = null) =>
+        sections.Where(section => section.Key == key &&
+                (section.RowSize == rowSize || section.RowSize == alternateRowSize))
+            .SelectMany(section => section.Rows)
+            .Where(row => row.IsActive);
 
     internal static IEnumerable<TableRow> ReadActiveRows(IReadOnlyList<TableSection> sections, int key, int expectedSize,
         string name)

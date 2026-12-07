@@ -110,10 +110,9 @@ public static partial class TdbSceneReader
 
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var componentPropertySets = new Dictionary<int, int>();
-        IReadOnlyList<Db1Task> scheduleTasks = options.IncludeTaskSchedule || options.TaskScenarioId.HasValue ? model.Tasks : [];
-        if (options.TaskScenarioId is int scenarioId)
-            scheduleTasks = scheduleTasks.Where(task => task.ScenarioId.GetValueOrDefault() == scenarioId).ToArray();
-        var sceneObjects = options.ModelViews is { Count: > 0 } || scheduleTasks.Count > 0
+        IReadOnlyList<Db1TaskHierarchy> taskHierarchies = options.IncludeTaskSchedule || options.TaskScenarioId.HasValue
+            ? model.ResolveTaskHierarchies(options.TaskScenarioId) : [];
+        var sceneObjects = options.ModelViews is { Count: > 0 } || taskHierarchies.Count > 0
             ? new Dictionary<long, ModelObject>()
             : null;
         var asmElementMap = new Dictionary<int, long>(model.Assemblies.Count);
@@ -1157,14 +1156,14 @@ public static partial class TdbSceneReader
             elementsWithGeometry++;
         }
 
-        var referenceTaskElements = scheduleTasks.Count > 0 && options.IncludeReferenceModels
+        var referenceTaskElements = taskHierarchies.Count > 0 && options.IncludeReferenceModels
             ? new List<(int ObjectId, long ElementId)>()
             : null;
         var referenceCacheFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (options.IncludeReferenceModels)
             AddReferenceModels(scene, model, referenceDirectory!, options, diagnostics, referenceTaskElements, referenceCacheFiles);
-        if (scheduleTasks.Count > 0)
-            AddTaskSchedules(scene, model, scheduleTasks, sceneObjects!, asmElementMap, referenceTaskElements,
+        if (taskHierarchies.Count > 0)
+            AddTaskSchedules(scene, model, taskHierarchies, sceneObjects!, asmElementMap, referenceTaskElements,
                 options.GenerateGeometry && reinforcementCatalog is null, diagnostics);
         AddGridAxes(scene, options.GridPlanes);
         var (viewpointBounds, viewpointHiddenElements) = AddModelViews(scene, model, options, sceneObjects, diagnostics);
@@ -1237,33 +1236,10 @@ public static partial class TdbSceneReader
         return new(coordinate.X * metres, coordinate.Y * metres, coordinate.Z * metres);
     }
 
-    private static RgbaColor ColorForClass(int teklaClass)
-    {
-        // Tekla's model representation palette repeats classes 1 through 14 above class 14.
-        // https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings
-        if (teklaClass > 14)
-            teklaClass = (teklaClass - 1) % 14 + 1;
-
-        return teklaClass switch
-        {
-            0 => new RgbaColor(0, 0, 0),
-            1 => new RgbaColor(157, 157, 169),
-            2 => new RgbaColor(231, 83, 92),
-            3 => new RgbaColor(91, 151, 35),
-            4 => new RgbaColor(30, 67, 131),
-            5 => new RgbaColor(32, 202, 157), // RGB written by Tekla's model export.
-            6 => new RgbaColor(255, 229, 0),
-            7 => new RgbaColor(146, 56, 177),
-            8 => new RgbaColor(181, 103, 51),
-            9 => new RgbaColor(192, 41, 141),
-            10 => new RgbaColor(174, 199, 102),
-            11 => new RgbaColor(12, 138, 207),
-            12 => new RgbaColor(175, 129, 192),
-            13 => new RgbaColor(244, 177, 0),
-            14 => new RgbaColor(61, 0, 163),
-            _ => new RgbaColor(144, 202, 249), // Fallback for invalid classes.
-        };
-    }
+    private static RgbaColor ColorForClass(int teklaClass) =>
+        TeklaClassPalette.GetColor(teklaClass) is { } rgb
+            ? new RgbaColor(rgb.Red, rgb.Green, rgb.Blue)
+            : new RgbaColor(144, 202, 249);
 
     /// <summary>Builds the proxy box of one straight part.</summary>
     /// <returns>The mesh, whether the two points coincide, and whether the dimensions came from the catalog or name.</returns>

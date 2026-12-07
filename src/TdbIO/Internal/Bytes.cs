@@ -67,8 +67,7 @@ internal static class Bytes
     /// NUL, or to the end of the field of <paramref name="length"/> bytes. With <paramref name="encoding"/> the value is
     /// read in that encoding; otherwise each value is ASCII, UTF-8, then <paramref name="codePage"/>, the code page chosen
     /// for the file (<see cref="RowText"/>), or code page 1251 or 1252 chosen from the value when it is null
-    /// (<see cref="TextDecoding.DecodeUnmarked"/>). A text of a model is single-byte in the code page of the system that
-    /// saved it, so a value with bytes from 0x80 is not an error. A byte that the chosen encoding does not define is.</summary>
+    /// (<see cref="TextDecoding.DecodeUnmarked"/>). An invalid sequence in the selected encoding is an error.</summary>
     public static string Text(ReadOnlySpan<byte> d, long at, int length, Encoding? encoding, int? codePage = null)
     {
         Need(at, length, d.Length, "string");
@@ -85,7 +84,7 @@ internal static class Bytes
         return DecodeText(data.Slice((int)at, length), at, encoding, null);
     }
 
-    private static string DecodeText(ReadOnlySpan<byte> field, long at, Encoding? encoding, int? codePage)
+    internal static string DecodeText(ReadOnlySpan<byte> field, long at, Encoding? encoding, int? codePage = null)
     {
         if (field.IsEmpty) return string.Empty;
         try

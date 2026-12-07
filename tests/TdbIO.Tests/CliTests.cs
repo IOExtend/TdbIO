@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 using TdbIO.CommandLine;
+using TdbIO.Internal;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
 
@@ -49,6 +50,28 @@ public sealed class CliTests : IDisposable
     private string Dbv() => File("d.db5", Gzip(new DbvParts { Sections = [DbvSection(4, [1], (1, Counting(4), 0x401, 0x402))] }.Build()));
 
     [Fact]
+    public void InfoAndTablesReportTheDrawingDatabase()
+    {
+        string file = File("drawing.dg", Gzip(DrawingDatabaseTests.BasicPayload()));
+        var info = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        Assert.Empty(info.Err);
+        using var decodedInfo = JsonDocument.Parse(info.Out);
+        Assert.Equal("DrawingDatabase", decodedInfo.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(2, decodedInfo.RootElement.GetProperty("sections").GetInt32());
+
+        var tables = Run("tables", file, "--json");
+        Assert.Equal(Cli.ExitOk, tables.Exit);
+        Assert.Empty(tables.Err);
+        using var decodedTables = JsonDocument.Parse(tables.Out);
+        var sections = decodedTables.RootElement.GetProperty("sections");
+        Assert.Equal(2, sections.GetArrayLength());
+        Assert.Equal(4, sections[0].GetProperty("rowSize").GetInt32());
+        Assert.Equal(2, sections[0].GetProperty("rows").GetInt32());
+        Assert.Equal(0, sections[1].GetProperty("rows").GetInt32());
+    }
+
+    [Fact]
     public void InfoShowsTrimBimObjectGuidCount()
     {
         string file = File("cache.trb", TrimBimPayload(A));
@@ -80,6 +103,52 @@ public sealed class CliTests : IDisposable
         Assert.Equal(1, decoded.RootElement.GetProperty("meshes").GetInt32());
         Assert.Equal(1, decoded.RootElement.GetProperty("lineSets").GetInt32());
         Assert.Equal(1, decoded.RootElement.GetProperty("curveSets").GetInt32());
+    }
+
+    [Fact]
+    public void InfoSummarizesOlderReferenceImportDiagnostics()
+    {
+        string file = File("info.tsfodat", Gzip(Concat(
+            LegacyReferenceRecord(1, Concat(Le32(3), Le32(0))),
+            LegacyReferenceRecord(2, Concat(Le32(4), Le32(2), Le32(29), Le32(17))),
+            LegacyReferenceRecord(3, Concat(Le32(6), new byte[6 * sizeof(double)])),
+            LegacyReferenceRecord(4, Le32(99)),
+            LegacyReferenceRecord(5, Concat(Le32(5), Le32(10), Le32(14), Le32(2), Le32(1))))));
+        var info = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        Assert.Empty(info.Err);
+        using var decoded = JsonDocument.Parse(info.Out);
+        var json = decoded.RootElement;
+        Assert.Equal("LegacyReferenceInfo", json.GetProperty("kind").GetString());
+        Assert.Equal(1, json.GetProperty("importMessages").GetInt32());
+        Assert.Equal(1, json.GetProperty("classCounts").GetInt32());
+        Assert.Equal(10, json.GetProperty("zKitTriangles").GetInt32());
+        Assert.Equal(14, json.GetProperty("zKitFirstEdges").GetInt32());
+        Assert.Equal(2, json.GetProperty("zKitSecondEdges").GetInt32());
+        Assert.Equal(1, json.GetProperty("zKitLines").GetInt32());
+        Assert.True(json.GetProperty("hasSavedBounds").GetBoolean());
+        Assert.Equal(1, json.GetProperty("unsupportedRecords").GetInt32());
+    }
+
+    [Fact]
+    public void InfoCountsLegacyReferenceSolidsAndTheirContours()
+    {
+        byte[] vertices = new byte[3 * 3 * sizeof(double)];
+        byte[] mesh = Concat(Le32(3), Le32(1), vertices, Le32(1), Le32(3),
+            Le32(0), Le32(1), Le32(2), Le32(3), Le32(2), Le32(1), Le32(0));
+        string file = File("solids.tsfodat", Gzip(Concat(
+            LegacyReferenceRecord(6, Concat(Le32(49), Le32(3), Le32(mesh.Length), mesh)),
+            LegacyReferenceRecord(8, Concat(Le32(49), Le32(50), Le32(0))))));
+        var info = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        Assert.Empty(info.Err);
+        using var decoded = JsonDocument.Parse(info.Out);
+        var json = decoded.RootElement;
+        Assert.Equal("LegacyReferenceSolids", json.GetProperty("kind").GetString());
+        Assert.Equal(1, json.GetProperty("solids").GetInt32());
+        Assert.Equal(1, json.GetProperty("solidFaces").GetInt32());
+        Assert.Equal(1, json.GetProperty("solidHoleContours").GetInt32());
+        Assert.Equal(1, json.GetProperty("unsupportedRecords").GetInt32());
     }
 
     [Fact]
@@ -147,12 +216,14 @@ public sealed class CliTests : IDisposable
             LegacyReferenceCustomExtrusionRecord(13, 31),
             LegacyReferenceCoordinateReferenceRecord(14, 32, new(default, default, 1, 0, 1,
                 null, null, null, null, null, null, null, 1)),
-            LegacyReferenceGridAxisRecord(15, 33, "5", default, new(6000, 1000, 0)))));
+            LegacyReferenceGridAxisRecord(15, 33, "5", default, new(6000, 1000, 0)),
+            LegacyReferenceIdentityAttributeRecord(16, 25, "0000000000000000000025"))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
         using var json = JsonDocument.Parse(stdout);
         Assert.Equal("LegacyReferenceAttributes", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, json.RootElement.GetProperty("ifcGlobalIds").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("objectLabels").GetInt32());
         Assert.Equal(2, json.RootElement.GetProperty("materialNames").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("propertySets").GetInt32());
@@ -236,6 +307,63 @@ public sealed class CliTests : IDisposable
         Assert.Empty(htmlResult.Err);
         Assert.Contains("<!DOCTYPE html>", System.IO.File.ReadAllText(htmlPath), StringComparison.OrdinalIgnoreCase);
         Assert.Equal(Cli.ExitInput, Run("export", file, "--ifc").Exit);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SceneJsonWritesInChunksToTheSuppliedOutput(bool indented)
+    {
+        string file = File("cache.trb", TrimBimScenePayload());
+        string[] args = ["export", file, "--scene-json"];
+        if (indented) args = [.. args, "--indent"];
+        using var stdout = new ChunkedOutputWriter { NewLine = "\r\n" };
+        using var stderr = new StringWriter();
+
+        int exit = Cli.Run(args, stdout, stderr);
+
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr.ToString());
+        Assert.True(stdout.ChunkCount > 0);
+        Assert.Equal(0, stdout.StringCount);
+        string result = stdout.ToString();
+        Assert.EndsWith("\r\n", result);
+        Assert.Equal(indented, result[..^2].Contains('\n'));
+        using var json = JsonDocument.Parse(result);
+        Assert.Equal("ioscene", json.RootElement.GetProperty("Kind").GetString());
+        Assert.Equal(2, json.RootElement.GetProperty("Instances").GetArrayLength());
+    }
+
+    [Fact]
+    public void IncrementalUtf8OutputKeepsCharactersThatSpanWritersChunks()
+    {
+        const string text = "Aé柱😀Z";
+        using var writer = new StringWriter { NewLine = "\n" };
+        Output.WriteUtf8Line(writer, stream =>
+        {
+            foreach (byte value in Encoding.UTF8.GetBytes(text)) stream.WriteByte(value);
+        });
+        writer.Write("still open");
+
+        Assert.Equal(text + "\nstill open", writer.ToString());
+    }
+
+    private sealed class ChunkedOutputWriter : StringWriter
+    {
+        internal int ChunkCount { get; private set; }
+        internal int StringCount { get; private set; }
+
+        public override void Write(ReadOnlySpan<char> buffer)
+        {
+            ChunkCount++;
+            base.Write(buffer);
+        }
+
+        public override void Write(string? value)
+        {
+            StringCount++;
+            base.Write(value);
+        }
     }
 
     [Fact]
@@ -387,6 +515,100 @@ public sealed class CliTests : IDisposable
         var views = meta.RootElement.GetProperty("viewpoints");
         Assert.Equal(linkedIndices, views[0].GetProperty("hiddenElements").EnumerateArray().Select(index => index.GetInt32()));
         Assert.Empty(views[1].GetProperty("hiddenElements").EnumerateArray());
+    }
+
+    [Fact]
+    public void ReportsModelViewPresetAsJson()
+    {
+        string input = File("model.mvi", Ascii("""
+            encoding 1252
+            v1_floor 0
+            v1_name "Section"
+            v1_perspective 0
+            v1_depth_up 1250.5
+            v1_depth_up_enable 1
+            PourBreakVisibility 0
+            """));
+
+        var result = Run("info", input, "--json");
+        Assert.Equal(Cli.ExitOk, result.Exit);
+        using var json = JsonDocument.Parse(result.Out);
+        Assert.Equal("ModelViewPreset", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal("Section", json.RootElement.GetProperty("viewName").GetString());
+        Assert.Equal("Orthographic", json.RootElement.GetProperty("projection").GetString());
+        Assert.Equal(1250.5, json.RootElement.GetProperty("depthUp").GetDouble());
+        Assert.True(json.RootElement.GetProperty("depthUpEnabled").GetBoolean());
+        Assert.False(json.RootElement.GetProperty("pourBreaksVisible").GetBoolean());
+    }
+
+    [Fact]
+    public void ReportsAndExportsProfileCatalogTextProperties()
+    {
+        string path = File("profdb.bin", Gzip(ProfileCatalogTests.CatalogWithTextProperties()));
+        var info = Run("info", path, "--json", "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var infoJson = JsonDocument.Parse(info.Out);
+        Assert.Equal(3, infoJson.RootElement.GetProperty("textProperties").GetInt32());
+        Assert.Equal(1, infoJson.RootElement.GetProperty("propertyDefinitions").GetInt32());
+
+        var export = Run("export", path, "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var data = JsonDocument.Parse(export.Out);
+        Assert.Equal("Série", data.RootElement.GetProperty("textProperties")[0].GetProperty("value").GetString());
+        Assert.Equal("Libellé", data.RootElement.GetProperty("propertyDefinitions")[0].GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public void ReportsAndExportsAMaterialCatalog()
+    {
+        byte[] payload = MaterialCatalogTests.Payload(MaterialCatalogTests.Grade(1, "Acier spécial"));
+        string path = File("matdb.bin", Gzip(payload));
+        var info = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var infoJson = JsonDocument.Parse(info.Out);
+        Assert.Equal("MaterialCatalog", infoJson.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, infoJson.RootElement.GetProperty("grades").GetInt32());
+        Assert.Equal(0, infoJson.RootElement.GetProperty("properties").GetInt32());
+        Assert.Equal(0, infoJson.RootElement.GetProperty("propertyDefinitions").GetInt32());
+        Assert.Equal(0, infoJson.RootElement.GetProperty("labels").GetInt32());
+
+        var export = Run("export", path, "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var exportJson = JsonDocument.Parse(export.Out);
+        var grade = exportJson.RootElement.GetProperty("grades")[0];
+        Assert.Equal("Acier spécial", grade.GetProperty("name").GetString());
+        Assert.Equal("Steel", grade.GetProperty("materialType").GetString());
+    }
+
+    [Fact]
+    public void ReportsAndExportsNativeBoltCatalogs()
+    {
+        string screws = File("screwdb.db", NativeBoltCatalogTests.Catalog(116, NativeBoltCatalogTests.Element("Screw", 1, 40)));
+        string assemblies = File("assdb.db", NativeBoltCatalogTests.Catalog(355, NativeBoltCatalogTests.Assembly("ASSEMBLY")));
+
+        var info = Run("info", screws, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var infoJson = JsonDocument.Parse(info.Out);
+        Assert.Equal("BoltCatalog", infoJson.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, infoJson.RootElement.GetProperty("elements").GetInt32());
+
+        var boltExport = Run("export", screws);
+        Assert.Equal(Cli.ExitOk, boltExport.Exit);
+        using var boltJson = JsonDocument.Parse(boltExport.Out);
+        Assert.Equal(6, boltJson.RootElement.GetProperty("elements")[0].GetProperty("parameters").GetProperty("p6").GetInt32());
+
+        var assemblyInfo = Run("info", assemblies, "--json");
+        Assert.Equal(Cli.ExitOk, assemblyInfo.Exit);
+        using var assemblyInfoJson = JsonDocument.Parse(assemblyInfo.Out);
+        Assert.Equal("BoltAssemblyCatalog", assemblyInfoJson.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, assemblyInfoJson.RootElement.GetProperty("assemblies").GetInt32());
+
+        var export = Run("export", assemblies, "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var exportJson = JsonDocument.Parse(export.Out);
+        var row = exportJson.RootElement.GetProperty("assemblies")[0];
+        Assert.Equal("Spécial", row.GetProperty("shortName").GetString());
+        Assert.Equal("SCREW", row.GetProperty("screwStandard").GetString());
     }
 
     [Fact]
@@ -905,6 +1127,23 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void LegacyShapeDefinitionSupportsInfoAndNativeExport()
+    {
+        string path = File("definition.xml", Ascii(ShapeDocumentTests.LegacyDefinition));
+        var info = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var metadata = JsonDocument.Parse(info.Out);
+        Assert.Equal("ShapeDefinition", metadata.RootElement.GetProperty("kind").GetString());
+        Assert.True(metadata.RootElement.GetProperty("isSolid").GetBoolean());
+
+        var export = Run("export", path);
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var document = JsonDocument.Parse(export.Out);
+        Assert.Equal(1000, document.RootElement.GetProperty("coordinateSystem")
+            .GetProperty("axisX").GetProperty("x").GetDouble());
+    }
+
+    [Fact]
     public void TablesOnDrawingIsAnInputError() => AssertInputError("tables", File("x.dg", Gzip(DrawingPayload())));
 
     [Fact]
@@ -1244,14 +1483,20 @@ public sealed class CliTests : IDisposable
 
     [Theory]
     [InlineData("proCLASS", true)]
+    [InlineData("MATERIAL_TYPE", true)]
     [InlineData("unsupported_property", false)]
     public void ExportModelViewsWritesHtmlSectionAndSceneCamera(string filterProperty, bool supportedFilter)
     {
+        bool materialFilter = filterProperty == "MATERIAL_TYPE";
+        string category = materialFilter ? "TemplateCategory" : "co_part";
+        string filterValue = materialFilter ? "STEEL" : "42";
+        string appearanceProperty = materialFilter ? "MATERIAL_TYPE" : "proCLASS";
+        string appearanceValue = materialFilter ? "CONCRETE" : "0";
         var body = new byte[1416];
         BinaryPrimitives.WriteInt32LittleEndian(body, ModelViewRow.TableKey);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 45);
         Ascii("Level").CopyTo(body, 640);
-        Ascii("custom").CopyTo(body, ModelViewRow.RepresentationOffset);
+        Ascii("custom").CopyTo(body, ModelViewReader.RepresentationOffset);
         foreach (int offset in new[] { 64, 96, 264, 296 })
             BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 1);
         foreach (int offset in new[] { 576, 584, 592 })
@@ -1262,17 +1507,23 @@ public sealed class CliTests : IDisposable
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 250);
         var part = new byte[PartRow.ExpectedRowSize];
         Le32(101).CopyTo(part, 0);
+        Le32(102).CopyTo(part, 4);
+        var attribute = new byte[PartAttrRow.ExpectedRowSize];
+        Le32(102).CopyTo(attribute, 0);
+        Ascii("0").CopyTo(attribute, 32);
+        Ascii("Local grade").CopyTo(attribute, 268);
         var shown = (byte[])body.Clone();
         Le32(46).CopyTo(shown, 4);
         Ascii("Level with parts").CopyTo(shown, 640);
         shown[600] = 1 << 1;
         var filtered = (byte[])shown.Clone();
         Le32(47).CopyTo(filtered, 4);
-        filtered.AsSpan(ModelViewRow.NameOffset, ModelViewRow.NameWidth).Clear();
+        filtered.AsSpan(ModelViewReader.NameOffset, ModelViewReader.NameWidth).Clear();
         Ascii("Filtered level").CopyTo(filtered, 640);
-        Ascii("custom").CopyTo(filtered, ModelViewRow.FilterOffset);
+        Ascii("custom").CopyTo(filtered, ModelViewReader.FilterOffset);
         string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
             Db1Section(PartRow.TableKey, part.Length, [1], (0x04, part, 1, 1)),
+            Db1Section(PartAttrRow.TableKey, attribute.Length, [1], (0x04, attribute, 1, 1)),
             Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1),
                 (0x04, filtered, 1, 1), (0x04, shown, 1, 1)))));
         Directory.CreateDirectory(Path.Combine(_folder, "attributes"));
@@ -1285,19 +1536,19 @@ public sealed class CliTests : IDisposable
             {
             0
             1
-            co_part
+            {{category}}
             {{filterProperty}}
-            Class
+            {{filterProperty}}
             ==
             Equals
-            42
+            {{filterValue}}
             0
             Empty
             }
             }
             """));
 
-        File(Path.Combine("attributes", "Color group.PObjGrp"), Ascii("""
+        File(Path.Combine("attributes", "Color group.PObjGrp"), Ascii($$"""
             TITLE_OBJECT_GROUP
             {
             Version= 1.05
@@ -1306,12 +1557,12 @@ public sealed class CliTests : IDisposable
             {
             0
             1
-            co_part
-            proCLASS
-            Class
+            {{category}}
+            {{appearanceProperty}}
+            {{appearanceProperty}}
             ==
             Equals
-            0
+            {{appearanceValue}}
             0
             Empty
             }
@@ -1394,6 +1645,10 @@ public sealed class CliTests : IDisposable
             }
             """));
 
+        string? catalog = materialFilter
+            ? File("matdb.bin", Gzip(MaterialCatalogTests.Payload(MaterialCatalogTests.Grade(2, "Local grade"))))
+            : null;
+
         var scene = Run("export", input, "--scene-json", "--model-views");
         Assert.Equal(Cli.ExitOk, scene.Exit);
         using var sceneJson = JsonDocument.Parse(scene.Out);
@@ -1429,6 +1684,132 @@ public sealed class CliTests : IDisposable
         var repCollision = Run("export", input, appearance, "--html", "--model-views");
         Assert.Equal(Cli.ExitUsage, repCollision.Exit);
         Assert.Contains("same as a model view attribute", repCollision.Err);
+
+        if (catalog is not null)
+        {
+            var catalogCollision = Run("export", input, catalog, "--html", "--model-views");
+            Assert.Equal(Cli.ExitUsage, catalogCollision.Exit);
+            Assert.Equal(TdbFileKind.MaterialCatalog, TdbFile.DetectKind(catalog));
+
+            string overridePath = File("override.bin",
+                Gzip(MaterialCatalogTests.Payload(MaterialCatalogTests.Grade(1, "Local grade"))));
+            var overridden = Run("export", input, "--scene-json", "--model-views", "--material-catalog", overridePath);
+            Assert.Equal(Cli.ExitOk, overridden.Exit);
+            using var overriddenJson = JsonDocument.Parse(overridden.Out);
+            Assert.Equal(255, overriddenJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")[3].GetInt32());
+            var overrideCollision = Run("export", input, overridePath, "--html", "--material-catalog", overridePath);
+            Assert.Equal(Cli.ExitUsage, overrideCollision.Exit);
+
+            File("matdb.bin", Ascii("invalid catalog"));
+            var fallback = Run("export", input, "--scene-json", "--model-views");
+            Assert.Equal(Cli.ExitOk, fallback.Exit);
+            Assert.Contains("material catalog could not be read", fallback.Err);
+            var invalid = Run("export", input, "--scene-json", "--model-views", "--material-catalog", catalog);
+            Assert.Equal(Cli.ExitInput, invalid.Exit);
+        }
+    }
+
+    [Fact]
+    public void SelectsTheSavedRepresentationForOneOfSeveralViews()
+    {
+        byte[] part = new byte[PartRow.ExpectedRowSize];
+        Le32(101).CopyTo(part, 0);
+        Le32(102).CopyTo(part, 4);
+        byte[] attributes = new byte[PartAttrRow.ExpectedRowSize];
+        Le32(102).CopyTo(attributes, 0);
+        Ascii("4").CopyTo(attributes, 32);
+        string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
+            Db1Section(PartRow.TableKey, part.Length, [1], (4, part, 1, 1)),
+            Db1Section(PartAttrRow.TableKey, attributes.Length, [1], (4, attributes, 1, 1)),
+            Db1Section(ModelViewRow.TableKey, ModelViewReader.CurrentRowSize, [1],
+                (4, View(17, "Custom", "custom"), 1, 1),
+                (4, View(18, "Standard", "standard"), 1, 1)))));
+        Directory.CreateDirectory(Path.Combine(_folder, "attributes"));
+        string representation = File(Path.Combine("attributes", "custom.rep"), Ascii("""
+            REPRESENTATIONS
+            {
+            Version= 1.04
+            Count= 1
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            All
+            112233
+            5
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            33
+            117
+            201
+            }
+            }
+            """));
+
+        var all = Run("export", input, "--scene-json", "--model-views");
+        Assert.Equal(Cli.ExitOk, all.Exit);
+        Assert.Contains("different object representations", all.Err);
+        using var allScene = JsonDocument.Parse(all.Out);
+        Assert.Equal(2, allScene.RootElement.GetProperty("Viewpoints").GetArrayLength());
+
+        var custom = Run("export", input, "--scene-json", "--model-view", "17");
+        Assert.Equal(Cli.ExitOk, custom.Exit);
+        Assert.DoesNotContain("object representation", custom.Err);
+        using var customScene = JsonDocument.Parse(custom.Out);
+        var customView = Assert.Single(customScene.RootElement.GetProperty("Viewpoints").EnumerateArray());
+        Assert.Equal("17", customView.GetProperty("Id").GetString());
+        Assert.Equal([33, 117, 201, 128], customScene.RootElement.GetProperty("Materials")[0].GetProperty("Color")
+            .EnumerateArray().Select(value => value.GetInt32()));
+
+        var standard = Run("export", input, "--scene-json", "--model-view", "18");
+        Assert.Equal(Cli.ExitOk, standard.Exit);
+        using var standardScene = JsonDocument.Parse(standard.Out);
+        var standardView = Assert.Single(standardScene.RootElement.GetProperty("Viewpoints").EnumerateArray());
+        Assert.Equal("18", standardView.GetProperty("Id").GetString());
+        Assert.Equal(allScene.RootElement.GetProperty("Materials").GetRawText(),
+            standardScene.RootElement.GetProperty("Materials").GetRawText());
+
+        var missing = Run("export", input, "--scene-json", "--model-view", "19");
+        Assert.Equal(Cli.ExitUsage, missing.Exit);
+        Assert.Contains("No unique named model view", missing.Err);
+        Assert.Equal(Cli.ExitUsage, Run("export", input, "--model-view", "17").Exit);
+        Assert.Equal(Cli.ExitUsage, Run("export", input, "--scene-json", "--model-view", "17", "--model-views").Exit);
+        Assert.Equal(Cli.ExitUsage, Run("export", input, representation, "--html", "--model-view", "17").Exit);
+
+        string output = Path.Combine(_folder, "selected.html");
+        Assert.Equal(Cli.ExitOk, Run("export", input, output, "--model-view", "17").Exit);
+        const string tag = "<script id=\"ioviewer-meta\" type=\"application/json\">";
+        string html = System.IO.File.ReadAllText(output);
+        int start = html.IndexOf(tag, StringComparison.Ordinal) + tag.Length;
+        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+        using var metadata = JsonDocument.Parse(html[start..end]);
+        var viewpoint = Assert.Single(metadata.RootElement.GetProperty("viewpoints").EnumerateArray());
+        Assert.Equal("Custom", viewpoint.GetProperty("name").GetString());
+
+        static byte[] View(int id, string name, string representation)
+        {
+            var body = new byte[ModelViewReader.CurrentRowSize];
+            Le32(ModelViewRow.TableKey).CopyTo(body, 0);
+            Le32(id).CopyTo(body, 4);
+            Ascii(name).CopyTo(body, ModelViewReader.NameOffset);
+            Ascii(representation).CopyTo(body, ModelViewReader.RepresentationOffset);
+            foreach (int offset in new[] { 64, 96, 264, 296 })
+                BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 1);
+            foreach (int offset in new[] { 576, 584, 592 })
+                BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 4000);
+            body[600] = 1 << 1;
+            return body;
+        }
     }
 
     [Theory]
@@ -1810,6 +2191,61 @@ public sealed class CliTests : IDisposable
         var (plainExit, plain, plainErr) = Run("export", path);
         Assert.True(plainExit == Cli.ExitOk, plainErr);
         Assert.Equal(["йtй"], Profiles(plain));
+    }
+
+    [Fact]
+    public void ExportReadsCp932CharactersAcrossStringPoolChunks()
+    {
+        var result = Run("export", Db1WithCp932Pool("構造", includeTrailBytes: true), "--encoding", "cp932");
+
+        Assert.True(result.Exit == Cli.ExitOk, result.Err);
+        using var json = JsonDocument.Parse(result.Out);
+        var assembly = Assert.Single(json.RootElement.GetProperty("assemblies").EnumerateArray());
+        Assert.Equal(new string('A', 28) + "構造", assembly.GetProperty("stringAttributes").GetProperty("LABEL").GetString());
+    }
+
+    [Fact]
+    public void ExportRejectsAnIncompleteCp932CharacterInTheStringPool()
+    {
+        var result = Run("export", Db1WithCp932Pool("構造", includeTrailBytes: false), "--encoding", "cp932");
+
+        Assert.Equal(Cli.ExitInput, result.Exit);
+        Assert.Empty(result.Out);
+        Assert.Contains("string pool chain 1", result.Err);
+        Assert.Contains("shift_jis", result.Err);
+    }
+
+    private string Db1WithCp932Pool(string value, bool includeTrailBytes)
+    {
+        byte[] bytes = CodePagesEncodingProvider.Instance.GetEncoding(932)!.GetBytes(value);
+        Assert.True(bytes.Length >= 2);
+        var head = new byte[StringPoolRow.ExpectedRowSize];
+        var tail = new byte[StringPoolRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(head, 1);
+        BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(4), 2);
+        head.AsSpan(16, 28).Fill((byte)'A');
+        head[44] = bytes[0];
+        BinaryPrimitives.WriteInt32LittleEndian(tail, 2);
+        BinaryPrimitives.WriteInt32LittleEndian(tail.AsSpan(4), -1);
+        if (includeTrailBytes) bytes.AsSpan(1).CopyTo(tail.AsSpan(16));
+
+        var assembly = new byte[AssemblyRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(assembly, 100);
+        var definition = new byte[StrAttrAttrRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(definition, 10);
+        "LABEL"u8.CopyTo(definition.AsSpan(8));
+        BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(112), 1);
+        var attribute = new byte[StrAttrRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(attribute, 1);
+        BinaryPrimitives.WriteInt32LittleEndian(attribute.AsSpan(4), 10);
+        BinaryPrimitives.WriteInt32LittleEndian(attribute.AsSpan(8), 100);
+
+        return File("model.db1", Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)),
+            Db1Section(AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize, [1], (0x04, assembly, 1, 2)),
+            Db1Section(StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize, [1], (0x04, attribute, 1, 2)),
+            Db1Section(StrAttrAttrRow.TableKey, StrAttrAttrRow.ExpectedRowSize, [1], (0x04, definition, 1, 2)),
+            Db1Section(StringPoolRow.TableKey, StringPoolRow.ExpectedRowSize, [1], (0x04, head, 1, 2), (0x04, tail, 1, 2)))));
     }
 
     [Fact]

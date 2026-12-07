@@ -663,6 +663,28 @@ public sealed partial class TdbSceneReaderTests
         Assert.Empty(result.GeometryDiagnostics);
     }
 
+    [Fact]
+    public void ProxyBoxUsesVerifiedImperialSectionExtents()
+    {
+        const string profile = "W14X82";
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(profile), field12: 20)],
+            [Synthetic.CatalogProperty(7, 2, 20), Synthetic.CatalogProperty(7, 3, 10),
+             Synthetic.CatalogProperty(7, 4, 6), Synthetic.CatalogProperty(7, 5, 100),
+             Synthetic.CatalogProperty(7, 6, 200), Synthetic.CatalogProperty(7, 14, 3400),
+             Synthetic.CatalogProperty(7, 939941, 30)],
+            [Synthetic.CatalogDefinition(profile)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var model = SinglePartModel(profile, new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0));
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+
+        var vertices = Assert.Single(result.Document.Geometries).Vertices;
+        Assert.Equal(0.1, vertices.Max(vertex => vertex.Y) - vertices.Min(vertex => vertex.Y), 12);
+        Assert.Equal(0.2, vertices.Max(vertex => vertex.Z) - vertices.Min(vertex => vertex.Z), 12);
+        Assert.Equal(1, result.ProxyBoxCount);
+        Assert.Empty(result.GeometryDiagnostics);
+    }
+
     [Theory]
     [InlineData(0.0, 0.0, true)]
     [InlineData(0.5, 0.0, true)]
@@ -2928,9 +2950,10 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(false, 91)]
-    [InlineData(true, 89.5)]
-    public void PlacesACatalogFaceWithAHoleAtTheStoredOrigin(bool touching, double remainingArea)
+    [InlineData(false, 91, false)]
+    [InlineData(true, 89.5, false)]
+    [InlineData(false, 91, true)]
+    public void PlacesACatalogFaceWithAHoleAtTheStoredOrigin(bool touching, double remainingArea, bool legacy)
     {
         var folder = Directory.CreateTempSubdirectory("tdbio-catalog-");
         try
@@ -2938,12 +2961,15 @@ public sealed partial class TdbSceneReaderTests
             const string shapeId = "437b03fa-ebe9-4463-98e0-c119f31e2cad";
             const string geometryId = "ccdeb7ca-82d2-44b9-ab8f-a62b9c823a02";
             string definitions = Directory.CreateDirectory(Path.Combine(folder.FullName, "Shapes")).FullName;
-            string geometries = Directory.CreateDirectory(Path.Combine(folder.FullName, "ShapeGeometries")).FullName;
+            string geometries = legacy
+                ? definitions : Directory.CreateDirectory(Path.Combine(folder.FullName, "ShapeGeometries")).FullName;
+            string version = legacy ? "" : """ version="1.0" """;
+            string type = legacy ? "<IsSolid>False</IsSolid>" : "<BrepGeomType>2</BrepGeomType><Fingerprint />";
             File.WriteAllText(Path.Combine(definitions, "test.xml"), $"""
-                <ImportPart version="1.0"><Info>
+                <ImportPart{version}><Info>
                 <Name>Shape</Name><BrepStorageId>{geometryId}</BrepStorageId><Guid>{shapeId}</Guid>
                 <Extrema><MinPoint X="0" Y="0" Z="0"/><MaxPoint X="10" Y="10" Z="0"/></Extrema>
-                <BrepGeomType>2</BrepGeomType><Fingerprint />
+                {type}
                 </Info></ImportPart>
                 """);
             (int X, int Y)[] outline = [(0, 0), (10, 0), (10, 10), (0, 10)];
@@ -2951,8 +2977,9 @@ public sealed partial class TdbSceneReaderTests
             string nodes = string.Concat(outline.Concat(hole).Select(p => $"<Point><X>{p.X}</X><Y>{p.Y}</Y><Z>0</Z></Point>"));
             string outer = touching ? Loop(0, 1, 2, 3, 0, 4, 5) : Loop(0, 1, 2, 3);
             string inner = touching ? "" : $"<Loop>{Loop(4, 5, 6, 7)}</Loop>";
-            File.WriteAllText(Path.Combine(geometries, geometryId + ".xml"), $"""
-                <Polymesh><Points>{nodes}</Points><Faces><Face>
+            string points = legacy ? nodes : $"<Points>{nodes}</Points>";
+            File.WriteAllText(Path.Combine(geometries, legacy ? "mesh.xml" : geometryId + ".xml"), $"""
+                <Polymesh Guid="{geometryId}">{points}<Faces><Face>
                 <OuterLoop>{outer}</OuterLoop><InnerLoops>{inner}</InnerLoops>
                 </Face></Faces><Edges /></Polymesh>
                 """);
@@ -3140,6 +3167,7 @@ public sealed partial class TdbSceneReaderTests
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
     [Theory]
+    [InlineData(-1, 144, 202, 249)]
     [InlineData(0, 0, 0, 0)]
     [InlineData(4, 30, 67, 131)]
     [InlineData(5, 32, 202, 157)]

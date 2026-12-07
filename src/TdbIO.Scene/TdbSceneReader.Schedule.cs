@@ -5,56 +5,39 @@ namespace TdbIO.Scene;
 
 public static partial class TdbSceneReader
 {
-    private static void AddTaskSchedules(SceneDocument scene, TeklaModel model, IReadOnlyList<Db1Task> tasks,
+    private static void AddTaskSchedules(SceneDocument scene, TeklaModel model, IReadOnlyList<Db1TaskHierarchy> hierarchies,
         IReadOnlyDictionary<long, ModelObject> nativeElements, IReadOnlyDictionary<int, long> assemblies,
         IReadOnlyList<(int ObjectId, long ElementId)>? linkedElements, bool missingReinforcementCatalog,
         List<SceneDiagnostic> diagnostics)
     {
-        var taskIds = model.Tasks.Select(task => task.Id).ToHashSet();
-        var members = tasks.SelectMany(task => task.MemberIds).Where(id => !taskIds.Contains(id)).ToHashSet();
+        var assignments = hierarchies.SelectMany(hierarchy => hierarchy.Tasks)
+            .ToDictionary(task => task.Id, task => model.GetTaskMembers(task.Id).AssignedObjectIds);
+        var members = assignments.Values.SelectMany(ids => ids).ToHashSet();
         var attachments = TaskAttachments(scene, model, nativeElements, assemblies, linkedElements, members);
         int unresolved = 0;
         int unresolvedReinforcement = 0;
         int omittedParents = 0;
-        foreach (var group in tasks.GroupBy(task => task.ScenarioId))
+        foreach (var hierarchy in hierarchies)
         {
             var schedule = new SceneSchedule
             {
-                Name = group.First().ScenarioName ?? (group.Key is int id
+                Name = hierarchy.Tasks[0].ScenarioName ?? (hierarchy.ScenarioId is int id
                     ? string.Create(CultureInfo.InvariantCulture, $"Tekla scenario {id}") : "Tekla planning tasks"),
             };
-            var byId = group.ToDictionary(task => task.Id);
-            var parentLinks = group.SelectMany(parent => parent.MemberIds.Distinct()
-                .Where(taskIds.Contains).Select(child => (Parent: parent.Id, Child: child))).ToArray();
-            var parents = parentLinks.Where(link => link.Parent != link.Child && byId.ContainsKey(link.Child))
-                .GroupBy(link => link.Child).Where(links => links.Count() == 1)
-                .ToDictionary(links => links.Key, links => links.First().Parent);
-            var children = parentLinks.Where(link => parents.TryGetValue(link.Child, out int parent) && link.Parent == parent)
-                .ToLookup(link => link.Parent, link => link.Child);
-            var emitted = new HashSet<int>();
-            var deferred = new Queue<int>();
-            int nested = 0;
-            foreach (var task in InScheduleOrder(group.Where(task => !parents.ContainsKey(task.Id))))
-                AddRoot(task);
-            foreach (var task in group)
-                if (!emitted.Contains(task.Id))
-                    AddRoot(task);
-            omittedParents += parentLinks.Length - nested;
-            scene.Schedules.Add(schedule);
-
-            void AddRoot(Db1Task task)
+            var deferred = new Queue<Db1Task>();
+            omittedParents += hierarchy.OmittedLinkCount;
+            foreach (var root in hierarchy.Roots)
             {
-                schedule.Tasks.Add(Convert(task, 1));
-                while (deferred.TryDequeue(out int child))
-                    if (!emitted.Contains(child))
-                        schedule.Tasks.Add(Convert(byId[child], 1));
+                schedule.Tasks.Add(Convert(root, 1));
+                while (deferred.TryDequeue(out var child))
+                    schedule.Tasks.Add(Convert(child, 1));
             }
+            scene.Schedules.Add(schedule);
 
             SceneTask Convert(Db1Task task, int depth)
             {
-                emitted.Add(task.Id);
                 var elementIds = new SortedSet<long>();
-                foreach (int member in task.MemberIds.Distinct().Where(id => !taskIds.Contains(id)))
+                foreach (int member in assignments[task.Id])
                 {
                     if (attachments.TryGetValue(member, out var elements))
                         elementIds.UnionWith(elements);
@@ -74,16 +57,15 @@ public static partial class TdbSceneReader
                     ElementIds = elementIds.ToList(),
                 };
                 // IOScene counts the root as the first of its 30 supported levels.
-                foreach (var child in InScheduleOrder(children[task.Id].Select(id => byId[id])))
+                foreach (var child in hierarchy.GetChildren(task.Id))
                 {
-                    if (emitted.Contains(child.Id)) continue;
                     if (depth == 30)
                     {
-                        deferred.Enqueue(child.Id);
+                        deferred.Enqueue(child);
+                        omittedParents++;
                         continue;
                     }
                     result.Children.Add(Convert(child, depth + 1));
-                    nested++;
                 }
                 return result;
             }
@@ -100,19 +82,6 @@ public static partial class TdbSceneReader
         if (omittedParents > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "task-schedule-hierarchy", string.Create(CultureInfo.InvariantCulture,
                 $"{omittedParents} saved task hierarchy links could not be represented in the schedule tree.")));
-    }
-
-    private static IEnumerable<Db1Task> InScheduleOrder(IEnumerable<Db1Task> tasks)
-    {
-        var siblings = tasks.ToArray();
-        if (siblings.Length < 2) return siblings;
-
-        var indices = new HashSet<int>();
-        foreach (var task in siblings)
-            if (task.ScheduleRowIndex is not int index || !indices.Add(index))
-                return siblings;
-
-        return siblings.OrderBy(task => task.ScheduleRowIndex);
     }
 
     private static Dictionary<int, HashSet<long>> TaskAttachments(SceneDocument scene, TeklaModel model,

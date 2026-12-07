@@ -8,7 +8,7 @@ public sealed class RectangularGridPresetDocument : TdbDocument
 {
     private const string LegacyPrefix = "dia_grid_dialog.";
 
-    private RectangularGridPresetDocument(GridPresetFields fields)
+    private RectangularGridPresetDocument(AttributePresetFields fields)
         : base(TdbFileKind.RectangularGridPreset, [])
     {
         EncodingName = fields.EncodingName;
@@ -19,7 +19,7 @@ public sealed class RectangularGridPresetDocument : TdbDocument
         Name = fields.ReadText("Name");
         IsMagnetic = fields.ReadSwitch("Magnetic");
         MagneticEnabled = fields.ReadSwitch("MagneticEnabled");
-        Origin = fields.ReadOrigin();
+        Origin = fields.ReadPoint("x0", "y0", "z0");
 
         double? leftX = fields.ReadNumber("xleft"), rightX = fields.ReadNumber("xright");
         double? leftY = fields.ReadNumber("yleft"), rightY = fields.ReadNumber("yright");
@@ -75,11 +75,20 @@ public sealed class RectangularGridPresetDocument : TdbDocument
 
     internal static bool HasHeader(ReadOnlySpan<byte> data)
     {
-        var head = GridPresetFields.ContentStart(data);
+        var head = AttributePresetFields.ContentStart(data);
         return head.StartsWith("dia_grid_dialog.xcoord "u8) || head.StartsWith("dia_grid_dialog.xcoord\t"u8) ||
-            GridPresetFields.HasLayoutHeader(data);
+            HasLayoutHeader(data);
+    }
+
+    internal static bool HasLayoutHeader(ReadOnlySpan<byte> data)
+    {
+        var head = AttributePresetFields.ContentStart(data);
+        if (!head.StartsWith("encoding "u8)) return false;
+        var layout = AttributePresetFields.AfterLine(head);
+        var coordinates = AttributePresetFields.AfterLine(layout);
+        return layout.StartsWith("Type "u8) && (coordinates.StartsWith("xcoord "u8) || coordinates.StartsWith("xcoord\t"u8));
     }
 
     internal static RectangularGridPresetDocument Create(byte[] data, Encoding? encoding) =>
-        new(GridPresetFields.Read(data, encoding, LegacyPrefix));
+        new(AttributePresetFields.Read(data, encoding, LegacyPrefix, "Grid preset"));
 }

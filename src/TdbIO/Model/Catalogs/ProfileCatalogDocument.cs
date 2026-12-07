@@ -1,0 +1,165 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
+using TdbIO.Internal;
+
+namespace TdbIO;
+
+/// <summary>A version 10 profile catalog (<c>profdb.bin</c>) with its stored name index and raw sections.</summary>
+public sealed class ProfileCatalogDocument : TdbDocument
+{
+    private readonly HashSet<string> profileNames;
+    private readonly Dictionary<string, ProfileCatalogDimensions> dimensionsByName;
+    private readonly Dictionary<string, ProfileCatalogISection> iSectionsByName;
+    private readonly Dictionary<string, ModelRoundSection> circularHollowSectionsByName;
+    private readonly Dictionary<string, ProfileCatalogRectangularHollowSection> rectangularHollowSectionsByName;
+    private readonly Dictionary<string, ProfileCatalogAngleSection> angleSectionsByName;
+    private readonly Dictionary<string, ProfileCatalogChannelSection> channelSectionsByName;
+    private readonly Dictionary<string, ProfileCatalogOutline> outlinesByName;
+
+    internal ProfileCatalogDocument(byte[] data, ProfileCatalogSection[] sections, ProfileCatalogEntry[] profiles,
+        ProfileCatalogProperty[] properties, ProfileCatalogDefinition[] definitions, ProfileCatalogTextProperty[] textProperties,
+        ProfileCatalogPropertyDefinition[] propertyDefinitions, int trailerOffset)
+        : base(TdbFileKind.ProfileCatalog, [])
+    {
+        Payload = data;
+        Sections = Array.AsReadOnly(sections);
+        Profiles = Array.AsReadOnly(profiles);
+        Properties = Array.AsReadOnly(properties);
+        Definitions = Array.AsReadOnly(definitions);
+        TextProperties = Array.AsReadOnly(textProperties);
+        PropertyDefinitions = Array.AsReadOnly(propertyDefinitions);
+        Trailer = Payload[trailerOffset..];
+        profileNames = new HashSet<string>(profiles.Select(profile => profile.Name), StringComparer.Ordinal);
+        profileNames.UnionWith(definitions.Select(definition => definition.Name));
+        (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName,
+            angleSectionsByName, channelSectionsByName, dimensionsByName) =
+            ProfileCatalogSections.Index(profiles, definitions, properties);
+        outlinesByName = ProfileCatalogOutlineReader.Index(sections[5], definitions, dimensionsByName);
+    }
+
+    internal bool ContainsExactName(string name) => profileNames.Contains(name);
+
+    /// <summary>The catalog version.</summary>
+    public int Version => ProfileCatalogReader.SupportedVersion;
+
+    /// <summary>The catalog sections in file order.</summary>
+    public IReadOnlyList<ProfileCatalogSection> Sections { get; }
+
+    /// <summary>All entries from the stored profile name index in file order. Names can repeat.</summary>
+    public IReadOnlyList<ProfileCatalogEntry> Profiles { get; }
+
+    /// <summary>The stored numeric profile properties in file order, including unclassified property codes.</summary>
+    public IReadOnlyList<ProfileCatalogProperty> Properties { get; }
+
+    /// <summary>The fixed profile definitions in file order, including their stored shape codes.</summary>
+    public IReadOnlyList<ProfileCatalogDefinition> Definitions { get; }
+
+    /// <summary>The text property rows in file order, with any uniquely resolved string values.</summary>
+    public IReadOnlyList<ProfileCatalogTextProperty> TextProperties { get; }
+
+    /// <summary>The stored property definitions in file order.</summary>
+    public IReadOnlyList<ProfileCatalogPropertyDefinition> PropertyDefinitions { get; }
+
+    /// <summary>Looks up a verified doubly symmetric I-section with parallel flanges by exact, case-sensitive name.</summary>
+    public bool TryGetParallelISection(string profileName, out ProfileCatalogISection section) =>
+        iSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up a circular hollow section by exact, case-sensitive name.</summary>
+    public bool TryGetCircularHollowSection(string profileName, out ModelRoundSection section) =>
+        circularHollowSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up a rectangular hollow section by exact, case-sensitive name.</summary>
+    public bool TryGetRectangularHollowSection(string profileName, out ProfileCatalogRectangularHollowSection section) =>
+        rectangularHollowSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up an equal-thickness angle section by exact, case-sensitive name.</summary>
+    public bool TryGetAngleSection(string profileName, out ProfileCatalogAngleSection section) =>
+        angleSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up a channel with parallel flanges by exact, case-sensitive name.</summary>
+    public bool TryGetParallelChannel(string profileName, out ProfileCatalogChannelSection section)
+    {
+        if (TryGetChannelSection(profileName, out section) && section.FlangeSlope == 0)
+            return true;
+        section = default;
+        return false;
+    }
+
+    /// <summary>Looks up a supported channel with parallel or sloped flanges by exact, case-sensitive name.</summary>
+    public bool TryGetChannelSection(string profileName, out ProfileCatalogChannelSection section) =>
+        channelSectionsByName.TryGetValue(profileName, out section);
+
+    /// <summary>Looks up a supported fixed profile outline by exact, case-sensitive name.</summary>
+    public bool TryGetOutline(string profileName, [NotNullWhen(true)] out ProfileCatalogOutline? outline) =>
+        outlinesByName.TryGetValue(profileName, out outline);
+
+    /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
+    /// Returns false when the name is missing or repeated, or the catalog layout does not yield valid dimensions.</summary>
+    public bool TryGetDimensions(string profileName, out ProfileCatalogDimensions dimensions) =>
+        dimensionsByName.TryGetValue(profileName, out dimensions);
+
+    /// <summary>The complete unpacked catalog.</summary>
+    public ReadOnlyMemory<byte> Payload { get; }
+
+    /// <summary>The eight bytes stored after the last section.</summary>
+    public ReadOnlyMemory<byte> Trailer { get; }
+
+    internal static ProfileCatalogDocument Create(byte[] data, Encoding? textEncoding) =>
+        ProfileCatalogReader.Read(data, textEncoding);
+
+    /// <summary>Returns the catalog headers, profile records and numeric properties as native JSON.</summary>
+    public string ToJson(bool indented = false)
+    {
+        using var stream = new MemoryStream();
+        WriteJson(stream, indented);
+        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+
+    /// <summary>Writes the catalog headers, profile records and numeric properties as native JSON, leaving the stream open.</summary>
+    public void WriteJson(Stream stream, bool indented = false) => ProfileCatalogJsonWriter.Write(this, stream, indented);
+}
+
+/// <summary>The header and raw rows of a profile catalog section.</summary>
+/// <param name="Offset">The offset of the section header in the unpacked catalog.</param>
+/// <param name="RowCount">The number of rows.</param>
+/// <param name="RowSize">The size of each row body, excluding its marker byte.</param>
+/// <param name="EncodedRows">The consecutive rows including their one-byte markers.</param>
+public readonly record struct ProfileCatalogSection(int Offset, int RowCount, int RowSize, ReadOnlyMemory<byte> EncodedRows);
+
+/// <summary>An entry in the stored profile catalog name index.</summary>
+/// <param name="Offset">The offset of the entry's row marker in the unpacked catalog.</param>
+/// <param name="Id">The stored profile ID.</param>
+/// <param name="RelatedProfileId">The stored link to another profile ID, or null when the field is zero.</param>
+/// <param name="Field8">The unclassified 32-bit word at body offset 8.</param>
+/// <param name="Field12">The unclassified 32-bit word at body offset 12.</param>
+/// <param name="Name">The stored profile name.</param>
+public readonly record struct ProfileCatalogEntry(int Offset, int Id, int? RelatedProfileId, uint Field8, int Field12, string Name);
+
+/// <summary>A numeric property row from the catalog.</summary>
+/// <param name="Offset">The offset of the entry's row marker in the unpacked catalog.</param>
+/// <param name="ProfileId">The ID of the profile to which the property applies.</param>
+/// <param name="Field4">The stored word at body offset 4.</param>
+/// <param name="Code">The stored property code. Its geometric meaning depends on the profile layout.</param>
+/// <param name="Field12">The stored word at body offset 12.</param>
+/// <param name="Value">The stored value, in units that depend on the property code.</param>
+public readonly record struct ProfileCatalogProperty(int Offset, int ProfileId, int Field4, int Code, int Field12, double Value);
+
+/// <summary>The positive height and width of an indexed profile, in millimetres.</summary>
+/// <param name="Height">The stored height.</param>
+/// <param name="Width">The stored width.</param>
+public readonly record struct ProfileCatalogDimensions(double Height, double Width);
+
+/// <summary>A fixed profile definition in the catalog.</summary>
+/// <param name="Offset">The offset of the row marker in the unpacked catalog.</param>
+/// <param name="Name">The name that links the definition to the profile name index.</param>
+/// <param name="FamilyCode">The stored profile family code.</param>
+/// <param name="ShapeCode">The stored shape code within the family.</param>
+public readonly record struct ProfileCatalogDefinition(int Offset, string Name, int FamilyCode, int ShapeCode);
+
+/// <summary>The cross-section of a doubly symmetric I-profile with parallel flanges, in millimetres.</summary>
+/// <param name="Height">The outside distance between the flanges.</param>
+/// <param name="Width">The outside width of either flange.</param>
+/// <param name="WebThickness">The width of the web joining the flanges.</param>
+/// <param name="FlangeThickness">The thickness of each flange.</param>
+/// <param name="RootRadius">The radius at each of the four web-to-flange junctions.</param>
+public readonly record struct ProfileCatalogISection(double Height, double Width, double WebThickness, double FlangeThickness, double RootRadius);

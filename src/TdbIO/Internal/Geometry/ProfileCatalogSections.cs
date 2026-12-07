@@ -4,7 +4,7 @@ internal static class ProfileCatalogSections
 {
     internal static (Dictionary<string, ProfileCatalogISection>, Dictionary<string, ModelRoundSection>,
         Dictionary<string, ProfileCatalogRectangularHollowSection>, Dictionary<string, ProfileCatalogAngleSection>,
-        Dictionary<string, ProfileCatalogChannelSection>) Index(
+        Dictionary<string, ProfileCatalogChannelSection>, Dictionary<string, ProfileCatalogDimensions>) Index(
         IEnumerable<ProfileCatalogEntry> entries, IEnumerable<ProfileCatalogDefinition> definitions,
         IEnumerable<ProfileCatalogProperty> properties)
     {
@@ -17,21 +17,26 @@ internal static class ProfileCatalogSections
         var angleSections = new Dictionary<string, ProfileCatalogAngleSection>(StringComparer.Ordinal);
         var channelSections = new Dictionary<string, ProfileCatalogChannelSection>(StringComparer.Ordinal);
         var rectangularHollowSections = new Dictionary<string, ProfileCatalogRectangularHollowSection>(StringComparer.Ordinal);
+        var dimensions = new Dictionary<string, ProfileCatalogDimensions>(StringComparer.Ordinal);
 
         foreach (var names in entries.GroupBy(entry => entry.Name, StringComparer.Ordinal))
         {
             if (names.Key.Length == 0 || names.Count() != 1) continue;
             var matchingDefinitions = definitionsByName[names.Key];
-            if (matchingDefinitions.Count() != 1) continue;
-
-            var definition = matchingDefinitions.First();
+            var definition = matchingDefinitions.Count() == 1 ? matchingDefinitions.First() : default;
             var entry = names.First();
             var values = propertiesById[entry.Id];
+            bool imperialI = definition is { FamilyCode: 1, ShapeCode: 1001 } && entry.Field12 == 20;
+            bool imperialAngle = definition is { FamilyCode: 2, ShapeCode: 2001 } && entry.Field12 == 24;
+            bool slopedChannel = definition is { FamilyCode: 9, ShapeCode: 9001 } && entry.Field12 == 23;
             if (definition is { FamilyCode: 1, ShapeCode: 1001 } &&
                 (ReadParallelISection(values.Where(property => property.Code is <= 7 or 177)) ??
-                    (entry.Field12 == 20 ? ReadImperialISection(values.Where(property =>
+                    (imperialI ? ReadImperialISection(values.Where(property =>
                         property.Code is >= 2 and <= 6 or 14 or 177 or 939941)) : null)) is { } iSection)
+            {
                 iSections.Add(names.Key, iSection);
+                if (imperialI) dimensions.Add(names.Key, new(iSection.Height, iSection.Width));
+            }
             if (definition is { FamilyCode: 7, ShapeCode: 7001 } &&
                 ReadCircularHollowSection(values.Where(property => property.Code is 7 or 486 or 588)) is { } circular)
                 circularHollowSections.Add(names.Key, circular);
@@ -41,21 +46,32 @@ internal static class ProfileCatalogSections
                 rectangularHollowSections.Add(names.Key, rectangular);
             if (definition is { FamilyCode: 2, ShapeCode: 2001 } &&
                 (ReadAngleSection(values.Where(property => property.Code is 2 or 3 or 6 or 7 or 8 or 123 or 227 or 228)) ??
-                    (entry.Field12 == 24 ? ReadImperialAngle(values.Where(property =>
+                    (imperialAngle ? ReadImperialAngle(values.Where(property =>
                         property.Code is 2 or 5 or 6 or 14 or 123 or 1519 or 1520)) : null)) is { } angle)
+            {
                 angleSections.Add(names.Key, angle);
+                if (imperialAngle) dimensions.Add(names.Key, new(angle.Section.Height, angle.Section.Width));
+            }
             var channel = definition switch
             {
                 { FamilyCode: 4, ShapeCode: 4001 } =>
                     ReadParallelChannel(values.Where(property => property.Code is >= 2 and <= 8 or 10 or 123 or 177)),
-                { FamilyCode: 9, ShapeCode: 9001 } when entry.Field12 == 23 =>
+                _ when slopedChannel =>
                     ReadSlopedChannel(values.Where(property => property.Code is >= 2 and <= 6 or 123 or 475006 or 939869)),
                 _ => null,
             };
             if (channel is { } channelSection)
+            {
                 channelSections.Add(names.Key, channelSection);
+                if (slopedChannel) dimensions.Add(names.Key, new(channelSection.Height, channelSection.Width));
+            }
+
+            if (!imperialI && !imperialAngle && !slopedChannel &&
+                IndexUniqueProperties(values.Where(property => property.Code is 2 or 3)) is { } size &&
+                size.GetValueOrDefault(2) is > 0 and var height && size.GetValueOrDefault(3) is > 0 and var width)
+                dimensions.Add(names.Key, new(height, width));
         }
-        return (iSections, circularHollowSections, rectangularHollowSections, angleSections, channelSections);
+        return (iSections, circularHollowSections, rectangularHollowSections, angleSections, channelSections, dimensions);
     }
 
     private static ProfileCatalogISection? ReadParallelISection(IEnumerable<ProfileCatalogProperty> properties)

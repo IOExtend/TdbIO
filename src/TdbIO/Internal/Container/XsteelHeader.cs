@@ -11,6 +11,7 @@ internal static class XsteelHeader
     public const byte Db1Type = 0x85;
     public const byte Db2Type = 0x80;
     public const byte DrawingType = 0x20;
+    public const byte DrawingDatabaseType = 0x23;
 
     public static (byte Type, string Version, Guid ModelGuid) Read(ReadOnlySpan<byte> payload, byte expectedType = 0)
     {

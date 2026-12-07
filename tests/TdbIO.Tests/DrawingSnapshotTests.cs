@@ -141,9 +141,10 @@ public sealed class DrawingSnapshotTests
         byte[] sheet = ViewHeader(length, scaleOffset, countWidth, -37, 40, 513);
         var snapshot = Open(SnapshotWithViews(marker, empty, sheet, [4, 6, 0, 0, 0]));
 
+        double? gap = marker == 0x78 ? 0 : null;
         Assert.Equal(
-            [new DrawingSnapshotViewHeader(144, 0, new(14, -8), 1, 0, 144 + length),
-             new DrawingSnapshotViewHeader(144 + length, -37, new(14, -8), 40, 513, 144 + 2 * length)],
+            [new DrawingSnapshotViewHeader(144, 0, new(14, -8), 1, 0, 144 + length) { StoredShorteningGap = gap },
+             new DrawingSnapshotViewHeader(144 + length, -37, new(14, -8), 40, 513, 144 + 2 * length) { StoredShorteningGap = gap }],
             snapshot.ReadLeadingViewHeaders());
     }
 
@@ -157,6 +158,8 @@ public sealed class DrawingSnapshotTests
     {
         byte[] view = ViewHeader(length, scaleOffset, countWidth, 8, 20, 0);
         Coordinates(3.25, 4, -5, 4.25, 4, -5, 3.25, 4, 995).CopyTo(view, frameOffset);
+        if (marker != 0x71)
+            Le64(BitConverter.DoubleToUInt64Bits(12.5)).CopyTo(view, scaleOffset + sizeof(double));
         var snapshot = Open(SnapshotWithViews(marker, view));
         var header = Assert.Single(snapshot.ReadGraphicViews()).Header;
         Assert.Equal(new DrawingPoint2D(14, -8), header.PaperOrigin);
@@ -164,11 +167,14 @@ public sealed class DrawingSnapshotTests
             header.CoordinateSystem);
         Assert.Equal(new DrawingPoint2D(16, -11), header.ToPaperPoint(new(2, -3)));
         Assert.Equal(new DrawingPoint3D(43.25, 4, -65), header.ToModelPlanePoint(new(2, -3)));
+        Assert.Equal(marker == 0x78 ? 12.5 : (double?)null, header.StoredShorteningGap);
 
         using var json = JsonDocument.Parse(snapshot.ToJson());
         var jsonHeader = json.RootElement.GetProperty("views")[0].GetProperty("header");
         Assert.Equal(-8, jsonHeader.GetProperty("paperOrigin").GetProperty("y").GetDouble());
         Assert.Equal(995, jsonHeader.GetProperty("coordinateSystem").GetProperty("yAxisPoint").GetProperty("z").GetDouble());
+        Assert.Equal(marker == 0x78, jsonHeader.TryGetProperty("storedShorteningGap", out var gap));
+        if (marker == 0x78) Assert.Equal(12.5, gap.GetDouble());
     }
 
     [Fact]
@@ -226,6 +232,7 @@ public sealed class DrawingSnapshotTests
     [InlineData(144 + 5, double.NaN)]
     [InlineData(144 + 21 + 8 * 8, double.PositiveInfinity)]
     [InlineData(144 + 101, 0)]
+    [InlineData(144 + 109, double.NaN)]
     public void InvalidViewValuesReportTheFieldOffset(int offset, double value)
     {
         byte[] bytes = SnapshotWithViews(0x78, ViewHeader(121, 101, 4, 0, 1, 0));

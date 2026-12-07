@@ -16,7 +16,7 @@ from several threads.
 
 | Type | Use |
 | --- | --- |
-| `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` inspect at most the first 64 KiB. They give `Unknown` for an incomplete or unrecognised signature. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed. The file name is used for reports, grid presets and older reference cache tables. |
+| `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` inspect at most the first 64 KiB. They give `Unknown` for an incomplete or unrecognised signature. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed. The file name is used for reports, property presets and older reference cache tables. |
 | `TdbFileKind` | `Unknown` or one of the file kinds listed below. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
@@ -28,6 +28,7 @@ The kind of each document:
 | `Db1` | `Db1Document` | gzip data that unpacks to `Xsteel` with type byte 0x85 |
 | `Db2` | `Db2Document` | gzip data that unpacks to `Xsteel` with type byte 0x80 |
 | `Drawing` | `DrawingDocument` | gzip data that unpacks to `Xsteel` with type byte 0x20 (`.dg` version 9.52) |
+| `DrawingDatabase` | `DrawingDatabaseDocument` | gzip data that unpacks to `Xsteel` with type byte 0x23 (`.dg` version 9.52) |
 | `DrawingLayout` | `DrawingLayoutDocument` | raw `Xsteel` type 0x20 with the layout identifier list and first section header (`.lay` versions 7.98 and 9.52) |
 | `DrawingSnapshot` | `DrawingSnapshotDocument` | raw `DPM` header (`.dg.dpm`) |
 | `IdRanges` | `IdRangeDocument` | gzip data that unpacks to `IdRangeMapper` |
@@ -38,8 +39,13 @@ The kind of each document:
 | `LegacyReferenceInstances` | `LegacyReferenceInstancesDocument` | a gzip cache instance table named `instances.tsfodat` |
 | `LegacyReferenceDefinitions` | `LegacyReferenceDefinitionsDocument` | a gzip geometry definition table named `definitions.tsfodat` |
 | `LegacyReferenceTextures` | `LegacyReferenceTexturesDocument` | a gzip image table named `textures.tsfodat` |
+| `LegacyReferenceInfo` | `LegacyReferenceInfoDocument` | a gzip import diagnostics table named `info.tsfodat` |
+| `LegacyReferenceSolids` | `LegacyReferenceSolidsDocument` | a gzip table of polygonal records named `solids.tsfodat` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
+| `MaterialCatalog` | `MaterialCatalogDocument` | a gzip-compressed version 3 material catalog (`matdb.bin`) |
+| `BoltCatalog` | `BoltCatalogDocument` | an uncompressed version 3 bolt element catalog (`screwdb.db`) |
+| `BoltAssemblyCatalog` | `BoltAssemblyCatalogDocument` | an uncompressed version 3 bolt assembly catalog (`assdb.db`) |
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
 | `Template` | `TemplateDocument` | uncompressed text whose first word is `template`, after an optional UTF-8 byte order mark and blank lines |
 | `Report` | `ReportDocument` | no signature: content that is not recognised, in a file whose name ends with `.xsr` |
@@ -48,6 +54,7 @@ The kind of each document:
 | `RectangularGridPreset` | `RectangularGridPresetDocument` | a `.grd` file with rectangular grid property fields |
 | `RadialGridPreset` | `RadialGridPresetDocument` | a `.rgrd` file with grid property fields |
 | `GridLinePreset` | `GridLinePresetDocument` | a `.grdp` file with grid line property fields |
+| `ModelViewPreset` | `ModelViewPresetDocument` | a `.mvi` file with model view property fields |
 
 An `Xsteel` file with any other type byte is `Unknown` for `DetectKind`; `Open` throws `InvalidDataException` naming the
 type byte. Gzip data is never a report, whatever its file name.
@@ -57,7 +64,7 @@ type byte. Gzip data is never a report, whatever its file name.
 | Exception | When |
 | --- | --- |
 | `InvalidDataException` | Malformed, cut or inconsistent data; an unknown `Xsteel` type; a limit exceeded; a file that is not recognised; text that a forced `TdbReadOptions.TextEncoding` cannot decode. No partial result is returned. The message ends with ` at offset 0x…` (and ` line N` for line-based text), and `Exception.Data["Offset"]` holds the offset as a `long`: in the unpacked data for the content of gzip files, in the file for errors of the gzip wrapper itself (header, compressed data, size and CRC-32) and for other files; the error for input longer than a read limit gives that limit. Syntax errors in templates, object groups and representations use character offsets. |
-| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark, an object group version other than 1.05, or an object representation version other than 1.03 or 1.04. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
+| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark, an object group version other than 1.04 or 1.05, or an object representation version other than 1.03 or 1.04. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
 | `ArgumentNullException`, `ArgumentException` | A null or empty path, a null or unreadable stream, a null key for `TemplateBlock.GetValue`. |
 | `ArgumentOutOfRangeException` | `TdbReadOptions.MaxUnpackedLength` out of range. |
 | `IOException`, `UnauthorizedAccessException` | The file or stream cannot be read. |
@@ -73,7 +80,7 @@ offset or line number. A warning never contains text from the file. Warnings are
   never checked, because no value of it is known to be expected);
 - id ranges that do not follow each other, or a next free value that is not the end of the last range;
 - a `history.db` whose length is not page size times page count;
-- DBV@ numbers that differ from the values always seen, and table sections of DBV@ files with a row type other than 1
+- DBV@ numbers that differ from the values always seen, and table sections of DBV@ files with a row marker other than `0x01` or `0x04`
   or descriptors other than 0 and 1 (the second prologue number, `Prologue[1]`, is kept raw and never checked, because
   it is known to vary);
 - a DSTV NC contour (`AK`) whose last point is not its first point.
@@ -118,6 +125,16 @@ with no name. The supported 1376- and 1416-byte layouts expose the local view ID
 the three basis axes and origins of the view and display coordinate systems, work area corners,
 projection, display orientation and the names of the object group filter and representation.
 Depths, origins and work area coordinates are in millimetres.
+
+`TdbFile.Open()` also reads a saved model view property preset (`.mvi`) as a
+`ModelViewPresetDocument`. Pass a `.mvi` file name when opening a stream. The preset
+contains the saved view name, object filter and representation, projection, view depths
+and three plane points. Depths and points are in millimetres. The reader exposes the
+saved enable switches for representation, projection, depths and plane points separately
+from their values. A missing projection has value `Unknown` and other missing decoded
+values are null. The grid, grid plane, pour-break and reinforcement visibility switches
+describe the preset. `Settings` retains the stored field tokens, with the common prefix
+removed in prefixed files.
 
 `ModelViewRow.GetDepthRange()` returns the signed depth limits along a unit
 normal of the saved view plane. The limits are dot products with the normal
@@ -242,6 +259,8 @@ assembly, and the current dependency ID must equal the current object's ID.
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
+`PartPosition`, `AssemblyPosition` and `ReinforcementPosition` name those three stored positions.
+The positions come from the saved series and can differ from the highest positions in the current DB1.
 
 ## Drawing files
 
@@ -473,6 +492,8 @@ its ID, paper origin, stored scale, stored object count and the offset after the
 has single precision in 0x71, 0x74 and 0x76 and double precision in 0x78. `CoordinateSystem` is
 null for an all-zero frame. Other frames expose the three stored points at double precision.
 The axis displacements keep their stored lengths, including Y axis displacements longer than one unit.
+For layout 0x78, `StoredShorteningGap` gives the saved gap in paper millimetres. The corresponding
+JSON field is `storedShorteningGap`. Earlier layouts return null and omit the JSON field.
 `ToPaperPoint()` adds the paper origin to a view-relative graphic point. `ToModelPlanePoint()`
 scales that same input by the stored view scale and maps it along the normalized axes of the model
 view plane. It returns null for a view without a coordinate system.
@@ -517,6 +538,36 @@ caller-supplied `Utf8JsonWriter`. The payload includes physical object records a
 collections and commands use camel-case property names. Calculated coordinates such as `originInView`
 may differ in their final digits across target frameworks.
 
+## Drawing databases
+
+`DrawingDatabaseDocument.Sections` lists the validated tables in file order.
+Each section provides its offsets, row body width, stored descriptors and row count.
+`GetRow(index)` returns the saved flag, the body bytes and the two trailer pairs
+with their raw integers and GUIDs. Offsets refer to the unpacked `Payload`.
+`ReadViews()` gives the saved view identifiers and numbers.
+`ReadViewGeometry()` gives their stored coordinate systems, bounds, scale and paper positions.
+`ReadViewShorteningIntervals()` and `ReadViewPlacementLinks()` give the saved view-relative
+intervals and placement directions.
+`ReadModelObjectReferences()` preserves the view numbers and model object GUIDs.
+`ReadViewLabelLinks()` and `ReadMarkTextLinks()` link to the text head IDs in the same drawing.
+`ReadSize()` reads and compares the two stored copies of the paper dimensions.
+`ReadTextSection()` joins the stored text fragments, including embedded XML bytes.
+`ReadNumericProperties()`, `ReadTextProperties()` and their link readers expose the saved
+property values and scopes. `ReadNextObjectId()` returns the saved object counter when present.
+`ReadViewPropertyPresets()` resolves the saved view preset assignments.
+`ReadObjectIndex()` returns the stored type codes, object identifiers and view numbers in index order.
+`ReadModelObjectAssociations()` keeps the saved drawing object IDs and model object GUIDs.
+`ReadMarkPositionLinks()` gives the source and position IDs that join to `ReadMarkPositions()`.
+`ReadModelObjectLabelLinks()` and `ReadPlaneLabelReferences()` return the saved text head IDs
+and their associated GUIDs or plane coordinates.
+`ReadDimensions()` and `ReadDimensionSets()` expose the stored endpoints, direction, paper
+line offset and set/view IDs. The dimension reference readers preserve the saved model GUIDs,
+table ordinals and trailing bytes.
+`ReadSectionMarks()` exposes the source and target views, stored points and label links.
+`ReadGrids()` and `ReadGridLines()` expose the saved grid and view IDs, model GUIDs, labels,
+style codes and stored grid line coordinates.
+`tdbio info` and `tdbio tables` summarize the tables.
+
 ## Drawing layouts
 
 `DrawingLayoutDocument` exposes `Version`, `HeaderEntryCount`, `GetHeaderEntryId(index)`, `ContentOffset`,
@@ -560,17 +611,26 @@ Invalid rows give an `InvalidDataException` during enumeration.
 double and string layouts in `EnvModelOptions` and `EnvDrawingOptions`. Each
 `DbvOption<T>` gives the name and the two values in stored order, with the source
 `TableRow` and its raw `Field0`. Text values use the file's text decoding option.
+The DBV@ option and attribute readers accept row markers `0x01` and `0x04`.
 Other domain and section layouts remain available through `Sections`.
 
 `DbvDocument.ReadAttributeSchema()` reads object types, user-defined attribute
-definitions, object-type assignments and option list entries from recognized
+definitions, settings, object-type assignments and option list entries from recognized
 `Environment` sections. Join by `DbvAttributeAssignment.ObjectTypeId` and
 `AttributeId`, and use `DbvAttributeChoice.AttributeId` for a definition's choices.
 Names are ASCII. Labels use the file's text decoding rule and preserve stored
 translation keys. Empty labels are returned as empty strings. Each entry includes
 the original `TableRow`. In 104-byte definition rows, `Field88` preserves the stored
-signed word at that offset. The method returns null in other domains and reports
-unresolved links in recognized layouts with their source offsets.
+signed word at that offset. For definitions with choices, `FindDefaultChoice(attributeId)`
+matches that word to a unique choice's `ValueCode`. Negative codes are valid.
+The lookup returns null when the matching choice is missing or ambiguous.
+The method returns null in other domains and reports
+unresolved object-type assignments and choice links with their source offsets.
+Join `DbvAttributeDefinition.SettingsId` to `DbvAttributeSettings.Id` in `Settings`.
+Settings links can be absent or unresolved. The settings row preserves the raw
+value type code. `SpecialFlag` decodes 0 and 1 and is null for other values. The
+flag controls whether part attributes affect numbering and whether drawing
+attribute values appear in Document manager.
 
 `Db1Document.ReadAttributeChoices(schema)` uses the corresponding environment schema
 to resolve stored option values from active model tables 38 and 48. The attribute name
@@ -610,18 +670,30 @@ same saved metadata on the decoded model. The `ToJson` and `WriteJson`
 overloads with `includeProjectMetadata: true` include available
 `projectInfo`, `phaseDefinitions`, `basePoints`, `referenceModels` and
 `planning` in native model JSON. The `planning` section contains `tasks`,
-`dependencies` and `workTypes` in their native file order. Task `memberIds`
-preserve the saved relation order and can refer to objects or child tasks.
+`dependencies` and `workTypes` in their native file order. When present, `scenarios` lists
+the saved scenarios with their IDs, available names and directly linked task IDs.
+Task `memberIds` preserve the saved relation order and can refer to objects or child tasks.
 Dependency endpoint IDs are preserved even when they do not resolve in
 the file. A dependency's `type` and a task's `dependencyBehavior` use their
 saved numeric codes. Optional values are omitted when unavailable.
+
+`Db1Document.ReadTaskScenarios()` and `TeklaModel.TaskScenarios` read the
+active scenario objects in table 92 order, including those with no tasks.
+A scenario must link uniquely to a table 91 definition of scenario kind.
+`TaskIds` lists the active, directly linked tasks once each, in first relation
+order. If one task is linked to several scenarios, each scenario retains that
+link and the task's single `ScenarioId` remains null.
 
 `Db1Document.ReadTasks()` and `TeklaModel.Tasks` read the active planning tasks
 from the 332-byte layout of table 87. They expose names, planned and actual dates,
 and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
-The task also exposes the saved scenario name and completion percentage.
+The task also exposes the linked scenario name and completion percentage.
+`ScenarioNameAttribute` reads the saved `SCENARIO_UDANAME` text independently
+of membership. It returns null when the attribute is missing, empty, or
+ambiguous. Native planning JSON writes it as `scenarioNameAttribute` when present.
+
 `ObjectGuid` identifies the task across saves when its table 1 identity
 resolves uniquely. `ActivityCode` exposes the saved Task Manager activity code.
 `ExternalIds` lists each complete `system:id;` entry in file order,
@@ -639,6 +711,11 @@ and finish from fixed start only. `IsScheduleLocked` is the task's saved lock.
 These attributes return null when absent, conflicting, or unrecognized.
 `ScheduleRowIndex` exposes the saved Task Manager display position when available.
 The native task list remains in file order.
+
+`TeklaModel.GetTaskMembers(taskId)` splits saved member identifiers into
+active child tasks and object assignments. Both lists keep first assignment
+order without duplicates. A child link can cross scenarios, and unresolved
+object IDs stay available to callers.
 
 `TeklaModel.GetTaskObjectDates(taskId, workTypes)` reads the dates saved on
 directly assigned objects. It uses the task's work type code to select the
@@ -720,11 +797,16 @@ For dated exceptions, a recurrence with `COUNT` or `UNTIL` requires a saved
 `INTERVAL` to take effect. An exceptional span starts on the specified date
 and applies to one additional date for every full day of its duration.
 
-`TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
-schedules. A set of sibling tasks uses the saved display order when every
+`TeklaModel.ResolveTaskHierarchies(scenarioId)` resolves hierarchy by saved
+scenario. Pass null for all groups or zero for unassigned tasks. Each group
+gives its native task rows, ordered roots, resolved children and the number
+of links omitted due to competing parents, cycles, self links or links
+across scenarios. A set of siblings uses saved display order when every
 sibling has a distinct saved index. Otherwise, roots follow file order and
 children follow relationship order. Cycles are broken in file order.
-The scene adapter includes assembly descendants, elements owned
+
+`TdbSceneOptions.IncludeTaskSchedule` maps these hierarchies into IOScene
+schedules. The scene adapter includes assembly descendants, elements owned
 by assigned components, and positively identified reference objects from
 the included caches. Each scenario becomes a schedule, and tasks without a
 resolved scenario use a separate schedule. Set `TaskScenarioId` to export
@@ -767,12 +849,22 @@ relative to the model folder for IFC, IFCZIP, DWG, DXF, SKP and OBJ revisions wi
 supported hash. IFC inputs use the cache extension `.ifczip`.
 `CachedTrimBimRelativePath` gives the expected `.trb` path for the same revision.
 Open an available cache file explicitly using `TdbFile.Open`.
+
+The legacy cache's `LegacyReferenceAttributesDocument.IfcGlobalIds` reads the
+`GUID` attributes by foreign object key. The scene adapter uses these identities
+where `foreignobjects.tsfodat` provides no IFC GlobalId. This retains identified
+objects without geometry and preserves saved hierarchy and property links.
+`tdbio info` reports how many recognized identities the attribute table contains.
+
 `TrimBimDocument.ReadObjectGuids()` enumerates the stored source GUID vector
 in file order. In IFC caches these are the expanded source IFC GlobalIds.
 The vector can be empty. `Payload` retains the original file bytes.
 `ReadObjectPlacements()` reads origins and two stored directions in source
 coordinates, with origins in metres for IFC. Each placement exposes its cache
 index and the source GUID when the IFC identity resolves.
+`ReadObjectBoundingSpheres()` reads the saved center and the largest of eight
+stored radii for supported DWG placements. Results keep the object index and
+use cache coordinates and units.
 `ReadObjectLabels()` enumerates the stored names, source classes and
 descriptions by placement index. Missing or empty fields are null. Placements
 with no stored text are omitted.
@@ -794,6 +886,13 @@ when the cache records them. The model root exposes these fields in scenes.
 the stored relationship code. `IsHierarchy` covers codes 1–4. These include
 decomposition, spatial containment, nesting and assembly aggregation.
 `IsGroupMembership` covers codes 5 and 6, including IFC groups and systems.
+`ReadObjectHierarchy()` resolves hierarchy parents in the native model and
+reports how many objects lost a parent to a conflict or cycle. A spatial link
+supplies the hierarchy parent when the object has no other hierarchy links.
+`GetSpatialParentIndex()` reads the unique spatial parent separately.
+`GetContainmentParentIndex()` uses the spatial link for level traversal when
+available and stops at conflicting spatial links. The legacy reference scene
+adapter uses the same resolver with the object keys it has mapped to indices.
 `ReadPolygonMeshes()` enumerates the polygon mesh definitions. Each mesh
 exposes mesh-local vertices and polygon contours with zero-based vertex indices.
 Outer contours appear first, followed by hole contours. Each hole's
@@ -831,6 +930,10 @@ are in cache coordinates. An instance also exposes the saved geometry
 definition and foreign object keys. `tdbio info` reports the table row count
 and lists the layer names for a layer table.
 
+`LegacyReferenceHierarchyDocument.Relations` preserves the stored relationship
+codes. Code 2 records spatial containment. Codes 3 and 4 can each carry IFC
+aggregation or nesting relationships. Codes 5 and 6 record group membership.
+
 `LegacyReferenceAttributesDocument.CoordinateReferences` returns saved project
 coordinate references from `attributes.tsfodat` in table order. Each entry
 contains the owning foreign object key, the world origin in metres and the map
@@ -841,10 +944,26 @@ positions continue to use the saved model coordinates and reference placement.
 
 `LegacyReferenceAttributesDocument.GridAxes` returns labeled straight axes
 with their foreign object keys and geometry-local endpoints in millimetres.
-Set `TdbSceneOptions.IncludeReferenceGridAxes` when including reference models
-to display the labels in a scene. When the axes match a complete straight-line
-definition, the scene draws them as grid lines at the saved instance and
-reference placements.
+`ResolveGridPlacements()` matches all axes of an object to a complete line
+definition and returns the saved instance and matching axes in attribute order.
+Endpoints may appear in either direction. They are compared in metres after
+rounding to nine decimal places. Set `TdbSceneOptions.IncludeReferenceGridAxes`
+when including reference models to draw matched grid lines and their labels
+at the saved instance and reference placements.
+If `definitions.tsfodat` is missing but the instance table is still available,
+`ResolveZKitGridPlacements()` uses the saved affine frame and checks the placed
+endpoints against the ZKit float offsets. Each drawable must match the instance
+ordinal and its object, material and layer keys. The result keeps the original
+axis frame separate from the already placed ZKit geometry instance.
+When the instance table is also missing, `RecoverZKitGridPlacements()` uses the
+oriented box directions and seeks a translation consistent with ZKit rounding.
+Every attribute axis must match a distinct saved line. The result exposes those
+original ZKit segments in cache metres and in axis attribute order.
+
+`LegacyReferenceAttributesDocument.ReadMechanicalFastenerIds(objects)` identifies unclassified
+foreign objects with matching IFC GlobalIds and a unique saved `IfcMechanicalFastener` property set
+containing positive nominal diameter and length. The scene adapter assigns them the
+`IFCMECHANICALFASTENER` category.
 
 `LegacyReferenceObjectsDocument.OrientedBounds` exposes saved boxes by foreign
 object key. The origin and local limits are in metres. The local Y direction
@@ -878,6 +997,14 @@ The legacy object reader recognizes the saved IFC classes for reinforcing
 bars, reinforcing meshes and grids. `UnsupportedDefinitionCount` counts
 unhandled entries in the definition table.
 
+`LegacyReferenceAttributesDocument.ResolveCustomProfiles(instances, definitions)`
+joins custom extrusion attributes to their saved mesh instances. It returns
+the outer contour and holes in the nominal start face's saved order when a
+single face at each nominal end has matching contours. The comparison permits
+0.1 mm per coordinate and accepts reversed winding, rotated starting vertices,
+and reordered holes. Profile coordinates are local to the saved extrusion
+frame, in millimetres. Use the saved mesh for the complete geometry.
+
 Open a legacy cache's ZKit geometry table with `TdbFile.Open` to read its
 saved triangles, lines and axis paths. The mesh positions are offsets in
 metres from a cache-space origin. Triangle indices refer to corners, each
@@ -891,8 +1018,11 @@ offsets from `Origin` are in metres. `UnparsedTrailer` retains the original
 bytes for unsupported trailers or envelopes with invalid values.
 The drawable link table
 (`objects.tsfodat`) identifies the foreign object, layer and material for
-each ZKit key. The scene adapter uses these two tables when the ordinary
-definition and instance pair is incomplete. For materials that require
+each ZKit key. `ReadPlacedInstances()` returns those links as identity
+instances because ZKit coordinates already include the saved placement.
+`ReadCurveDefinitions()` enumerates saved paths and lines from drawables
+without triangles. The scene adapter uses these two tables when the
+ordinary definition and instance pair is incomplete. For materials that require
 texture coordinates, this fallback displays the saved colors and reports
 that texture coordinates are unavailable. Use the ZKit document's
 `CreateTriangleLookup(instances, drawables)` with the other tables from the
@@ -901,7 +1031,41 @@ returns definition vertex indices in triangle order and their surface area in
 square metres. It requires matching drawable identities and placed vertices,
 and agreement across all instances. Near the rebased origin it also accepts
 rounding at the scale of the saved axis span if the saved edge buffers match
-the complete source contour edge set. When contour triangulation omits faces
+the complete source contour edge set. When ZKit stores fewer positions than
+a textured definition, the lookup follows the definition's face order and
+uses the corner indices of each face to preserve UV seams. Each triangle must
+have the face winding and together the triangles must reproduce the directed
+boundary, including hole edges. If the only difference is a straight edge
+that spans a chain of source vertices, the lookup can split the saved
+triangle along that chain and restore the original UVs. A chain with more
+than one intermediate vertex must follow a source coordinate axis.
+For several such edges, the lookup checks that the directed intervals cancel
+on each exact coordinate line and retains every original boundary vertex
+involved in the subdivision.
+If the vertices differ perpendicular to the face projection, the lookup
+can apply the same check in that projection and in the stored ZKit positions.
+Both must describe the same ordered straight chains. The result retains
+the original three-dimensional coordinates and UV indices.
+For one omitted corner where the source projection is also bent, the
+lookup can use the shorter edges when both are present in the ZKit edge
+table and their saved positions subdivide the straight triangle edge.
+If a following contour shares the same vertex indices as a hole, the
+lookup can close the first face before consuming triangles that belong
+to the following contour. Each face must match its own directed boundary.
+If the boundary is still incomplete, the lookup can retain a stored
+zero-area triangle whose original vertices give it positive face winding.
+The recovered mesh must still pass contour and placement checks.
+For a folded pair of triangles, the lookup can replace their shared diagonal
+when the replacement preserves the boundary and both triangles face the
+same way as the source contour. The four vertices must share a constant
+source coordinate or admit a common plane within their single-precision rounding cells.
+In the second case, all stored corners must share a normal and its
+single-precision rounding cell must contain a direction that supports the plane.
+For a folded fan, the lookup can follow a unique sequence of diagonal
+exchanges when one saved plane supports the entire resulting patch.
+A triangular gap can be closed if two sides are exposed triangle edges
+and the remaining side is recorded in the ZKit edge table.
+When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.
 `UnsupportedDrawableCount` counts
@@ -917,6 +1081,23 @@ The reader requires a unique match in the selected location. It preserves
 mesh and curve instances, transforms, colors, layer names and supported images.
 Scene diagnostics report omitted geometry. `TdbSceneResult.ReferenceCacheFiles`
 lists the cache paths consulted during conversion.
+
+`LegacyReferenceInfoDocument` exposes the saved UTF-8 import messages and
+object counts by class group and code from `info.tsfodat`. The saved histogram
+can omit classes. `PrimitiveCounts` gives the saved totals for triangles,
+both edge groups and indexed line segments across ZKit mesh drawables.
+`SavedBounds` gives the importer's axis-aligned extents in cache coordinates
+and metres, when present. `tdbio info` reports the message, class row and
+unsupported record counts, the saved primitive totals, and whether saved
+bounds are present.
+
+`LegacyReferenceSolidsDocument.Solids` returns the saved polygonal records
+with kind 2 or 3. Each record has its own key and an `ObjectId` in the
+foreign object table. The vertices retain their stored XYZ positions. The
+exterior contours are in face order, followed by holes that refer to the
+corresponding exterior using `OuterContourIndex`. Empty geometry records
+remain in the list. Use `tdbio info` for counts of records, faces and holes.
+The geometry can differ from the display geometry in the instance tables.
 
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.
@@ -1034,7 +1215,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `ObjectPhaseRow` | 141 | 8 | `ObjectId`, `PhaseNumber`. |
 | `BoltHolePointsRow` | 142 | 60 | `BoltId`, intermediate coordinates `IntPoint1X`, `IntPoint1Y`, `IntPoint1Z`, `IntPoint2X`, `IntPoint2Y`, `IntPoint2Z`, `NumHoles`. |
 
-The text values of a decoded row are zero-terminated and single-byte in the code page of the system that saved the
+The text values of a decoded row are zero-terminated in the encoding of the system that saved the
 model, and nothing in the file names that page. Without a given encoding each value is `ascii` or `utf-8` when its bytes
 are, else it is read in `cp1251` or `cp1252`, the page chosen once for the whole file from all such values of the typed
 tables. A byte the chosen page does not define is an `InvalidDataException` at its offset in the row body. Every
@@ -1299,6 +1480,16 @@ unknown or ambiguous standard or length yields null.
 The catalog retains the element dimensions, type codes and six numeric
 parameters, and the assembly's nut and washer standard references.
 
+`TdbFile.Open` opens uncompressed version 3 `screwdb.db` and `assdb.db`
+as `BoltCatalogDocument` and `BoltAssemblyCatalogDocument`. The component
+document returns the stored dimensions in millimetres, weight, type code
+and six numeric parameters. These are the single-precision values from
+the binary file, widened to the API's double-precision element fields.
+Use `FindAssembly(standard)` to resolve the model's stored assembly name,
+then pass the result's `ScrewStandard` and the model diameter to
+`BoltCatalogDocument.FindScrews`. The documents retain their original
+bytes in `Payload` and support `ToJson`, `WriteJson` and CLI `info` and `export`.
+
 `ModelPart.StoredPositioning` and `ModelBolt.StoredPositioning` return the
 unique active table 119 record for the saved positioning ID, when available.
 The properties give the stored values. Bolt placement in model coordinates
@@ -1371,7 +1562,8 @@ the `groupPlacement` JSON adds `firstOffset`,
 least two interior bars. All offsets are relative to the stored reference path in model millimetres.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 For a bar, group or mesh with a linked attribute row, `ModelReinforcement.Class` and the JSON `class` property expose the
-stored class from byte 8 of table 54. For a RebarSet they expose the default class from byte 4 of table 114.
+stored class from byte 8 of table 54. For a RebarSet they expose the default class from byte 4 of table 114,
+including when its linked definition uses an unsupported geometry layout.
 Generated groups inherit that class when every linked modifier is identified as an end detail or splitter.
 The scene adapter uses the resolved class to color supported reinforcement geometry.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
@@ -1419,6 +1611,12 @@ perpendicular to a single straight table 117 guide. The fraction runs from the f
 point to the last. Supported contours are planar convex quadrilaterals with straight edges.
 The resulting segments use stored coordinates. They describe sections through the saved
 contours before cover, bends or bar distribution.
+
+`ModelReinforcement.StoredBarOffsets` exposes the saved leg depth, start and end offsets
+in millimetres. In the supported 36-byte table 113 layout, byte 24 links to a single
+table 52 block with three scalars in that order. Each unset value is exposed as null.
+Native JSON writes the available values in `storedBarOffsets` as `atDepth`, `start`
+and `end`. These inputs are available independently of geometry support.
 
 `ModelReinforcement.StoredSubtype9Associations` exposes the active table 145 row
 for a subtype-9 reinforcement. The table 102 lists of related set identifiers and
@@ -1573,7 +1771,10 @@ yield no result. The method uses the same readers as the following group methods
 rectangular contour with a straight guide. The group's saved bounds and member
 count constrain the spacing and the last axis. The final interval can be
 shorter than the regular intervals. The result gives a reference centerline
-and translations in model millimetres. Both full and shortened intervals
+and translations in model millimetres. The same calculation supports the
+extended RebarSet record with a single rectangular leg face, a straight guide
+and no additional leg face offset, attached leg surfaces or modifiers. The
+saved bounds already include the bar offsets. Both full and shortened intervals
 describe axes only. If an active source cut intersects the saved axis extent,
 the group is left unresolved.
 `ResolvePlaneCutAxes(modelOptions, actualDiameter)` handles a single supported
@@ -1972,7 +2173,10 @@ A fully consumed element has no mesh.
 ID, any stored link to another profile ID and the unclassified words at offsets 8 and 12.
 Names can repeat. `Properties` returns the numeric properties and their stored codes in file
 order. `TryGetDimensions(name, out dimensions)` returns the height and width in millimetres
-from codes 2 and 3 for a unique exact name and a single positive value per dimension.
+for a unique exact name. It uses the verified section dimensions for imperial wide-flange
+and angle entries and supported sloped-channel entries. These layouts return false when
+section validation fails. The standard lookup reads codes 2 and 3 and requires a single
+positive value per dimension.
 `Definitions` reads fixed profile names and shape codes. `TryGetParallelISection` resolves a
 unique doubly symmetric I-section with parallel flanges and returns its dimensions and root
 radius. It requires matching fixed profile and index names, the I-section shape code, a zero
@@ -1989,20 +2193,56 @@ and sharp tips. It checks the recorded section area, exposed area per metre and 
 moment of inertia.
 `TryGetChannelSection` also resolves supported family 9, shape 9001 channels with sloped flanges.
 Their section includes the saved slope, thickness at half width, and circular root fillets.
+`TextProperties` keeps the saved property code and string reference. Its `Value` is available when
+the reference resolves to a unique name index row. `PropertyDefinitions` returns stored property names,
+symbols, labels, profile types, quantity codes and order numbers. The stored codes are retained for
+comparison with the raw sections.
 `Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
 bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
 
+## Material catalogs
+
+`TdbFile.Open` recognizes gzip-compressed version 3 material catalogs (`matdb.bin`).
+`MaterialCatalogDocument.Grades` reads material names, the three alternate names, the stored
+type and its decoded category, profile and plate densities in kg/m³, elastic modulus in Pa,
+Poisson ratio, thermal expansion, and the active design code.
+
+Use `FindGrade(part.Material)` with a DB1 part to look up its grade in the matching catalog.
+Lookup is case sensitive and accepts an exact grade name or alias. A name claimed by more than
+one record returns null. Unknown category codes remain available as `TypeCode`.
+
+`Properties` keeps the stored grade and property names, values and row offsets in file order.
+`IsInteger` distinguishes signed 32-bit integers from floating-point values. The catalog retains
+repeated properties and records whose grade is absent from the grade section.
+`GetProperties(gradeName)` selects the exact stored grade name. Call `FindGrade(alias)`
+first if the input is an alternate grade name.
+
+`PropertyDefinitions` and `Labels` provide the saved definition names, label keys and display
+text. Use `FindPropertyDefinition(property.Name)` and then `FindLabel(definition.Label)` to
+look up a definition and its label by exact, unique keys. A definition may store display text
+directly. Other definition fields and the 320-byte section remain available as raw bytes.
+
+`Sections` exposes the raw section rows and `Payload` retains the unpacked bytes.
+`ToJson()`, `WriteJson()` and `tdbio export matdb.bin` export the section headers, grades,
+numeric properties, definitions and labels.
+
 ## Shape catalogs
 
-`ShapeDefinitionDocument` reads the version 1.0 `ImportPart` XML from `Shapes`. Its `ShapeId` identifies
-the definition and its separate `GeometryId` identifies the file in `ShapeGeometries`. `ModelPart.CatalogShapeId`
-matches `ShapeId` for supported catalog items.
+`ShapeDefinitionDocument` reads version 1.0 and unversioned legacy `ImportPart` XML from `Shapes`.
+Its `ShapeId` identifies the definition and its separate `GeometryId` identifies the mesh.
+`ModelPart.CatalogShapeId` matches `ShapeId` for supported catalog items. Legacy definitions expose
+the stored `IsSolid` flag and optional `CoordinateSystem` with the original axis vectors. Omitted
+components of legacy extrema and coordinate vectors are read as zero. The native JSON includes the
+stored fields for each layout.
 
-`ShapeGeometryDocument` reads raw or gzip-compressed `Polymesh` XML. It keeps the points in shape coordinates,
+`ShapeGeometryDocument` reads raw or gzip-compressed `Polymesh` XML, including legacy roots with direct `Point` elements.
+It keeps the points in shape coordinates,
 each face's zero-based outer and inner loops, and the explicit stored edges. Both document types expose the
 unpacked XML and can write native JSON with `ToJson()` or `WriteJson()`.
 
-`ShapeCatalog.Open(path)` reads a model folder or a Tekla `.tsc` export of a single shape. The archive links the
+`ShapeCatalog.Open(path)` reads a model folder or a Tekla `.tsc` export of a single shape.
+Legacy catalogs may store definitions and meshes together in `Shapes`. Their mesh GUID comes from the XML root.
+The archive links the
 shape GUID to the geometry GUID and supplies a `Polymesh` document. Entries are read in memory and the gzip wrapper
 is bounded by `TdbReadOptions.MaxUnpackedLength`.
 `ShapeCatalog.OpenSearchPath(paths)` searches folders and `.tsc` files in the supplied order. The first entry for each
@@ -2021,10 +2261,10 @@ The adapter applies solid cuts to closed meshes and draws open shapes as surface
 
 | Type | Use |
 | --- | --- |
-| `GuidMapperDocument` | A `guid.mapper` file: `HeaderLine` (the first line as raw bytes) and `Pairs`. |
-| `GuidPair` | `First` and `Second`; no two lines share `First`. The meaning of the columns is not known. |
-| `IdRangeDocument` | An id range file (`.idrm`): `Next` and `Ranges`. |
-| `IdRange` | `Start`, `Id`, `Field20` (raw) and `Length`. |
+| `GuidMapperDocument` | A `guid.mapper` file with `HeaderLine` (raw bytes), `Pairs`, and `FindMappedGuid(first)`. The lookup returns `Second` from the matching line, or null. |
+| `GuidPair` | `First` and `Second`. Each `First` is unique. A `Second` can occur on multiple lines. |
+| `IdRangeDocument` | An id range file (`.idrm`) with `Next`, `Ranges`, and `FindRange(value)`. The lookup returns the first containing range in file order, or null. |
+| `IdRange` | `Start`, `Id`, `Field20` (raw), `Length`, and `EndExclusive` (64-bit). |
 | `HistoryDocument` | The SQLite 3 header of a `history.db` file, with `PageSize` (raw), `PageCount` and `Length`. |
 
 ### Model history
@@ -2034,12 +2274,24 @@ The adapter applies solid cuts to closed meshes and draws open shapes as surface
 UTF-8 Tekla history schema for `revision`, `model_item`, and `model_item_revision`. It reads a saved copy of the
 main database file. Journal and write-ahead log contents are outside this snapshot.
 
-`HistoryChanges.Revisions` lists the revision ID, raw stored time and commit flag. `HistoryChanges.ObjectActions`
+`HistoryChanges.Revisions` lists the revision ID, raw Unix seconds, commit flag and author ID.
+`TimeUtc` converts the stored time to UTC and returns null for a missing or out-of-range value.
+`HistoryChanges.ObjectActions`
 links each action with its revision ID and item ID and exposes the object's model GUID, type and raw action code.
 `Kind` reports `Added`, `Modified`, or `Removed` for codes 1, 2, and 3. Other values and `null` give `Unknown`.
-Use the model GUID to link actions to object records. `CreationTimeGuid` and `ActionTimeGuid` contain the
-identifiers stored on the item and on the action, respectively. The API preserves missing values as `null`. The optional
-`TdbReadOptions.MaxUnpackedLength` caps how many bytes are read.
+Join `HistoryObjectAction.ObjectGuid` to `ObjectRow.Guid` in DB1 table 1. Both are stored in
+network byte order. `ObjectType` uses the same codes as `ObjectRow.Type`.
+`CreationTimeGuid` and `ActionTimeGuid` contain the identifiers stored on the item and on the action,
+respectively, in .NET GUID byte order. `OwnerId` identifies the history
+item's owner. Author and owner IDs are local to the history database. The API preserves missing
+values as `null`. `TdbReadOptions.MaxUnpackedLength` caps how many bytes are read.
+
+`Db1Document.ReadHistoryObjectReferences(history)` links those actions to the
+corresponding DB1 snapshot. It returns one entry per action in history order.
+The match uses a nonempty GUID and, when present, the action's object type.
+`ModelRows` contains every matching table 1 row in DB1 file order, including
+deleted or superseded rows with their TimeIds. An empty list represents an
+action with no matching row in the supplied snapshot.
 
 ## DSTV NC files
 
@@ -2051,6 +2303,8 @@ identifiers stored on the item and on the action, respectively. The API preserve
 | `Nc1Token` | `Text` (with any letter codes, so `-0` and `0u` stay as they are), `Number`, `Prefix` and `Suffix` (lower-case codes or null). |
 
 Fields 10–14 expose the profile height, flange width, flange thickness, web thickness and radius slots in millimetres.
+`PlateDimensions` returns the nominal length, width and thickness in millimetres for profile code `B`.
+It uses the first length in field 9 and the plate values in fields 10 and 13.
 `MassRate` and `PaintingSurfaceRate` return fields 15–16 as stored.
 `WebStartCutAngle`, `WebEndCutAngle`, `FlangeStartCutAngle` and `FlangeEndCutAngle` give fields 17–20 in degrees.
 `PieceText` contains the four trailing text slots with their structural indentation removed, including empty slots.
@@ -2137,6 +2391,9 @@ See the [DSTV comment rule](https://help.trimble.com/dist/sxf/document/dstv_nc_e
 | `TemplateValueKind` | `String`, `Number`, `Identifier`, `Tuple`. |
 | `ReportDocument` | A finished report (`.xsr`): `EncodingName`, `Lines` (split on CR LF, the leading form feed removed), `PageStarts` (indexes of the lines that began with a form feed) and `EndsWithLineBreak`. Columns are not parsed. |
 
+Template numbers can include an exponent such as `-2.375e-15`. `TemplateValue.Text`
+keeps the saved spelling and `TemplateValue.Number` gives the value at .NET `decimal` precision.
+
 Without `TdbReadOptions.TextEncoding`, the encoding of a template or report is chosen from its bytes: UTF-8 after a UTF-8
 byte order mark; `ascii` when every byte is below 0x80; `utf-8` when the bytes are valid UTF-8; otherwise `cp1251` when at
 least half of the bytes from 0x80 are 0xC0 or above, else `cp1252`. One encoding is used for the whole file. A byte the
@@ -2149,11 +2406,14 @@ bytes are; for the other values of a model database one code page is chosen for 
 from 0x80 of all of them in the typed tables, because a short value such as `№5` holds too few bytes to tell the pages
 apart. The sections of a DBV@ file have no table key, so there the page is chosen for each value. The choice between `cp1251` and `cp1252`
 counts bytes from 0xC0, which hold Cyrillic letters in 1251 and Latin letters with diacritics in 1252: give the encoding
-for a model saved with a Western European page (`tdbio export --encoding cp1252`).
+for a model saved with a Western European page (`tdbio export model.db1 --encoding cp1252`).
+For Japanese text saved in Windows code page 932, pass `tdbio export model.db1 --encoding cp932`
+or provide code page 932 through `TdbReadOptions.TextEncoding`. The string pool joins the saved chunks
+before decoding, including when a multibyte character spans a chunk boundary.
 
 ## Object groups
 
-The native reader accepts version 1.05 object group definitions, including view
+The native reader accepts versions 1.04 and 1.05 of object group definitions, including view
 filters (`.VObjGrp`), selection filters (`.SObjGrp`), and representation groups
 (`.PObjGrp`). It uses the text decoding rules for templates and reports.
 
@@ -2166,14 +2426,25 @@ stored control separators. `TdbFile.Open` reads the rules for inspection.
 objects. The object-type rule supports parts, assemblies, bolt groups, welds,
 reinforcement and pour objects. Reinforcement includes generated groups.
 Supported properties include part name, profile, material, class, phase and
-numbering, the assembly numbering fields, and template `NAME` and `MAINPART.NAME`. Part rules for the string attributes `TSD_STATUS`
+numbering, assembly name and numbering, pour type, and template `NAME` and
+`MAINPART.NAME`. The primary-part rule uses the resolved assembly main part
+and accepts equality or inequality against `1` (main) and `0` (secondary).
+A part with no resolved primary-part status follows the caller's
+`includeUnresolved` choice. Part rules for the string attributes `TSD_STATUS`
 and `TEDDS_DOCUMENT` use the stored value and treat a missing value as empty.
-Supported comparisons include numeric bounds, equality, inequality and string
-containment. String patterns are case sensitive and accept quoted values,
+Supported comparisons include numeric bounds, equality, inequality, string
+containment and matching the end of a string (`*ENDS*`). String patterns are case sensitive and accept quoted values,
 multiple values, `*`, `?`, and square
 bracket alternatives. Disabled rows are ignored. Mixed AND and OR at the same
 level require explicit brackets. An unsupported rule or unbalanced expression
 returns null so the caller can keep the view's type visibility.
+
+Call `CreateModelFilter(materialCatalog, includeUnresolved)` for template
+`MATERIAL_TYPE` rules. The reader looks up a part's saved grade, or the main part's grade
+for an assembly. The [Tekla material type values](https://help.trimble.com/doc/tekla-structures/2026/material_type)
+are `STEEL`, `CONCRETE`, `TIMBER` and `MISCELLANEOUS`. Missing or ambiguous grades
+and types outside that set produce an unresolved result. `RequiresMaterialCatalog`
+identifies groups with an enabled material type rule.
 
 For named viewpoints, `TdbSceneOptions.ModelViewFilters` accepts group documents
 keyed by the exact saved filter name. `TdbSceneReader` combines the matching
@@ -2193,6 +2464,10 @@ native `ModelObject` instances. Supply named `.PObjGrp` documents by their exact
 name. The evaluator returns the selected RGB override and opacity from
 `Evaluate(object)`, or null when the object uses its default appearance.
 Its `Issue` describes unsupported saved settings.
+Pass the material catalog to `CreateEvaluator(groups, materialCatalog)` when groups
+use template material types. `TdbSceneOptions.MaterialCatalog` supplies the same catalog
+for saved viewpoint filters and appearance groups. Viewpoint filters keep objects with
+unresolved material types. Appearance groups require a confirmed match.
 `ObjectRepresentationRule.Opacity` converts visibility codes
 0 through 10 to 8-bit alpha. It returns null for В«As isВ» and unsupported codes.
 The earliest matching rule with an explicit visibility sets opacity. Color comes
@@ -2205,6 +2480,11 @@ group leaves the default appearance in effect.
 using groups from `RepresentationGroups`. The adapter resolves default colors and
 reports evaluation issues as scene warnings. `TransparentParts` sets the opacity of
 parts with drawable geometry.
+
+`TeklaClassPalette.GetColor(classNumber)` returns the default class RGB used
+for parts and reinforcement, with classes above 14 cycling through 1–14.
+Negative values have no default class color. Representation rules and view
+opacity are applied separately.
 
 See the [Tekla representation settings](https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings).
 

@@ -6,7 +6,8 @@ internal static partial class ModelJsonWriter
 {
     private static void WritePlanning(Utf8JsonWriter writer, TeklaModel model)
     {
-        if (model.Tasks.Count == 0 && model.TaskDependencies.Count == 0 && model.TaskWorkTypes.Count == 0)
+        if (model.Tasks.Count == 0 && model.TaskScenarios.Count == 0 &&
+            model.TaskDependencies.Count == 0 && model.TaskWorkTypes.Count == 0)
             return;
 
         writer.WriteStartObject("planning");
@@ -15,6 +16,22 @@ internal static partial class ModelJsonWriter
             WritePlanningTask(writer, task);
         writer.WriteEndArray();
 
+        if (model.TaskScenarios.Count > 0)
+        {
+            writer.WriteStartArray("scenarios");
+            foreach (var scenario in model.TaskScenarios)
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("id", scenario.Id);
+                if (scenario.Name is { } name) writer.WriteString("name", name);
+                writer.WriteStartArray("taskIds");
+                foreach (int taskId in scenario.TaskIds)
+                    writer.WriteNumberValue(taskId);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
         writer.WriteStartArray("dependencies");
         foreach (var dependency in model.TaskDependencies)
         {
@@ -51,6 +68,7 @@ internal static partial class ModelJsonWriter
         writer.WriteString("name", task.Name);
         if (task.ScenarioId is int scenario) writer.WriteNumber("scenarioId", scenario);
         if (task.ScenarioName is { } scenarioName) writer.WriteString("scenarioName", scenarioName);
+        if (task.ScenarioNameAttribute is { } scenarioNameAttribute) writer.WriteString("scenarioNameAttribute", scenarioNameAttribute);
         if (task.ScheduleRowIndex is int index) writer.WriteNumber("scheduleRowIndex", index);
         if (task.PlannedStart is { } plannedStart) writer.WriteString("plannedStart", plannedStart);
         if (task.PlannedEnd is { } plannedEnd) writer.WriteString("plannedEnd", plannedEnd);

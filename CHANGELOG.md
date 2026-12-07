@@ -8,16 +8,27 @@ API between minor releases.
 
 ### Added
 
+- Read Xsteel type 0x23 drawing databases with `DrawingDatabaseDocument`, including table rows,
+  their GUID trailers, text chains, paper dimensions, view geometry, the object index, named properties, view presets,
+  and links to text and model objects.
+  Read its mark positions, model object associations, and model and plane label references.
+  Read dimension geometry, dimension sets and stored links to model objects.
+  Read section marks, grids and grid lines with their saved view and label links.
+  The CLI reports their tables.
+- Read saved Task Manager scenarios and their active task links, including scenarios without tasks.
 - Read saved planned and actual dates of objects assigned to a Task Manager task using its work type catalog.
 - Read the saved Task Manager report properties and unit labels from WorkTypeProperties.xml.
 - Read the stored axis and diameter of approximate ZKit mesh envelopes and retain unparsed trailers.
 - Read the two polygon edge groups and their associated normal indices in older ZKit reference meshes.
+- Resolve hierarchy and spatial parents of reference objects in the native reader.
 - Recover incomplete legacy meshes from matching ZKit triangles when the saved topology adds missing surface area.
 - Use validated tessellation for reference faces with holes when Clipper cannot reproduce the saved contour.
 - Read placed triangles, lines and axis paths from older ZKit reference caches. Use them if the definition and instance tables are incomplete.
 - Recognize reinforcing bars, reinforcing meshes and grids in older reference objects. Report a shared saved envelope diameter for axis-only geometry.
 - Show saved axes for external reference objects that have no other renderable geometry in an older cache.
+- Match saved reference grid axes to placed line definitions in the native reader.
 - Read diagonal support planes saved in older reference object records.
+- Recover IFC GlobalIds from the attribute table of older reference caches.
 - Read volumes, volume centroids and axis-aligned bounds centers saved in older reference object records.
 - Read oriented bounds from older reference caches and include their saved dimensions in scene properties.
 - Read labeled straight grid axes from older reference caches and include matching axes in scene and HTML exports.
@@ -39,12 +50,15 @@ API between minor releases.
 - Read saved double-precision curve sets from older reference caches and export their curve-only lines, points and arcs.
 - Reconstruct polygon meshes with holes, UVs, normals and embedded images from older reference caches when a current TRB8 cache is absent.
 - Read older reference cache layer names, material colors and geometry instance placements from `.tsfodat` files.
+- Read saved import messages, class counts, ZKit primitive totals and bounds from older reference cache diagnostics tables.
+- Read saved polygonal solids with their owner keys, exterior contours and holes from older reference caches.
 - Read named TrimBIM layers on polygon mesh and curve set instances and list stored layer names in `tdbio info`.
 - Show saved Tekla object GUIDs on linked IFC elements when the identity matches within one insertion.
 - Resolve reference model journal links to stored child identities and child events.
 - Link saved reference object identities to their owning reference model insertions.
 - Expose saved reference model axes written with a placement update in the DB1 modification journal.
 - Resolve saved reference model updates in the DB1 modification journal when the event matches the updated row.
+- Resolve saved Task Manager hierarchy and sibling order in the native model.
 - Render supported solid round quarter bends and their narrower incoming extensions. Accept verified additional round bar prefixes for DB1 reads.
 - Reconstruct positioned contour plates whose straight corner chamfer crosses a neighbouring side.
 - Read single-shape Tekla `.tsc` archives for shape catalogs and scene or HTML exports.
@@ -54,7 +68,11 @@ API between minor releases.
 - Reconstruct supported straight PCTRI footing profiles as six-sided solids in native JSON and scene export.
 - Reconstruct centered slotted bolt openings with one nonzero allowance on supported plates and straight sections.
 - Read and place supported fixed angle and wide-flange sections from the US Imperial profile catalog.
+- Expose the default Tekla class palette in the native API for parts and reinforcement.
 - Expose stored special hole selections and their linked X/Y allowances on native bolt groups.
+- Read the saved RebarSet class independently of the geometry layout.
+- Read the saved depth, start and end offsets of RebarSets.
+- Reconstruct supported straight RebarSet bars from extended records with saved offsets.
 - Scene exports subtract supported round bolt holes from straight-edged centered plate meshes using the paired rims on both faces.
 - Scene exports also cut confirmed round bolt openings through supported planar face pairs on straight section meshes, including separate flange passages.
 - Catalog I-section meshes include paired round openings that cross the flange root fillets and clear the web.
@@ -63,6 +81,7 @@ API between minor releases.
 
 ### Fixed
 
+- Decode the object GUIDs in `history.db` in network byte order so they match DB1 object identities.
 - Retain metadata and report missing geometry for sharp bent plates whose inner miter overruns the outgoing leg.
 - Reconstruct supported contour plates with signed depth offsets or small normal residuals confirmed by stored reference points.
 - Close near-coincident contour cuts on layered solids without leaving thin strips along the stock boundary.

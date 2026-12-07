@@ -48,7 +48,7 @@ public sealed class HistoryDocument : TdbDocument
     internal static HistoryDocument Create(ReadOnlySpan<byte> head, long length)
     {
         var warnings = new List<string>();
-        var (pageSize, pageCount) = HistoryReader.Read(head, length, warnings);
+        var (pageSize, pageCount) = SqliteHeader.Read(head, length, warnings);
         return new HistoryDocument(pageSize, pageCount, length, warnings);
     }
 }
