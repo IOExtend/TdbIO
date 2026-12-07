@@ -794,6 +794,13 @@ when the cache records them. The model root exposes these fields in scenes.
 the stored relationship code. `IsHierarchy` covers codes 1–4. These include
 decomposition, spatial containment, nesting and assembly aggregation.
 `IsGroupMembership` covers codes 5 and 6, including IFC groups and systems.
+`ReadObjectHierarchy()` resolves hierarchy parents in the native model and
+reports how many objects lost a parent to a conflict or cycle. A spatial link
+supplies the hierarchy parent when the object has no other hierarchy links.
+`GetSpatialParentIndex()` reads the unique spatial parent separately.
+`GetContainmentParentIndex()` uses the spatial link for level traversal when
+available and stops at conflicting spatial links. The legacy reference scene
+adapter uses the same resolver with the object keys it has mapped to indices.
 `ReadPolygonMeshes()` enumerates the polygon mesh definitions. Each mesh
 exposes mesh-local vertices and polygon contours with zero-based vertex indices.
 Outer contours appear first, followed by hole contours. Each hole's
@@ -830,6 +837,10 @@ colors are stored as RGBA. Layer names retain their saved text and
 are in cache coordinates. An instance also exposes the saved geometry
 definition and foreign object keys. `tdbio info` reports the table row count
 and lists the layer names for a layer table.
+
+`LegacyReferenceHierarchyDocument.Relations` preserves the stored relationship
+codes. Code 2 records spatial containment. Codes 3 and 4 can each carry IFC
+aggregation or nesting relationships. Codes 5 and 6 record group membership.
 
 `LegacyReferenceAttributesDocument.CoordinateReferences` returns saved project
 coordinate references from `attributes.tsfodat` in table order. Each entry

@@ -4,9 +4,10 @@ namespace TdbIO.Scene;
 
 public static partial class TrimBimSceneReader
 {
-    internal static void AddLevels(SceneDocument scene, int[] parents, int[] spatialParents, Func<int, double?> readElevation)
+    internal static void AddLevels(SceneDocument scene, TrimBimObjectHierarchy hierarchy, Func<int, double?> readElevation)
     {
-        var levels = new int[parents.Length];
+        const int NoLevel = -1;
+        var levels = new int[hierarchy.ObjectCount];
         for (int i = 0; i < levels.Length; i++)
         {
             var element = scene.Elements[i + 1];
@@ -28,12 +29,11 @@ public static partial class TrimBimSceneReader
             int current = i;
             while (current >= 0 && levels[current] == 0)
             {
-                levels[current] = NoParent;
+                levels[current] = NoLevel;
                 path.Add(current);
-                // The spatial containment can point to a different storey than the decomposition tree.
-                current = spatialParents[current] == NoParent ? parents[current] : spatialParents[current];
+                current = hierarchy.GetContainmentParentIndex(current) ?? NoLevel;
             }
-            int level = current < 0 ? NoParent : levels[current];
+            int level = current < 0 ? NoLevel : levels[current];
             foreach (int child in path) levels[child] = level;
             path.Clear();
             if (level > 0) scene.Elements[i + 1].LevelId = level;

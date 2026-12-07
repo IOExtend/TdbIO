@@ -35,6 +35,7 @@ public sealed class TrimBimDocumentTests
         Assert.Empty(document.ReadObjectLabels());
         Assert.Empty(document.ReadPropertySets());
         Assert.Empty(document.ReadObjectRelations());
+        Assert.Equal(0, document.ReadObjectHierarchy().ObjectCount);
         Assert.Empty(document.ReadImportMetadata());
         Assert.Empty(document.ReadPolygonMeshes());
         Assert.Empty(document.ReadPolygonMeshInstances());
@@ -170,8 +171,42 @@ public sealed class TrimBimDocumentTests
         Assert.Equal(new[] { new TrimBimObjectRelation(0, 1, 4), new TrimBimObjectRelation(4, 1, 2) },
             relations.Where(relation => relation.IsHierarchy).ToArray());
         Assert.Equal(4, relations.Count(relation => relation.IsGroupMembership));
+        Assert.Equal(new TrimBimObjectRelation(4, 1, 2), Assert.Single(relations, relation => relation.IsSpatialContainment));
+
+        var hierarchy = document.ReadObjectHierarchy();
+        Assert.Equal(5, hierarchy.ObjectCount);
+        Assert.Equal(0, hierarchy.DiscardedParentCount);
+        Assert.Equal(0, hierarchy.GetParentIndex(1));
+        Assert.Equal(4, hierarchy.GetSpatialParentIndex(1));
+        Assert.Equal(4, hierarchy.GetContainmentParentIndex(1));
         Assert.False(new TrimBimObjectRelation(0, 1, 72).IsHierarchy);
         Assert.False(new TrimBimObjectRelation(0, 1, 72).IsGroupMembership);
+    }
+
+    [Fact]
+    public void ResolvesReferenceHierarchyWithConflictsCyclesAndDuplicateLinks()
+    {
+        var hierarchy = TrimBimObjectHierarchy.Resolve(
+        [
+            new(1, 0, 1), new(0, 1, 3),
+            new(0, 2, 1), new(1, 2, 3), new(4, 2, 2),
+            new(1, 3, 4), new(1, 3, 4), new(4, 3, 2), new(5, 3, 2),
+            new(4, 5, 2), new(0, 5, 5),
+        ], objectCount: 6);
+
+        Assert.Equal(2, hierarchy.DiscardedParentCount);
+        Assert.Equal(new int?[] { 1, null, null, 1, null, 4 },
+            Enumerable.Range(0, hierarchy.ObjectCount).Select(hierarchy.GetParentIndex));
+        Assert.Equal(new int?[] { null, null, 4, null, null, 4 },
+            Enumerable.Range(0, hierarchy.ObjectCount).Select(hierarchy.GetSpatialParentIndex));
+        Assert.Equal(new int?[] { 1, null, 4, null, null, 4 },
+            Enumerable.Range(0, hierarchy.ObjectCount).Select(hierarchy.GetContainmentParentIndex));
+    }
+
+    [Fact]
+    public void RejectsARelationshipWithAnEndpointOutsideTheHierarchy()
+    {
+        Assert.Throws<ArgumentException>("relations", () => TrimBimObjectHierarchy.Resolve([new(2, 1, 2)], objectCount: 2));
     }
 
     [Fact]
@@ -463,6 +498,8 @@ public sealed class TrimBimDocumentTests
         var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
         var error = Assert.Throws<InvalidDataException>(() => document.ReadObjectRelations().ToArray());
         Assert.Equal(116L, error.Data["Offset"]);
+        var hierarchyError = Assert.Throws<InvalidDataException>(() => document.ReadObjectHierarchy());
+        Assert.Equal(error.Data["Offset"], hierarchyError.Data["Offset"]);
     }
 
     [Fact]
