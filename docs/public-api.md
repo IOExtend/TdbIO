@@ -2169,6 +2169,10 @@ and sharp tips. It checks the recorded section area, exposed area per metre and 
 moment of inertia.
 `TryGetChannelSection` also resolves supported family 9, shape 9001 channels with sloped flanges.
 Their section includes the saved slope, thickness at half width, and circular root fillets.
+`TextProperties` keeps the saved property code and string reference. Its `Value` is available when
+the reference resolves to a unique name index row. `PropertyDefinitions` returns stored property names,
+symbols, labels, profile types, quantity codes and order numbers. The stored codes are retained for
+comparison with the raw sections.
 `Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
 bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
 

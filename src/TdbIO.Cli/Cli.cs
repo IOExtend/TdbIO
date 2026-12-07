@@ -517,6 +517,8 @@ internal static class Cli
                 Add("profiles", profiles.Profiles.Count);
                 Add("properties", profiles.Properties.Count);
                 Add("definitions", profiles.Definitions.Count);
+                Add("textProperties", profiles.TextProperties.Count);
+                Add("propertyDefinitions", profiles.PropertyDefinitions.Count);
                 break;
             case MaterialCatalogDocument materials:
                 Add("version", materials.Version);

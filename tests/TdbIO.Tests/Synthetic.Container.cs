@@ -43,11 +43,12 @@ internal static partial class Synthetic
         ProfileCatalogPayload(profiles, properties, []);
 
     public static byte[] ProfileCatalogPayload(byte[][] profiles, byte[][] properties, byte[][] definitions,
-        byte[][]? outlinePoints = null) =>
+        byte[][]? outlinePoints = null, byte[][]? textProperties = null, byte[][]? propertyDefinitions = null) =>
         Concat(Le32(10), Le32(0), Le32(1068), Le32(definitions.Length), Le32(152), Concat(definitions),
             Le32(0), Le32(16), Le32(properties.Length), Le32(24), Concat(properties),
-            Le32(0), Le32(16), Le32(outlinePoints?.Length ?? 0), Le32(52), Concat(outlinePoints ?? []),
-            Le32(0), Le32(560), Le32(0), Le32(296),
+            Le32(textProperties?.Length ?? 0), Le32(16), Concat(textProperties ?? []),
+            Le32(outlinePoints?.Length ?? 0), Le32(52), Concat(outlinePoints ?? []),
+            Le32(propertyDefinitions?.Length ?? 0), Le32(560), Concat(propertyDefinitions ?? []), Le32(0), Le32(296),
             Le32(profiles.Length), Le32(45), Concat(profiles), [7, 6, 5, 4, 3, 2, 1, 0]);
 
     public static byte[] CatalogName(int id, byte[] name, int related = 0, uint field8 = 0, int field12 = 0)

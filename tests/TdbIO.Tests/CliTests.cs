@@ -485,6 +485,23 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ReportsAndExportsProfileCatalogTextProperties()
+    {
+        string path = File("profdb.bin", Gzip(ProfileCatalogTests.CatalogWithTextProperties()));
+        var info = Run("info", path, "--json", "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var infoJson = JsonDocument.Parse(info.Out);
+        Assert.Equal(3, infoJson.RootElement.GetProperty("textProperties").GetInt32());
+        Assert.Equal(1, infoJson.RootElement.GetProperty("propertyDefinitions").GetInt32());
+
+        var export = Run("export", path, "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var data = JsonDocument.Parse(export.Out);
+        Assert.Equal("Série", data.RootElement.GetProperty("textProperties")[0].GetProperty("value").GetString());
+        Assert.Equal("Libellé", data.RootElement.GetProperty("propertyDefinitions")[0].GetProperty("label").GetString());
+    }
+
+    [Fact]
     public void ReportsAndExportsAMaterialCatalog()
     {
         byte[] payload = MaterialCatalogTests.Payload(MaterialCatalogTests.Grade(1, "Acier spécial"));

@@ -103,6 +103,49 @@ public sealed class ProfileCatalogTests
         Assert.Contains(message, error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ReadsPropertyDefinitionsAndOnlyResolvesUniqueTextIds()
+    {
+        using var source = new MemoryStream(Gzip(CatalogWithTextProperties()));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(source, options: new() { TextEncoding = Encoding.Latin1 }));
+
+        int firstValue = catalog.Sections[4].Offset + 8;
+        Assert.Equal(new ProfileCatalogTextProperty(firstValue, 90, 3, 1001, 81, "Série"), catalog.TextProperties[0]);
+        Assert.Equal(new ProfileCatalogTextProperty(firstValue + 17, 90, 1, 1002, 82, null), catalog.TextProperties[1]);
+        Assert.Equal(new ProfileCatalogTextProperty(firstValue + 34, 90, 1, 1003, 83, null), catalog.TextProperties[2]);
+        int firstDefinition = catalog.Sections[6].Offset + 8;
+        Assert.Equal(new ProfileCatalogPropertyDefinition(firstDefinition, 7, -1, "SERIES", "S", "Libellé", -1, -2),
+            Assert.Single(catalog.PropertyDefinitions));
+
+        using var json = JsonDocument.Parse(catalog.ToJson());
+        var properties = json.RootElement.GetProperty("textProperties");
+        Assert.Equal("Série", properties[0].GetProperty("value").GetString());
+        Assert.Equal(82, properties[1].GetProperty("valueId").GetInt32());
+        Assert.False(properties[1].TryGetProperty("value", out _));
+        Assert.False(properties[2].TryGetProperty("value", out _));
+        Assert.Equal(-2, json.RootElement.GetProperty("propertyDefinitions")[0].GetProperty("orderNumber").GetInt32());
+    }
+
+    internal static byte[] CatalogWithTextProperties()
+    {
+        var definition = new byte[560];
+        Le32(7).CopyTo(definition, 0);
+        Le32(-1).CopyTo(definition, 4);
+        Ascii("SERIES").CopyTo(definition, 8);
+        Ascii("S").CopyTo(definition, 264);
+        Encoding.Latin1.GetBytes("Libellé").CopyTo(definition, 296);
+        Le32(-1).CopyTo(definition, 552);
+        Le32(-2).CopyTo(definition, 556);
+        return ProfileCatalogPayload(
+            [CatalogName(90, Ascii("SECTION")), CatalogName(81, Encoding.Latin1.GetBytes("Série")),
+                CatalogName(82, Ascii("First")), CatalogName(82, Ascii("Second"))],
+            [], [], textProperties: [Text(3, 1001, 81), Text(1, 1002, 82), Text(1, 1003, 83)],
+            propertyDefinitions: [Concat([4], definition)]);
+
+        static byte[] Text(int field4, int code, int valueId) =>
+            Concat([4], Le32(90), Le32(field4), Le32(code), Le32(valueId));
+    }
+
     [Theory]
     [InlineData(16, "unexpected profile catalog row size")]
     [InlineData(76, "unexpected profile catalog row marker")]

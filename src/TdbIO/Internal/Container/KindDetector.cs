@@ -24,7 +24,7 @@ internal static class KindDetector
         if (head.StartsWith(IdRangeReader.Signature)) return TdbFileKind.IdRanges;
         if (head.StartsWith(GuidMapperReader.Signature)) return TdbFileKind.GuidMapper;
         if (head.StartsWith("DBV@"u8)) return TdbFileKind.Dbv;
-        if (ProfileCatalogDocument.HasHeader(head)) return TdbFileKind.ProfileCatalog;
+        if (ProfileCatalogReader.HasHeader(head)) return TdbFileKind.ProfileCatalog;
         if (MaterialCatalogReader.HasHeader(head)) return TdbFileKind.MaterialCatalog;
         return ShapeXmlKind(head);
     }
