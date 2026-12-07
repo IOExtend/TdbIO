@@ -12,10 +12,9 @@ public sealed partial class DrawingDocument : TdbDocument
     private const int SectionHeaderLength = DrawingSectionReader.HeaderLength;
     private const int TextSectionOrdinal = 17;
 
-    private static ReadOnlySpan<byte> SectionPreamble => [0, 0, 0, 0x80, 0, 0, 0];
-
     private readonly byte[] _payload;
     private readonly Encoding? _textEncoding;
+    private readonly DrawingSectionReader _sections;
 
     private DrawingDocument(byte[] payload, string version, int entryCount, Encoding? textEncoding)
         : base(TdbFileKind.Drawing, [])
@@ -24,6 +23,7 @@ public sealed partial class DrawingDocument : TdbDocument
         _textEncoding = textEncoding;
         Version = version;
         HeaderEntryCount = entryCount;
+        _sections = new DrawingSectionReader(payload, ContentOffset, hasPreamble: true);
     }
 
     /// <summary>The version text of the drawing header.</summary>
@@ -55,11 +55,7 @@ public sealed partial class DrawingDocument : TdbDocument
     /// <summary>Reads the sections after the drawing header in file order. Rows refer to the unpacked file buffer.</summary>
     /// <returns>Sections read and validated as the returned sequence is enumerated.</returns>
     /// <exception cref="InvalidDataException">The drawing content has a malformed section or preamble.</exception>
-    public IEnumerable<DrawingSection> ReadSections()
-    {
-        foreach (DrawingSection section in DrawingSectionReader.Read(_payload, SectionsOffset()))
-            yield return section;
-    }
+    public IEnumerable<DrawingSection> ReadSections() => _sections.Read();
 
     /// <summary>Reads the drawing's stored text chains, including the bytes of embedded XML.</summary>
     /// <returns>Chains in the file order of their head rows.</returns>
@@ -95,16 +91,6 @@ public sealed partial class DrawingDocument : TdbDocument
         double coordinate = Bytes.F64(_payload, offset);
         if (!double.IsFinite(coordinate)) throw FormatError.At($"{name} must be finite", offset);
         return coordinate;
-    }
-
-    private int SectionsOffset()
-    {
-        int position = ContentOffset;
-        int preambleLength = SectionPreamble.Length;
-        Bytes.Need(position, preambleLength, _payload.Length, "drawing section preamble");
-        if (!_payload.AsSpan(position, preambleLength).SequenceEqual(SectionPreamble))
-            throw FormatError.At("unexpected drawing section preamble", position);
-        return position + preambleLength;
     }
 
     internal static DrawingDocument Create(byte[] payload, Encoding? textEncoding)

@@ -24,6 +24,7 @@ public sealed class DrawingLayoutDocument : TdbDocument
     private readonly byte[] _payload;
     private readonly Encoding _textEncoding;
     private readonly uint _sizeRowWidth;
+    private readonly DrawingSectionReader _sections;
 
     private DrawingLayoutDocument(byte[] payload, string version, int contentOffset, uint sizeRowWidth, Encoding? textEncoding)
         : base(TdbFileKind.DrawingLayout, [])
@@ -33,6 +34,7 @@ public sealed class DrawingLayoutDocument : TdbDocument
         _sizeRowWidth = sizeRowWidth;
         Version = version;
         ContentOffset = contentOffset;
+        _sections = new DrawingSectionReader(payload, contentOffset);
     }
 
     /// <summary>The version text of the header.</summary>
@@ -65,7 +67,7 @@ public sealed class DrawingLayoutDocument : TdbDocument
     /// <summary>Reads the raw layout sections in file order.</summary>
     /// <returns>Sections read and validated as the returned sequence is enumerated.</returns>
     /// <exception cref="InvalidDataException">A section header, row count or row flag is invalid.</exception>
-    public IEnumerable<DrawingSection> ReadSections() => DrawingSectionReader.Read(_payload, ContentOffset);
+    public IEnumerable<DrawingSection> ReadSections() => _sections.Read();
 
     /// <summary>Reads the named size records in file order.</summary>
     /// <returns>The sizes and their stored primary table set identifiers.</returns>

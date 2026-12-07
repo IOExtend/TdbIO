@@ -99,6 +99,10 @@ It joins rectangular grid definitions to their saved placement and members.
 `GridPlaneGeometry` resolves the finite perimeter from the saved frame and spans.
 The grid and attribute-choice readers use `TableRowIndex.ReadActiveRows` when the public
 read requires unexpected row sizes to produce a format error.
+Drawing and layout section framing lives in `Internal/Container`. A document shares its
+validated section prefix across readers, and validates later sections as requested.
+Drawing snapshot commands and bolt-pattern decoding live in `Internal/Parsing/Drawings`.
+Drawing documents and decoded records live in `Model/Drawings`.
 `Db1OwnerRecordReader`, `Db1DrawingTableReader` and `Db1AttributeChoiceReader` handle the
 table layouts for the corresponding `Db1Document` methods.
 `ComponentOwnership` resolves the native parent chains used for component visibility.
