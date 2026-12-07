@@ -49,6 +49,12 @@ internal static partial class Synthetic
             U16Values(1, 0, 1, 1, 0, 2), U16Values(0, 1, lastTriangleCorner), U16Values(0, 1, 2, 2),
             U16Values(firstEdgeValues ?? []), U16Values(secondEdgeValues ?? []), trailer ?? new byte[12]));
 
+    internal static byte[] LegacyReferenceZKitGridRecord(uint id, bool movedEndpoint = false, bool swappedEndpoints = false)
+        => LegacyReferenceRecord(id, Concat(
+            Le32(1), LegacyDoubles(-0.75, -6.5, 13), Le32(4), Le32(0), Le32(0), Le32(0), Le32(4), Le32(0), Le32(0),
+            Floats(0, 0, 0, 0, 3, 0, 1, 1, 0, movedEndpoint ? -1.01f : -1, 1, 0),
+            swappedEndpoints ? U16Values(3, 1, 2, 0) : U16Values(3, 2, 1, 0), new byte[12]));
+
     internal static byte[] LegacyReferenceZKitAxisTrailer(double diameter, params float[] endpointOffsets)
         => Concat(Le32(2), LegacyDoubles(diameter), Floats(endpointOffsets));
 

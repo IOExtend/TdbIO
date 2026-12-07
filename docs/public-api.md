@@ -866,10 +866,21 @@ positions continue to use the saved model coordinates and reference placement.
 
 `LegacyReferenceAttributesDocument.GridAxes` returns labeled straight axes
 with their foreign object keys and geometry-local endpoints in millimetres.
-Set `TdbSceneOptions.IncludeReferenceGridAxes` when including reference models
-to display the labels in a scene. When the axes match a complete straight-line
-definition, the scene draws them as grid lines at the saved instance and
-reference placements.
+`ResolveGridPlacements()` matches all axes of an object to a complete line
+definition and returns the saved instance and matching axes in attribute order.
+Endpoints may appear in either direction. They are compared in metres after
+rounding to nine decimal places. Set `TdbSceneOptions.IncludeReferenceGridAxes`
+when including reference models to draw matched grid lines and their labels
+at the saved instance and reference placements.
+If `definitions.tsfodat` is missing but the instance table is still available,
+`ResolveZKitGridPlacements()` uses the saved affine frame and checks the placed
+endpoints against the ZKit float offsets. Each drawable must match the instance
+ordinal and its object, material and layer keys. The result keeps the original
+axis frame separate from the already placed ZKit geometry instance.
+When the instance table is also missing, `RecoverZKitGridPlacements()` uses the
+oriented box directions and seeks a translation consistent with ZKit rounding.
+Every attribute axis must match a distinct saved line. The result exposes those
+original ZKit segments in cache metres and in axis attribute order.
 
 `LegacyReferenceObjectsDocument.OrientedBounds` exposes saved boxes by foreign
 object key. The origin and local limits are in metres. The local Y direction
@@ -916,8 +927,11 @@ offsets from `Origin` are in metres. `UnparsedTrailer` retains the original
 bytes for unsupported trailers or envelopes with invalid values.
 The drawable link table
 (`objects.tsfodat`) identifies the foreign object, layer and material for
-each ZKit key. The scene adapter uses these two tables when the ordinary
-definition and instance pair is incomplete. For materials that require
+each ZKit key. `ReadPlacedInstances()` returns those links as identity
+instances because ZKit coordinates already include the saved placement.
+`ReadCurveDefinitions()` enumerates saved paths and lines from drawables
+without triangles. The scene adapter uses these two tables when the
+ordinary definition and instance pair is incomplete. For materials that require
 texture coordinates, this fallback displays the saved colors and reports
 that texture coordinates are unavailable. Use the ZKit document's
 `CreateTriangleLookup(instances, drawables)` with the other tables from the

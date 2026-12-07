@@ -124,7 +124,7 @@ public enum LegacyReferencePortRelationKind
 }
 
 /// <summary>The saved object metadata, property sets and geometry attributes from a legacy reference attribute table.</summary>
-public sealed class LegacyReferenceAttributesDocument : TdbDocument
+public sealed partial class LegacyReferenceAttributesDocument : TdbDocument
 {
     internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels,
         IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets,
@@ -302,6 +302,18 @@ public readonly record struct LegacyReferenceCoordinateReference(uint ObjectId, 
 /// <param name="Start">The start in the geometry definition's local coordinates, in millimetres.</param>
 /// <param name="End">The end in the geometry definition's local coordinates, in millimetres.</param>
 public readonly record struct LegacyReferenceGridAxis(uint ObjectId, string? Label, ModelVector3D Start, ModelVector3D End);
+
+/// <summary>A reference cache instance whose line definition matches all of its labeled axes.</summary>
+/// <param name="Instance">The matched instance, with its placement in cache coordinates.</param>
+/// <param name="Axes">The saved axes in attribute order and local millimetres.</param>
+public readonly record struct LegacyReferenceGridPlacement(LegacyReferenceInstance Instance, IReadOnlyList<LegacyReferenceGridAxis> Axes)
+{
+    /// <summary>The saved frame of the axes. For ZKit, the geometry instance is already placed.</summary>
+    public LegacyReferenceInstance AxisPlacement { get; init; } = Instance;
+
+    /// <summary>Matched ZKit segments in cache metres and axis order when recovered without an instance frame.</summary>
+    public IReadOnlyList<TrimBimLineSegment>? PlacedSegments { get; init; }
+}
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>

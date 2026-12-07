@@ -8,6 +8,10 @@ public sealed class LegacyReferenceDrawablesDocument : TdbDocument
 
     /// <summary>The drawable links in saved order.</summary>
     public IReadOnlyList<LegacyReferenceDrawableLink> Links { get; }
+
+    /// <summary>Enumerates equivalent geometry instances in saved order. ZKit drawables are already placed in cache coordinates.</summary>
+    public IEnumerable<LegacyReferenceInstance> ReadPlacedInstances() =>
+        Links.Select(link => link.AsPlacedInstance());
 }
 
 /// <summary>A saved association between a drawable and its presentation data.</summary>
@@ -15,7 +19,11 @@ public sealed class LegacyReferenceDrawablesDocument : TdbDocument
 /// <param name="MaterialId">The key of the saved material.</param>
 /// <param name="LayerId">The key of the saved layer.</param>
 /// <param name="ObjectId">The key of the foreign object.</param>
-public readonly record struct LegacyReferenceDrawableLink(uint Id, uint MaterialId, uint LayerId, uint ObjectId);
+public readonly record struct LegacyReferenceDrawableLink(uint Id, uint MaterialId, uint LayerId, uint ObjectId)
+{
+    internal LegacyReferenceInstance AsPlacedInstance() =>
+        new(Id, MaterialId, LayerId, ObjectId, default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+}
 
 /// <summary>Placed geometry saved in the ZKit table of an older reference cache.</summary>
 public sealed class LegacyReferenceZKitDocument : TdbDocument
@@ -43,6 +51,11 @@ public sealed class LegacyReferenceZKitDocument : TdbDocument
 
     /// <summary>Saved axis paths in cache coordinates, in metres.</summary>
     public IReadOnlyList<LegacyReferenceCurveSet> CurveSets { get; }
+
+    /// <summary>Enumerates saved paths followed by the line segments of drawables without triangles.</summary>
+    public IEnumerable<LegacyReferenceCurveSet> ReadCurveDefinitions() =>
+        CurveSets.Concat(Meshes.Where(mesh => mesh.TriangleCornerIndices.Count == 0)
+            .Select(mesh => new LegacyReferenceCurveSet(mesh.Id, Array.AsReadOnly(mesh.ReadLineSegments().ToArray()), [])));
 
     /// <summary>The number of drawable records with unsupported geometry layouts.</summary>
     public int UnsupportedDrawableCount { get; }
