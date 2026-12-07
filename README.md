@@ -220,7 +220,7 @@ extension and the property fields.
 | `.db1`, `xslib.db1` and their `.bak` copies | `Db1` | Header (version, model GUID), id map, text sections and chains, save stamp dates, table sections and rows, typed rows of the most used tables, the object model (`ReadModel`) | Rows of the other tables, the meaning of section keys, descriptor words and of the two numbers after each row, the id map values, the bytes before the first table section, text bytes from 0x80 |
 | `.db2`, `xslib.db2` and their `.bak` copies | `Db2` | Header, records and numbering series labels | Row bytes and the stored series words |
 | DBV@ files (gzip data that unpacks to `DBV@`) | `Dbv` | Name, GUID records, number lists, `C9` records, table sections and rows | Most numbers, row bodies |
-| `matdb.bin` | `MaterialCatalog` | Version 3 material grades, type codes, aliases, densities, elastic and thermal properties | The other catalog sections and unclassified grade fields |
+| `matdb.bin` | `MaterialCatalog` | Version 3 material grades, type codes, aliases, densities, elastic and thermal properties, numeric design properties and their labels | Unclassified record fields and the 320-byte section |
 | `.idrm` | `IdRanges` | Next free value, ranges | One field of each range |
 | `guid.mapper` | `GuidMapper` | GUID pairs | The header line (raw bytes) |
 | TrimBIM caches (`.trb`, TRB8) | `TrimBim` | Source object GUIDs, names, classes, descriptions, placements, relationships and geometry | Original cache bytes |

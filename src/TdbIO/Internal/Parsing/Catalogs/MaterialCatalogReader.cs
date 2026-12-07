@@ -6,12 +6,18 @@ internal static class MaterialCatalogReader
 {
     internal const int Version = 3;
     private const int GradeWidth = 180;
-    private static ReadOnlySpan<int> SectionWidths => [GradeWidth, 68, 72, 320, 536, 296];
+    private const int IntegerPropertyWidth = 68;
+    private const int NumberPropertyWidth = 72;
+    private const int DefinitionWidth = 536;
+    private const int LabelWidth = 296;
+    private static ReadOnlySpan<int> SectionWidths =>
+        [GradeWidth, IntegerPropertyWidth, NumberPropertyWidth, 320, DefinitionWidth, LabelWidth];
 
     internal static bool HasHeader(ReadOnlySpan<byte> data) =>
         data.Length >= 12 && Bytes.I32(data, 0) == Version && Bytes.I32(data, 8) == GradeWidth;
 
-    internal static (MaterialCatalogSection[] Sections, MaterialCatalogGrade[] Grades) Read(byte[] data, Encoding? encoding)
+    internal static (MaterialCatalogSection[] Sections, MaterialCatalogGrade[] Grades, MaterialCatalogProperty[] Properties,
+        MaterialCatalogPropertyDefinition[] PropertyDefinitions, MaterialCatalogLabel[] Labels) Read(byte[] data, Encoding? encoding)
     {
         var sections = new MaterialCatalogSection[SectionWidths.Length];
         int at = sizeof(int);
@@ -38,7 +44,45 @@ internal static class MaterialCatalogReader
                 ReadNumber(data, body + 168), Bytes.I32(data, body + 176));
         }
 
-        return (sections, grades);
+        var properties = new MaterialCatalogProperty[sections[1].RowCount + sections[2].RowCount];
+        ReadProperties(data, sections[1], encoding, properties.AsSpan(0, sections[1].RowCount));
+        ReadProperties(data, sections[2], encoding, properties.AsSpan(sections[1].RowCount));
+
+        MaterialCatalogSection definitionSection = sections[4];
+        var definitions = new MaterialCatalogPropertyDefinition[definitionSection.RowCount];
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            int offset = definitionSection.Offset + 8 + i * (DefinitionWidth + 1);
+            int body = offset + 1;
+            definitions[i] = new(offset, Bytes.I32(data, body), Bytes.Text(data, body + 16, 256, encoding),
+                Bytes.Text(data, body + 272, 256, encoding));
+        }
+
+        MaterialCatalogSection labelSection = sections[5];
+        var labels = new MaterialCatalogLabel[labelSection.RowCount];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            int offset = labelSection.Offset + 8 + i * (LabelWidth + 1);
+            int body = offset + 1;
+            labels[i] = new(offset, Bytes.I32(data, body), Bytes.Text(data, body + 4, 32, encoding),
+                Bytes.Text(data, body + 36, 256, encoding));
+        }
+
+        return (sections, grades, properties, definitions, labels);
+    }
+
+    private static void ReadProperties(byte[] data, MaterialCatalogSection section, Encoding? encoding,
+        Span<MaterialCatalogProperty> properties)
+    {
+        bool isInteger = section.RowSize == IntegerPropertyWidth;
+        for (int i = 0; i < properties.Length; i++)
+        {
+            int offset = section.Offset + 8 + i * (section.RowSize + 1);
+            int body = offset + 1;
+            double value = isInteger ? Bytes.I32(data, body + 64) : ReadNumber(data, body + 64);
+            properties[i] = new(offset, Bytes.Text(data, body, 32, encoding), Bytes.Text(data, body + 32, 32, encoding),
+                value, isInteger);
+        }
     }
 
     private static double ReadNumber(byte[] data, int offset)

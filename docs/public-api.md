@@ -2171,9 +2171,20 @@ Use `FindGrade(part.Material)` with a DB1 part to look up its grade in the match
 Lookup is case sensitive and accepts an exact grade name or alias. A name claimed by more than
 one record returns null. Unknown category codes remain available as `TypeCode`.
 
+`Properties` keeps the stored grade and property names, values and row offsets in file order.
+`IsInteger` distinguishes signed 32-bit integers from floating-point values. The catalog retains
+repeated properties and records whose grade is absent from the grade section.
+`GetProperties(gradeName)` selects the exact stored grade name. Call `FindGrade(alias)`
+first if the input is an alternate grade name.
+
+`PropertyDefinitions` and `Labels` provide the saved definition names, label keys and display
+text. Use `FindPropertyDefinition(property.Name)` and then `FindLabel(definition.Label)` to
+look up a definition and its label by exact, unique keys. A definition may store display text
+directly. Other definition fields and the 320-byte section remain available as raw bytes.
+
 `Sections` exposes the raw section rows and `Payload` retains the unpacked bytes.
-`ToJson()`, `WriteJson()` and `tdbio export matdb.bin` export the section headers and
-decoded grades.
+`ToJson()`, `WriteJson()` and `tdbio export matdb.bin` export the section headers, grades,
+numeric properties, definitions and labels.
 
 ## Shape catalogs
 

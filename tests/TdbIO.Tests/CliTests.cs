@@ -494,6 +494,9 @@ public sealed class CliTests : IDisposable
         using var infoJson = JsonDocument.Parse(info.Out);
         Assert.Equal("MaterialCatalog", infoJson.RootElement.GetProperty("kind").GetString());
         Assert.Equal(1, infoJson.RootElement.GetProperty("grades").GetInt32());
+        Assert.Equal(0, infoJson.RootElement.GetProperty("properties").GetInt32());
+        Assert.Equal(0, infoJson.RootElement.GetProperty("propertyDefinitions").GetInt32());
+        Assert.Equal(0, infoJson.RootElement.GetProperty("labels").GetInt32());
 
         var export = Run("export", path, "--encoding", "cp1252");
         Assert.Equal(Cli.ExitOk, export.Exit);

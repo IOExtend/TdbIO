@@ -42,6 +42,43 @@ internal static class MaterialCatalogJsonWriter
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
+        writer.WriteStartArray("properties");
+        foreach (var property in catalog.Properties)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("offset", property.Offset);
+            writer.WriteString("gradeName", property.GradeName);
+            writer.WriteString("name", property.Name);
+            writer.WriteBoolean("isInteger", property.IsInteger);
+            if (property.IsInteger)
+                writer.WriteNumber("value", (int)property.Value);
+            else
+                writer.WriteNumber("value", property.Value);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+        writer.WriteStartArray("propertyDefinitions");
+        foreach (var definition in catalog.PropertyDefinitions)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("offset", definition.Offset);
+            writer.WriteNumber("id", definition.Id);
+            writer.WriteString("name", definition.Name);
+            writer.WriteString("label", definition.Label);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+        writer.WriteStartArray("labels");
+        foreach (var label in catalog.Labels)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("offset", label.Offset);
+            writer.WriteNumber("id", label.Id);
+            writer.WriteString("key", label.Key);
+            writer.WriteString("text", label.Text);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
         writer.WriteEndObject();
     }
 }

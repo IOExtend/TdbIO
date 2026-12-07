@@ -516,6 +516,9 @@ internal static class Cli
                 Add("version", materials.Version);
                 Add("sections", materials.Sections.Count);
                 Add("grades", materials.Grades.Count);
+                Add("properties", materials.Properties.Count);
+                Add("propertyDefinitions", materials.PropertyDefinitions.Count);
+                Add("labels", materials.Labels.Count);
                 break;
             case ShapeDefinitionDocument shape:
                 Add("version", shape.Version);
