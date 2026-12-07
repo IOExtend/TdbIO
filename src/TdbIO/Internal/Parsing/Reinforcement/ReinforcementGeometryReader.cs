@@ -79,15 +79,15 @@ internal static class ReinforcementGeometryReader
                 if (HasTranslatedGroupDefinition(definition, attributeRow, settingRow, countInDefinition, family, overlapSpacing))
                 {
                     reinforcement.Stirrup = ReinforcementStirrup.Read(reinforcement, localFrame, family);
-                    var coveredElbow = ReinforcementCoveredElbow.Read(reinforcement, basis);
+                    var coveredElbow = ReinforcementCoveredElbow.Read(reinforcement, localFrame);
                     reinforcement.CoveredElbow = coveredElbow?.Shape;
                     reinforcement.ExactSpacingCandidates = coveredElbow?.ExactOffsets ??
-                        ReinforcementExactSpacing.Resolve(reinforcement, basis, omitFirst);
+                        ReinforcementExactSpacing.Resolve(reinforcement, localFrame, omitFirst);
                     if (reinforcement.ExactSpacingCandidates.Count > 0 && ReinforcementExactSpacing.SupportsPolyline(reinforcement))
                         reinforcement.PolylineReferenceNormal = localFrame.AxisZ;
                     reinforcement.GroupPlacementCandidate = coveredElbow?.Placement ?? (reinforcement.ExactSpacingCandidates.Count > 0
                         ? new ModelReinforcementGroupPlacement(reinforcement.ExactSpacingCandidates)
-                        : ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ?? ResolveUniformGroup(reinforcement, basis, localFrame));
+                        : ReinforcementFlexibleSpacing.Resolve(reinforcement, localFrame) ?? ResolveUniformGroup(reinforcement, localFrame));
                     if (reinforcement.GroupPlacementCandidate is { } placement &&
                         reinforcement.ReferencePath.Count == 2 &&
                         reinforcement.Hooks is [var firstHook, var lastHook] && firstHook == default && lastHook == default)
@@ -171,7 +171,7 @@ internal static class ReinforcementGeometryReader
             Bytes.I32(flags, 44) == 1 && flags[48..].IndexOfAnyExcept((byte)0) < 0;
     }
 
-    private static ModelReinforcementGroupPlacement? ResolveUniformGroup(ModelReinforcement reinforcement, TableRow basis,
+    private static ModelReinforcementGroupPlacement? ResolveUniformGroup(ModelReinforcement reinforcement,
         ModelReinforcementFrame frame)
     {
         if (reinforcement is not
@@ -190,8 +190,7 @@ internal static class ReinforcementGeometryReader
         if (requested == 1)
             return new ModelReinforcementGroupPlacement(1, default);
 
-        var delta = ReinforcementPathReader.TransformVector(basis,
-            new ModelVector3D(last.X - first.X, last.Y - first.Y, last.Z - first.Z));
+        var delta = frame.ToModelVector(new(last.X - first.X, last.Y - first.Y, last.Z - first.Z));
         double span = double.Hypot(double.Hypot(delta.X, delta.Y), delta.Z);
         if (!(span > 1e-6 && double.IsFinite(span))) return null;
 
@@ -223,8 +222,8 @@ internal static class ReinforcementGeometryReader
                 direction.Dot(frame.AxisX) >= 1 - 1e-12)
             {
                 // This layout stores both stations relative to the reference path at the middle of the pair.
-                var firstOffset = ReinforcementPathReader.TransformVector(basis, new(0, 0, first.Z));
-                var lastOffset = ReinforcementPathReader.TransformVector(basis, new(0, 0, last.Z));
+                var firstOffset = frame.ToModelVector(new(0, 0, first.Z));
+                var lastOffset = frame.ToModelVector(new(0, 0, last.Z));
                 return path.All(p => IsTranslatedPointFinite(p, firstOffset) && IsTranslatedPointFinite(p, lastOffset))
                     ? new ModelReinforcementGroupPlacement(count, firstOffset, default, default, lastOffset)
                     : null;

@@ -49,15 +49,6 @@ internal static class ReinforcementPathReader
         return new ModelReinforcementFrame(origin, x, y, z);
     }
 
-    internal static ModelVector3D TransformVector(TableRow axesRow, ModelVector3D local)
-    {
-        var (x, y, z) = ReadBasis(axesRow);
-        return new ModelVector3D(
-            local.X * x.X + local.Y * y.X + local.Z * z.X,
-            local.X * x.Y + local.Y * y.Y + local.Z * z.Y,
-            local.X * x.Z + local.Y * y.Z + local.Z * z.Z);
-    }
-
     private static (ModelVector3D X, ModelVector3D Y, ModelVector3D Z) ReadBasis(TableRow axesRow)
     {
         CoordsysAxesRow directions = axesRow.AsCoordsysAxes();

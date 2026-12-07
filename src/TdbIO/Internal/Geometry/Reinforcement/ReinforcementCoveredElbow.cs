@@ -4,7 +4,7 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
 {
     internal static (ReinforcementCoveredElbow Shape, ModelReinforcementGroupPlacement Placement,
         IReadOnlyList<ModelVector3D> ExactOffsets)? Read(
-        ModelReinforcement bar, TableRow basis)
+        ModelReinforcement bar, ModelReinforcementFrame frame)
     {
         if (bar is not
             {
@@ -23,7 +23,7 @@ internal sealed record ReinforcementCoveredElbow(ModelVector3D Start, ModelVecto
         var (shape, normal) = shaped;
         var (a, b, c) = shape;
 
-        var spread = ReinforcementPathReader.TransformVector(basis, Difference(last, first));
+        var spread = frame.ToModelVector(Difference(last, first));
         double length = double.Hypot(double.Hypot(spread.X, spread.Y), spread.Z);
         double span = length - 2 * firstCover.Z;
         if (spread.Unit() is not { } direction || !(Math.Abs(direction.Dot(normal)) > 1e-6))
