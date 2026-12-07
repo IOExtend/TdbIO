@@ -14,13 +14,10 @@ internal static class Db1PourModificationReader
         }).ToList();
         if (candidates.Count == 0) return [];
 
-        var assignments = sections
-            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
-            .Where(row => row.DeletionTimeId > row.CreationTimeId &&
-                Bytes.I32(row.Body.Span, 4) == PourObjectReader.PourMemberRelationType && Bytes.I32(row.Body.Span, 12) >= 0)
-            .ToLookup(row => (Bytes.I32(row.Body.Span, 8), row.Marker, row.DeletionTimeId));
-        var changes = new Dictionary<long, TableRow>();
+        var assignments = PourAssignmentRow.Read(sections)
+            .Where(assignment => assignment.PourObjectId >= 0 && assignment.Row.DeletionTimeId > assignment.Row.CreationTimeId)
+            .ToLookup(assignment => (assignment.MemberId, assignment.Row.Marker, assignment.Row.DeletionTimeId));
+        var changes = new Dictionary<long, PourAssignmentRow>();
         foreach (var row in candidates)
         {
             var matches = assignments[(row.AsObjectModification().Id, row.Marker, row.CreationTimeId + 1)];
@@ -30,7 +27,7 @@ internal static class Db1PourModificationReader
             if (!matchesEnumerator.MoveNext()) changes.Add(row.Offset, assignment);
         }
 
-        var byWriteTime = changes.Values.ToLookup(row => (row.Marker, row.DeletionTimeId));
+        var byWriteTime = changes.Values.ToLookup(assignment => (assignment.Row.Marker, assignment.Row.DeletionTimeId));
         var result = new Dictionary<long, PourModification>(changes.Count);
         foreach (var row in candidates)
         {
@@ -40,11 +37,10 @@ internal static class Db1PourModificationReader
             if (previous.Count() == 1)
             {
                 var target = previous.First();
-                if (Bytes.I32(target.Body.Span, 12) == 0 &&
-                    Bytes.I32(target.Body.Span, 8) != Bytes.I32(assignment.Body.Span, 8))
-                    timeReference = target;
+                if (target.PourObjectId == 0 && target.MemberId != assignment.MemberId)
+                    timeReference = target.Row;
             }
-            result.Add(row.Offset, new PourModification(assignment, timeReference));
+            result.Add(row.Offset, new PourModification(assignment.Row, timeReference));
         }
 
         return result;

@@ -118,6 +118,9 @@ In `Internal/Parsing/Reinforcement`, `ReinforcementRelationshipReader` links rei
 and splice endpoints. The other readers there resolve native definitions, coordinate frames,
 paths, modifiers, and generated group records. The algorithms in `Internal/Geometry/Reinforcement`
 use decoded model geometry and frames to resolve contours, spacing, bends, and generated bars.
+The pour object and unit models live in `Model/Pours`. The model builder, generated
+reinforcement reader and modification journal share the type-99 relation decoder in
+`Internal/Parsing/Pours` and apply their own row status and transaction rules.
 `ModelObjectReader` resolves remaining native objects and stored reinforcement numbering.
 `ComponentModelReader` recognizes table 6 connections and supported table 37 macro records, and links their stored inputs.
 `ConnectionInputReader` resolves the connection objects, positioning point and secondary object list.

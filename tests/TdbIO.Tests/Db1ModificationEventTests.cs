@@ -501,6 +501,25 @@ public sealed class Db1ModificationEventTests
     }
 
     [Fact]
+    public void ResolvesSupersededPourAssignmentsOnlyForMatchingJournalRows()
+    {
+        var document = Model(
+            Db1Section(1, 72, [1], (4, Body(72, 60, 0, 0, 0, 0, 0, 0, 90), 1, 1)),
+            Db1Section(16, 60, [1],
+                (12, Body(60, 501, 99, 30, 0), 5, 21),
+                (12, Body(60, 502, 99, 31, 60), 6, 25),
+                (4, Body(60, 503, 99, 31, 0), 6, 25)),
+            Db1Section(132, 20, [1],
+                (12, Body(20, 23, 31, 4, 0, 22), 24, 28),
+                (12, Body(20, 19, 30, 4, 0, 18), 20, 28)));
+        var events = document.ReadModificationEvents().ToArray();
+
+        Assert.Equal(502, events[0].UpdatedPourAssignmentRow!.Value.AsRelation().Id);
+        Assert.Equal(new Db1ModificationTimeReference(16, events[1].UpdatedPourAssignmentRow!.Value), events[0].TimeReference);
+        Assert.Empty(Assert.Single(document.ReadModel().PourObjects).RelatedObjectIds);
+    }
+
+    [Fact]
     public void LeavesAmbiguousOrUnconfirmedPourWritesUnresolved()
     {
         var document = Model(

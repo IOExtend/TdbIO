@@ -12,18 +12,13 @@ internal static class GeneratedReinforcementGroupReader
         IReadOnlyDictionary<int, ReinforcementNumberingRow> numbering, ILookup<int, TableRow> points)
     {
         if (groups.Count == 0) return;
-        var activeRelations = sections
-            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive);
-        var docRelations = activeRelations
+        var docRelations = TableRowIndex.EnumerateMatchingActiveRows(sections, RelationRow.TableKey, RelationRow.ExpectedRowSize)
             .Where(row => Bytes.I32(row.Body.Span, 4) is SourceRelationType or MemberRelationType)
             .Select(row => row.AsRelation()).ToList();
         var bySourceLink = docRelations.Where(row => row.Type == SourceRelationType).ToLookup(row => row.Id2, row => row.Id1);
         var byMemberLink = docRelations.Where(row => row.Type == MemberRelationType).ToLookup(row => row.Id1, row => row.Id2);
-        var pourLinks = activeRelations
-            .Where(row => Bytes.I32(row.Body.Span, 4) == PourObjectReader.PourMemberRelationType)
-            .ToLookup(row => Bytes.I32(row.Body.Span, 8), row => Bytes.I32(row.Body.Span, 12));
+        var pourLinks = PourAssignmentRow.Read(sections).Where(assignment => assignment.Row.IsActive)
+            .ToLookup(assignment => assignment.MemberId, assignment => assignment.PourObjectId);
         var members = TableRowIndex.Create(sections, GeneratedReinforcementMemberIdentityRow.TableKey,
             GeneratedReinforcementMemberIdentityRow.ExpectedRowSize);
         var bounds = TableRowIndex.Create(sections, 136, 48);

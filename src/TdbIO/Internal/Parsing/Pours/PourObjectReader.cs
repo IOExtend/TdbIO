@@ -10,7 +10,6 @@ internal static class PourObjectReader
     private const int PourUnitTableKey = 135;
     private const int PourUnitRowSize = 70;
     private const int UnitPourIdOffset = 4;
-    internal const int PourMemberRelationType = 99;
 
     internal static void Link(IReadOnlyList<TableSection> sections, IReadOnlyList<ModelPourObject> pours,
         IReadOnlyList<ModelPourUnit> units)
@@ -30,11 +29,8 @@ internal static class PourObjectReader
         var unitsById = units.ToDictionary(unit => unit.Id);
 
         var attributes = TableRowIndex.Create(sections, PourTableKey, PourRowSize);
-        var memberIds = sections
-            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) == PourMemberRelationType)
-            .ToLookup(row => Bytes.I32(row.Body.Span, 12), row => Bytes.I32(row.Body.Span, 8));
+        var memberIds = PourAssignmentRow.Read(sections).Where(assignment => assignment.Row.IsActive)
+            .ToLookup(assignment => assignment.PourObjectId, assignment => assignment.MemberId);
 
         foreach (var pour in pours)
         {
