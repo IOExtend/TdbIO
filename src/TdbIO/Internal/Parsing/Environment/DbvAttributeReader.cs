@@ -3,7 +3,7 @@ namespace TdbIO.Internal;
 /// <summary>Reads the recognized user-defined attribute sections in a DBV@ environment database.</summary>
 internal static class DbvAttributeReader
 {
-    private enum SectionKind { Other, ObjectType, Definition, Assignment, Choice }
+    private enum SectionKind { Other, ObjectType, Definition, Assignment, Choice, Settings }
 
     public static DbvAttributeSchema Read(ReadOnlySpan<byte> payload, IReadOnlyList<TableSection> sections)
     {
@@ -11,6 +11,7 @@ internal static class DbvAttributeReader
         var definitions = new List<DbvAttributeDefinition>();
         var assignments = new List<DbvAttributeAssignment>();
         var choices = new List<DbvAttributeChoice>();
+        var settings = new List<DbvAttributeSettings>();
         var objectTypeIds = new HashSet<uint>();
         var definitionIds = new HashSet<uint>();
         var optionDefinitionIds = new HashSet<uint>();
@@ -49,6 +50,14 @@ internal static class DbvAttributeReader
                         choices.Add(new DbvAttributeChoice(row, id, Bytes.U32(payload, body + 4), Bytes.U32(payload, body + 8),
                             Bytes.I32(payload, body + 12), Bytes.Text(payload, body + 16, 61, row.TextEncoding)));
                         break;
+                    case SectionKind.Settings:
+                        settings.Add(new DbvAttributeSettings(row, id, Bytes.U32(payload, body + 20), Bytes.U32(payload, body + 8) switch
+                        {
+                            0 => false,
+                            1 => true,
+                            _ => null,
+                        }));
+                        break;
                 }
             }
         }
@@ -65,12 +74,13 @@ internal static class DbvAttributeReader
             if (!optionDefinitionIds.Contains(choice.AttributeId))
                 throw FormatError.At("DBV@ attribute choice references an unknown option definition", choice.Row.Offset + 5);
 
-        return new DbvAttributeSchema(objectTypes, definitions, assignments, choices);
+        return new DbvAttributeSchema(objectTypes, definitions, assignments, choices, settings);
     }
 
     private static SectionKind GetKind(TableSection section) => section.RowSize switch
     {
         25 when section.Descriptors is [1, 1, 0] => SectionKind.ObjectType,
+        32 when section.Descriptors is [1, 1, 0, 0, 0, 0, 0, 0, 0] => SectionKind.Settings,
         12 when section.Descriptors is [1, 1, 1, 1] => SectionKind.Assignment,
         104 or 116 when section.Descriptors is [1, 1, 0, 0, 0, 0, 0, 1] => SectionKind.Definition,
         172 when section.Descriptors is [1, 1, 0, 0, 0, 1] => SectionKind.Definition,

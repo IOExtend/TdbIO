@@ -1,15 +1,18 @@
+using TdbIO.Internal;
+
 namespace TdbIO;
 
 /// <summary>The stored user-defined attribute definitions and their object type assignments in an environment database.</summary>
 public sealed class DbvAttributeSchema
 {
     internal DbvAttributeSchema(List<DbvAttributeObjectType> objectTypes, List<DbvAttributeDefinition> definitions,
-        List<DbvAttributeAssignment> assignments, List<DbvAttributeChoice> choices)
+        List<DbvAttributeAssignment> assignments, List<DbvAttributeChoice> choices, List<DbvAttributeSettings> settings)
     {
         ObjectTypes = objectTypes.AsReadOnly();
         Definitions = definitions.AsReadOnly();
         Assignments = assignments.AsReadOnly();
         Choices = choices.AsReadOnly();
+        Settings = settings.AsReadOnly();
     }
 
     /// <summary>The object type names and IDs, in stored order.</summary>
@@ -23,6 +26,9 @@ public sealed class DbvAttributeSchema
 
     /// <summary>The stored option list entries of the attribute definitions, in stored order.</summary>
     public IReadOnlyList<DbvAttributeChoice> Choices { get; }
+
+    /// <summary>The stored attribute settings rows, in stored order. Definitions refer to these rows by ID.</summary>
+    public IReadOnlyList<DbvAttributeSettings> Settings { get; }
 }
 
 /// <summary>A named object type in the DBV@ environment domain.</summary>
@@ -37,7 +43,26 @@ public readonly record struct DbvAttributeObjectType(TableRow Row, uint Id, stri
 /// <param name="Name">The stored ASCII attribute name.</param>
 /// <param name="Label">The stored label, including any translation key.</param>
 /// <param name="Field88">The signed 32-bit field at body offset 88 when the body is 104 bytes, otherwise null.</param>
-public readonly record struct DbvAttributeDefinition(TableRow Row, uint Id, string Name, string Label, int? Field88);
+public readonly record struct DbvAttributeDefinition(TableRow Row, uint Id, string Name, string Label, int? Field88)
+{
+    /// <summary>The ID of the settings row in the definition's last 32-bit word, or null when absent.</summary>
+    public uint? SettingsId
+    {
+        get
+        {
+            if (Row.Body.Length is not (104 or 116 or 172)) return null;
+            uint id = Bytes.U32(Row.Body.Span, Row.Body.Length - sizeof(uint));
+            return id == 0 ? null : id;
+        }
+    }
+}
+
+/// <summary>A shared user-defined attribute settings row in the DBV@ environment domain.</summary>
+/// <param name="Row">The original section row.</param>
+/// <param name="Id">The stored settings identifier.</param>
+/// <param name="ValueTypeCode">The raw value type code. Different value types can share a code.</param>
+/// <param name="SpecialFlag">The stored objects.inp special_flag. Null denotes an unrecognized value.</param>
+public readonly record struct DbvAttributeSettings(TableRow Row, uint Id, uint ValueTypeCode, bool? SpecialFlag);
 
 /// <summary>A stored link assigning an attribute definition to an object type.</summary>
 /// <param name="Row">The original section row.</param>

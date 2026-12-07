@@ -597,14 +597,19 @@ The DBV@ option and attribute readers accept row markers `0x01` and `0x04`.
 Other domain and section layouts remain available through `Sections`.
 
 `DbvDocument.ReadAttributeSchema()` reads object types, user-defined attribute
-definitions, object-type assignments and option list entries from recognized
+definitions, settings, object-type assignments and option list entries from recognized
 `Environment` sections. Join by `DbvAttributeAssignment.ObjectTypeId` and
 `AttributeId`, and use `DbvAttributeChoice.AttributeId` for a definition's choices.
 Names are ASCII. Labels use the file's text decoding rule and preserve stored
 translation keys. Empty labels are returned as empty strings. Each entry includes
 the original `TableRow`. In 104-byte definition rows, `Field88` preserves the stored
 signed word at that offset. The method returns null in other domains and reports
-unresolved links in recognized layouts with their source offsets.
+unresolved object-type assignments and choice links with their source offsets.
+Join `DbvAttributeDefinition.SettingsId` to `DbvAttributeSettings.Id` in `Settings`.
+Settings links can be absent or unresolved. The settings row preserves the raw
+value type code. `SpecialFlag` decodes 0 and 1 and is null for other values. The
+flag controls whether part attributes affect numbering and whether drawing
+attribute values appear in Document manager.
 
 `Db1Document.ReadAttributeChoices(schema)` uses the corresponding environment schema
 to resolve stored option values from active model tables 38 and 48. The attribute name

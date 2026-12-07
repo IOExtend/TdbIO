@@ -80,8 +80,11 @@ single-shape `.tsc` container. `ShapeCatalogFiles` indexes shape definitions and
 supplied catalog order.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
+The native DB1 attribute decoders live in `Internal/Parsing/Attributes`.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
-offsets. `GeometryPointListReader` assembles the stored point-list blocks shared by parts, bolts,
+offsets. The DBV@ settings and schema decoders live in `Internal/Parsing/Environment`.
+The decoded attribute schema lives in `Model/Attributes`.
+`GeometryPointListReader` assembles the stored point-list blocks shared by parts, bolts,
 and reinforcement. `BoltModelReader` resolves bolt groups and hole rows, and
 `BoltPenetrationReader` pairs the saved penetration spans.
 `WeldModelReader` reads weld objects, seam attributes and their shared reference text.

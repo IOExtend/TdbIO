@@ -188,7 +188,11 @@ public class DbvTests
     {
         byte[] select = AttributeBody(104, 120, "PICK_CODE", "j_pick");
         BinaryPrimitives.WriteInt32LittleEndian(select.AsSpan(88), -8);
-        byte[] named = AttributeBody(172, 122, "USER_NAME", "");
+        BinaryPrimitives.WriteUInt32LittleEndian(select.AsSpan(100), 160);
+        byte[] factor = AttributeBody(116, 121, "USER_FACTOR");
+        BinaryPrimitives.WriteUInt32LittleEndian(factor.AsSpan(112), 161);
+        byte[] named = AttributeBody(172, 122, "USER_NAME");
+        BinaryPrimitives.WriteUInt32LittleEndian(named.AsSpan(168), 162);
         named[25] = 0xE9;
         byte[] choice = new byte[77];
         Concat(Le32(150u), Le32(120u), Le32(1u), Le32(unchecked((uint)-8))).CopyTo(choice, 0);
@@ -205,9 +209,14 @@ public class DbvTests
                 DbvSection(77, [1, 1, 1, 0, 0, 0], (marker, choice, 0x406, 0x406)),
                 DbvSection(25, [1, 1, 0], (marker, AttributeBody(25, 100, "example_object"), 0x408, 0x408)),
                 DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (marker, select, 0x409, 0x409)),
-                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (marker, AttributeBody(116, 121, "USER_FACTOR", ""), 0x410, 0x410)),
+                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (marker, factor, 0x410, 0x410)),
                 DbvSection(172, [1, 1, 0, 0, 0, 1], (marker, named, 0x411, 0x411)),
-                DbvSection(25, [1, 0, 0], (marker, new byte[25], 0x412, 0x412)),
+                DbvSection(32, [1, 1, 0, 0, 0, 0, 0, 0, 0],
+                    (marker, AttributeSettingsBody(161, 1, 31), 0x412, 0x412),
+                    (marker, AttributeSettingsBody(160, 0, 1), 0x413, 0x413),
+                    (marker, AttributeSettingsBody(162, 2, 2), 0x414, 0x414)),
+                DbvSection(32, [1, 1, 0, 0, 0, 0, 0, 0, 1], (marker, new byte[32], 0x415, 0x415)),
+                DbvSection(25, [1, 0, 0], (marker, new byte[25], 0x416, 0x416)),
             ],
         };
         using var stream = new MemoryStream(Gzip(parts.Build()));
@@ -222,6 +231,14 @@ public class DbvTests
                 new DbvAttributeDefinition(doc.Sections[5].Rows[0], 122, "USER_NAME", "é", null),
             ],
             schema.Definitions);
+        Assert.Equal(new uint?[] { 160, 161, 162 }, schema.Definitions.Select(definition => definition.SettingsId));
+        Assert.Equal(
+            [
+                new DbvAttributeSettings(doc.Sections[6].Rows[0], 161, 31, true),
+                new DbvAttributeSettings(doc.Sections[6].Rows[1], 160, 1, false),
+                new DbvAttributeSettings(doc.Sections[6].Rows[2], 162, 2, null),
+            ],
+            schema.Settings);
         Assert.Equal(
             [
                 new DbvAttributeAssignment(doc.Sections[0].Rows[0], 140, 100, 120),
@@ -289,6 +306,38 @@ public class DbvTests
         Assert.Empty(schema.Definitions);
         Assert.Empty(schema.Assignments);
         Assert.Empty(schema.Choices);
+        Assert.Empty(schema.Settings);
+    }
+
+    [Fact]
+    public void DefinitionsCanHaveMissingOrUnresolvedSettings()
+    {
+        byte[] unlinked = AttributeBody(104, 120, "USER_STATE");
+        byte[] unresolved = AttributeBody(116, 121, "USER_FACTOR");
+        BinaryPrimitives.WriteUInt32LittleEndian(unresolved.AsSpan(112), 500);
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (1, unlinked, 0x401, 0x401)),
+                DbvSection(116, [1, 1, 0, 0, 0, 0, 0, 1], (1, unresolved, 0x402, 0x402)),
+                DbvSection(32, [1, 1, 0, 0, 0, 0, 0, 0, 0], (2, AttributeSettingsBody(500, 1, 31), 0x403, 0x403)),
+            ],
+        };
+        var schema = Assert.IsType<DbvAttributeSchema>(DbvDocument.Create(parts.Build()).ReadAttributeSchema());
+        Assert.Equal(new uint?[] { null, 500 }, schema.Definitions.Select(definition => definition.SettingsId));
+        Assert.Empty(schema.Settings);
+    }
+
+    private static byte[] AttributeSettingsBody(uint id, uint specialFlag, uint valueTypeCode)
+    {
+        var body = new byte[32];
+        BinaryPrimitives.WriteUInt32LittleEndian(body, id);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(8), specialFlag);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(20), valueTypeCode);
+        return body;
     }
 
     private static byte[] AttributeBody(int width, uint id, string name, string label = "")
