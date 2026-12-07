@@ -5,7 +5,7 @@ namespace TdbIO;
 /// <summary>A <c>Polymesh</c> from <c>ShapeGeometries</c> or a Tekla shape archive.</summary>
 public sealed class ShapeGeometryDocument : TdbDocument
 {
-    private ShapeGeometryDocument(byte[] payload, Guid? geometryId, ModelVector3D[] points,
+    internal ShapeGeometryDocument(byte[] payload, Guid? geometryId, ModelVector3D[] points,
         ShapeGeometryFace[] faces, ShapeGeometryEdge[] edges)
         : base(TdbFileKind.ShapeGeometry, [])
     {
@@ -33,36 +33,7 @@ public sealed class ShapeGeometryDocument : TdbDocument
     /// <summary>Writes the decoded geometry as UTF-8 JSON without closing the stream.</summary>
     public void WriteJson(Stream stream, bool indented = false) => ShapeJsonWriter.Write(this, stream, indented);
 
-    internal static ShapeGeometryDocument Create(byte[] payload)
-    {
-        var xml = new ShapeXml(payload);
-        var root = xml.ReadRoot("Polymesh");
-        Guid? id = root.Attribute("Guid") is { } guid ? xml.Identifier(guid, guid.Value) : null;
-        var points = xml.Children(xml.Required(root, "Points"), "Point").Select(xml.Point).ToArray();
-        var faces = xml.Children(xml.Required(root, "Faces"), "Face").Select(face => new ShapeGeometryFace(
-            Loop(xml.Required(face, "OuterLoop")),
-            Array.AsReadOnly(xml.Children(xml.Required(face, "InnerLoops"), "Loop").Select(Loop).ToArray()))).ToArray();
-        var edges = xml.Children(xml.Required(root, "Edges"), "Edge").Select(edge => new ShapeGeometryEdge(
-            Index(xml.Required(edge, "FirstVertexIndex")), Index(xml.Required(edge, "SecondVertexIndex")),
-            xml.Text(edge, "EdgeType"))).ToArray();
-        return new(payload, id, points, faces, edges);
-
-        IReadOnlyList<int> Loop(System.Xml.Linq.XElement loop)
-        {
-            int[] indices = xml.Children(loop, "Index").Select(Index).ToArray();
-            if (indices.Length < 3)
-                throw xml.Error(loop, "shape face loop needs at least three indices");
-            return Array.AsReadOnly(indices);
-        }
-
-        int Index(System.Xml.Linq.XElement element)
-        {
-            int index = xml.Integer(element);
-            if ((uint)index >= (uint)points.Length)
-                throw xml.Error(element, "shape vertex index is outside the point list");
-            return index;
-        }
-    }
+    internal static ShapeGeometryDocument Create(byte[] payload) => ShapeGeometryReader.Read(payload);
 }
 
 /// <summary>The stored zero-based point indices of a polygon face.</summary>

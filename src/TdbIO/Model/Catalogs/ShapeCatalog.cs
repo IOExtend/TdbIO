@@ -72,7 +72,8 @@ public sealed class ShapeCatalog
     }
 
     /// <summary>Reads a Tekla <c>.tsc</c> shape archive or the <c>Shapes</c> and <c>ShapeGeometries</c>
-    /// directories in a model folder. Only unambiguous definitions with a matching geometry are indexed.</summary>
+    /// directories in a model folder. Legacy folders can store both files in <c>Shapes</c>.
+    /// Only unambiguous definitions with a matching geometry are indexed.</summary>
     public static ShapeCatalog Open(string modelDirectory, TdbReadOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(modelDirectory);

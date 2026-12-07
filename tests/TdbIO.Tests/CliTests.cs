@@ -1053,6 +1053,23 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void LegacyShapeDefinitionSupportsInfoAndNativeExport()
+    {
+        string path = File("definition.xml", Ascii(ShapeDocumentTests.LegacyDefinition));
+        var info = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var metadata = JsonDocument.Parse(info.Out);
+        Assert.Equal("ShapeDefinition", metadata.RootElement.GetProperty("kind").GetString());
+        Assert.True(metadata.RootElement.GetProperty("isSolid").GetBoolean());
+
+        var export = Run("export", path);
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var document = JsonDocument.Parse(export.Out);
+        Assert.Equal(1000, document.RootElement.GetProperty("coordinateSystem")
+            .GetProperty("axisX").GetProperty("x").GetDouble());
+    }
+
+    [Fact]
     public void TablesOnDrawingIsAnInputError() => AssertInputError("tables", File("x.dg", Gzip(DrawingPayload())));
 
     [Fact]

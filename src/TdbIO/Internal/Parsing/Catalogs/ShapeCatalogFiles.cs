@@ -20,14 +20,31 @@ internal static class ShapeCatalogFiles
             if (!requireBothSubfolders && (File.GetAttributes(root) & FileAttributes.Directory) == 0)
                 throw new DirectoryNotFoundException($"The shape catalog folder '{root}' does not exist.");
 
-            // Keep ambiguity in the first matching folder, just as for a single catalog.
-            foreach (var group in GeometryFiles(Files(root, "ShapeGeometries", requireBothSubfolders)).GroupBy(file => file.Id))
-                sources.TryAdd(group.Key, group.Count() == 1 ? OpenGeometryFile(group.First().Path) : null);
+            var definitions = new List<ShapeDefinitionDocument>();
+            var legacyMeshes = new List<(Guid Id, Func<ShapeGeometryDocument> Open)>();
+            foreach (var path in Files(root, "Shapes", requireBothSubfolders))
+            {
+                if (!Path.GetExtension(path).Equals(".xml", StringComparison.OrdinalIgnoreCase)) continue;
+                switch (TdbFile.Open(path, options))
+                {
+                    case ShapeDefinitionDocument definition:
+                        definitions.Add(definition);
+                        break;
+                    case ShapeGeometryDocument { GeometryId: Guid id } mesh:
+                        legacyMeshes.Add((id, () => mesh));
+                        break;
+                    default:
+                        throw new InvalidDataException("Expected a shape definition or legacy geometry with a GUID in the Shapes directory.");
+                }
+            }
 
-            var definitions = Files(root, "Shapes", requireBothSubfolders)
-                .Where(path => Path.GetExtension(path).Equals(".xml", StringComparison.OrdinalIgnoreCase))
-                .Select(path => TdbFile.Open(path, options) as ShapeDefinitionDocument
-                    ?? throw new InvalidDataException("Expected a shape definition in the Shapes directory."));
+            var geometryFiles = GeometryFiles(Files(root, "ShapeGeometries",
+                requireBothSubfolders && legacyMeshes.Count == 0))
+                .Select(file => (file.Id, Open: OpenGeometryFile(file.Path)));
+            // Keep ambiguity in the first matching source, including mixed layouts in the same folder.
+            foreach (var group in geometryFiles.Concat(legacyMeshes).GroupBy(file => file.Id))
+                sources.TryAdd(group.Key, group.Count() == 1 ? group.First().Open : null);
+
             foreach (var group in definitions.GroupBy(shape => shape.ShapeId))
             {
                 Guid geometryId = group.First().GeometryId;
@@ -46,7 +63,7 @@ internal static class ShapeCatalogFiles
             {
                 var loaded = openGeometry();
                 if (loaded.GeometryId is Guid stored && stored != id)
-                    throw new InvalidDataException("The stored shape geometry GUID disagrees with the file name.");
+                    throw new InvalidDataException("The stored shape geometry GUID disagrees with the catalog entry.");
                 filesById.Add(id, geometry = loaded);
             }
             byShape.Add(shapeId, geometry);

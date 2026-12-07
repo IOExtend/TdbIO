@@ -17,7 +17,7 @@ internal static class ShapeJsonWriter
         using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = indented });
         writer.WriteStartObject();
         writer.WriteString("kind", nameof(TdbFileKind.ShapeDefinition));
-        writer.WriteString("version", shape.Version);
+        if (shape.Version.Length > 0) writer.WriteString("version", shape.Version);
         writer.WriteString("name", shape.Name);
         writer.WriteString("shapeId", shape.ShapeId);
         writer.WriteString("geometryId", shape.GeometryId);
@@ -25,9 +25,21 @@ internal static class ShapeJsonWriter
         Point(writer, shape.Minimum);
         writer.WritePropertyName("maximum");
         Point(writer, shape.Maximum);
-        writer.WriteNumber("geometryTypeCode", shape.GeometryTypeCode);
+        if (shape.Version.Length > 0) writer.WriteNumber("geometryTypeCode", shape.GeometryTypeCode);
         if (shape.BrepType is { } type) writer.WriteString("brepType", type);
-        writer.WriteString("fingerprint", shape.Fingerprint);
+        if (shape.Version.Length > 0) writer.WriteString("fingerprint", shape.Fingerprint);
+        if (shape.IsSolid is bool solid) writer.WriteBoolean("isSolid", solid);
+        if (shape.CoordinateSystem is { } axes)
+        {
+            writer.WriteStartObject("coordinateSystem");
+            writer.WritePropertyName("origin");
+            Point(writer, axes.Origin);
+            writer.WritePropertyName("axisX");
+            Point(writer, axes.AxisX);
+            writer.WritePropertyName("axisY");
+            Point(writer, axes.AxisY);
+            writer.WriteEndObject();
+        }
         writer.WriteEndObject();
     }
 

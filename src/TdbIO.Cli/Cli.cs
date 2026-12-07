@@ -535,10 +535,11 @@ internal static class Cli
                 Add("assemblies", assemblies.Assemblies.Count);
                 break;
             case ShapeDefinitionDocument shape:
-                Add("version", shape.Version);
+                if (shape.Version.Length > 0) Add("version", shape.Version);
                 Add("name", shape.Name);
                 Add("shapeId", shape.ShapeId.ToString("D"));
                 Add("geometryId", shape.GeometryId.ToString("D"));
+                if (shape.IsSolid is bool solid) Add("isSolid", solid);
                 break;
             case ShapeGeometryDocument geometry:
                 Add("geometryId", geometry.GeometryId?.ToString("D"));

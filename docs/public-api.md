@@ -2200,15 +2200,21 @@ numeric properties, definitions and labels.
 
 ## Shape catalogs
 
-`ShapeDefinitionDocument` reads the version 1.0 `ImportPart` XML from `Shapes`. Its `ShapeId` identifies
-the definition and its separate `GeometryId` identifies the file in `ShapeGeometries`. `ModelPart.CatalogShapeId`
-matches `ShapeId` for supported catalog items.
+`ShapeDefinitionDocument` reads version 1.0 and unversioned legacy `ImportPart` XML from `Shapes`.
+Its `ShapeId` identifies the definition and its separate `GeometryId` identifies the mesh.
+`ModelPart.CatalogShapeId` matches `ShapeId` for supported catalog items. Legacy definitions expose
+the stored `IsSolid` flag and optional `CoordinateSystem` with the original axis vectors. Omitted
+components of legacy extrema and coordinate vectors are read as zero. The native JSON includes the
+stored fields for each layout.
 
-`ShapeGeometryDocument` reads raw or gzip-compressed `Polymesh` XML. It keeps the points in shape coordinates,
+`ShapeGeometryDocument` reads raw or gzip-compressed `Polymesh` XML, including legacy roots with direct `Point` elements.
+It keeps the points in shape coordinates,
 each face's zero-based outer and inner loops, and the explicit stored edges. Both document types expose the
 unpacked XML and can write native JSON with `ToJson()` or `WriteJson()`.
 
-`ShapeCatalog.Open(path)` reads a model folder or a Tekla `.tsc` export of a single shape. The archive links the
+`ShapeCatalog.Open(path)` reads a model folder or a Tekla `.tsc` export of a single shape.
+Legacy catalogs may store definitions and meshes together in `Shapes`. Their mesh GUID comes from the XML root.
+The archive links the
 shape GUID to the geometry GUID and supplies a `Polymesh` document. Entries are read in memory and the gzip wrapper
 is bounded by `TdbReadOptions.MaxUnpackedLength`.
 `ShapeCatalog.OpenSearchPath(paths)` searches folders and `.tsc` files in the supplied order. The first entry for each

@@ -33,11 +33,14 @@ internal sealed class ShapeXml(byte[] payload)
         }
     }
 
-    internal XElement Required(XElement parent, string name)
+    internal XElement Required(XElement parent, string name) =>
+        Optional(parent, name) ?? throw Error(parent, $"missing {name} element");
+
+    internal XElement? Optional(XElement parent, string name)
     {
         using var children = parent.Elements(name).GetEnumerator();
         if (!children.MoveNext())
-            throw Error(parent, $"missing {name} element");
+            return null;
         XElement element = children.Current;
         if (children.MoveNext())
             throw Error(children.Current, $"repeated {name} element");
@@ -69,13 +72,18 @@ internal sealed class ShapeXml(byte[] payload)
     internal ModelVector3D Point(XElement element) =>
         new(Coordinate(Required(element, "X")), Coordinate(Required(element, "Y")), Coordinate(Required(element, "Z")));
 
-    internal ModelVector3D Extrema(XElement element) =>
-        new(CoordinateAttribute(element, "X"), CoordinateAttribute(element, "Y"), CoordinateAttribute(element, "Z"));
+    internal bool Boolean(XElement element) =>
+        bool.TryParse(Scalar(element), out bool value) ? value : throw Error(element, "expected a Boolean");
 
-    private double CoordinateAttribute(XElement element, string name) =>
+    internal ModelVector3D VectorAttributes(XElement element, bool omitZeroComponents) =>
+        new(CoordinateAttribute(element, "X", omitZeroComponents),
+            CoordinateAttribute(element, "Y", omitZeroComponents),
+            CoordinateAttribute(element, "Z", omitZeroComponents));
+
+    private double CoordinateAttribute(XElement element, string name, bool omitZeroComponents) =>
         element.Attribute(name) is { } attribute
             ? Coordinate(attribute, attribute.Value)
-            : throw Error(element, $"missing {name} attribute");
+            : omitZeroComponents ? 0 : throw Error(element, $"missing {name} attribute");
 
     private double Coordinate(XElement element) => Coordinate(element, Scalar(element));
 
