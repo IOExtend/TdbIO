@@ -725,11 +725,16 @@ For dated exceptions, a recurrence with `COUNT` or `UNTIL` requires a saved
 `INTERVAL` to take effect. An exceptional span starts on the specified date
 and applies to one additional date for every full day of its duration.
 
-`TdbSceneOptions.IncludeTaskSchedule` maps planning tasks into IOScene
-schedules. A set of sibling tasks uses the saved display order when every
+`TeklaModel.ResolveTaskHierarchies(scenarioId)` resolves hierarchy by saved
+scenario. Pass null for all groups or zero for unassigned tasks. Each group
+gives its native task rows, ordered roots, resolved children and the number
+of links omitted due to competing parents, cycles, self links or links
+across scenarios. A set of siblings uses saved display order when every
 sibling has a distinct saved index. Otherwise, roots follow file order and
 children follow relationship order. Cycles are broken in file order.
-The scene adapter includes assembly descendants, elements owned
+
+`TdbSceneOptions.IncludeTaskSchedule` maps these hierarchies into IOScene
+schedules. The scene adapter includes assembly descendants, elements owned
 by assigned components, and positively identified reference objects from
 the included caches. Each scenario becomes a schedule, and tasks without a
 resolved scenario use a separate schedule. Set `TaskScenarioId` to export

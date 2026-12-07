@@ -45,6 +45,7 @@ API between minor releases.
 - Link saved reference object identities to their owning reference model insertions.
 - Expose saved reference model axes written with a placement update in the DB1 modification journal.
 - Resolve saved reference model updates in the DB1 modification journal when the event matches the updated row.
+- Resolve saved Task Manager hierarchy and sibling order in the native model.
 - Render supported solid round quarter bends and their narrower incoming extensions. Accept verified additional round bar prefixes for DB1 reads.
 - Reconstruct positioned contour plates whose straight corner chamfer crosses a neighbouring side.
 - Read single-shape Tekla `.tsc` archives for shape catalogs and scene or HTML exports.
