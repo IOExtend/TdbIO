@@ -2202,6 +2202,13 @@ respectively, in .NET GUID byte order. `OwnerId` identifies the history
 item's owner. Author and owner IDs are local to the history database. The API preserves missing
 values as `null`. `TdbReadOptions.MaxUnpackedLength` caps how many bytes are read.
 
+`Db1Document.ReadHistoryObjectReferences(history)` links those actions to the
+corresponding DB1 snapshot. It returns one entry per action in history order.
+The match uses a nonempty GUID and, when present, the action's object type.
+`ModelRows` contains every matching table 1 row in DB1 file order, including
+deleted or superseded rows with their TimeIds. An empty list represents an
+action with no matching row in the supplied snapshot.
+
 ## DSTV NC files
 
 | Type | Use |

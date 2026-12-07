@@ -87,6 +87,18 @@ public sealed partial class Db1Document
     public IEnumerable<Db1NumberingReference> ReadNumberingReferences() =>
         HoldsOnlyTextSections() ? [] : Db1NumberingReferenceReader.Read(ReadTables());
 
+    /// <summary>Matches history actions to stored object rows in this model snapshot by GUID and optional type code.</summary>
+    /// <param name="history">The history of the corresponding model.</param>
+    /// <returns>One entry per action in history order, including entries with no matching row.</returns>
+    /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
+    public IEnumerable<HistoryObjectReference> ReadHistoryObjectReferences(HistoryChanges history)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        return history.ObjectActions.Count == 0
+            ? []
+            : HistoryObjectLinker.Read(HoldsOnlyTextSections() ? [] : ReadTables(), history.ObjectActions);
+    }
+
     /// <summary>Reads saved table 132 modification events, including superseded rows.</summary>
     /// <returns>The events in file order with their supported object and dependency references.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
