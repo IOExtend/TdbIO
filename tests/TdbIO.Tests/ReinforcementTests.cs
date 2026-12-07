@@ -487,6 +487,18 @@ public sealed class ReinforcementTests
         Assert.False(groups[1].GetProperty("members")[0].TryGetProperty("storedPourObjectId", out _));
     }
 
+    [Theory]
+    [InlineData(false, 27)]
+    [InlineData(true, null)]
+    public void ReadsRebarSetClassIndependentlyOfUnsupportedGeometry(bool unresolvedModifier, int? inheritedClass)
+    {
+        var model = OpenGeneratedGroups(unresolvedModifier: unresolvedModifier, unsupportedDefinition: true).ReadModel();
+        var source = model.FindReinforcement(20)!;
+        Assert.Equal(27, source.Class);
+        Assert.Null(source.StoredSubtype9Definition);
+        Assert.Equal(inheritedClass, model.FindGeneratedReinforcementGroup(30)!.Class);
+    }
+
     [Fact]
     public void ReportsANonFiniteGeneratedReinforcementBoundAtItsStoredOffset()
     {
@@ -1303,7 +1315,8 @@ public sealed class ReinforcementTests
         Assert.Contains("line 3", error.Message);
     }
 
-    private static Db1Document OpenGeneratedGroups(double minimumX = -3, bool unresolvedModifier = false)
+    private static Db1Document OpenGeneratedGroups(double minimumX = -3, bool unresolvedModifier = false,
+        bool unsupportedDefinition = false)
     {
         Guid groupGuid = new("ae29f753-7d48-451f-8985-537c52defc76");
         Guid memberGuid = new("d43f510e-b462-4998-8366-9222914c86c3");
@@ -1357,7 +1370,8 @@ public sealed class ReinforcementTests
             Synthetic.Db1Section(52, 120, [1], (4, points, 1, 2)),
             Synthetic.Db1Section(96, 44, [1], (4, Numbering(80, "R"), 1, 2)),
             Synthetic.Db1Section(105, 12, [1], (4, Body(12, (0, 61), (4, 77), (8, 80)), 1, 2)),
-            Synthetic.Db1Section(113, 28, [1], (4, Body(28, (0, 20), (4, 70)), 1, 2)),
+            Synthetic.Db1Section(113, 36, [1],
+                (4, Body(36, (0, 20), (4, 70), (16, unsupportedDefinition ? 17 : 0)), 1, 2)),
             Synthetic.Db1Section(114, 58, [1], (4, Body(58, (0, 70), (4, 27)), 1, 2)),
             Synthetic.Db1Section(131, 20, [1],
                 (4, member, 1, 2), (4, duplicateGuid1, 1, 2), (4, duplicateGuid2, 1, 2)),

@@ -5,6 +5,7 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
     IReadOnlyDictionary<int, string> stringPool, ILookup<int, TableRow> geometryPoints,
     ModelCoordinateRows coordinateRows, ILookup<int, TableRow> valueBlocks)
 {
+    private const int ClassOffset = 4;
     private readonly ILookup<int, TableRow> attributes = TableRowIndex.Create(sections, 114, 58);
     private readonly ILookup<int, TableRow> blocks = TableRowIndex.Create(sections, Db1IdListReader.TableKey,
         Db1IdListReader.ExpectedRowSize);
@@ -29,10 +30,13 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
             if (reinforcement.Subtype != 9) continue;
             if (TableRowIndex.FindUnique(definitions, reinforcement.Id) is { } definition)
             {
-                reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition);
+                var attributesRow = TableRowIndex.FindUnique(reader.attributes, Bytes.I32(definition.Body.Span, 4));
+                // The class is stored in the linked attribute row independently of the geometry layout.
+                if (attributesRow is { } classRow)
+                    reinforcement.Class = Bytes.I32(classRow.Body.Span, ClassOffset);
+                reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition, attributesRow);
                 if (reinforcement.StoredSubtype9Definition?.Attributes is { } stored)
                 {
-                    reinforcement.Class = stored.Class;
                     reinforcement.Grade = stored.Grade;
                     reinforcement.Size = stored.Size;
                 }
@@ -49,12 +53,12 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
         }
     }
 
-    private ModelReinforcementSubtype9Definition? ReadDefinition(int id, TableRow definition)
+    private ModelReinforcementSubtype9Definition? ReadDefinition(int id, TableRow definition, TableRow? attributesRow)
     {
         var body = definition.Body.Span;
         if (body[16..].IndexOfAnyExcept((byte)0) >= 0) return null;
 
-        return new ModelReinforcementSubtype9Definition(ReadAttributes(Bytes.I32(body, 4)),
+        return new ModelReinforcementSubtype9Definition(attributesRow is { } row ? ReadAttributes(row) : null,
             ReadElements(definition, 8, elements8, hasSettingsLink: false),
             ReadElements(definition, 12, elements12, hasSettingsLink: true))
         {
@@ -71,20 +75,19 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
             : null;
     }
 
-    private ReinforcementSubtype9Attributes? ReadAttributes(int id)
+    private ReinforcementSubtype9Attributes ReadAttributes(TableRow attribute)
     {
-        if (TableRowIndex.FindUnique(attributes, id) is not { } attribute) return null;
         var body = attribute.Body.Span;
         const int scalarOffset = 24;
         double value = Bytes.F64(body, scalarOffset);
         if (!double.IsFinite(value))
             throw FormatError.At("reinforcement subtype-9 attribute value must be finite", attribute.Offset + 1 + scalarOffset);
 
-        return new ReinforcementSubtype9Attributes(id,
+        return new ReinforcementSubtype9Attributes(Bytes.I32(body, 0),
             stringPool.GetValueOrDefault(Bytes.I32(body, 8)), stringPool.GetValueOrDefault(Bytes.I32(body, 12)),
             stringPool.GetValueOrDefault(Bytes.I32(body, 16)), stringPool.GetValueOrDefault(Bytes.I32(body, 20)), value)
         {
-            Class = Bytes.I32(body, 4),
+            Class = Bytes.I32(body, ClassOffset),
         };
     }
 

@@ -55,6 +55,7 @@ API between minor releases.
 - Reconstruct centered slotted bolt openings with one nonzero allowance on supported plates and straight sections.
 - Read and place supported fixed angle and wide-flange sections from the US Imperial profile catalog.
 - Expose stored special hole selections and their linked X/Y allowances on native bolt groups.
+- Read the saved RebarSet class independently of the geometry layout.
 - Scene exports subtract supported round bolt holes from straight-edged centered plate meshes using the paired rims on both faces.
 - Scene exports also cut confirmed round bolt openings through supported planar face pairs on straight section meshes, including separate flange passages.
 - Catalog I-section meshes include paired round openings that cross the flange root fillets and clear the web.
