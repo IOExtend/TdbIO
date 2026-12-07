@@ -37,8 +37,8 @@ public readonly record struct HistoryRevision(long Id, long? StoredTime, bool? I
 /// <summary>An action linked to an object and a revision.</summary>
 /// <param name="RevisionId">The ID of the revision in this database.</param>
 /// <param name="ItemId">The ID of the history item in this database.</param>
-/// <param name="ObjectGuid">The model object's identifier.</param>
-/// <param name="ObjectType">The raw object type when present.</param>
+/// <param name="ObjectGuid">The model object's GUID, stored in network byte order.</param>
+/// <param name="ObjectType">The stored object type code when present, in the same domain as <see cref="ObjectRow.Type"/>.</param>
 /// <param name="ActionCode">The raw action code when present.</param>
 public readonly record struct HistoryObjectAction(long RevisionId, long ItemId, Guid ObjectGuid, long? ObjectType,
     long? ActionCode)

@@ -77,10 +77,10 @@ internal static class HistoryChangeReader
             var row = new SqliteRecord(payload, offset);
             row.RequireNull();
             row.Skip(); // category
-            Guid guid = row.ReadRequiredGuid();
+            Guid guid = row.ReadRequiredGuid(bigEndian: true);
             long? type = row.ReadInteger();
             long? ownerId = row.ReadInteger();
-            Guid? creationTimeGuid = row.ReadGuid();
+            Guid? creationTimeGuid = row.ReadGuid(bigEndian: false);
             row.End();
             items.Add(id, (guid, type, ownerId, creationTimeGuid));
         });
@@ -92,7 +92,7 @@ internal static class HistoryChangeReader
             long revisionId = row.ReadRequiredInteger();
             long itemId = row.ReadRequiredInteger();
             long? code = row.ReadInteger();
-            Guid? actionTimeGuid = row.ReadGuid();
+            Guid? actionTimeGuid = row.ReadGuid(bigEndian: false);
             row.Skip(); // version_data
             row.End();
             if (!revisionIds.Contains(revisionId) || !items.TryGetValue(itemId, out var item))

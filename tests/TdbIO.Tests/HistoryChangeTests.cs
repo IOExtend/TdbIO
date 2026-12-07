@@ -35,6 +35,27 @@ public sealed class HistoryChangeTests
             history.ObjectActions);
     }
 
+    [Fact]
+    public void ModelItemGuidAndTypeMatchTheCorrespondingDb1Object()
+    {
+        var body = new byte[ObjectRow.ExpectedRowSize];
+        ItemGuid.ToByteArray(bigEndian: true).CopyTo(body, 12);
+        BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(28), 14);
+        byte[] payload = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(ObjectRow.TableKey, ObjectRow.ExpectedRowSize, [1], (12, body, 4, 8)));
+        using var modelFile = new MemoryStream(Synthetic.Gzip(payload));
+        var document = Assert.IsType<Db1Document>(TdbFile.Open(modelFile));
+        var modelObject = Assert.Single(document.ReadTables().Single(table => table.Key == ObjectRow.TableKey).Rows).AsObject();
+
+        using var historyFile = new MemoryStream(Database());
+        HistoryObjectAction removal = HistoryDocument.ReadChanges(historyFile).ObjectActions[0];
+        Assert.Equal(modelObject.Guid, removal.ObjectGuid);
+        Assert.Equal((long)modelObject.Type, removal.ObjectType);
+        Assert.Equal(CreationTimeGuid, removal.CreationTimeGuid);
+        Assert.Equal(ActionTimeGuid, removal.ActionTimeGuid);
+    }
+
     [Theory]
     [InlineData(-62_135_596_801L)]
     [InlineData(253_402_300_800L)]
@@ -123,8 +144,8 @@ public sealed class HistoryChangeTests
             Cell(1, Record(nil, nil, Text("Private test comment"), (1, [8]), (5, [255, 255, 255, 255, 255, 254]), (9, []), nil, nil)),
             Cell(129, Record(nil, nil, nil, nil, nil, (8, []), nil, nil)));
         Leaf(file.AsSpan(2 * PageSize, PageSize), 0,
-            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray()), (1, [14]), (1, [9]), Blob(CreationTimeGuid.ToByteArray()))),
-            Cell(43, Record(nil, nil, Blob(OtherItemGuid.ToByteArray()), (1, [14]), nil, nil)));
+            Cell(42, Record(nil, nil, Blob(ItemGuid.ToByteArray(bigEndian: true)), (1, [14]), (1, [9]), Blob(CreationTimeGuid.ToByteArray()))),
+            Cell(43, Record(nil, nil, Blob(OtherItemGuid.ToByteArray(bigEndian: true)), (1, [14]), nil, nil)));
 
         Span<byte> parent = file.AsSpan(3 * PageSize, PageSize);
         parent[0] = 5;

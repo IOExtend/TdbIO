@@ -81,6 +81,7 @@ API between minor releases.
 
 ### Fixed
 
+- Decode the object GUIDs in `history.db` in network byte order so they match DB1 object identities.
 - Retain metadata and report missing geometry for sharp bent plates whose inner miter overruns the outgoing leg.
 - Reconstruct supported contour plates with signed depth offsets or small normal residuals confirmed by stored reference points.
 - Close near-coincident contour cuts on layered solids without leaving thin strips along the stock boundary.

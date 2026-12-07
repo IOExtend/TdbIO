@@ -49,15 +49,15 @@ internal ref struct SqliteRecord
         return number;
     }
 
-    internal Guid ReadRequiredGuid() =>
-        ReadGuid() ?? throw FormatError.At("expected a non-null SQLite GUID", _offset);
+    internal Guid ReadRequiredGuid(bool bigEndian) =>
+        ReadGuid(bigEndian) ?? throw FormatError.At("expected a non-null SQLite GUID", _offset);
 
-    internal Guid? ReadGuid()
+    internal Guid? ReadGuid(bool bigEndian)
     {
         ReadOnlySpan<byte> value = ReadField(out ulong type);
         if (type == 0) return null;
         if (type != 44) throw FormatError.At("expected a SQLite 16-byte GUID", _offset);
-        return new Guid(value);
+        return new Guid(value, bigEndian);
     }
 
     internal string ReadText()
