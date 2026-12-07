@@ -17,7 +17,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
               [--material-catalog <file>] [--shape-catalog <path>]
               [--round-bar-alias <prefix>] [--rebar-catalog <file>]
-              [--rebar-model-options <file>] [--transparent-parts] [--model-views] [--grid-axes]
+              [--rebar-model-options <file>] [--transparent-parts] [--model-views | --model-view <id>] [--grid-axes]
               [--task-schedule] [--task-scenario <id>]
        tdbio --help | -h | --version
 ```
@@ -44,7 +44,7 @@ Reports use the `.xsr` extension. Property preset detection checks both the exte
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--pool-save-stamps` | `text` | Lists the string pool's save stamps by head ID, row offset, and saved date and time. JSON uses the `poolSaveStamps` array. |
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots, catalogs and property presets. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
-| `--material-catalog <file>` | DB1 scene JSON and HTML export | Supplies a material catalog for saved material type rules used with `--model-views`. The explicit path takes precedence over a local `matdb.bin`. |
+| `--material-catalog <file>` | DB1 scene JSON and HTML export | Supplies a material catalog for saved material type rules. The explicit path takes precedence over a local `matdb.bin`. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, base points, reference models with their source paths and revisions, and saved planning data. |
 | `--shape-catalog <path>` | `export --scene-json`, `export --html` | Draws catalog items using a model folder or Tekla `.tsc` shape archive. Repeat the option in priority order. |
@@ -54,6 +54,7 @@ Reports use the `.xsr` extension. Property preset detection checks both the exte
 | `--task-schedule` | DB1 scene JSON and HTML export | Includes saved planning tasks and their assignments to scene elements. HTML requires a single scenario for playback. |
 | `--task-scenario <id>` | DB1 scene JSON and HTML export | Enables schedule export and selects a saved scenario by ID. Use 0 to select tasks without a resolved scenario. |
 | `--model-views` | DB1 scene JSON and HTML export | Includes named saved views with the stored projection and cameras framed from the axes selected by the saved display orientation and the work area. The HTML viewer restores the work area, applies the view depth for axis-aligned planes and restores saved part, bolt passage, weld and reinforcement visibility. Objects with a decoded connection or macro component in their parent chain use the component switches. |
+| `--model-view <id>` | DB1 scene JSON and HTML export | Includes one named saved view by its DB1 identifier and applies its object representation to the export. Saved identifiers appear in the JSON `Viewpoints` list with `--model-views`. |
 | `--rebar-catalog <file>` | `export --scene-json`, `export --html` | Draws supported reinforcement with its actual diameter from the supplied `rebar_database.inp`. |
 | `--rebar-model-options <file>` | `export --scene-json`, `export --html`, with `--rebar-catalog` | Uses the matching model's `options_model.db` for supported plane-cut reinforcement. |
 
@@ -81,7 +82,7 @@ With a `.rgrd` file, `info` reports the radius, angle and elevation expressions 
 With a `.grdp` file, it reports the saved line label, depth, any extension pairs in file order,
 and the magnetism and drawing visibility values and enable switches.
 
-With `--model-views` in HTML export, an exact saved filter name selects a local
+With `--model-views` or `--model-view <id>` in HTML export, an exact saved filter name selects a local
 `attributes/<name>.VObjGrp` file next to the DB1. The viewer combines supported
 rules with each view's object-type visibility. A missing local `standard` file
 uses the saved type visibility. Missing custom files and unsupported groups
@@ -91,7 +92,7 @@ When a loaded view or representation group has an active `MATERIAL_TYPE` rule, t
 export reads `matdb.bin` beside the DB1 if it exists. Use `--material-catalog <file>`
 to select a different catalog.
 
-When all named views share one representation, the export loads the matching
+When the selected views share one representation, the export loads the matching
 `attributes/<name>.rep` and its local `.PObjGrp` files. Supported custom RGB and
 color-by-class rows apply throughout that export. Visibility codes from 0 to 10
 set the opacity from 0% to 100% in 10-point increments. Objects hidden by the
@@ -99,6 +100,11 @@ representation retain their properties and have no drawable geometry. A row
 with visibility В«As isВ» is ignored. A row with color В«As isВ» can set opacity
 and let a lower matching row determine the color. An unsupported color uses the
 object's default color and still applies the saved opacity.
+
+Use `--model-view <id>` when the views save different representations and the export
+should use the colors and opacity of one view. In HTML that saved camera is available
+in the Viewpoints panel with its work area and visibility. When exporting all views
+with different custom representations, the exporter warns and uses the default colors.
 
 ## Model history
 

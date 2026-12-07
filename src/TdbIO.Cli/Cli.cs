@@ -27,7 +27,7 @@ internal static class Cli
                       [--material-catalog <file>] [--shape-catalog <path>]
                       [--round-bar-alias <prefix>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
-                      [--transparent-parts] [--model-views] [--grid-axes]
+                      [--transparent-parts] [--model-views | --model-view <id>] [--grid-axes]
                       [--task-schedule] [--task-scenario <id>]
                tdbio --help | -h | --version
 
@@ -56,6 +56,7 @@ internal static class Cli
           --html        Force export format to standalone interactive 3D WebGL HTML viewer.
           --transparent-parts          Display model parts at 50% opacity in DB1 scene JSON or HTML.
           --model-views                Include named saved model views in DB1 scene JSON or HTML.
+          --model-view <id>            Include one saved model view and apply its object representation.
           --grid-axes                  Include saved straight grid axes in DB1 scene JSON or HTML.
           --reference-models            Include saved reference caches in DB1 scene JSON or HTML.
           --task-schedule               Include saved planning tasks in DB1 scene JSON or HTML.
@@ -99,6 +100,7 @@ internal static class Cli
         bool PoolSaveStamps,
         bool TransparentParts,
         bool IncludeModelViews,
+        int? ModelViewId,
         bool IncludeGridAxes,
         bool IncludeReferenceModels,
         string? ReferenceVisibilityPath,
@@ -214,6 +216,7 @@ internal static class Cli
         bool referenceModels = false;
         bool transparentParts = false;
         bool modelViews = false;
+        int? modelViewId = null;
         bool gridAxes = false;
         bool taskSchedule = false;
         int? taskScenarioId = null;
@@ -265,6 +268,14 @@ internal static class Cli
             {
                 if (modelViews) throw new UsageException("Option '--model-views' is repeated.");
                 modelViews = true;
+            }
+            else if (arg == "--model-view" && name == "export")
+            {
+                if (modelViewId.HasValue) throw new UsageException("Option '--model-view' is repeated.");
+                if (i + 1 == args.Length ||
+                    !int.TryParse(args[++i], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int viewId))
+                    throw new UsageException("Option '--model-view' needs a saved DB1 view identifier.");
+                modelViewId = viewId;
             }
             else if (arg == "--grid-axes" && name == "export")
             {
@@ -408,6 +419,10 @@ internal static class Cli
             throw new UsageException("Option '--transparent-parts' applies to DB1 scene JSON and HTML exports.");
         if (modelViews && !sceneJson && !html)
             throw new UsageException("Option '--model-views' applies to DB1 scene JSON and HTML exports.");
+        if (modelViewId.HasValue && !sceneJson && !html)
+            throw new UsageException("Option '--model-view' applies to DB1 scene JSON and HTML exports.");
+        if (modelViewId.HasValue && modelViews)
+            throw new UsageException("Options '--model-view' and '--model-views' are mutually exclusive.");
         if (gridAxes && !sceneJson && !html)
             throw new UsageException("Option '--grid-axes' applies to DB1 scene JSON and HTML exports.");
         bool includeReferenceModels = referenceModels || referenceVisibilityPath != null;
@@ -422,7 +437,8 @@ internal static class Cli
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
             encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, materialCatalogPath, shapeCatalogPaths.ToArray(),
             roundBarAliases.ToArray(), reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
-            modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath, includeTaskSchedule, taskScenarioId);
+            modelViews || modelViewId.HasValue, modelViewId, gridAxes, includeReferenceModels, referenceVisibilityPath,
+            includeTaskSchedule, taskScenarioId);
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
@@ -891,7 +907,9 @@ internal static class Cli
         if (cmd.TransparentParts && doc is not Db1Document)
             throw new UsageException("Option '--transparent-parts' applies to model databases (.db1).");
         if (cmd.IncludeModelViews && doc is not Db1Document)
-            throw new UsageException("Option '--model-views' applies to model databases (.db1).");
+            throw new UsageException(cmd.ModelViewId.HasValue
+                ? "Option '--model-view' applies to model databases (.db1)."
+                : "Option '--model-views' applies to model databases (.db1).");
         if (cmd.IncludeGridAxes && doc is not Db1Document)
             throw new UsageException("Option '--grid-axes' applies to model databases (.db1).");
         if (cmd.IncludeReferenceModels && doc is not Db1Document)
@@ -942,7 +960,7 @@ internal static class Cli
             var viewAttributeInputs = new List<string>();
             if (cmd.IncludeModelViews)
             {
-                options.ModelViews = db1.ReadModelViews();
+                options.ModelViews = SelectModelViews(db1.ReadModelViews(), cmd.ModelViewId);
                 if (cmd.Html)
                     viewAttributeInputs.AddRange(LoadModelViewFilters(cmd, options, geometryWarnings));
                 viewAttributeInputs.AddRange(LoadObjectRepresentation(cmd, options, geometryWarnings));
@@ -951,6 +969,8 @@ internal static class Cli
                 viewAttributeInputs.Add(materialCatalogInput);
             if (cmd.IncludeGridAxes) options.GridPlanes = db1.ReadGridPlaneGeometry();
             var sceneResult = TdbSceneReader.Read(model, options);
+            if (cmd.ModelViewId is int viewId && !sceneResult.ViewpointBounds.ContainsKey(viewId.ToString(CultureInfo.InvariantCulture)))
+                throw new InvalidDataException("The selected model view does not define a usable camera.");
             if (cmd.TaskScenarioId is int scenario && sceneResult.Document.Schedules.Count == 0)
                 throw new UsageException(string.Create(CultureInfo.InvariantCulture, $"No saved tasks were found for scenario {scenario}."));
             if (cmd.Html && sceneResult.Document.Schedules.Count > 1)
@@ -1090,6 +1110,15 @@ internal static class Cli
                 ? modelOptions
                 : throw new WrongKindException("Option '--rebar-model-options' needs an EnvModelOptions database.");
         return options;
+    }
+
+    private static IReadOnlyList<ModelViewRow> SelectModelViews(IReadOnlyList<ModelViewRow> views, int? viewId)
+    {
+        if (viewId is not int id) return views;
+        var matches = views.Where(view => view.Id == id).ToArray();
+        if (matches is not [var selected] || string.IsNullOrWhiteSpace(selected.Name))
+            throw new UsageException(string.Create(CultureInfo.InvariantCulture, $"No unique named model view was found for ID {id}."));
+        return matches;
     }
 
     private static IReadOnlyList<string> LoadModelViewFilters(Command cmd, TdbSceneOptions options, List<string> warnings)

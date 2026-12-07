@@ -1709,6 +1709,109 @@ public sealed class CliTests : IDisposable
         }
     }
 
+    [Fact]
+    public void SelectsTheSavedRepresentationForOneOfSeveralViews()
+    {
+        byte[] part = new byte[PartRow.ExpectedRowSize];
+        Le32(101).CopyTo(part, 0);
+        Le32(102).CopyTo(part, 4);
+        byte[] attributes = new byte[PartAttrRow.ExpectedRowSize];
+        Le32(102).CopyTo(attributes, 0);
+        Ascii("4").CopyTo(attributes, 32);
+        string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
+            Db1Section(PartRow.TableKey, part.Length, [1], (4, part, 1, 1)),
+            Db1Section(PartAttrRow.TableKey, attributes.Length, [1], (4, attributes, 1, 1)),
+            Db1Section(ModelViewRow.TableKey, ModelViewReader.CurrentRowSize, [1],
+                (4, View(17, "Custom", "custom"), 1, 1),
+                (4, View(18, "Standard", "standard"), 1, 1)))));
+        Directory.CreateDirectory(Path.Combine(_folder, "attributes"));
+        string representation = File(Path.Combine("attributes", "custom.rep"), Ascii("""
+            REPRESENTATIONS
+            {
+            Version= 1.04
+            Count= 1
+            SECTION_UTILITY_LIMITS
+            {
+            0
+            0
+            0
+            0
+            }
+            SECTION_OBJECT_REP
+            {
+            All
+            112233
+            5
+            }
+            SECTION_OBJECT_REP_BY_ATTRIBUTE
+            {
+            (SETTING NOT DEFINED)
+            }
+            SECTION_OBJECT_REP_RGB_VALUE
+            {
+            33
+            117
+            201
+            }
+            }
+            """));
+
+        var all = Run("export", input, "--scene-json", "--model-views");
+        Assert.Equal(Cli.ExitOk, all.Exit);
+        Assert.Contains("different object representations", all.Err);
+        using var allScene = JsonDocument.Parse(all.Out);
+        Assert.Equal(2, allScene.RootElement.GetProperty("Viewpoints").GetArrayLength());
+
+        var custom = Run("export", input, "--scene-json", "--model-view", "17");
+        Assert.Equal(Cli.ExitOk, custom.Exit);
+        Assert.DoesNotContain("object representation", custom.Err);
+        using var customScene = JsonDocument.Parse(custom.Out);
+        var customView = Assert.Single(customScene.RootElement.GetProperty("Viewpoints").EnumerateArray());
+        Assert.Equal("17", customView.GetProperty("Id").GetString());
+        Assert.Equal([33, 117, 201, 128], customScene.RootElement.GetProperty("Materials")[0].GetProperty("Color")
+            .EnumerateArray().Select(value => value.GetInt32()));
+
+        var standard = Run("export", input, "--scene-json", "--model-view", "18");
+        Assert.Equal(Cli.ExitOk, standard.Exit);
+        using var standardScene = JsonDocument.Parse(standard.Out);
+        var standardView = Assert.Single(standardScene.RootElement.GetProperty("Viewpoints").EnumerateArray());
+        Assert.Equal("18", standardView.GetProperty("Id").GetString());
+        Assert.Equal(allScene.RootElement.GetProperty("Materials").GetRawText(),
+            standardScene.RootElement.GetProperty("Materials").GetRawText());
+
+        var missing = Run("export", input, "--scene-json", "--model-view", "19");
+        Assert.Equal(Cli.ExitUsage, missing.Exit);
+        Assert.Contains("No unique named model view", missing.Err);
+        Assert.Equal(Cli.ExitUsage, Run("export", input, "--model-view", "17").Exit);
+        Assert.Equal(Cli.ExitUsage, Run("export", input, "--scene-json", "--model-view", "17", "--model-views").Exit);
+        Assert.Equal(Cli.ExitUsage, Run("export", input, representation, "--html", "--model-view", "17").Exit);
+
+        string output = Path.Combine(_folder, "selected.html");
+        Assert.Equal(Cli.ExitOk, Run("export", input, output, "--model-view", "17").Exit);
+        const string tag = "<script id=\"ioviewer-meta\" type=\"application/json\">";
+        string html = System.IO.File.ReadAllText(output);
+        int start = html.IndexOf(tag, StringComparison.Ordinal) + tag.Length;
+        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+        using var metadata = JsonDocument.Parse(html[start..end]);
+        var viewpoint = Assert.Single(metadata.RootElement.GetProperty("viewpoints").EnumerateArray());
+        Assert.Equal("Custom", viewpoint.GetProperty("name").GetString());
+
+        static byte[] View(int id, string name, string representation)
+        {
+            var body = new byte[ModelViewReader.CurrentRowSize];
+            Le32(ModelViewRow.TableKey).CopyTo(body, 0);
+            Le32(id).CopyTo(body, 4);
+            Ascii(name).CopyTo(body, ModelViewReader.NameOffset);
+            Ascii(representation).CopyTo(body, ModelViewReader.RepresentationOffset);
+            foreach (int offset in new[] { 64, 96, 264, 296 })
+                BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 1);
+            foreach (int offset in new[] { 576, 584, 592 })
+                BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 4000);
+            body[600] = 1 << 1;
+            return body;
+        }
+    }
+
     [Theory]
     [InlineData("fixture.scene.json", false)]
     [InlineData("fixture.html", false)]
