@@ -832,12 +832,6 @@ are in cache coordinates. An instance also exposes the saved geometry
 definition and foreign object keys. `tdbio info` reports the table row count
 and lists the layer names for a layer table.
 
-`LegacyReferenceInfoDocument` exposes the saved UTF-8 import messages and
-object counts by class group and code from `info.tsfodat`. The saved histogram
-can omit classes. `SavedBounds` gives the importer's axis-aligned extents in
-cache coordinates and metres, when present. `tdbio info` reports the message,
-class row and unsupported record counts and whether saved bounds are present.
-
 `LegacyReferenceAttributesDocument.CoordinateReferences` returns saved project
 coordinate references from `attributes.tsfodat` in table order. Each entry
 contains the owning foreign object key, the world origin in metres and the map
@@ -924,6 +918,12 @@ The reader requires a unique match in the selected location. It preserves
 mesh and curve instances, transforms, colors, layer names and supported images.
 Scene diagnostics report omitted geometry. `TdbSceneResult.ReferenceCacheFiles`
 lists the cache paths consulted during conversion.
+
+`LegacyReferenceInfoDocument` exposes the saved UTF-8 import messages and
+object counts by class group and code from `info.tsfodat`. The saved histogram
+can omit classes. `SavedBounds` gives the importer's axis-aligned extents in
+cache coordinates and metres, when present. `tdbio info` reports the message,
+class row and unsupported record counts and whether saved bounds are present.
 
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.
