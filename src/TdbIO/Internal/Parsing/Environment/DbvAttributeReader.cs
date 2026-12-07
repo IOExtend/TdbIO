@@ -22,7 +22,7 @@ internal static class DbvAttributeReader
 
             foreach (var row in section.Rows)
             {
-                if (row.Marker != 1) continue;
+                if (!DbvReader.IsDataMarker(row.Marker)) continue;
 
                 long body = row.Offset + 1;
                 uint id = Bytes.U32(payload, body);
@@ -31,14 +31,14 @@ internal static class DbvAttributeReader
                     case SectionKind.ObjectType:
                         if (!objectTypeIds.Add(id))
                             throw FormatError.At("duplicate DBV@ attribute object type ID", body);
-                        objectTypes.Add(new DbvAttributeObjectType(row, id, DbvReader.ReadAsciiName(row, 21, "attribute")));
+                        objectTypes.Add(new DbvAttributeObjectType(row, id, DbvRowReader.ReadAsciiName(row, 21, "attribute")));
                         break;
                     case SectionKind.Definition:
                         if (!definitionIds.Add(id))
                             throw FormatError.At("duplicate DBV@ attribute definition ID", body);
                         bool hasOptionLayout = row.Body.Length == 104;
                         if (hasOptionLayout) optionDefinitionIds.Add(id);
-                        definitions.Add(new DbvAttributeDefinition(row, id, DbvReader.ReadAsciiName(row, 21, "attribute"),
+                        definitions.Add(new DbvAttributeDefinition(row, id, DbvRowReader.ReadAsciiName(row, 21, "attribute"),
                             Bytes.Text(payload, body + 25, 63, row.TextEncoding),
                             hasOptionLayout ? Bytes.I32(payload, body + 88) : null));
                         break;

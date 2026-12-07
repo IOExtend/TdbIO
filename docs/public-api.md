@@ -76,7 +76,7 @@ offset or line number. A warning never contains text from the file. Warnings are
   never checked, because no value of it is known to be expected);
 - id ranges that do not follow each other, or a next free value that is not the end of the last range;
 - a `history.db` whose length is not page size times page count;
-- DBV@ numbers that differ from the values always seen, and table sections of DBV@ files with a row type other than 1
+- DBV@ numbers that differ from the values always seen, and table sections of DBV@ files with a row marker other than `0x01` or `0x04`
   or descriptors other than 0 and 1 (the second prologue number, `Prologue[1]`, is kept raw and never checked, because
   it is known to vary);
 - a DSTV NC contour (`AK`) whose last point is not its first point.
@@ -593,6 +593,7 @@ Invalid rows give an `InvalidDataException` during enumeration.
 double and string layouts in `EnvModelOptions` and `EnvDrawingOptions`. Each
 `DbvOption<T>` gives the name and the two values in stored order, with the source
 `TableRow` and its raw `Field0`. Text values use the file's text decoding option.
+The DBV@ option and attribute readers accept row markers `0x01` and `0x04`.
 Other domain and section layouts remain available through `Sections`.
 
 `DbvDocument.ReadAttributeSchema()` reads object types, user-defined attribute

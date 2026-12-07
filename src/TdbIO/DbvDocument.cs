@@ -78,7 +78,7 @@ public sealed class DbvDocument : TdbDocument
     /// <returns>The stored entries, or an empty sequence for other domains.</returns>
     /// <exception cref="InvalidDataException">An entry in a recognized layout is malformed.</exception>
     public IEnumerable<DbvOption> ReadOptions() =>
-        DomainId == 2 && Name is ("EnvModelOptions" or "EnvDrawingOptions") ? DbvReader.ReadOptions(Payload, Sections) : [];
+        DomainId == 2 && Name is ("EnvModelOptions" or "EnvDrawingOptions") ? DbvOptionReader.Read(Payload, Sections) : [];
 
     /// <summary>Reads the user-defined attribute schema stored in recognized Environment sections.</summary>
     /// <returns>The schema, or null for other domains.</returns>
