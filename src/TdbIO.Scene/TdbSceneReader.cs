@@ -1237,33 +1237,10 @@ public static partial class TdbSceneReader
         return new(coordinate.X * metres, coordinate.Y * metres, coordinate.Z * metres);
     }
 
-    private static RgbaColor ColorForClass(int teklaClass)
-    {
-        // Tekla's model representation palette repeats classes 1 through 14 above class 14.
-        // https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings
-        if (teklaClass > 14)
-            teklaClass = (teklaClass - 1) % 14 + 1;
-
-        return teklaClass switch
-        {
-            0 => new RgbaColor(0, 0, 0),
-            1 => new RgbaColor(157, 157, 169),
-            2 => new RgbaColor(231, 83, 92),
-            3 => new RgbaColor(91, 151, 35),
-            4 => new RgbaColor(30, 67, 131),
-            5 => new RgbaColor(32, 202, 157), // RGB written by Tekla's model export.
-            6 => new RgbaColor(255, 229, 0),
-            7 => new RgbaColor(146, 56, 177),
-            8 => new RgbaColor(181, 103, 51),
-            9 => new RgbaColor(192, 41, 141),
-            10 => new RgbaColor(174, 199, 102),
-            11 => new RgbaColor(12, 138, 207),
-            12 => new RgbaColor(175, 129, 192),
-            13 => new RgbaColor(244, 177, 0),
-            14 => new RgbaColor(61, 0, 163),
-            _ => new RgbaColor(144, 202, 249), // Fallback for invalid classes.
-        };
-    }
+    private static RgbaColor ColorForClass(int teklaClass) =>
+        TeklaClassPalette.GetColor(teklaClass) is { } rgb
+            ? new RgbaColor(rgb.Red, rgb.Green, rgb.Blue)
+            : new RgbaColor(144, 202, 249);
 
     /// <summary>Builds the proxy box of one straight part.</summary>
     /// <returns>The mesh, whether the two points coincide, and whether the dimensions came from the catalog or name.</returns>

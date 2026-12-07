@@ -54,6 +54,7 @@ API between minor releases.
 - Reconstruct supported straight PCTRI footing profiles as six-sided solids in native JSON and scene export.
 - Reconstruct centered slotted bolt openings with one nonzero allowance on supported plates and straight sections.
 - Read and place supported fixed angle and wide-flange sections from the US Imperial profile catalog.
+- Expose the default Tekla class palette in the native API for parts and reinforcement.
 - Expose stored special hole selections and their linked X/Y allowances on native bolt groups.
 - Scene exports subtract supported round bolt holes from straight-edged centered plate meshes using the paired rims on both faces.
 - Scene exports also cut confirmed round bolt openings through supported planar face pairs on straight section meshes, including separate flange passages.
