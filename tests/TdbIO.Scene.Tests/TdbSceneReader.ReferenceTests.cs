@@ -122,6 +122,50 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(SceneValue.FromText(secondGuid.ToString("D")), Assert.Single(TeklaIds(result.Document, second)).Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UsesLegacyAttributeIdentityAndKeepsTheForeignObjectIdentityWhenPresent(bool keepForeignObjects)
+    {
+        const string attributeId = "0000000000000000000025";
+        const string primaryId = "0000000000000000000027";
+        const string parentId = "0000000000000000000099";
+        const string metadataOnlyId = "0000000000000000000100";
+        string chosenId = keepForeignObjects ? primaryId : attributeId;
+        Guid firstGuid = new("cf9bd9a6-e0ab-44a7-8d86-a37902e0bd00");
+        Guid secondGuid = new("db84100b-7b65-4cf9-84b0-66a2570326d4");
+        string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(identities:
+            [(11, firstGuid, chosenId), (12, secondGuid, chosenId)]));
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, primaryId));
+        if (!keepForeignObjects) File.Delete(Path.Combine(cache, "foreignobjects.tsfodat"));
+
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceIdentityAttributeRecord(1, 25, attributeId),
+            Synthetic.LegacyReferenceIdentityAttributeRecord(2, 99, parentId),
+            Synthetic.LegacyReferenceNameRecord(3, 99, "Parent"),
+            Synthetic.LegacyReferenceIdentityAttributeRecord(4, 100, metadataOnlyId));
+        WriteLegacyHierarchy(cache, Synthetic.LegacyReferenceRelationRecord(1, 1, 99, 25));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(4, result.Document.Instances.Count);
+        foreach (var model in result.Document.Models.Skip(1))
+        {
+            var parent = Assert.Single(result.Document.Elements, element => element.ModelId == model.Id && element.SourceId == parentId);
+            var child = Assert.Single(result.Document.Elements, element => element.ModelId == model.Id && element.SourceId == chosenId);
+            Assert.Equal(chosenId, child.IfcGuid);
+            Assert.Equal(parent.Id, child.ParentId);
+            Assert.Equal("Parent", parent.Name);
+            var metadataOnly = Assert.Single(result.Document.Elements,
+                element => element.ModelId == model.Id && element.SourceId == metadataOnlyId);
+            Assert.Equal(metadataOnlyId, metadataOnly.IfcGuid);
+            Assert.DoesNotContain(result.Document.Instances, instance => instance.ElementId == metadataOnly.Id);
+
+            var expected = model.Key.EndsWith(Synthetic.FirstReferenceGuid.ToString("D"), StringComparison.Ordinal)
+                ? firstGuid : secondGuid;
+            Assert.Equal(SceneValue.FromText(expected.ToString("D")), Assert.Single(TeklaIds(result.Document, child)).Value);
+        }
+    }
+
     [Fact]
     public void SkipsAnAmbiguousIdentityWithinOnePlacement()
     {

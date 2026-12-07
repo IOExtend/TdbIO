@@ -127,7 +127,7 @@ public enum LegacyReferencePortRelationKind
 public sealed class LegacyReferenceAttributesDocument : TdbDocument
 {
     internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels,
-        IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets,
+        IReadOnlyDictionary<uint, string> ifcGlobalIds, IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets,
         IReadOnlyDictionary<uint, LegacyReferenceGeometryValues> calculatedGeometryValues,
         IReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion> circularHollowExtrusions,
         IReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion> circularExtrusions,
@@ -140,6 +140,7 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
         : base(TdbFileKind.LegacyReferenceAttributes, [])
     {
         Labels = labels;
+        IfcGlobalIds = ifcGlobalIds;
         MaterialNames = materialNames;
         PropertySets = propertySets;
         CalculatedGeometryValues = calculatedGeometryValues;
@@ -156,6 +157,9 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Labels by saved foreign object key. Full metadata takes precedence over name-only attributes.</summary>
     public IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> Labels { get; }
+
+    /// <summary>IFC GlobalIds from tagged identity attributes, by saved foreign object key.</summary>
+    public IReadOnlyDictionary<uint, string> IfcGlobalIds { get; }
 
     /// <summary>Nonempty saved material names by foreign object key.</summary>
     public IReadOnlyDictionary<uint, string> MaterialNames { get; }

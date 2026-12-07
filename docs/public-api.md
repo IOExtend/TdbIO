@@ -831,6 +831,12 @@ are in cache coordinates. An instance also exposes the saved geometry
 definition and foreign object keys. `tdbio info` reports the table row count
 and lists the layer names for a layer table.
 
+`LegacyReferenceAttributesDocument.IfcGlobalIds` reads the `GUID` identity
+attributes by foreign object key. The scene adapter uses this source where
+`foreignobjects.tsfodat` provides no IFC GlobalId. It retains identified objects without geometry and
+keeps saved hierarchy and property links available. `tdbio info`
+reports the number of recognized identities in an opened attribute table.
+
 `LegacyReferenceAttributesDocument.CoordinateReferences` returns saved project
 coordinate references from `attributes.tsfodat` in table order. Each entry
 contains the owning foreign object key, the world origin in metres and the map
