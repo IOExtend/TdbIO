@@ -309,6 +309,63 @@ public sealed class CliTests : IDisposable
         Assert.Equal(Cli.ExitInput, Run("export", file, "--ifc").Exit);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SceneJsonWritesInChunksToTheSuppliedOutput(bool indented)
+    {
+        string file = File("cache.trb", TrimBimScenePayload());
+        string[] args = ["export", file, "--scene-json"];
+        if (indented) args = [.. args, "--indent"];
+        using var stdout = new ChunkedOutputWriter { NewLine = "\r\n" };
+        using var stderr = new StringWriter();
+
+        int exit = Cli.Run(args, stdout, stderr);
+
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Empty(stderr.ToString());
+        Assert.True(stdout.ChunkCount > 0);
+        Assert.Equal(0, stdout.StringCount);
+        string result = stdout.ToString();
+        Assert.EndsWith("\r\n", result);
+        Assert.Equal(indented, result[..^2].Contains('\n'));
+        using var json = JsonDocument.Parse(result);
+        Assert.Equal("ioscene", json.RootElement.GetProperty("Kind").GetString());
+        Assert.Equal(2, json.RootElement.GetProperty("Instances").GetArrayLength());
+    }
+
+    [Fact]
+    public void IncrementalUtf8OutputKeepsCharactersThatSpanWritersChunks()
+    {
+        const string text = "Aé柱😀Z";
+        using var writer = new StringWriter { NewLine = "\n" };
+        Output.WriteUtf8Line(writer, stream =>
+        {
+            foreach (byte value in Encoding.UTF8.GetBytes(text)) stream.WriteByte(value);
+        });
+        writer.Write("still open");
+
+        Assert.Equal(text + "\nstill open", writer.ToString());
+    }
+
+    private sealed class ChunkedOutputWriter : StringWriter
+    {
+        internal int ChunkCount { get; private set; }
+        internal int StringCount { get; private set; }
+
+        public override void Write(ReadOnlySpan<char> buffer)
+        {
+            ChunkCount++;
+            base.Write(buffer);
+        }
+
+        public override void Write(string? value)
+        {
+            StringCount++;
+            base.Write(value);
+        }
+    }
+
     [Fact]
     public void ExportsOnlyReferencesVisibleInTheSelectedFileAndProtectsTheirCache()
     {

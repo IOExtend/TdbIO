@@ -151,8 +151,10 @@ internal static class Cli
             if (command.RoundBarAliases.Length != 0 && doc is not Db1Document)
                 throw new UsageException("Option '--round-bar-alias' applies to model databases (.db1).");
 
-            // Everything is read before anything is written, so an error never leaves half an output.
-            var output = new StringWriter();
+            // Scene exporters read and check the scene before writing to stdout. Other commands keep their buffered output.
+            using var buffer = command is { Name: "export", SceneJson: true, OutputPath: null }
+                ? null : new StringWriter();
+            TextWriter output = (TextWriter?)buffer ?? stdout;
             string? error = null;
             var commandWarnings = new List<string>();
             switch (command.Name)
@@ -162,7 +164,7 @@ internal static class Cli
                 case "export": commandWarnings.AddRange(Export(output, doc, command)); break;
                 default: Text(output, doc, command.Json, command.PoolSaveStamps); break;
             }
-            stdout.Write(output.ToString());
+            if (buffer != null) stdout.Write(buffer.ToString());
             foreach (string warning in doc.Warnings) stderr.WriteLine($"tdbio: warning: {warning}");
             foreach (string warning in commandWarnings) stderr.WriteLine($"tdbio: warning: {warning}");
             if (error != null)
@@ -1029,26 +1031,31 @@ internal static class Cli
                         }
                     HtmlViewerExporter.Save(viewer, tmp);
                 }
-                else if (cmd.Indent)
+                else
                 {
-                    using var fs = File.Create(tmp);
-                    var options = SceneJson.CreateOptions();
-                    options.WriteIndented = true;
-                    System.Text.Json.JsonSerializer.Serialize(fs, scene, options);
+                    using var stream = File.Create(tmp);
+                    WriteJson(stream);
                 }
-                else SceneJson.Save(scene, tmp);
             }, cmd.ProfileCatalogPath, cmd.ShapeCatalogPaths, cmd.ReinforcementCatalogPath,
                 cmd.ReinforcementModelOptionsPath, referenceInputs, viewAttributeInputs);
         }
-        else if (cmd.Indent)
-        {
-            var options = SceneJson.CreateOptions();
-            options.WriteIndented = true;
-            w.WriteLine(System.Text.Json.JsonSerializer.Serialize(scene, options));
-        }
         else
         {
-            w.WriteLine(SceneJson.Write(scene));
+            Output.WriteUtf8Line(w, WriteJson);
+        }
+
+        void WriteJson(Stream stream)
+        {
+            if (cmd.Indent)
+            {
+                var options = SceneJson.CreateOptions();
+                options.WriteIndented = true;
+                System.Text.Json.JsonSerializer.Serialize(stream, scene, options);
+            }
+            else
+            {
+                SceneJson.Write(scene, stream);
+            }
         }
     }
 

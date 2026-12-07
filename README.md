@@ -146,6 +146,8 @@ tdbio export model.db1 viewer.html
 tdbio export sheet.dg.dpm sheet.json
 ```
 
+With `--scene-json` and no output path, the CLI streams the scene JSON to standard output.
+
 Every command takes `--json` to write one JSON object instead of text. Warnings go to standard error and do not change
 the exit code. The IFC, scene and HTML exports warn on standard error how many parts are drawn as proxy boxes; the
 scene and HTML exports also name the parts whose box has the default dimensions and the parts with no usable geometry.
