@@ -1,8 +1,9 @@
+using static TdbIO.Internal.LegacyReferenceCacheReader;
+
 namespace TdbIO.Internal;
 
-internal static partial class LegacyReferenceCacheReader
+internal static partial class LegacyReferenceRecordReader
 {
-    private const int DrawableLinkSize = 3 * sizeof(uint);
     private const int ZKitMeshHeaderSize = 56;
     private const int ZKitAxisEnvelopeSize = 36;
 

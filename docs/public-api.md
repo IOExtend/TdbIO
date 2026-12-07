@@ -954,6 +954,11 @@ oriented box directions and seeks a translation consistent with ZKit rounding.
 Every attribute axis must match a distinct saved line. The result exposes those
 original ZKit segments in cache metres and in axis attribute order.
 
+`LegacyReferenceAttributesDocument.ReadMechanicalFastenerIds(objects)` identifies unclassified
+foreign objects with matching IFC GlobalIds and a unique saved `IfcMechanicalFastener` property set
+containing positive nominal diameter and length. The scene adapter assigns them the
+`IFCMECHANICALFASTENER` category.
+
 `LegacyReferenceObjectsDocument.OrientedBounds` exposes saved boxes by foreign
 object key. The origin and local limits are in metres. The local Y direction
 is the cross product of the stored X and Z directions in that order. Empty

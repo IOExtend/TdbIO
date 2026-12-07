@@ -1215,6 +1215,31 @@ public sealed class LegacyReferenceCacheTests
         Assert.Equal(default, document.Labels[9]);
     }
 
+    [Theory]
+    [InlineData(true, false, 5, 15, false, true)]
+    [InlineData(false, false, 5, 15, false, false)]
+    [InlineData(true, true, 5, 15, false, false)]
+    [InlineData(true, false, 4, 15, false, false)]
+    [InlineData(true, false, 5, 0, false, false)]
+    [InlineData(true, false, 5, 15, true, false)]
+    public void RecognizesMechanicalFastenersOnlyFromMatchingOccurrenceAttributes(bool matchingId,
+        bool typedObject, int diameterKind, double length, bool repeatedSet, bool recognized)
+    {
+        const string guid = "0000000000000000000025";
+        using var objectFile = new MemoryStream(Gzip(typedObject
+            ? LegacyTypedReferenceObjectRecord(25, guid, 5) : LegacyReferenceObjectRecord(25, guid)));
+        byte[] diameter = LegacyReferenceNumberProperty("NominalDiameter", (uint)diameterKind, 10);
+        byte[] nominalLength = LegacyReferenceNumberProperty("NominalLength", 5, length);
+        using var attributeFile = new MemoryStream(Gzip(Concat(
+            LegacyReferenceIdentityAttributeRecord(1, 25, matchingId ? guid : "0000000000000000000026"),
+            LegacyReferencePropertySetRecord(2, 25, "IfcMechanicalFastener", nominalLength, diameter),
+            repeatedSet ? LegacyReferencePropertySetRecord(3, 25, "IfcMechanicalFastener") : [])));
+        var objects = Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(objectFile, "foreignobjects.tsfodat"));
+        var attributes = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(attributeFile, "attributes.tsfodat"));
+
+        Assert.Equal<uint>(recognized ? [25u] : [], attributes.ReadMechanicalFastenerIds(objects));
+    }
+
     [Fact]
     public void ReadsLegacyScalarPropertyKindsAndPreservesSavedOccurrences()
     {

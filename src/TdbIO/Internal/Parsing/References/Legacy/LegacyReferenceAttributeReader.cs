@@ -1,11 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Text;
 
+using static TdbIO.Internal.LegacyReferenceCacheReader;
+
 namespace TdbIO.Internal;
 
-internal static partial class LegacyReferenceCacheReader
+internal static partial class LegacyReferenceRecordReader
 {
-    private const int AttributeHeaderSize = 8;
     private const uint ObjectIdentityAttribute = 1;
     private const uint CircularHollowExtrusionAttribute = 4;
     private const uint CircularExtrusionAttribute = 5;

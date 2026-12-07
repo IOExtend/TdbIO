@@ -348,6 +348,23 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Empty(scene.Materials);
     }
 
+    [Fact]
+    public void AppliesTheMechanicalFastenerClassInEachReferencePlacement()
+    {
+        const string fastener = "0000000000000000000025";
+        string input = CreateInput(writeCurrent: false);
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, fastener));
+        WriteLegacyAttributes(cache,
+            Synthetic.LegacyReferenceIdentityAttributeRecord(1, 25, fastener),
+            Synthetic.LegacyReferencePropertySetRecord(2, 25, "IfcMechanicalFastener",
+                Synthetic.LegacyReferenceNumberProperty("NominalDiameter", 5, 20),
+                Synthetic.LegacyReferenceNumberProperty("NominalLength", 5, 100)));
+
+        var result = TdbSceneReader.Read(input, new() { IncludeReferenceModels = true });
+        Assert.Equal(2, result.Document.Elements.Count(item => item.IfcGuid == fastener && item.Category == "IFCMECHANICALFASTENER"));
+        Assert.Equal(4, result.Document.Instances.Count);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -172,6 +172,8 @@ Table 119 is decoded through `PositioningRow` before placement rules interpret t
 TrimBIM meshes and curve sets. The scene adapter selects its coordinate scale and
 converts the resolved placement to an IOScene transform.
 Reference DB1 and property unit readers live in `Internal/Parsing/References`.
+Legacy reference table detection and record framing live in `Internal/Container/LegacyReferenceCacheReader`.
+The typed decoders for those tables live in `Internal/Parsing/References/Legacy`.
 The reference metadata, legacy cache documents, and TrimBIM documents live in `Model/References`.
 `Db1ReferenceModel` resolves a linked model's saved origin and scaled directions.
 The adapter converts the origin to metres and places the cached geometry in the scene.

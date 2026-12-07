@@ -1,8 +1,9 @@
+using static TdbIO.Internal.LegacyReferenceCacheReader;
+
 namespace TdbIO.Internal;
 
-internal static partial class LegacyReferenceCacheReader
+internal static partial class LegacyReferenceRecordReader
 {
-    private const int SolidRecordHeaderSize = 3 * sizeof(uint);
     private const int SolidMeshHeaderSize = 2 * sizeof(uint);
     private const int SolidVertexSize = 3 * sizeof(double);
     private const int MinimumContourSize = 4 * sizeof(uint);

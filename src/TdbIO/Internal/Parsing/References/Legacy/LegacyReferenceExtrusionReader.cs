@@ -1,6 +1,6 @@
 namespace TdbIO.Internal;
 
-internal static partial class LegacyReferenceCacheReader
+internal static partial class LegacyReferenceRecordReader
 {
     private const int ExtrusionFrameSize = 9 * sizeof(double);
 

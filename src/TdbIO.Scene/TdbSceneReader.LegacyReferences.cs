@@ -46,6 +46,8 @@ public static partial class TdbSceneReader
         var savedRelations = hierarchy?.Relations ?? [];
         var attributes = ReadOptional<LegacyReferenceAttributesDocument>("attributes.tsfodat",
             "legacy-reference-attributes", "object attributes");
+        var mechanicalFasteners = attributes != null && foreignObjects != null
+            ? attributes.ReadMechanicalFastenerIds(foreignObjects).ToHashSet() : [];
         var instancesByObject = instances.ToLookup(instance => instance.ObjectId);
         var usableRelations = new List<LegacyReferenceRelation>();
         int invalidRelations = 0;
@@ -111,7 +113,7 @@ public static partial class TdbSceneReader
                 Kind = groupMembers.Contains(index) || TrimBimSceneReader.IsIfcGroup(savedObject.IfcTypeName)
                     ? SceneNodeKind.Group : SceneNodeKind.Element,
                 Name = label.Name ?? $"Object {id}",
-                Category = savedObject.IfcTypeName ?? string.Empty,
+                Category = savedObject.IfcTypeName ?? (mechanicalFasteners.Contains(objectKey) ? "IFCMECHANICALFASTENER" : string.Empty),
             };
             foreach (uint layerId in instancesByObject[objectKey].Select(instance => instance.LayerId).Distinct())
             {

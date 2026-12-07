@@ -1,6 +1,6 @@
 namespace TdbIO.Internal;
 
-internal static partial class LegacyReferenceCacheReader
+internal static partial class LegacyReferenceRecordReader
 {
     private static LegacyReferenceCurveSet? ReadCurveSet(byte[] data, uint id, bool hasEnvelope, int body, int end, uint size)
     {

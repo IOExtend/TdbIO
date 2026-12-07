@@ -1,6 +1,8 @@
+using static TdbIO.Internal.LegacyReferenceCacheReader;
+
 namespace TdbIO.Internal;
 
-internal static partial class LegacyReferenceCacheReader
+internal static partial class LegacyReferenceRecordReader
 {
     public static LegacyReferenceDefinitionsDocument ReadDefinitions(byte[] data)
     {
