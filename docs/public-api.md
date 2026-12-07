@@ -859,6 +859,9 @@ The vector can be empty. `Payload` retains the original file bytes.
 `ReadObjectPlacements()` reads origins and two stored directions in source
 coordinates, with origins in metres for IFC. Each placement exposes its cache
 index and the source GUID when the IFC identity resolves.
+`ReadObjectBoundingSpheres()` reads the saved center and the largest of eight
+stored radii for supported DWG placements. Results keep the object index and
+use cache coordinates and units.
 `ReadObjectLabels()` enumerates the stored names, source classes and
 descriptions by placement index. Missing or empty fields are null. Placements
 with no stored text are omitted.

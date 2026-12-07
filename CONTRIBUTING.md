@@ -175,6 +175,7 @@ Reference DB1 and property unit readers live in `Internal/Parsing/References`.
 Legacy reference table detection and record framing live in `Internal/Container/LegacyReferenceCacheReader`.
 The typed decoders for those tables live in `Internal/Parsing/References/Legacy`.
 The reference metadata, legacy cache documents, and TrimBIM documents live in `Model/References`.
+`Internal/Container/TrimBimContainerReader` validates the TRB8 header, FlatBuffer tables, vectors, and strings.
 `Db1ReferenceModel` resolves a linked model's saved origin and scaled directions.
 The adapter converts the origin to metres and places the cached geometry in the scene.
 `ReferenceModelRow` decodes table 55 for both the current model and the resolved

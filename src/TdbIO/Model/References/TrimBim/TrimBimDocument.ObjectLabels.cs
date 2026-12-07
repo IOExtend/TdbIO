@@ -1,12 +1,10 @@
-using System.Text;
 using TdbIO.Internal;
+using static TdbIO.Internal.TrimBimContainerReader;
 
 namespace TdbIO;
 
 public sealed partial class TrimBimDocument
 {
-    private static readonly Encoding TrimBimStringEncoding = new UTF8Encoding(false, true);
-
     /// <summary>Enumerates objects with a stored name, source class or description in placement order.</summary>
     /// <exception cref="InvalidDataException">A metadata vector, index or string is invalid.</exception>
     public IEnumerable<TrimBimObjectLabel> ReadObjectLabels()
@@ -79,20 +77,6 @@ public sealed partial class TrimBimDocument
         }
         return values;
     }
-
-    private static string ReadTrimBimString(ReadOnlySpan<byte> bytes, long target)
-    {
-        long start = target + sizeof(uint);
-        int length = (int)ReadVectorCount(bytes, target, sizeof(byte));
-        long end = start + length;
-        Bytes.Need(end, 1, bytes.Length, "TrimBIM string terminator");
-        if (bytes[(int)end] != 0) throw FormatError.At("Missing TrimBIM string terminator", end);
-        return Bytes.LengthDelimitedText(bytes, start, length, TrimBimStringEncoding);
-    }
-
-    private static string? ReadTrimBimStringField(ReadOnlySpan<byte> bytes, long table, int index)
-        => ReadTableField(bytes, table, index) is long field
-            ? ReadTrimBimString(bytes, FollowOffset(bytes, field)) : null;
 
     private string? ReadLabelString(string[] strings, long indexOffset)
     {

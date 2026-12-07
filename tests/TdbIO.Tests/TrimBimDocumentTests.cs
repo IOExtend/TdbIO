@@ -31,6 +31,7 @@ public sealed class TrimBimDocumentTests
         Assert.Equal(0, document.ObjectGuidCount);
         Assert.Empty(document.ReadObjectGuids());
         Assert.Empty(document.ReadObjectPlacements());
+        Assert.Empty(document.ReadObjectBoundingSpheres());
         Assert.Empty(document.ReadCoordinateReferences());
         Assert.Empty(document.ReadObjectLabels());
         Assert.Empty(document.ReadPropertySets());
@@ -39,6 +40,36 @@ public sealed class TrimBimDocumentTests
         Assert.Empty(document.ReadImportMetadata());
         Assert.Empty(document.ReadPolygonMeshes());
         Assert.Empty(document.ReadPolygonMeshInstances());
+    }
+
+    [Fact]
+    public void ReadsSavedBoundingSpheresByPlacementIndex()
+    {
+        byte[][] placements = [Placement(2, 1, 0), Placement(0, 0, 0), Placement(2, 0, 0)];
+        using var stream = new MemoryStream(TrimBimSpherePayload(placements,
+            Sphere(-1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0),
+            Sphere(4, -5, 6, 1, 2, 7, 4, 2, 3, 6, 1)));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+
+        Assert.Equal(new[]
+        {
+            new TrimBimObjectBoundingSphere(0, new(4, -5, 6), 7),
+            new TrimBimObjectBoundingSphere(2, new(-1, 2, 3), 0),
+        }, document.ReadObjectBoundingSpheres().ToArray());
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(0, -1)]
+    [InlineData(0, double.NaN)]
+    public void RejectsMalformedSavedBoundingSpheres(int index, double radius)
+    {
+        using var stream = new MemoryStream(TrimBimSpherePayload([Placement(2, index, 0)],
+            Sphere(1, 2, 3, 1, radius, 1, 1, 1, 1, 1, 1)));
+        var document = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadObjectBoundingSpheres().ToArray());
+        Assert.IsType<long>(error.Data["Offset"]);
     }
 
     [Fact]
@@ -546,6 +577,26 @@ public sealed class TrimBimDocumentTests
         var error = Assert.Throws<InvalidDataException>(
             () => TdbFile.Open(stream, options: new TdbReadOptions { MaxUnpackedLength = payload.Length - 1 }));
         Assert.Contains("MaxUnpackedLength", error.Message);
+    }
+
+    private static byte[] TrimBimSpherePayload(byte[][] placements, params byte[][] spheres)
+    {
+        byte[] placementRows = Concat(placements);
+        int placementLength = placementRows.Length;
+        return Concat(Le32(16), Ascii("TRB8"), [6, 0, 8, 0, 4, 0, 0, 0],
+            Le32(8), Le32(4), Le32(5), Le32(20),
+            Le32(20 + placementLength), Le32(20 + placementLength), Le32(20 + placementLength + 16),
+            Le32(20 + placementLength + 16),
+            Le32(placements.Length), placementRows, Le32(0), Le32(1), First.ToByteArray(), Le32(0),
+            Le32(spheres.Length), Concat(spheres));
+    }
+
+    private static byte[] Sphere(params double[] fields)
+    {
+        var row = new byte[fields.Length * sizeof(double)];
+        for (int field = 0; field < fields.Length; field++)
+            BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(field * sizeof(double)), fields[field]);
+        return row;
     }
 
     private static byte[] Placement(int kind, int guidIndex, double x)

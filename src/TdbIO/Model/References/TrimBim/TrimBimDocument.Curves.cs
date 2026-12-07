@@ -1,4 +1,5 @@
 using TdbIO.Internal;
+using static TdbIO.Internal.TrimBimContainerReader;
 
 namespace TdbIO;
 
