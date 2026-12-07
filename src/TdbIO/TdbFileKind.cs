@@ -102,4 +102,7 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed placed geometry table named <c>zkit.tsfodat</c>.</summary>
     LegacyReferenceZKit,
+
+    /// <summary>A gzip-compressed reference import diagnostics table named <c>info.tsfodat</c>.</summary>
+    LegacyReferenceInfo,
 }

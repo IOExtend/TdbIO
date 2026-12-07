@@ -572,6 +572,19 @@ internal static class Cli
             case LegacyReferenceTexturesDocument textures:
                 Add("textures", textures.Textures.Count);
                 break;
+            case LegacyReferenceInfoDocument referenceInfo:
+                Add("importMessages", referenceInfo.ImportMessages.Count);
+                Add("classCounts", referenceInfo.ClassCounts.Count);
+                if (referenceInfo.PrimitiveCounts is { } primitives)
+                {
+                    Add("zKitTriangles", primitives.Triangles);
+                    Add("zKitFirstEdges", primitives.FirstEdges);
+                    Add("zKitSecondEdges", primitives.SecondEdges);
+                    Add("zKitLines", primitives.Lines);
+                }
+                Add("hasSavedBounds", referenceInfo.SavedBounds.HasValue);
+                Add("unsupportedRecords", referenceInfo.UnsupportedRecordCount);
+                break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
                 Add("ranges", ranges.Ranges.Count);
