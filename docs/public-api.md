@@ -2152,7 +2152,10 @@ A fully consumed element has no mesh.
 ID, any stored link to another profile ID and the unclassified words at offsets 8 and 12.
 Names can repeat. `Properties` returns the numeric properties and their stored codes in file
 order. `TryGetDimensions(name, out dimensions)` returns the height and width in millimetres
-from codes 2 and 3 for a unique exact name and a single positive value per dimension.
+for a unique exact name. It uses the verified section dimensions for imperial wide-flange
+and angle entries and supported sloped-channel entries. These layouts return false when
+section validation fails. The standard lookup reads codes 2 and 3 and requires a single
+positive value per dimension.
 `Definitions` reads fixed profile names and shape codes. `TryGetParallelISection` resolves a
 unique doubly symmetric I-section with parallel flanges and returns its dimensions and root
 radius. It requires matching fixed profile and index names, the I-section shape code, a zero

@@ -31,8 +31,8 @@ public sealed class ProfileCatalogDocument : TdbDocument
         Trailer = Payload[trailerOffset..];
         profileNames = new HashSet<string>(profiles.Select(profile => profile.Name), StringComparer.Ordinal);
         profileNames.UnionWith(definitions.Select(definition => definition.Name));
-        dimensionsByName = IndexDimensions(profiles, properties);
-        (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName, angleSectionsByName, channelSectionsByName) =
+        (iSectionsByName, circularHollowSectionsByName, rectangularHollowSectionsByName,
+            angleSectionsByName, channelSectionsByName, dimensionsByName) =
             ProfileCatalogSections.Index(profiles, definitions, properties);
         outlinesByName = ProfileCatalogOutlineReader.Index(sections[5], definitions, dimensionsByName);
     }
@@ -94,7 +94,7 @@ public sealed class ProfileCatalogDocument : TdbDocument
         outlinesByName.TryGetValue(profileName, out outline);
 
     /// <summary>Looks up the stored height and width of an exact, case-sensitive profile name.
-    /// Returns false for a missing or repeated name, duplicate dimensions, or a missing or nonpositive dimension.</summary>
+    /// Returns false when the name is missing or repeated, or the catalog layout does not yield valid dimensions.</summary>
     public bool TryGetDimensions(string profileName, out ProfileCatalogDimensions dimensions) =>
         dimensionsByName.TryGetValue(profileName, out dimensions);
 
@@ -106,35 +106,6 @@ public sealed class ProfileCatalogDocument : TdbDocument
 
     internal static ProfileCatalogDocument Create(byte[] data, Encoding? textEncoding) =>
         ProfileCatalogReader.Read(data, textEncoding);
-
-    private static Dictionary<string, ProfileCatalogDimensions> IndexDimensions(
-        IEnumerable<ProfileCatalogEntry> profiles, IEnumerable<ProfileCatalogProperty> properties)
-    {
-        var byId = properties.Where(property => property.Field4 == 1 && property.Field12 == 0 && property.Code is 2 or 3)
-            .ToLookup(property => property.ProfileId);
-        var result = new Dictionary<string, ProfileCatalogDimensions>(StringComparer.Ordinal);
-        foreach (var entries in profiles.GroupBy(profile => profile.Name, StringComparer.Ordinal))
-        {
-            if (entries.Key.Length == 0 || entries.Count() != 1) continue;
-
-            var values = byId[entries.First().Id];
-            if (Dimension(values, 2) is double height && Dimension(values, 3) is double width)
-                result.Add(entries.Key, new(height, width));
-        }
-        return result;
-
-        static double? Dimension(IEnumerable<ProfileCatalogProperty> values, int code)
-        {
-            double? result = null;
-            foreach (ProfileCatalogProperty property in values)
-            {
-                if (property.Code != code) continue;
-                if (result.HasValue || property.Value <= 0) return null;
-                result = property.Value;
-            }
-            return result;
-        }
-    }
 
     /// <summary>Returns the catalog headers, profile records and numeric properties as native JSON.</summary>
     public string ToJson(bool indented = false)
@@ -168,7 +139,7 @@ public readonly record struct ProfileCatalogEntry(int Offset, int Id, int? Relat
 /// <param name="Offset">The offset of the entry's row marker in the unpacked catalog.</param>
 /// <param name="ProfileId">The ID of the profile to which the property applies.</param>
 /// <param name="Field4">The stored word at body offset 4.</param>
-/// <param name="Code">The property code. In rows with Field4 equal to 1 and Field12 equal to 0, 2 is height and 3 is width.</param>
+/// <param name="Code">The stored property code. Its geometric meaning depends on the profile layout.</param>
 /// <param name="Field12">The stored word at body offset 12.</param>
 /// <param name="Value">The stored value, in units that depend on the property code.</param>
 public readonly record struct ProfileCatalogProperty(int Offset, int ProfileId, int Field4, int Code, int Field12, double Value);

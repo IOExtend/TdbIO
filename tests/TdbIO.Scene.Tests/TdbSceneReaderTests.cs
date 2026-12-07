@@ -663,6 +663,28 @@ public sealed partial class TdbSceneReaderTests
         Assert.Empty(result.GeometryDiagnostics);
     }
 
+    [Fact]
+    public void ProxyBoxUsesVerifiedImperialSectionExtents()
+    {
+        const string profile = "W14X82";
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.ProfileCatalogPayload(
+            [Synthetic.CatalogName(7, Synthetic.Ascii(profile), field12: 20)],
+            [Synthetic.CatalogProperty(7, 2, 20), Synthetic.CatalogProperty(7, 3, 10),
+             Synthetic.CatalogProperty(7, 4, 6), Synthetic.CatalogProperty(7, 5, 100),
+             Synthetic.CatalogProperty(7, 6, 200), Synthetic.CatalogProperty(7, 14, 3400),
+             Synthetic.CatalogProperty(7, 939941, 30)],
+            [Synthetic.CatalogDefinition(profile)])));
+        var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        var model = SinglePartModel(profile, new ModelPoint(1, 0, 0, 0), new ModelPoint(2, 6000, 0, 0));
+        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ProfileCatalog = catalog });
+
+        var vertices = Assert.Single(result.Document.Geometries).Vertices;
+        Assert.Equal(0.1, vertices.Max(vertex => vertex.Y) - vertices.Min(vertex => vertex.Y), 12);
+        Assert.Equal(0.2, vertices.Max(vertex => vertex.Z) - vertices.Min(vertex => vertex.Z), 12);
+        Assert.Equal(1, result.ProxyBoxCount);
+        Assert.Empty(result.GeometryDiagnostics);
+    }
+
     [Theory]
     [InlineData(0.0, 0.0, true)]
     [InlineData(0.5, 0.0, true)]

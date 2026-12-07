@@ -343,7 +343,10 @@ public sealed class ProfileCatalogTests
         Assert.False(catalog.TryGetParallelChannel("MC-TEST", out _));
         Assert.False(catalog.TryGetChannelSection("mc-test", out _));
         Assert.Equal(resolved, catalog.TryGetChannelSection("MC-TEST", out var section));
+        Assert.Equal(resolved || entryKind != 23, catalog.TryGetDimensions("MC-TEST", out var dimensions));
+        if (entryKind != 23) Assert.Equal(new ProfileCatalogDimensions(8, 12), dimensions);
         if (!resolved) return;
+        Assert.Equal(new ProfileCatalogDimensions(120, 70), dimensions);
         Assert.Equal(new ProfileCatalogChannelSection(120, 70, 10, 12, 8) { FlangeSlope = 0.1 }, section);
         Assert.Equal(51.5, section.InnerFlangeTipHeight, 10);
         Assert.Equal(38.2600995031, section.InnerWebTangentHeight, 9);
@@ -364,6 +367,9 @@ public sealed class ProfileCatalogTests
         var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
 
         Assert.Equal(resolved, catalog.TryGetParallelISection("W14X82", out var section));
+        Assert.Equal(resolved || entryKind != 20, catalog.TryGetDimensions("W14X82", out var dimensions));
+        if (entryKind != 20) Assert.Equal(new ProfileCatalogDimensions(20, 10), dimensions);
+        if (resolved) Assert.Equal(new ProfileCatalogDimensions(200, 100), dimensions);
         if (resolved) Assert.Equal(new ProfileCatalogISection(200, 100, 6, 10, 20), section);
     }
 
@@ -384,6 +390,8 @@ public sealed class ProfileCatalogTests
                 CatalogProperty(5, 14, 1400), CatalogProperty(5, 1519, 8), CatalogProperty(5, 1520, secondThickness)],
             [CatalogDefinition("L4X3-1/2X3/8", 2, 2001)])));
         var catalog = Assert.IsType<ProfileCatalogDocument>(TdbFile.Open(stream));
+        Assert.Equal(secondThickness == 8, catalog.TryGetDimensions("L4X3-1/2X3/8", out var dimensions));
+        if (secondThickness == 8) Assert.Equal(new ProfileCatalogDimensions(100, 80), dimensions);
         double startOffset = extended ? -10 : 10;
         double endOffset = extended ? 15 : -10;
         var part = new ModelPart(20, Guid.Empty, 2, 0, 1, null, null, "", "L4X3-1/2X3/8", "", "", 0, 0, 0,
