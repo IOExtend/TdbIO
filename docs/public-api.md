@@ -603,7 +603,10 @@ definitions, settings, object-type assignments and option list entries from reco
 Names are ASCII. Labels use the file's text decoding rule and preserve stored
 translation keys. Empty labels are returned as empty strings. Each entry includes
 the original `TableRow`. In 104-byte definition rows, `Field88` preserves the stored
-signed word at that offset. The method returns null in other domains and reports
+signed word at that offset. For definitions with choices, `FindDefaultChoice(attributeId)`
+matches that word to a unique choice's `ValueCode`. Negative codes are valid.
+The lookup returns null when the matching choice is missing or ambiguous.
+The method returns null in other domains and reports
 unresolved object-type assignments and choice links with their source offsets.
 Join `DbvAttributeDefinition.SettingsId` to `DbvAttributeSettings.Id` in `Settings`.
 Settings links can be absent or unresolved. The settings row preserves the raw

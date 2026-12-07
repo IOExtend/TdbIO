@@ -5,14 +5,18 @@ namespace TdbIO;
 /// <summary>The stored user-defined attribute definitions and their object type assignments in an environment database.</summary>
 public sealed class DbvAttributeSchema
 {
+    private readonly Dictionary<uint, DbvAttributeChoice?> _defaultChoices;
+
     internal DbvAttributeSchema(List<DbvAttributeObjectType> objectTypes, List<DbvAttributeDefinition> definitions,
-        List<DbvAttributeAssignment> assignments, List<DbvAttributeChoice> choices, List<DbvAttributeSettings> settings)
+        List<DbvAttributeAssignment> assignments, List<DbvAttributeChoice> choices, List<DbvAttributeSettings> settings,
+        Dictionary<uint, DbvAttributeChoice?> defaultChoices)
     {
         ObjectTypes = objectTypes.AsReadOnly();
         Definitions = definitions.AsReadOnly();
         Assignments = assignments.AsReadOnly();
         Choices = choices.AsReadOnly();
         Settings = settings.AsReadOnly();
+        _defaultChoices = defaultChoices;
     }
 
     /// <summary>The object type names and IDs, in stored order.</summary>
@@ -29,6 +33,12 @@ public sealed class DbvAttributeSchema
 
     /// <summary>The stored attribute settings rows, in stored order. Definitions refer to these rows by ID.</summary>
     public IReadOnlyList<DbvAttributeSettings> Settings { get; }
+
+    /// <summary>
+    /// Finds the unique choice whose value code matches the definition's stored default code.
+    /// Returns null if the definition or a unique matching choice is absent.
+    /// </summary>
+    public DbvAttributeChoice? FindDefaultChoice(uint attributeId) => _defaultChoices.GetValueOrDefault(attributeId);
 }
 
 /// <summary>A named object type in the DBV@ environment domain.</summary>
@@ -42,7 +52,8 @@ public readonly record struct DbvAttributeObjectType(TableRow Row, uint Id, stri
 /// <param name="Id">The stored attribute definition identifier.</param>
 /// <param name="Name">The stored ASCII attribute name.</param>
 /// <param name="Label">The stored label, including any translation key.</param>
-/// <param name="Field88">The signed 32-bit field at body offset 88 when the body is 104 bytes, otherwise null.</param>
+/// <param name="Field88">The signed 32-bit field at body offset 88 when the body is 104 bytes, otherwise null.
+/// For a definition with choices, this is the stored default choice value code.</param>
 public readonly record struct DbvAttributeDefinition(TableRow Row, uint Id, string Name, string Label, int? Field88)
 {
     /// <summary>The ID of the settings row in the definition's last 32-bit word, or null when absent.</summary>

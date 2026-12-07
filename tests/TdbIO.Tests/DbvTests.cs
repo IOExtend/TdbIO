@@ -247,9 +247,51 @@ public class DbvTests
             ],
             schema.Assignments);
         Assert.Equal(new DbvAttributeChoice(doc.Sections[1].Rows[0], 150, 120, 1, -8, "j_other"), Assert.Single(schema.Choices));
+        Assert.Equal(schema.Choices[0], schema.FindDefaultChoice(120));
+        Assert.Null(schema.FindDefaultChoice(121));
         Assert.Single(doc.Sections[^1].Rows);
         Assert.DoesNotContain(doc.Warnings, warning => warning.Contains("row type", StringComparison.Ordinal));
         Assert.Empty(doc.ReadOptions());
+    }
+
+    [Theory]
+    [InlineData(-1, false, 151u)]
+    [InlineData(5, false, 152u)]
+    [InlineData(2, false, null)]
+    [InlineData(-1, true, null)]
+    public void FindsOnlyUniqueDefaultChoiceByStoredCode(int defaultCode, bool duplicate, uint? expectedId)
+    {
+        byte[] definition = AttributeBody(104, 120, "USER_STATE");
+        BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(88), defaultCode);
+        var choices = new List<(byte, byte[], uint, uint)>
+        {
+            (1, ChoiceBody(152, 120, 2, 5), 0x401, 0x401),
+            (1, ChoiceBody(151, 120, 0, -1), 0x402, 0x402),
+        };
+        if (duplicate)
+            choices.Add((1, ChoiceBody(153, 120, 3, -1), 0x403, 0x403));
+
+        var parts = new DbvParts
+        {
+            Name = "Environment",
+            Prologue = [1, 3, 0, 0, 0, 1],
+            Sections =
+            [
+                DbvSection(77, [1, 1, 1, 0, 0, 0], choices.ToArray()),
+                DbvSection(104, [1, 1, 0, 0, 0, 0, 0, 1], (1, definition, 0x404, 0x404)),
+            ],
+        };
+        var schema = Assert.IsType<DbvAttributeSchema>(DbvDocument.Create(parts.Build()).ReadAttributeSchema());
+        Assert.Equal(expectedId, schema.FindDefaultChoice(120)?.Id);
+        Assert.Null(schema.FindDefaultChoice(999));
+        Assert.Equal(choices.Count, schema.Choices.Count);
+    }
+
+    private static byte[] ChoiceBody(uint id, uint attributeId, uint index, int code)
+    {
+        var body = new byte[77];
+        Concat(Le32(id), Le32(attributeId), Le32(index), Le32(unchecked((uint)code))).CopyTo(body, 0);
+        return body;
     }
 
     [Theory]
