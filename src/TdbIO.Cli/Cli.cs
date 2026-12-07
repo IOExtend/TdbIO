@@ -18,12 +18,12 @@ internal static class Cli
     public const int ExitInput = 2;
 
     internal const string UsageText = """
-        Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
+        Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252|cp932]
                tdbio tables <file> [--json]
                tdbio text <file> [--json] [--pool-save-stamps]
                tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
-                      [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
+                      [--encoding ascii|utf-8|cp1251|cp1252|cp932] [--profile-catalog <file>]
                       [--material-catalog <file>] [--shape-catalog <path>]
                       [--round-bar-alias <prefix>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
@@ -429,10 +429,15 @@ internal static class Cli
         "ascii" => Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
         // With the identifier the encoding has a preamble, so the library drops a byte order mark at the start.
         "utf-8" => new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true),
-        "cp1251" or "cp1252" => CodePagesEncodingProvider.Instance.GetEncoding(name == "cp1251" ? 1251 : 1252,
-            EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!,
+        "cp1251" => WindowsCodePage(1251),
+        "cp1252" => WindowsCodePage(1252),
+        "cp932" => WindowsCodePage(932),
         _ => throw new UsageException($"Unknown encoding '{name}'."),
     };
+
+    private static Encoding WindowsCodePage(int page) =>
+        CodePagesEncodingProvider.Instance.GetEncoding(page, EncoderFallback.ExceptionFallback,
+            DecoderFallback.ExceptionFallback)!;
 
     private static string? Info(TextWriter w, TdbDocument doc, bool json, List<string> infoWarnings)
     {

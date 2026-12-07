@@ -2000,6 +2000,61 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ExportReadsCp932CharactersAcrossStringPoolChunks()
+    {
+        var result = Run("export", Db1WithCp932Pool("構造", includeTrailBytes: true), "--encoding", "cp932");
+
+        Assert.True(result.Exit == Cli.ExitOk, result.Err);
+        using var json = JsonDocument.Parse(result.Out);
+        var assembly = Assert.Single(json.RootElement.GetProperty("assemblies").EnumerateArray());
+        Assert.Equal(new string('A', 28) + "構造", assembly.GetProperty("stringAttributes").GetProperty("LABEL").GetString());
+    }
+
+    [Fact]
+    public void ExportRejectsAnIncompleteCp932CharacterInTheStringPool()
+    {
+        var result = Run("export", Db1WithCp932Pool("構造", includeTrailBytes: false), "--encoding", "cp932");
+
+        Assert.Equal(Cli.ExitInput, result.Exit);
+        Assert.Empty(result.Out);
+        Assert.Contains("string pool chain 1", result.Err);
+        Assert.Contains("shift_jis", result.Err);
+    }
+
+    private string Db1WithCp932Pool(string value, bool includeTrailBytes)
+    {
+        byte[] bytes = CodePagesEncodingProvider.Instance.GetEncoding(932)!.GetBytes(value);
+        Assert.True(bytes.Length >= 2);
+        var head = new byte[StringPoolRow.ExpectedRowSize];
+        var tail = new byte[StringPoolRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(head, 1);
+        BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(4), 2);
+        head.AsSpan(16, 28).Fill((byte)'A');
+        head[44] = bytes[0];
+        BinaryPrimitives.WriteInt32LittleEndian(tail, 2);
+        BinaryPrimitives.WriteInt32LittleEndian(tail.AsSpan(4), -1);
+        if (includeTrailBytes) bytes.AsSpan(1).CopyTo(tail.AsSpan(16));
+
+        var assembly = new byte[AssemblyRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(assembly, 100);
+        var definition = new byte[StrAttrAttrRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(definition, 10);
+        "LABEL"u8.CopyTo(definition.AsSpan(8));
+        BinaryPrimitives.WriteInt32LittleEndian(definition.AsSpan(112), 1);
+        var attribute = new byte[StrAttrRow.ExpectedRowSize];
+        BinaryPrimitives.WriteInt32LittleEndian(attribute, 1);
+        BinaryPrimitives.WriteInt32LittleEndian(attribute.AsSpan(4), 10);
+        BinaryPrimitives.WriteInt32LittleEndian(attribute.AsSpan(8), 100);
+
+        return File("model.db1", Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1], (0x04, Counting(4), 1, 2)),
+            Db1Section(AssemblyRow.TableKey, AssemblyRow.ExpectedRowSize, [1], (0x04, assembly, 1, 2)),
+            Db1Section(StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize, [1], (0x04, attribute, 1, 2)),
+            Db1Section(StrAttrAttrRow.TableKey, StrAttrAttrRow.ExpectedRowSize, [1], (0x04, definition, 1, 2)),
+            Db1Section(StringPoolRow.TableKey, StringPoolRow.ExpectedRowSize, [1], (0x04, head, 1, 2), (0x04, tail, 1, 2)))));
+    }
+
+    [Fact]
     public void Export_RejectsNonFiniteProfileAcrossRenderers()
     {
         var objBytes = new byte[ObjectRow.ExpectedRowSize];

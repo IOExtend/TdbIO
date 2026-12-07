@@ -1194,7 +1194,7 @@ Typed record structs decoded from the row bodies of the most common model databa
 | `ObjectPhaseRow` | 141 | 8 | `ObjectId`, `PhaseNumber`. |
 | `BoltHolePointsRow` | 142 | 60 | `BoltId`, intermediate coordinates `IntPoint1X`, `IntPoint1Y`, `IntPoint1Z`, `IntPoint2X`, `IntPoint2Y`, `IntPoint2Z`, `NumHoles`. |
 
-The text values of a decoded row are zero-terminated and single-byte in the code page of the system that saved the
+The text values of a decoded row are zero-terminated in the encoding of the system that saved the
 model, and nothing in the file names that page. Without a given encoding each value is `ascii` or `utf-8` when its bytes
 are, else it is read in `cp1251` or `cp1252`, the page chosen once for the whole file from all such values of the typed
 tables. A byte the chosen page does not define is an `InvalidDataException` at its offset in the row body. Every
@@ -2369,7 +2369,10 @@ bytes are; for the other values of a model database one code page is chosen for 
 from 0x80 of all of them in the typed tables, because a short value such as `№5` holds too few bytes to tell the pages
 apart. The sections of a DBV@ file have no table key, so there the page is chosen for each value. The choice between `cp1251` and `cp1252`
 counts bytes from 0xC0, which hold Cyrillic letters in 1251 and Latin letters with diacritics in 1252: give the encoding
-for a model saved with a Western European page (`tdbio export --encoding cp1252`).
+for a model saved with a Western European page (`tdbio export model.db1 --encoding cp1252`).
+For Japanese text saved in Windows code page 932, pass `tdbio export model.db1 --encoding cp932`
+or provide code page 932 through `TdbReadOptions.TextEncoding`. The string pool joins the saved chunks
+before decoding, including when a multibyte character spans a chunk boundary.
 
 ## Object groups
 

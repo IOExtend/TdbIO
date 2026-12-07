@@ -97,6 +97,8 @@ The native DB1 attribute decoders live in `Internal/Parsing/Attributes`.
 `ObjectAttributeReader` resolves text and numeric attribute definitions and their source
 offsets. The DBV@ settings and schema decoders live in `Internal/Parsing/Environment`.
 The decoded attribute schema lives in `Model/Attributes`.
+The DB1 string pool reader in `Internal/Parsing/Strings` assembles complete strings
+for the object model, planning tasks and save stamp reads. Its public records live in `Model/Strings`.
 `GeometryPointListReader` assembles the stored point-list blocks shared by parts, bolts,
 and reinforcement. `BoltModelReader` resolves bolt groups and hole rows, and
 `BoltPenetrationReader` pairs the saved penetration spans.

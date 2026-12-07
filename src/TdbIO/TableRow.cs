@@ -31,9 +31,8 @@ public readonly record struct TableRow(long Offset, byte Marker, ReadOnlyMemory<
     /// <summary>The encoding the typed decoders (<see cref="AsPart"/>, <see cref="AsPartAttr"/> and the others) read the
     /// text values of this row with: the <see cref="TdbReadOptions.TextEncoding"/> the file was opened with, or null to
     /// choose it from the bytes. Each value is then ASCII or UTF-8 when its bytes are, else code page 1251 or 1252, chosen
-    /// once for the whole file from all such values of the typed tables. The text of a model is single-byte in the code
-    /// page of the system that saved it, so a value with bytes from 0x80 is not an error; a byte the chosen encoding does
-    /// not define is.</summary>
+    /// once for the whole file from all such values of the typed tables. Give the encoding explicitly for other
+    /// code pages. A byte the selected encoding does not define is an error.</summary>
     public Encoding? TextEncoding => Text?.Encoding;
 
     /// <summary>The text rule of the file the row was read from; null for a row built by a caller.</summary>

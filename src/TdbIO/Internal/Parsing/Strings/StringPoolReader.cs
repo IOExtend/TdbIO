@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace TdbIO.Internal;
 
+/// <summary>Resolves DB1 string pool links and decodes each complete value.</summary>
 internal sealed class StringPoolReader
 {
     private readonly IReadOnlyList<TableRow> rows;

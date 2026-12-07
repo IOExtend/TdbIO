@@ -48,10 +48,9 @@ public sealed class TdbReadOptions
     /// (the default) the encoding is chosen from the bytes: for a template or report UTF-8 after a byte order mark, ASCII,
     /// UTF-8, then code page 1251 or 1252; for each text value of a row ASCII or UTF-8 when its bytes are, else code page
     /// 1251 or 1252 chosen once for a model database from all such values (for each value in a DBV@ file, whose sections
-    /// have no table key). The text of a model is single-byte in the code page of the system that saved it, and nothing
-    /// in the file names that page. The choice between the two pages counts bytes from 0xC0, which hold Cyrillic letters
-    /// in 1251 and Latin letters with diacritics in 1252: give the encoding for a model saved with a Western European
-    /// page. Drawing property values and drawing layout names use this encoding when given and strict ASCII by default.
+    /// have no table key). Give the encoding for models saved with a legacy code page where automatic selection is
+    /// ambiguous or unsupported, such as Western European code page 1252 or Japanese code page 932.
+    /// Drawing property values and drawing layout names use this encoding when given and strict ASCII by default.
     /// Snapshot titles use this encoding when given, or choose it from the title bytes. Object groups and object representations
     /// use the same encoding rules as templates and reports.</summary>
     public Encoding? TextEncoding { get; init; }

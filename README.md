@@ -251,11 +251,10 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 - The legacy IFC output uses rectangular proxies for straight parts. The scene adapter reconstructs supported
   sections, shapes and cuts and reports parts with approximate or missing geometry. See the
   [scene adapter API](docs/public-api.md#scene-adapter) for the supported geometry.
-- The text chains of model databases are given as bytes. The text values of decoded rows are single-byte in the code
-  page of the system that saved the model. A value is read as ASCII or UTF-8 when its bytes are; the other values are
-  read in code page 1251 or 1252, chosen once for the whole file. `TdbReadOptions.TextEncoding` (`--encoding` of the
-  command line tool) sets the encoding instead. The choice between the two pages cannot tell Cyrillic from Latin letters
-  with diacritics, so give the encoding for a model saved with a Western European page.
+- The text chains of model databases are given as bytes. The default decoder reads valid ASCII and UTF-8 values as
+  such and chooses code page 1251 or 1252 for the remaining values of the file. Use `TdbReadOptions.TextEncoding`
+  or the CLI's `--encoding` for a known encoding, including Japanese models saved in code page 932
+  (`tdbio export model.db1 --encoding cp932`).
 - See the [drawing API](docs/public-api.md#drawing-files) for the supported drawing properties.
 - The history reader uses a snapshot of the main SQLite file with the known Tekla schema. Journals and write-ahead
   logs are outside this snapshot.
