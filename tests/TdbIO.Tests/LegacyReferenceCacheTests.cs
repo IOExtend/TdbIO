@@ -935,6 +935,37 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ReadsIfcGlobalIdsFromTaggedIdentityAttributes()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceIdentityAttributeRecord(1, 25, "0123456789abcdefghij_$"),
+            LegacyReferenceIdentityAttributeRecord(2, 26, "0000000000000000000026", tag: "NAME"),
+            LegacyReferenceNameRecord(3, 25, "Beam"))));
+        var document = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        Assert.Equal(new KeyValuePair<uint, string>(25, "0123456789abcdefghij_$"), Assert.Single(document.IfcGlobalIds));
+        Assert.Equal("Beam", document.Labels[25].Name);
+    }
+
+    [Fact]
+    public void RejectsInvalidOrDuplicateIfcGlobalIdAttributes()
+    {
+        const string globalId = "0000000000000000000025";
+        Verify(LegacyReferenceIdentityAttributeRecord(1, 25, "4000000000000000000025"), "IFC GlobalId");
+        Verify(LegacyReferenceIdentityAttributeRecord(1, 25, "000000000000000000002é"), "IFC GlobalId");
+        Verify(LegacyReferenceIdentityAttributeRecord(1, 25, globalId[..^1]), "length");
+        Verify(Concat(LegacyReferenceIdentityAttributeRecord(1, 25, globalId),
+            LegacyReferenceIdentityAttributeRecord(2, 25, "0000000000000000000026")), "Duplicate");
+
+        static void Verify(byte[] bytes, string reason)
+        {
+            using var file = new MemoryStream(Gzip(bytes));
+            var error = Assert.Throws<InvalidDataException>(() => TdbFile.Open(file, "attributes.tsfodat"));
+            Assert.Contains(reason, error.Message);
+            Assert.IsType<long>(error.Data["Offset"]);
+        }
+    }
+
+    [Fact]
     public void ReadsGridAxesInFileOrderWithRepeatedObjectKeys()
     {
         var start = new ModelVector3D(1000, -250, 18.25);

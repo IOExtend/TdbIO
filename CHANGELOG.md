@@ -21,6 +21,7 @@ API between minor releases.
 - Show saved axes for external reference objects that have no other renderable geometry in an older cache.
 - Match saved reference grid axes to placed line definitions in the native reader.
 - Read diagonal support planes saved in older reference object records.
+- Recover IFC GlobalIds from the attribute table of older reference caches.
 - Read volumes, volume centroids and axis-aligned bounds centers saved in older reference object records.
 - Read oriented bounds from older reference caches and include their saved dimensions in scene properties.
 - Read labeled straight grid axes from older reference caches and include matching axes in scene and HTML exports.

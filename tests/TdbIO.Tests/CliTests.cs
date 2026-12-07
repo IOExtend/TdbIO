@@ -147,12 +147,14 @@ public sealed class CliTests : IDisposable
             LegacyReferenceCustomExtrusionRecord(13, 31),
             LegacyReferenceCoordinateReferenceRecord(14, 32, new(default, default, 1, 0, 1,
                 null, null, null, null, null, null, null, 1)),
-            LegacyReferenceGridAxisRecord(15, 33, "5", default, new(6000, 1000, 0)))));
+            LegacyReferenceGridAxisRecord(15, 33, "5", default, new(6000, 1000, 0)),
+            LegacyReferenceIdentityAttributeRecord(16, 25, "0000000000000000000025"))));
         var (exit, stdout, stderr) = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, exit);
         Assert.Empty(stderr);
         using var json = JsonDocument.Parse(stdout);
         Assert.Equal("LegacyReferenceAttributes", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, json.RootElement.GetProperty("ifcGlobalIds").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("objectLabels").GetInt32());
         Assert.Equal(2, json.RootElement.GetProperty("materialNames").GetInt32());
         Assert.Equal(1, json.RootElement.GetProperty("propertySets").GetInt32());

@@ -78,6 +78,7 @@ public static partial class TdbSceneReader
             .Union(usableRelations.SelectMany(relation => new[] { relation.ParentObjectId, relation.ChildObjectId }))
             .Union(propertySets.Where(set => HasObject(set.ObjectId)).Select(set => set.ObjectId))
             .Union(objects.Values.Where(item => item.IfcTypeName != null).Select(item => item.Id))
+            .Union(attributes?.IfcGlobalIds.Keys.Where(key => objects.GetValueOrDefault(key).IfcGlobalId is null) ?? [])
             .Union(calculatedGeometry?.Keys.Where(HasObject) ?? [])
             .Union(circularHollowExtrusions?.Keys.Where(HasObject) ?? [])
             .Union(circularExtrusions?.Keys.Where(HasObject) ?? [])
@@ -101,7 +102,7 @@ public static partial class TdbSceneReader
             uint objectKey = objectKeys[index];
             string id = objectKey.ToString(CultureInfo.InvariantCulture);
             var savedObject = objects.GetValueOrDefault(objectKey);
-            string? ifcGlobalId = savedObject.IfcGlobalId;
+            string? ifcGlobalId = savedObject.IfcGlobalId ?? attributes?.IfcGlobalIds.GetValueOrDefault(objectKey);
             var label = attributes?.Labels.GetValueOrDefault(objectKey) ?? default;
             var element = new SceneElement
             {
@@ -374,7 +375,8 @@ public static partial class TdbSceneReader
 
         bool HasFile(string fileName) => File.Exists(Path.Combine(directory, fileName));
 
-        bool HasObject(uint key) => instancesByObject.Contains(key) || objects.ContainsKey(key);
+        bool HasObject(uint key) => instancesByObject.Contains(key) || objects.ContainsKey(key) ||
+            attributes?.IfcGlobalIds.ContainsKey(key) == true;
 
         static long ElementId(int index) => index + 2L;
 

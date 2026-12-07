@@ -540,6 +540,7 @@ internal static class Cli
                 Add("relationships", hierarchy.Relations.Count);
                 break;
             case LegacyReferenceAttributesDocument attributes:
+                Add("ifcGlobalIds", attributes.IfcGlobalIds.Count);
                 Add("objectLabels", attributes.Labels.Count);
                 Add("materialNames", attributes.MaterialNames.Count);
                 Add("propertySets", attributes.PropertySets.Count);

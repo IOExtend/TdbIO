@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
+using System.Text;
 
 namespace TdbIO.Internal;
 
 internal static partial class LegacyReferenceCacheReader
 {
     private const int AttributeHeaderSize = 8;
+    private const uint ObjectIdentityAttribute = 1;
     private const uint CircularHollowExtrusionAttribute = 4;
     private const uint CircularExtrusionAttribute = 5;
     private const uint ISectionExtrusionAttribute = 7;
@@ -30,6 +32,7 @@ internal static partial class LegacyReferenceCacheReader
     public static LegacyReferenceAttributesDocument ReadAttributes(byte[] data)
     {
         var labels = new Dictionary<uint, LegacyReferenceObjectLabel>();
+        var ifcGlobalIds = new Dictionary<uint, string>();
         var materialNames = new Dictionary<uint, string>();
         var calculatedGeometry = new Dictionary<uint, LegacyReferenceGeometryValues>();
         var circularHollowExtrusions = new Dictionary<uint, LegacyReferenceCircularHollowExtrusion>();
@@ -49,6 +52,13 @@ internal static partial class LegacyReferenceCacheReader
             if (size < AttributeHeaderSize) throw FormatError.At("Invalid reference cache attribute size", body - 4);
             uint objectId = Bytes.U32(data, body);
             uint kind = Bytes.U32(data, body + sizeof(uint));
+            if (kind == ObjectIdentityAttribute)
+            {
+                string? globalId = ReadAttributeIfcGlobalId(data, body + AttributeHeaderSize, body + size);
+                if (globalId is not null && !ifcGlobalIds.TryAdd(objectId, globalId))
+                    throw FormatError.At("Duplicate reference cache IFC GlobalId attribute", body);
+                continue;
+            }
             if (kind is CircularHollowExtrusionAttribute or CircularExtrusionAttribute)
             {
                 var (extrusion, wallThickness) = ReadCircularExtrusion(data, body + AttributeHeaderSize,
@@ -155,7 +165,8 @@ internal static partial class LegacyReferenceCacheReader
             labels[objectId] = label;
         }
         return new LegacyReferenceAttributesDocument(new ReadOnlyDictionary<uint, LegacyReferenceObjectLabel>(labels),
-            new ReadOnlyDictionary<uint, string>(materialNames), propertySets.AsReadOnly(),
+            new ReadOnlyDictionary<uint, string>(ifcGlobalIds), new ReadOnlyDictionary<uint, string>(materialNames),
+            propertySets.AsReadOnly(),
             new ReadOnlyDictionary<uint, LegacyReferenceGeometryValues>(calculatedGeometry),
             new ReadOnlyDictionary<uint, LegacyReferenceCircularHollowExtrusion>(circularHollowExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceCircularExtrusion>(circularExtrusions),
@@ -165,6 +176,32 @@ internal static partial class LegacyReferenceCacheReader
             new ReadOnlyDictionary<uint, LegacyReferenceChannelExtrusion>(channelExtrusions),
             new ReadOnlyDictionary<uint, LegacyReferenceCustomExtrusion>(customExtrusions), coordinateReferences.AsReadOnly(),
             gridAxes.AsReadOnly());
+    }
+
+    private static string? ReadAttributeIfcGlobalId(byte[] data, int offset, int end)
+    {
+        ReadOnlySpan<byte> tag = "G\0U\0I\0D\0"u8;
+        if (end - offset < sizeof(uint) + tag.Length ||
+            Bytes.U32(data, offset) != tag.Length / sizeof(char) ||
+            !data.AsSpan(offset + sizeof(uint), tag.Length).SequenceEqual(tag))
+            return null;
+
+        offset += sizeof(uint) + tag.Length;
+        if (end - offset != sizeof(uint) + IfcGuid.EncodedLength * sizeof(char) ||
+            Bytes.U32(data, offset) != IfcGuid.EncodedLength)
+            throw FormatError.At("Invalid reference cache IFC GlobalId attribute length", offset);
+
+        offset += sizeof(uint);
+        Span<byte> encoded = stackalloc byte[IfcGuid.EncodedLength];
+        for (int i = 0; i < encoded.Length; i++)
+        {
+            int digitOffset = offset + i * sizeof(char);
+            ushort code = Bytes.U16(data, digitOffset);
+            if (code > 127) throw FormatError.At("Invalid reference cache IFC GlobalId attribute", digitOffset);
+            encoded[i] = (byte)code;
+        }
+        if (!IfcGuid.IsCanonical(encoded)) throw FormatError.At("Invalid reference cache IFC GlobalId attribute", offset);
+        return Encoding.ASCII.GetString(encoded);
     }
 
     private static LegacyReferenceGridAxis ReadGridAxis(byte[] data, uint objectId, int offset, int end)

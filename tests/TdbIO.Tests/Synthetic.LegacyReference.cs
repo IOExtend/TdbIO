@@ -288,6 +288,9 @@ internal static partial class Synthetic
                 min.X, max.X, min.Y, max.Y, min.Z, max.Z), Le32(5)));
     }
 
+    internal static byte[] LegacyReferenceIdentityAttributeRecord(uint id, uint objectId, string globalId, string tag = "GUID")
+        => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(1), LegacyAttributeText(tag), LegacyAttributeText(globalId)));
+
     internal static byte[] LegacyReferenceNameRecord(uint id, uint objectId, string name)
         => LegacyReferenceRecord(id, Concat(Le32(objectId), Le32(29), LegacyAttributeText(name), new byte[96]));
 
