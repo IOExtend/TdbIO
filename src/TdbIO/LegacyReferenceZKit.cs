@@ -11,8 +11,7 @@ public sealed class LegacyReferenceDrawablesDocument : TdbDocument
 
     /// <summary>Enumerates equivalent geometry instances in saved order. ZKit drawables are already placed in cache coordinates.</summary>
     public IEnumerable<LegacyReferenceInstance> ReadPlacedInstances() =>
-        Links.Select(link => new LegacyReferenceInstance(link.Id, link.MaterialId, link.LayerId, link.ObjectId,
-            default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)));
+        Links.Select(link => link.AsPlacedInstance());
 }
 
 /// <summary>A saved association between a drawable and its presentation data.</summary>
@@ -20,7 +19,14 @@ public sealed class LegacyReferenceDrawablesDocument : TdbDocument
 /// <param name="MaterialId">The key of the saved material.</param>
 /// <param name="LayerId">The key of the saved layer.</param>
 /// <param name="ObjectId">The key of the foreign object.</param>
-public readonly record struct LegacyReferenceDrawableLink(uint Id, uint MaterialId, uint LayerId, uint ObjectId);
+public readonly record struct LegacyReferenceDrawableLink(uint Id, uint MaterialId, uint LayerId, uint ObjectId)
+{
+    internal LegacyReferenceInstance AsPlacedInstance() =>
+        new(Id, MaterialId, LayerId, ObjectId, default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+
+    internal bool Matches(LegacyReferenceInstance instance) =>
+        MaterialId == instance.MaterialId && LayerId == instance.LayerId && ObjectId == instance.ObjectId;
+}
 
 /// <summary>Placed geometry saved in the ZKit table of an older reference cache.</summary>
 public sealed class LegacyReferenceZKitDocument : TdbDocument

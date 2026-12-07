@@ -26,19 +26,19 @@ public static partial class TdbSceneReader
     }
 
     private static HashSet<LegacyReferenceInstance> AddLegacyGridAxes(SceneDocument scene,
-        LegacyReferenceAttributesDocument attributes, IReadOnlyList<LegacyReferenceInstance> instances,
-        IReadOnlyList<LegacyReferenceCurveSet> definitions)
+        IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels, IEnumerable<LegacyReferenceGridPlacement> placements)
     {
         var matched = new HashSet<LegacyReferenceInstance>();
-        foreach (var (instance, axes) in attributes.ResolveGridPlacements(instances, definitions))
+        foreach (var placement in placements)
         {
-            matched.Add(instance);
-            string name = attributes.Labels.GetValueOrDefault(instance.ObjectId).Name
-                ?? string.Create(CultureInfo.InvariantCulture, $"Grid {instance.ObjectId}");
+            matched.Add(placement.Instance);
+            string name = labels.GetValueOrDefault(placement.Instance.ObjectId).Name
+                ?? string.Create(CultureInfo.InvariantCulture, $"Grid {placement.Instance.ObjectId}");
             var system = new SceneGridSystem { ModelId = scene.Models[0].Id, Name = name };
-            var transform = new Transform3d(ToSceneVector(instance.AxisX), ToSceneVector(instance.AxisY),
-                ToSceneVector(instance.AxisZ), ToSceneVector(instance.Origin));
-            foreach (var axis in axes)
+            var frame = placement.AxisPlacement;
+            var transform = new Transform3d(ToSceneVector(frame.AxisX), ToSceneVector(frame.AxisY),
+                ToSceneVector(frame.AxisZ), ToSceneVector(frame.Origin));
+            foreach (var axis in placement.Axes)
                 system.Lines.Add(GridLine(axis.Label ?? string.Empty, transform.Apply(ToMetres(axis.Start)), transform.Apply(ToMetres(axis.End))));
             scene.Grids.Add(system);
         }

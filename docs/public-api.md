@@ -847,6 +847,11 @@ Endpoints may appear in either direction. They are compared in metres after
 rounding to nine decimal places. Set `TdbSceneOptions.IncludeReferenceGridAxes`
 when including reference models to draw matched grid lines and their labels
 at the saved instance and reference placements.
+If `definitions.tsfodat` is missing but the instance table is still available,
+`ResolveZKitGridPlacements()` uses the saved affine frame and checks the placed
+endpoints against the ZKit float offsets. Each drawable must match the instance
+ordinal and its object, material and layer keys. The result keeps the original
+axis frame separate from the already placed ZKit geometry instance.
 
 `LegacyReferenceObjectsDocument.OrientedBounds` exposes saved boxes by foreign
 object key. The origin and local limits are in metres. The local Y direction

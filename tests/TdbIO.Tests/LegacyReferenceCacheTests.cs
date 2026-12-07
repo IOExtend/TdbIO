@@ -646,6 +646,35 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void MatchesZKitGridOffsetsOnlyAgainstTheCorroboratedInstanceFrame()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceGridAxisRecord(1, 25, "A", new(1000, 2000, 0), new(4000, 2000, 0)),
+            LegacyReferenceGridAxisRecord(2, 25, "1", new(2000, 1000, 0), new(2000, 3000, 0)))));
+        var attributes = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        using var source = new MemoryStream(Gzip(LegacyReferenceInstanceRecord(18, 5, 3, 25)));
+        var instances = Assert.IsType<LegacyReferenceInstancesDocument>(TdbFile.Open(source, "instances.tsfodat"));
+        var drawables = new LegacyReferenceDrawablesDocument([new(1, 5, 3, 25)]);
+        using var geometry = new MemoryStream(Gzip(LegacyReferenceZKitGridRecord(1)));
+        var zkit = Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(geometry, "zkit.tsfodat"));
+
+        var match = Assert.Single(attributes.ResolveZKitGridPlacements(instances, drawables, zkit));
+        Assert.Equal(Assert.Single(drawables.ReadPlacedInstances()), match.Instance);
+        Assert.Equal(Assert.Single(instances.Instances), match.AxisPlacement);
+        Assert.Equal(attributes.GridAxes, match.Axes);
+
+        var wrongLayer = new LegacyReferenceDrawablesDocument([new(1, 5, 4, 25)]);
+        Assert.Empty(attributes.ResolveZKitGridPlacements(instances, wrongLayer, zkit));
+        var wrongOrdinal = new LegacyReferenceDrawablesDocument([new(2, 5, 3, 25)]);
+        Assert.Empty(attributes.ResolveZKitGridPlacements(instances, wrongOrdinal, zkit));
+        var stale = new LegacyReferenceInstancesDocument([instances.Instances[0] with { Origin = default }]);
+        Assert.Empty(attributes.ResolveZKitGridPlacements(stale, drawables, zkit));
+        using var moved = new MemoryStream(Gzip(LegacyReferenceZKitGridRecord(1, movedEndpoint: true)));
+        var movedZKit = Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(moved, "zkit.tsfodat"));
+        Assert.Empty(attributes.ResolveZKitGridPlacements(instances, drawables, movedZKit));
+    }
+
+    [Fact]
     public void RejectsMalformedGridAxes()
     {
         byte[] valid = LegacyReferenceGridAxisRecord(1, 25, "X", default, new(5000, 100, 0));

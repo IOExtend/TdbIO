@@ -768,6 +768,47 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void PlacesVerifiedZKitGridLabelsWhenTheDefinitionTableIsMissing(bool generateGeometry, bool keepFrame)
+    {
+        string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(firstZ: 1000, secondZ: 3000));
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
+        string definitions = Path.Combine(cache, "definitions.tsfodat");
+        string instances = Path.Combine(cache, "instances.tsfodat");
+        File.WriteAllBytes(definitions, Synthetic.Gzip(Synthetic.LegacyReferenceGridDefinitionRecord(18,
+            new(new(1, 2, 0), new(4, 2, 0)), new(new(2, 1, 0), new(2, 3, 0)))));
+        File.WriteAllBytes(instances, Synthetic.Gzip(Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25)));
+        File.WriteAllBytes(Path.Combine(cache, "objects.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceDrawableRecord(1, 5, 3, 25)));
+        File.WriteAllBytes(Path.Combine(cache, "zkit.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceZKitGridRecord(1)));
+        WriteLegacyAttributes(cache, Synthetic.LegacyReferenceNameRecord(5, 25, "Named grid"),
+            Synthetic.LegacyReferenceGridAxisRecord(1, 25, "A", new(1000, 2000, 0), new(4000, 2000, 0)),
+            Synthetic.LegacyReferenceGridAxisRecord(2, 25, "1", new(2000, 1000, 0), new(2000, 3000, 0)));
+
+        var options = new TdbSceneOptions { IncludeReferenceModels = true, IncludeReferenceGridAxes = true, GenerateGeometry = generateGeometry };
+        var ordinary = TdbSceneReader.Read(path, options).Document;
+        Assert.Equal(2, ordinary.Grids.Count);
+        File.Delete(definitions);
+        if (!keepFrame) File.Delete(instances);
+        var fallback = TdbSceneReader.Read(path, options);
+        Assert.Empty(fallback.Diagnostics);
+        if (keepFrame)
+        {
+            Assert.Equal(ordinary.Grids.Select(ReadLines), fallback.Document.Grids.Select(ReadLines));
+            Assert.Empty(fallback.Document.Instances);
+        }
+        else
+        {
+            Assert.Empty(fallback.Document.Grids);
+            Assert.Equal(2, fallback.Document.Instances.Count);
+        }
+
+        static (string Name, Vector3d Start, Vector3d End)[] ReadLines(SceneGridSystem grid) =>
+            grid.Lines.Select(line => (line.Name, line.Start, line.End)).ToArray();
+    }
+
+    [Theory]
     [InlineData("definitions.tsfodat")]
     [InlineData("instances.tsfodat")]
     public void UsesPlacedZKitMeshesAndCurvesWhenTheLegacyGeometryPairIsIncomplete(string missingTable)

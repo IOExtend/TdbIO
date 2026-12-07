@@ -34,8 +34,8 @@ public static partial class TdbSceneReader
         bool useZKit = (!HasFile("instances.tsfodat") || !HasFile("definitions.tsfodat")) &&
             HasFile("objects.tsfodat") && HasFile("zkit.tsfodat");
         var instanceTable = useZKit ? null : Open<LegacyReferenceInstancesDocument>("instances.tsfodat");
-        var instances = instanceTable?.Instances
-            ?? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat").ReadPlacedInstances().ToArray();
+        var drawables = useZKit ? Open<LegacyReferenceDrawablesDocument>("objects.tsfodat") : null;
+        var instances = instanceTable?.Instances ?? drawables!.ReadPlacedInstances().ToArray();
         if (useZKit) cacheFiles.Add(Path.Combine(directory, "zkit.tsfodat"));
         var layers = Open<LegacyReferenceLayersDocument>("layers.tsfodat").Layers.ToDictionary(layer => layer.Id);
         var foreignObjects = ReadOptional<LegacyReferenceObjectsDocument>("foreignobjects.tsfodat",
@@ -181,8 +181,18 @@ public static partial class TdbSceneReader
             : gridAttributes != null ? ReadOptional<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
                 "legacy-reference-grid", "grid definitions") : null;
         var curves = zkit == null ? definitions?.CurveSets ?? [] : zkit.ReadCurveDefinitions().ToArray();
+        var gridPlacements = gridAttributes?.ResolveGridPlacements(instances, curves) ?? [];
+        if (gridAttributes != null && zkit != null && drawables != null && HasFile("instances.tsfodat") &&
+            ReadOptional<LegacyReferenceInstancesDocument>("instances.tsfodat", "legacy-reference-grid", "grid placements") is { } gridFrames)
+        {
+            var byInstance = gridAttributes.ResolveZKitGridPlacements(gridFrames, drawables, zkit)
+                .ToDictionary(placement => placement.Instance);
+            foreach (var placement in gridPlacements)
+                byInstance.TryAdd(placement.Instance, placement);
+            gridPlacements = instances.Where(byInstance.ContainsKey).Select(instance => byInstance[instance]);
+        }
         var gridInstances = gridAttributes != null
-            ? AddLegacyGridAxes(source, gridAttributes, instances, curves) : [];
+            ? AddLegacyGridAxes(source, gridAttributes.Labels, gridPlacements) : [];
 
         if (generateGeometry)
         {

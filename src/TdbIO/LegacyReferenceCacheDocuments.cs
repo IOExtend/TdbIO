@@ -124,7 +124,7 @@ public enum LegacyReferencePortRelationKind
 }
 
 /// <summary>The saved object metadata, property sets and geometry attributes from a legacy reference attribute table.</summary>
-public sealed class LegacyReferenceAttributesDocument : TdbDocument
+public sealed partial class LegacyReferenceAttributesDocument : TdbDocument
 {
     internal LegacyReferenceAttributesDocument(IReadOnlyDictionary<uint, LegacyReferenceObjectLabel> labels,
         IReadOnlyDictionary<uint, string> materialNames, IReadOnlyList<LegacyReferencePropertySet> propertySets,
@@ -192,58 +192,6 @@ public sealed class LegacyReferenceAttributesDocument : TdbDocument
 
     /// <summary>Saved straight grid axes in attribute table order.</summary>
     public IReadOnlyList<LegacyReferenceGridAxis> GridAxes { get; }
-
-    /// <summary>Matches saved grid axes to complete straight-line instances from the same reference cache.</summary>
-    /// <param name="instances">The instances in saved order.</param>
-    /// <param name="definitions">The available curve definitions with unique definition keys.</param>
-    /// <returns>Distinct matching instances in first occurrence order, with axes in attribute order.</returns>
-    /// <remarks>Both endpoints must match in either direction, after expressing the coordinates in metres
-    /// and rounding them to nine decimal places. Axis coordinates in the result remain local millimetres.</remarks>
-    public IEnumerable<LegacyReferenceGridPlacement> ResolveGridPlacements(IEnumerable<LegacyReferenceInstance> instances,
-        IEnumerable<LegacyReferenceCurveSet> definitions)
-    {
-        ArgumentNullException.ThrowIfNull(instances);
-        ArgumentNullException.ThrowIfNull(definitions);
-        if (GridAxes.Count == 0) yield break;
-
-        var curvesById = definitions.ToDictionary(curve => curve.Id);
-        var axesByObject = GridAxes.GroupBy(axis => axis.ObjectId)
-            .ToDictionary(group => group.Key, group => group.ToList().AsReadOnly());
-        var matched = new HashSet<LegacyReferenceInstance>();
-        foreach (var instance in instances)
-        {
-            if (axesByObject.TryGetValue(instance.ObjectId, out var axes) &&
-                curvesById.TryGetValue(instance.DefinitionId, out var definition) &&
-                MatchesGridDefinition(axes, definition) && matched.Add(instance))
-                yield return new(instance, axes);
-        }
-    }
-
-    private static bool MatchesGridDefinition(IReadOnlyList<LegacyReferenceGridAxis> axes, LegacyReferenceCurveSet definition)
-    {
-        if (definition.EnvelopeRadius.HasValue || definition.Arcs.Count != 0 || definition.Segments.Count != axes.Count)
-            return false;
-
-        var segments = new HashSet<TrimBimLineSegment>();
-        foreach (var segment in definition.Segments)
-        {
-            var start = GridMatchPoint(segment.Start, 1);
-            var end = GridMatchPoint(segment.End, 1);
-            if (start == end || segments.Contains(new(end, start)) || !segments.Add(new(start, end))) return false;
-        }
-        foreach (var axis in axes)
-        {
-            const double metresPerMillimetre = 0.001;
-            var start = GridMatchPoint(axis.Start, metresPerMillimetre);
-            var end = GridMatchPoint(axis.End, metresPerMillimetre);
-            if (!segments.Remove(new(start, end)) && !segments.Remove(new(end, start))) return false;
-        }
-        return true;
-    }
-
-    private static ModelVector3D GridMatchPoint(ModelVector3D point, double metresPerUnit) =>
-        new(Math.Round(point.X * metresPerUnit, 9), Math.Round(point.Y * metresPerUnit, 9),
-            Math.Round(point.Z * metresPerUnit, 9));
 
     /// <summary>Reads declared property units for the single IFC project in the same reference cache.</summary>
     public IEnumerable<TrimBimPropertyUnit> ReadPropertyUnits(LegacyReferenceObjectsDocument objects)
@@ -358,7 +306,11 @@ public readonly record struct LegacyReferenceGridAxis(uint ObjectId, string? Lab
 /// <summary>A reference cache instance whose line definition matches all of its labeled axes.</summary>
 /// <param name="Instance">The matched instance, with its placement in cache coordinates.</param>
 /// <param name="Axes">The saved axes in attribute order and local millimetres.</param>
-public readonly record struct LegacyReferenceGridPlacement(LegacyReferenceInstance Instance, IReadOnlyList<LegacyReferenceGridAxis> Axes);
+public readonly record struct LegacyReferenceGridPlacement(LegacyReferenceInstance Instance, IReadOnlyList<LegacyReferenceGridAxis> Axes)
+{
+    /// <summary>The saved frame of the axes. For ZKit, the geometry instance is already placed.</summary>
+    public LegacyReferenceInstance AxisPlacement { get; init; } = Instance;
+}
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>
 /// <param name="Name">The saved object name, when present.</param>
