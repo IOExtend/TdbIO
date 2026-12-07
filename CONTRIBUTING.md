@@ -164,7 +164,10 @@ The adapter converts the origin to metres and places the cached geometry in the 
 time references in the modification journal.
 `Internal/Json` serializes the native model. Native object group and representation
 rules evaluate against `ModelObject`. Saved view type switches use native component
-ownership. `ModelViewRow` resolves display axes and the work area with saved view
+ownership. `Internal/Container/AttributeTextReader` frames the group and representation text blocks.
+Their readers and filter compiler live in `Internal/Parsing/Views`. Their public documents,
+appearance evaluator and class palette live in `Model/Views`.
+`ModelViewRow` resolves display axes and the work area with saved view
 depth. The scene adapter selects the display types for its geometry, supplies
 default colors, and builds a scene camera from the native view.
 The CLI locates local attribute files for export.

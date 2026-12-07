@@ -61,7 +61,7 @@ type byte. Gzip data is never a report, whatever its file name.
 | Exception | When |
 | --- | --- |
 | `InvalidDataException` | Malformed, cut or inconsistent data; an unknown `Xsteel` type; a limit exceeded; a file that is not recognised; text that a forced `TdbReadOptions.TextEncoding` cannot decode. No partial result is returned. The message ends with ` at offset 0x…` (and ` line N` for line-based text), and `Exception.Data["Offset"]` holds the offset as a `long`: in the unpacked data for the content of gzip files, in the file for errors of the gzip wrapper itself (header, compressed data, size and CRC-32) and for other files; the error for input longer than a read limit gives that limit. Syntax errors in templates, object groups and representations use character offsets. |
-| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark, an object group version other than 1.05, or an object representation version other than 1.03 or 1.04. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
+| `NotSupportedException` | A drawing version other than 9.52, or a report with a UTF-16 byte order mark, an object group version other than 1.04 or 1.05, or an object representation version other than 1.03 or 1.04. A template in UTF-16 does not start with the word `template` as bytes, so it is not recognised and gives `InvalidDataException`. |
 | `ArgumentNullException`, `ArgumentException` | A null or empty path, a null or unreadable stream, a null key for `TemplateBlock.GetValue`. |
 | `ArgumentOutOfRangeException` | `TdbReadOptions.MaxUnpackedLength` out of range. |
 | `IOException`, `UnauthorizedAccessException` | The file or stream cannot be read. |
@@ -2334,7 +2334,7 @@ for a model saved with a Western European page (`tdbio export --encoding cp1252`
 
 ## Object groups
 
-The native reader accepts version 1.05 object group definitions, including view
+The native reader accepts versions 1.04 and 1.05 of object group definitions, including view
 filters (`.VObjGrp`), selection filters (`.SObjGrp`), and representation groups
 (`.PObjGrp`). It uses the text decoding rules for templates and reports.
 
@@ -2347,10 +2347,14 @@ stored control separators. `TdbFile.Open` reads the rules for inspection.
 objects. The object-type rule supports parts, assemblies, bolt groups, welds,
 reinforcement and pour objects. Reinforcement includes generated groups.
 Supported properties include part name, profile, material, class, phase and
-numbering, the assembly numbering fields, and template `NAME` and `MAINPART.NAME`. Part rules for the string attributes `TSD_STATUS`
+numbering, assembly name and numbering, pour type, and template `NAME` and
+`MAINPART.NAME`. The primary-part rule uses the resolved assembly main part
+and accepts equality or inequality against `1` (main) and `0` (secondary).
+A part with no resolved primary-part status follows the caller's
+`includeUnresolved` choice. Part rules for the string attributes `TSD_STATUS`
 and `TEDDS_DOCUMENT` use the stored value and treat a missing value as empty.
-Supported comparisons include numeric bounds, equality, inequality and string
-containment. String patterns are case sensitive and accept quoted values,
+Supported comparisons include numeric bounds, equality, inequality, string
+containment and matching the end of a string (`*ENDS*`). String patterns are case sensitive and accept quoted values,
 multiple values, `*`, `?`, and square
 bracket alternatives. Disabled rows are ignored. Mixed AND and OR at the same
 level require explicit brackets. An unsupported rule or unbalanced expression

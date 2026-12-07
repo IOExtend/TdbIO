@@ -42,6 +42,8 @@ internal static class ObjectGroupFilter
         if (ReadValues(rule.Value) is not { } values) return null;
         if (rule is { Category: "co_object", Property: "proOBJECT_TYPE" })
             return ObjectTypeRule(rule.Comparison, values);
+        if (rule is { Category: "co_part", Property: "proPrimaryPart" })
+            return PrimaryPartRule(rule.Comparison, values);
 
         Func<ModelObject, double?>? number = (rule.Category, rule.Property) switch
         {
@@ -63,15 +65,17 @@ internal static class ObjectGroupFilter
             ("co_part", "TSD_STATUS" or "TEDDS_DOCUMENT") => obj => obj is ModelPart part
                 ? part.GetStringAttribute(rule.Property) ?? string.Empty : null,
             ("co_assembly", "proNUMBERING_SERIE") => obj => (obj as ModelAssembly)?.Prefix,
+            ("co_assembly", "proNAME") => obj => (obj as ModelAssembly)?.Name,
+            ("co_pour_object", "proPOUR_TYPE") => obj => (obj as ModelPourObject)?.PourType,
             ("TemplateCategory", "MAINPART.NAME") => obj => (obj as ModelAssembly)?.MainPart?.Name,
             ("TemplateCategory", "NAME") => obj => obj switch { ModelPart p => p.Name, ModelAssembly a => a.Name, _ => null },
             _ => null,
         };
-        if (property is null || rule.Comparison is not ("==" or "!=" or "*CONTAINS*")) return null;
+        if (property is null || rule.Comparison is not ("==" or "!=" or "*CONTAINS*" or "*ENDS*")) return null;
         var patterns = new List<Regex>();
         foreach (string value in values)
         {
-            if (Pattern(value, rule.Comparison == "*CONTAINS*") is not { } pattern) return null;
+            if (Pattern(value, rule.Comparison) is not { } pattern) return null;
             patterns.Add(pattern);
         }
         bool exclude = rule.Comparison == "!=";
@@ -103,6 +107,20 @@ internal static class ObjectGroupFilter
 
         bool include = comparison == "==";
         return obj => matches.Exists(match => match(obj)) == include;
+    }
+
+    private static Func<ModelObject, bool?>? PrimaryPartRule(string comparison, string[] values)
+    {
+        if (comparison is not ("==" or "!=") || values.Any(value => value is not ("0" or "1")))
+            return null;
+
+        bool equals = comparison == "==";
+        return obj => obj switch
+        {
+            ModelPart { Assembly.MainPart: not null } part => values.Contains(part.IsMainPart ? "1" : "0") == equals,
+            ModelPart => null,
+            _ => false,
+        };
     }
 
     private static Func<ModelObject, bool?>? NumericRule(Func<ModelObject, double?> property, string operation, string[] values)
@@ -159,9 +177,9 @@ internal static class ObjectGroupFilter
         static bool Separator(char character) => char.IsWhiteSpace(character) || character == '\u0002';
     }
 
-    private static Regex? Pattern(string value, bool contains)
+    private static Regex? Pattern(string value, string comparison)
     {
-        var pattern = new StringBuilder(contains ? "" : @"\A");
+        var pattern = new StringBuilder(comparison is "==" or "!=" ? @"\A" : "");
         for (int i = 0; i < value.Length; i++)
         {
             switch (value[i])
@@ -189,7 +207,7 @@ internal static class ObjectGroupFilter
                     break;
             }
         }
-        if (!contains) pattern.Append(@"\z");
+        if (comparison != "*CONTAINS*") pattern.Append(@"\z");
         try
         {
             return new(pattern.ToString(), RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.Singleline);

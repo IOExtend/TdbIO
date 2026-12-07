@@ -7,7 +7,8 @@ internal sealed class ObjectGroupReader(string text)
         var reader = new AttributeTextReader(text);
         reader.ReadTitle("TITLE_OBJECT_GROUP");
         string version = reader.ReadSetting("Version=");
-        if (version != "1.05") throw new NotSupportedException("Only object group version 1.05 is supported.");
+        if (version is not ("1.04" or "1.05"))
+            throw new NotSupportedException("Only object group versions 1.04 and 1.05 are supported.");
         int count = reader.ReadCount(reader.ReadSetting("Count="));
         var rules = new List<ObjectGroupRule>();
         for (int i = 0; i < count; i++)
