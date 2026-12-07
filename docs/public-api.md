@@ -2370,6 +2370,9 @@ See the [DSTV comment rule](https://help.trimble.com/dist/sxf/document/dstv_nc_e
 | `TemplateValueKind` | `String`, `Number`, `Identifier`, `Tuple`. |
 | `ReportDocument` | A finished report (`.xsr`): `EncodingName`, `Lines` (split on CR LF, the leading form feed removed), `PageStarts` (indexes of the lines that began with a form feed) and `EndsWithLineBreak`. Columns are not parsed. |
 
+Template numbers can include an exponent such as `-2.375e-15`. `TemplateValue.Text`
+keeps the saved spelling and `TemplateValue.Number` gives the value at .NET `decimal` precision.
+
 Without `TdbReadOptions.TextEncoding`, the encoding of a template or report is chosen from its bytes: UTF-8 after a UTF-8
 byte order mark; `ascii` when every byte is below 0x80; `utf-8` when the bytes are valid UTF-8; otherwise `cp1251` when at
 least half of the bytes from 0x80 are 0xC0 or above, else `cp1252`. One encoding is used for the whole file. A byte the

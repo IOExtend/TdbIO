@@ -19,7 +19,7 @@ public sealed class TemplateValue
     /// tuple.</summary>
     public string Text { get; }
 
-    /// <summary>The value of a <see cref="TemplateValueKind.Number"/>; null for the other kinds.</summary>
+    /// <summary>The decimal value of a <see cref="TemplateValueKind.Number"/>, including exponent notation, or null for other kinds.</summary>
     public decimal? Number { get; }
 
     /// <summary>The members of a <see cref="TemplateValueKind.Tuple"/> in order; empty for the other kinds.</summary>

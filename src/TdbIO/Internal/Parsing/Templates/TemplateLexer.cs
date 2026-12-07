@@ -58,7 +58,7 @@ internal static class TemplateLexer
         yield return new(TokenKind.End, "", text.Length);
     }
 
-    // -?\d+(\.\d+)? ; returns the offset after the number.
+    // Returns the offset after -?\d+(\.\d+)?([eE][+-]?\d+)?.
     private static int Number(string text, int i)
     {
         int start = i;
@@ -71,6 +71,14 @@ internal static class TemplateLexer
             int fraction = ++i;
             while (i < text.Length && char.IsAsciiDigit(text[i])) i++;
             if (i == fraction) throw Error("a decimal point must be followed by a digit", text, fraction - 1);
+        }
+        if (i < text.Length && text[i] is 'e' or 'E')
+        {
+            int exponent = i++;
+            if (i < text.Length && text[i] is '+' or '-') i++;
+            int exponentDigits = i;
+            while (i < text.Length && char.IsAsciiDigit(text[i])) i++;
+            if (i == exponentDigits) throw Error("an exponent must contain a digit", text, exponent);
         }
         return i;
     }

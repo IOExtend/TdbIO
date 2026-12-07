@@ -91,6 +91,9 @@ The history object linker resolves saved action identities against DB1 table 1.
 The decoded history records live in `Model/History`.
 DSTV line framing lives in `Internal/Container/Nc1LineReader`. The block parser
 lives in `Internal/Parsing/Dstv` and the decoded NC records in `Model/Dstv`.
+The template lexer and block parser live in `Internal/Parsing/Templates`, and their
+decoded documents and values in `Model/Templates`. Finished report line and page
+framing lives in `Internal/Container/ReportReader`, with the report document in `Model/Reports`.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 The native DB1 attribute decoders live in `Internal/Parsing/Attributes`.

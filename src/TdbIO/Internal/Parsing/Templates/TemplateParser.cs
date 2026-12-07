@@ -109,7 +109,9 @@ internal sealed class TemplateParser : IDisposable
             case TokenKind.Identifier:
                 return new(TemplateValueKind.Identifier, token.Text, null, []);
             case TokenKind.Number:
-                if (!decimal.TryParse(token.Text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                const NumberStyles numericStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint |
+                    NumberStyles.AllowExponent;
+                if (!decimal.TryParse(token.Text, numericStyles,
                         CultureInfo.InvariantCulture, out decimal number))
                     throw Error("number is out of range", token);
                 return new(TemplateValueKind.Number, token.Text, number, []);
