@@ -34,8 +34,12 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
                 // The class is stored in the linked attribute row independently of the geometry layout.
                 if (attributesRow is { } classRow)
                     reinforcement.Class = Bytes.I32(classRow.Body.Span, ClassOffset);
+                var body = definition.Body.Span;
                 reinforcement.StoredBarOffsets = reader.ReadBarOffsets(definition);
-                reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition, attributesRow);
+                if (reinforcement.StoredBarOffsets.HasValue && Bytes.I32(body, 8) > 0 && Bytes.I32(body, 12) > 0)
+                    reinforcement.BarOffsetDefinition = reader.ReadDefinition(reinforcement.Id, definition, attributesRow);
+                else if (body[16..].IndexOfAnyExcept((byte)0) < 0)
+                    reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition, attributesRow);
                 if (reinforcement.StoredSubtype9Definition?.Attributes is { } stored)
                 {
                     reinforcement.Grade = stored.Grade;
@@ -74,18 +78,13 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
         static double? Optional(double value) => value == int.MinValue ? null : value;
     }
 
-    private ModelReinforcementSubtype9Definition? ReadDefinition(int id, TableRow definition, TableRow? attributesRow)
-    {
-        var body = definition.Body.Span;
-        if (body[16..].IndexOfAnyExcept((byte)0) >= 0) return null;
-
-        return new ModelReinforcementSubtype9Definition(attributesRow is { } row ? ReadAttributes(row) : null,
+    private ModelReinforcementSubtype9Definition ReadDefinition(int id, TableRow definition, TableRow? attributesRow) =>
+        new(attributesRow is { } row ? ReadAttributes(row) : null,
             ReadElements(definition, 8, elements8, hasSettingsLink: false),
             ReadElements(definition, 12, elements12, hasSettingsLink: true))
         {
             StoredFrame = ReadFrame(id),
         };
-    }
 
     private ModelReinforcementFrame? ReadFrame(int id)
     {

@@ -1580,7 +1580,10 @@ yield no result. The method uses the same readers as the following group methods
 rectangular contour with a straight guide. The group's saved bounds and member
 count constrain the spacing and the last axis. The final interval can be
 shorter than the regular intervals. The result gives a reference centerline
-and translations in model millimetres. Both full and shortened intervals
+and translations in model millimetres. The same calculation supports the
+extended RebarSet record with a single rectangular leg face, a straight guide
+and no additional leg face offset, attached leg surfaces or modifiers. The
+saved bounds already include the bar offsets. Both full and shortened intervals
 describe axes only. If an active source cut intersects the saved axis extent,
 the group is left unresolved.
 `ResolvePlaneCutAxes(modelOptions, actualDiameter)` handles a single supported

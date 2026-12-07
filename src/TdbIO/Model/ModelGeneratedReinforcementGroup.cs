@@ -15,6 +15,13 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     /// <summary>The unique subtype-9 reinforcement linked to this group by table 16, when resolved.</summary>
     public ModelReinforcement? Source { get; internal set; }
 
+    internal ModelReinforcementSubtype9Definition? StraightBarDefinition => Source?.StoredSubtype9Definition ??
+        (Source is
+        {
+            HasAttachedLegSurfaceOrModifier: false,
+            BarOffsetDefinition: { Elements8: [{ LegFacePlacement: { Offset: 0 } }] } definition,
+        } ? definition : null);
+
     /// <summary>The class inherited from the source RebarSet when every linked modifier is resolved as an end detail or splitter.</summary>
     public int? Class => Source is { Class: int @class } source && source.ModifierIds.Count == source.RebarModifiers.Count
         ? @class : null;
@@ -158,7 +165,7 @@ public sealed class ModelGeneratedReinforcementGroup : ModelObject
     /// <returns>Translated or individually cut straight axes with their actual diameter, when resolved.</returns>
     public ModelGeneratedReinforcementGeometry? ResolveBarGeometry(ReinforcementCatalog? catalog, DbvDocument? modelOptions = null)
     {
-        if (catalog is null || Source?.StoredSubtype9Definition?.Attributes is not { Text12: { } grade, Text16: { } size } ||
+        if (catalog is null || StraightBarDefinition?.Attributes is not { Text12: { } grade, Text16: { } size } ||
             !catalog.TryGetActualDiameter(grade, size, out double diameter))
             return null;
         if (ResolveStraightAxes() is { } translated)

@@ -155,6 +155,8 @@ public sealed class ModelReinforcement : ModelObject
     /// <summary>The saved depth and endpoint offsets in millimetres for a supported RebarSet record.</summary>
     public ReinforcementBarOffsets? StoredBarOffsets { get; internal set; }
 
+    internal ModelReinforcementSubtype9Definition? BarOffsetDefinition { get; set; }
+
     /// <summary>The two association lists of a type-47, subtype-9 object, when a table 145 row is present.</summary>
     public ReinforcementSubtype9Associations? StoredSubtype9Associations { get; internal set; }
 

@@ -648,6 +648,18 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsTheFaceAndGuideLinksFromARebarSetWithBarOffsets()
+    {
+        var model = OpenSubtype9(withBarOffsets: true).ReadModel();
+        var set = model.FindReinforcement(21)!;
+        Assert.Equal(new ReinforcementBarOffsets(6.5, null, 12), set.StoredBarOffsets);
+        Assert.Null(set.StoredSubtype9Definition);
+        var definition = Assert.IsType<ModelReinforcementSubtype9Definition>(set.BarOffsetDefinition);
+        Assert.Equal(41, Assert.Single(definition.Elements8).Id);
+        Assert.Equal(43, Assert.Single(definition.Elements12).Id);
+    }
+
+    [Fact]
     public void ResolvesSubtype9FrameWithoutChangingTheStoredPoints()
     {
         var model = OpenSubtype9().ReadModel();
@@ -1461,7 +1473,7 @@ public sealed class ReinforcementTests
     }
 
     private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42,
-        int valueContinuation = 83, byte settingsMarker = 4, double originX = 100)
+        int valueContinuation = 83, byte settingsMarker = 4, double originX = 100, bool withBarOffsets = false)
     {
         byte[] frame = Body(40, (0, 20), (4, 60));
         WriteDoubles(frame, 8, originX, 200, 300);
@@ -1473,6 +1485,8 @@ public sealed class ReinforcementTests
         WriteDoubles(firstValues, 24, 15.5, 0);
         byte[] lastValues = Body(120, (0, 83), (8, 1));
         WriteDoubles(lastValues, 24, -7.25);
+        byte[] offsets = Body(120, (0, 84), (8, 3));
+        WriteDoubles(offsets, 24, 6.5, int.MinValue, 12);
         byte[] data = Synthetic.Db1TablesPayload(
             Synthetic.Db1Section(null, 4, [1]),
             Synthetic.Db1Section(1, 72, [1],
@@ -1490,14 +1504,15 @@ public sealed class ReinforcementTests
                 (4, Synthetic.StringPoolChunk(73, 0, "size label"u8), 1, 2),
                 (4, Synthetic.StringPoolChunk(74, 0, ""u8), 1, 2)),
             Synthetic.Db1Section(51, 60, [1], (4, Body(60, (0, 81), (20, 7), (24, 11)), 1, 2)),
-            Synthetic.Db1Section(52, 120, [1], (4, lastValues, 1, 2), (4, firstValues, 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, lastValues, 1, 2), (4, firstValues, 1, 2), (4, offsets, 1, 2)),
             Synthetic.Db1Section(102, 60, [1],
                 (4, Body(60, (0, 50), (8, 1), (20, 41)), 1, 2),
                 (4, Body(60, (0, 51), (4, next), (8, count), (20, elementId)), 1, 2),
                 (4, Body(60, (0, 52), (8, 1), (20, 43)), 1, 2)),
             Synthetic.Db1Section(113, 28, [1], (4, Body(28, (0, 20), (4, 70), (8, 51), (12, 52)), 1, 2)),
             Synthetic.Db1Section(113, 36, [1],
-                (4, Body(36, (0, 21), (4, 70), (12, 52)), 1, 2),
+                (4, Body(36, (0, 21), (4, 70), (8, withBarOffsets ? 50 : 0), (12, 52),
+                    (24, withBarOffsets ? 84 : 0)), 1, 2),
                 (4, Body(36, (0, 22), (12, 99)), 1, 2)),
             Synthetic.Db1Section(114, 58, [1], (4, attributes, 1, 2)),
             Synthetic.Db1Section(115, 28, [1], (4, Body(28, (0, 41), (4, 91)), 1, 2)),
