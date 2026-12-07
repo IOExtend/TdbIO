@@ -101,6 +101,8 @@ The grid and attribute-choice readers use `TableRowIndex.ReadActiveRows` when th
 read requires unexpected row sizes to produce a format error.
 Drawing and layout section framing lives in `Internal/Container`. A document shares its
 validated section prefix across readers, and validates later sections as requested.
+Type 0x23 drawing database framing and GUID trailers live in `DrawingDatabaseReader`.
+Both drawing formats use `DrawingRecordReader` to decode paper dimensions and view records.
 Drawing snapshot commands and bolt-pattern decoding live in `Internal/Parsing/Drawings`.
 Drawing documents and decoded records live in `Model/Drawings`.
 `Db1OwnerRecordReader`, `Db1DrawingTableReader` and `Db1AttributeChoiceReader` handle the

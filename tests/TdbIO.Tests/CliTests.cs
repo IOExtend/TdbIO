@@ -49,6 +49,28 @@ public sealed class CliTests : IDisposable
     private string Dbv() => File("d.db5", Gzip(new DbvParts { Sections = [DbvSection(4, [1], (1, Counting(4), 0x401, 0x402))] }.Build()));
 
     [Fact]
+    public void InfoAndTablesReportTheDrawingDatabase()
+    {
+        string file = File("drawing.dg", Gzip(DrawingDatabaseTests.BasicPayload()));
+        var info = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        Assert.Empty(info.Err);
+        using var decodedInfo = JsonDocument.Parse(info.Out);
+        Assert.Equal("DrawingDatabase", decodedInfo.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(2, decodedInfo.RootElement.GetProperty("sections").GetInt32());
+
+        var tables = Run("tables", file, "--json");
+        Assert.Equal(Cli.ExitOk, tables.Exit);
+        Assert.Empty(tables.Err);
+        using var decodedTables = JsonDocument.Parse(tables.Out);
+        var sections = decodedTables.RootElement.GetProperty("sections");
+        Assert.Equal(2, sections.GetArrayLength());
+        Assert.Equal(4, sections[0].GetProperty("rowSize").GetInt32());
+        Assert.Equal(2, sections[0].GetProperty("rows").GetInt32());
+        Assert.Equal(0, sections[1].GetProperty("rows").GetInt32());
+    }
+
+    [Fact]
     public void InfoShowsTrimBimObjectGuidCount()
     {
         string file = File("cache.trb", TrimBimPayload(A));

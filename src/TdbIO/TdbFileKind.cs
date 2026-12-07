@@ -108,4 +108,7 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed reference polygonal solid table named <c>solids.tsfodat</c>.</summary>
     LegacyReferenceSolids,
+
+    /// <summary>A gzip-compressed drawing database (<c>.dg</c>) with Xsteel type byte 0x23.</summary>
+    DrawingDatabase,
 }

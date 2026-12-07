@@ -28,6 +28,7 @@ The kind of each document:
 | `Db1` | `Db1Document` | gzip data that unpacks to `Xsteel` with type byte 0x85 |
 | `Db2` | `Db2Document` | gzip data that unpacks to `Xsteel` with type byte 0x80 |
 | `Drawing` | `DrawingDocument` | gzip data that unpacks to `Xsteel` with type byte 0x20 (`.dg` version 9.52) |
+| `DrawingDatabase` | `DrawingDatabaseDocument` | gzip data that unpacks to `Xsteel` with type byte 0x23 (`.dg` version 9.52) |
 | `DrawingLayout` | `DrawingLayoutDocument` | raw `Xsteel` type 0x20 with the layout identifier list and first section header (`.lay` versions 7.98 and 9.52) |
 | `DrawingSnapshot` | `DrawingSnapshotDocument` | raw `DPM` header (`.dg.dpm`) |
 | `IdRanges` | `IdRangeDocument` | gzip data that unpacks to `IdRangeMapper` |
@@ -518,6 +519,17 @@ writes one view at a time and leaves the stream open. The writer overload writes
 caller-supplied `Utf8JsonWriter`. The payload includes physical object records as Base64, and the graphic
 collections and commands use camel-case property names. Calculated coordinates such as `originInView`
 may differ in their final digits across target frameworks.
+
+## Drawing databases
+
+`DrawingDatabaseDocument.Sections` lists the validated tables in file order.
+Each section provides its offsets, row body width, stored descriptors and row count.
+`GetRow(index)` returns the saved flag, the body bytes and the two trailer pairs
+with their raw integers and GUIDs. Offsets refer to the unpacked `Payload`.
+`ReadViews()` gives the saved view identifiers and numbers.
+`ReadSize()` reads and compares the two stored copies of the paper dimensions.
+`ReadTextSection()` joins the stored text fragments, including embedded XML bytes.
+`tdbio info` and `tdbio tables` summarize the tables.
 
 ## Drawing layouts
 

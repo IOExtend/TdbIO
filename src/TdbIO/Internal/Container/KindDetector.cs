@@ -17,6 +17,7 @@ internal static class KindDetector
                 XsteelHeader.Db1Type => TdbFileKind.Db1,
                 XsteelHeader.Db2Type => TdbFileKind.Db2,
                 XsteelHeader.DrawingType => TdbFileKind.Drawing,
+                XsteelHeader.DrawingDatabaseType => TdbFileKind.DrawingDatabase,
                 _ => TdbFileKind.Unknown,
             };
         }

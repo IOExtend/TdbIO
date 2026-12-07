@@ -7,7 +7,6 @@ public sealed partial class DrawingDocument
     private const int ModelObjectReferenceSectionOrdinal = 3;
     private const int ModelObjectReferenceRowSize = 664;
     private const int ViewSectionOrdinal = 4;
-    private const int ViewRowSize = 4740;
     private const int ViewModelObjectGuidOffset = 25;
     private const int FirstViewCoordinateSystemOffset = 49;
     private const int FirstViewPlanarBoundsOffset = 121;
@@ -50,15 +49,10 @@ public sealed partial class DrawingDocument
     /// <exception cref="InvalidDataException">A section through the view section or one of its records is malformed.</exception>
     public IEnumerable<DrawingView> ReadViews()
     {
-        DrawingSection section = ReadSection(ViewSectionOrdinal, ViewRowSize, "view");
+        DrawingSection section = ReadSection(ViewSectionOrdinal, DrawingRecordReader.ViewRowSize, "view");
         long start = section.Offset + SectionHeaderLength;
-        for (int offset = 0; offset < section.Rows.Length; offset += ViewRowSize + 1)
-        {
-            long row = start + offset;
-            if (Bytes.U32(_payload, row + 1) != 260)
-                throw FormatError.At("unexpected drawing view type", row + 1);
-            yield return new DrawingView(row, Bytes.U32(_payload, row + 5), Bytes.U32(_payload, row + 9));
-        }
+        for (int offset = 0; offset < section.Rows.Length; offset += DrawingRecordReader.ViewRowSize + 1)
+            yield return DrawingRecordReader.ReadView(_payload, start + offset);
     }
 
     /// <summary>Reads the view placement links stored in drawing section 45 in file order.</summary>

@@ -32,7 +32,7 @@ internal static class Cli
 
         Commands:
           info      The kind of the file and its main values.
-          tables    The table sections of a model database (.db1) or a DBV@ file, one line each.
+          tables    The table sections of a model database (.db1), DBV@ file, or Xsteel type 0x23 drawing (.dg).
           text      The text chains of a model database (.db1), one line each. Save stamps show only their date.
           history   Revisions and object actions in a main history.db file.
           export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
@@ -468,6 +468,13 @@ internal static class Cli
                 Add("contentOffset", drawing.ContentOffset);
                 Add("contentLength", drawing.Content.Length);
                 break;
+            case DrawingDatabaseDocument drawing:
+                Add("version", drawing.Version);
+                Add("contentOffset", drawing.ContentOffset);
+                Add("contentLength", drawing.Payload.Length - drawing.ContentOffset);
+                Add("sections", drawing.Sections.Count);
+                Add("rows", drawing.Sections.Sum(section => (long)section.Count));
+                break;
             case DrawingLayoutDocument layout:
                 Add("version", layout.Version);
                 Add("headerEntries", layout.HeaderEntryCount);
@@ -710,14 +717,14 @@ internal static class Cli
 
     private static void Tables(TextWriter w, TdbDocument doc, bool json)
     {
-        IReadOnlyList<TableSection> sections = doc switch
+        IEnumerable<object?[]> rows = doc switch
         {
-            Db1Document db1 => db1.ReadTables(),
-            DbvDocument dbv => dbv.Sections,
-            _ => throw new WrongKindException($"'tables' needs a model database (.db1) or a DBV@ file, not {doc.Kind}."),
+            Db1Document db1 => TableRows(db1.ReadTables()),
+            DbvDocument dbv => TableRows(dbv.Sections),
+            DrawingDatabaseDocument drawing => drawing.Sections.Select(s => new object?[]
+                { s.Ordinal, new Hex(s.Offset), null, s.RowSize, s.Descriptors, s.Count, new Hex(s.End) }),
+            _ => throw new WrongKindException($"'tables' needs a model database (.db1), DBV@ file, or type 0x23 drawing (.dg), not {doc.Kind}."),
         };
-        var rows = sections.Select(s => new object?[]
-            { s.Ordinal, new Hex(s.Offset), s.Key, s.RowSize, s.Descriptors, s.Rows.Count, new Hex(s.End) }).ToList();
 
         if (json)
         {
@@ -729,6 +736,9 @@ internal static class Cli
             });
         }
         else Output.WriteTsv(w, TableColumns, rows);
+
+        static IEnumerable<object?[]> TableRows(IReadOnlyList<TableSection> sections) => sections.Select(s => new object?[]
+            { s.Ordinal, new Hex(s.Offset), s.Key, s.RowSize, s.Descriptors, s.Rows.Count, new Hex(s.End) });
     }
 
     private static void Text(TextWriter w, TdbDocument doc, bool json, bool poolSaveStamps)

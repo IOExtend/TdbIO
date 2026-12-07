@@ -104,6 +104,7 @@ public static class TdbFile
                 TdbFileKind.Db1 => Db1Document.Create(payload, options.TextEncoding, options.RoundBarProfileAliases),
                 TdbFileKind.Db2 => Db2Document.Create(payload),
                 TdbFileKind.Drawing => DrawingDocument.Create(payload, options.TextEncoding),
+                TdbFileKind.DrawingDatabase => DrawingDatabaseReader.Read(payload),
                 TdbFileKind.IdRanges => IdRangeDocument.Create(payload),
                 TdbFileKind.GuidMapper => GuidMapperDocument.Create(payload),
                 TdbFileKind.Dbv => DbvDocument.Create(payload, options.TextEncoding),

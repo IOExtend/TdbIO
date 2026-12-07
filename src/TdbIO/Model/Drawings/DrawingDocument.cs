@@ -63,7 +63,8 @@ public sealed partial class DrawingDocument : TdbDocument
     public TextSection ReadTextSection()
     {
         DrawingSection section = ReadSection(TextSectionOrdinal, TextSectionReader.DrawingRowLength - 1, "text");
-        return TextSectionReader.ReadDrawingSection(_payload, section);
+        return TextSectionReader.ReadDrawingSection(_payload, (int)section.Offset,
+            (int)section.Offset + SectionHeaderLength, (int)section.Count, TextSectionReader.DrawingRowLength);
     }
 
     private DrawingSection ReadSection(int ordinal, uint rowSize, string name)

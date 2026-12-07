@@ -78,6 +78,20 @@ The width and height are consecutive little-endian f64 values in millimetres. Th
 in section 7 and body offset 112 in section 9, with section ordinals counted from zero. Each section has
 one row. The size row begins with tag 266 and the duplicate row begins with tag 269.
 
+### Xsteel type 0x23 drawing databases
+
+These gzip-wrapped drawing files begin with `Xsteel# 9.52`. The little-endian marker
+`0xDBCEC0BC` is at byte 16, and the first table starts at byte 76.
+A table starts with marker `0xDBCEC066`, the u32 row body width, the u32 descriptor count,
+and that many u32 descriptors. Each row starts with flag `0x04` and contains the body
+followed by two pairs of a little-endian u32 and a 16-byte GUID in .NET byte order.
+The stride is the body width plus 41 bytes. A zero flag ends the table.
+
+View identifier and number records are in zero-based table 6. Drawing dimensions in
+millimetres are the same paired f64 fields described above, in tables 9 and 11.
+Table 19 uses the drawing text-row body with linked fragments and NUL-terminated final fragments.
+The meaning of the two trailer integers remains unspecified.
+
 ### Drawing layout files
 
 Layout files (`.lay`) use a raw `Xsteel` header with type byte `0x20` in versions 7.98 and 9.52. The

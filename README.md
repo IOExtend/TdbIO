@@ -232,6 +232,7 @@ extension and the property fields.
 | `.rgrd` | `RadialGridPreset` | Radius, angle and elevation expressions, labels, origin and magnetism settings | Other saved value tokens, including style values |
 | `.grdp` | `GridLinePreset` | Label, depth, extension pairs, magnetism, drawing visibility and their enable switches | Other saved value tokens, including style values |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
+| Drawing databases (`.dg`) | `DrawingDatabase` | `DrawingDatabaseDocument` | Xsteel type 0x23, version 9.52 tables, row GUID pairs, text chains, view identifiers and size |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |
 | Drawing snapshots (`.dg.dpm`) | `DrawingSnapshot` | `DrawingSnapshotDocument` | Paper dimensions, views, ordered graphic commands and native JSON |
 
