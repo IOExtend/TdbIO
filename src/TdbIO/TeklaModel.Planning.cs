@@ -4,6 +4,26 @@ namespace TdbIO;
 
 public sealed partial class TeklaModel
 {
+    /// <summary>Separates the saved members of a task into child tasks and object assignments.</summary>
+    /// <param name="taskId">The saved task identifier.</param>
+    /// <returns>Distinct identifiers in first assignment order within each list, or empty lists for an unknown task.</returns>
+    /// <remarks>Active task identifiers are classified as child tasks across scenarios. Other
+    /// identifiers are kept as object assignments, including unresolved objects.</remarks>
+    public (IReadOnlyList<int> ChildTaskIds, IReadOnlyList<int> AssignedObjectIds) GetTaskMembers(int taskId)
+    {
+        var tasks = _tasksById.Value;
+        if (!tasks.TryGetValue(taskId, out var task) || task.MemberIds.Count == 0) return ([], []);
+
+        var children = new List<int>();
+        var objects = new List<int>();
+        foreach (int memberId in task.MemberIds.Distinct())
+        {
+            if (tasks.ContainsKey(memberId)) children.Add(memberId);
+            else objects.Add(memberId);
+        }
+        return (children.AsReadOnly(), objects.AsReadOnly());
+    }
+
     /// <summary>Reads the saved planned and actual dates on objects directly assigned to a task.</summary>
     /// <param name="taskId">The saved task identifier.</param>
     /// <param name="workTypes">The work type catalog for this model.</param>
@@ -13,14 +33,12 @@ public sealed partial class TeklaModel
     public IReadOnlyList<Db1TaskObjectDates> GetTaskObjectDates(int taskId, TaskWorkTypeCatalog workTypes)
     {
         ArgumentNullException.ThrowIfNull(workTypes);
-        var task = Tasks.FirstOrDefault(task => task.Id == taskId);
-        if (task is null || workTypes.FindByCode(task.WorkTypeCode) is not { } workType) return [];
+        if (!_tasksById.Value.TryGetValue(taskId, out var task) ||
+            workTypes.FindByCode(task.WorkTypeCode) is not { } workType) return [];
 
-        var taskIds = Tasks.Select(task => task.Id).ToHashSet();
         var result = new List<Db1TaskObjectDates>();
-        foreach (int objectId in task.MemberIds.Distinct())
+        foreach (int objectId in GetTaskMembers(taskId).AssignedObjectIds)
         {
-            if (taskIds.Contains(objectId)) continue;
             var references = GetAttributeReferences(objectId);
             var plannedStart = ReadTaskObjectDate(references, workType.PlannedStartAttribute);
             var plannedEnd = ReadTaskObjectDate(references, workType.PlannedEndAttribute);

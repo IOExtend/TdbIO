@@ -640,6 +640,11 @@ These attributes return null when absent, conflicting, or unrecognized.
 `ScheduleRowIndex` exposes the saved Task Manager display position when available.
 The native task list remains in file order.
 
+`TeklaModel.GetTaskMembers(taskId)` splits saved member identifiers into
+active child tasks and object assignments. Both lists keep first assignment
+order without duplicates. A child link can cross scenarios, and unresolved
+object IDs stay available to callers.
+
 `TeklaModel.GetTaskObjectDates(taskId, workTypes)` reads the dates saved on
 directly assigned objects. It uses the task's work type code to select the
 four attribute names from the supplied `TaskWorkTypeCatalog`. The numeric
