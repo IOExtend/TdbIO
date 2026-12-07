@@ -81,6 +81,12 @@ public sealed record ReinforcementSubtype9Settings(int Id, int SettingsId, int V
     public int? RequestedBarCount { get; internal init; }
 }
 
+/// <summary>Bar leg and endpoint offsets stored for a RebarSet, in millimetres.</summary>
+/// <param name="AtDepth">The leg depth offset excluding bar radius, or null when unset.</param>
+/// <param name="Start">The offset at the start of the bar, or null when unset.</param>
+/// <param name="End">The offset at the end of the bar, or null when unset.</param>
+public readonly record struct ReinforcementBarOffsets(double? AtDepth, double? Start, double? End);
+
 /// <summary>The object associations stored for a subtype-9 reinforcement in table 145.</summary>
 /// <param name="RelatedSetIds">The related subtype-9 reinforcement identifiers reached from byte 4, in link order.</param>
 /// <param name="PartIds">The part identifiers reached from byte 8, in link order.</param>

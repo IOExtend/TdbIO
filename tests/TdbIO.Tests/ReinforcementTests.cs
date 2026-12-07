@@ -500,6 +500,44 @@ public sealed class ReinforcementTests
     }
 
     [Fact]
+    public void ReadsStoredBarOffsetsWithoutEnablingUnsupportedGeometry()
+    {
+        var model = OpenBarOffsets().ReadModel();
+        var source = Assert.Single(model.Reinforcements);
+        Assert.Equal(new ReinforcementBarOffsets(36.25, null, 0), source.StoredBarOffsets);
+        Assert.Null(source.StoredSubtype9Definition);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var offsets = json.RootElement.GetProperty("reinforcements")[0].GetProperty("storedBarOffsets");
+        Assert.Equal(36.25, offsets.GetProperty("atDepth").GetDouble());
+        Assert.False(offsets.TryGetProperty("start", out _));
+        Assert.Equal(0, offsets.GetProperty("end").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(91, 3, 0, 0)]
+    [InlineData(90, 2, 0, 0)]
+    [InlineData(90, 3, 91, 0)]
+    [InlineData(90, 3, 0, 2)]
+    public void LeavesUnsupportedBarOffsetLayoutsUnresolved(int link, int count, int continuation, int otherField)
+    {
+        var model = OpenBarOffsets(link, count, continuation, otherField).ReadModel();
+        Assert.Null(Assert.Single(model.Reinforcements).StoredBarOffsets);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        Assert.False(json.RootElement.GetProperty("reinforcements")[0].TryGetProperty("storedBarOffsets", out _));
+    }
+
+    [Fact]
+    public void ReportsANonFiniteStoredBarOffsetAtItsByteOffset()
+    {
+        var document = OpenBarOffsets(depth: double.PositiveInfinity);
+        TableRow row = Assert.Single(document.ReadTables().Single(section => section.Key == 52).Rows);
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(row.Offset + 25, error.Offset);
+    }
+
+    [Fact]
     public void ReportsANonFiniteGeneratedReinforcementBoundAtItsStoredOffset()
     {
         var doc = OpenGeneratedGroups(double.NaN);
@@ -1381,6 +1419,21 @@ public sealed class ReinforcementTests
 
         static byte[] Relation(int id, int kind, int first, int second) =>
             Body(60, (0, id), (4, kind), (8, first), (12, second));
+    }
+
+    private static Db1Document OpenBarOffsets(int link = 90, int count = 3, int continuation = 0,
+        int otherField = 0, double depth = 36.25)
+    {
+        byte[] values = Body(120, (0, 90), (4, continuation), (8, count));
+        WriteDoubles(values, 24, depth, int.MinValue, 0);
+        byte[] data = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1], (4, Identity(20, 47, subtype: 9), 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, values, 1, 2)),
+            Synthetic.Db1Section(113, 36, [1],
+                (4, Body(36, (0, 20), (24, link), (32, otherField)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
     }
 
     private static Db1Document OpenSubtype9Associations(int parts = 54)

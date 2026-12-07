@@ -34,6 +34,7 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
                 // The class is stored in the linked attribute row independently of the geometry layout.
                 if (attributesRow is { } classRow)
                     reinforcement.Class = Bytes.I32(classRow.Body.Span, ClassOffset);
+                reinforcement.StoredBarOffsets = reader.ReadBarOffsets(definition);
                 reinforcement.StoredSubtype9Definition = reader.ReadDefinition(reinforcement.Id, definition, attributesRow);
                 if (reinforcement.StoredSubtype9Definition?.Attributes is { } stored)
                 {
@@ -51,6 +52,26 @@ internal sealed class ReinforcementSubtype9Reader(IReadOnlyList<TableSection> se
                 reinforcement.AssociatedRebarSetParts = parts.Select(findObject).OfType<ModelPart>().ToList().AsReadOnly();
             }
         }
+    }
+
+    private ReinforcementBarOffsets? ReadBarOffsets(TableRow definition)
+    {
+        const int linkOffset = 24;
+        var body = definition.Body.Span;
+        if (body.Length != 36 || body[16..linkOffset].IndexOfAnyExcept((byte)0) >= 0 ||
+            body[(linkOffset + sizeof(int))..].IndexOfAnyExcept((byte)0) >= 0)
+            return null;
+
+        int id = Bytes.I32(body, linkOffset);
+        if (id <= 0 || TableRowIndex.FindUnique(valueBlocks, id) is not { } block ||
+            Bytes.I32(block.Body.Span, ReinforcementPathReader.NextBlockIdOffset) != 0 ||
+            Bytes.I32(block.Body.Span, ReinforcementPathReader.ComponentCountOffset) != 3)
+            return null;
+
+        var values = ReinforcementPathReader.ReadScalarValues(id, definition.Offset + 1 + linkOffset, valueBlocks);
+        return new ReinforcementBarOffsets(Optional(values[0]), Optional(values[1]), Optional(values[2]));
+
+        static double? Optional(double value) => value == int.MinValue ? null : value;
     }
 
     private ModelReinforcementSubtype9Definition? ReadDefinition(int id, TableRow definition, TableRow? attributesRow)

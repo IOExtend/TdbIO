@@ -1421,6 +1421,12 @@ point to the last. Supported contours are planar convex quadrilaterals with stra
 The resulting segments use stored coordinates. They describe sections through the saved
 contours before cover, bends or bar distribution.
 
+`ModelReinforcement.StoredBarOffsets` exposes the saved leg depth, start and end offsets
+in millimetres. In the supported 36-byte table 113 layout, byte 24 links to a single
+table 52 block with three scalars in that order. Each unset value is exposed as null.
+Native JSON writes the available values in `storedBarOffsets` as `atDepth`, `start`
+and `end`. These inputs are available independently of geometry support.
+
 `ModelReinforcement.StoredSubtype9Associations` exposes the active table 145 row
 for a subtype-9 reinforcement. The table 102 lists of related set identifiers and
 part identifiers preserve stored order, including identifiers without a resolved object.
