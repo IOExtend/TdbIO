@@ -182,13 +182,19 @@ public static partial class TdbSceneReader
                 "legacy-reference-grid", "grid definitions") : null;
         var curves = zkit == null ? definitions?.CurveSets ?? [] : zkit.ReadCurveDefinitions().ToArray();
         var gridPlacements = gridAttributes?.ResolveGridPlacements(instances, curves) ?? [];
-        if (gridAttributes != null && zkit != null && drawables != null && HasFile("instances.tsfodat") &&
-            ReadOptional<LegacyReferenceInstancesDocument>("instances.tsfodat", "legacy-reference-grid", "grid placements") is { } gridFrames)
+        if (gridAttributes != null && zkit != null && drawables != null)
         {
-            var byInstance = gridAttributes.ResolveZKitGridPlacements(gridFrames, drawables, zkit)
-                .ToDictionary(placement => placement.Instance);
+            var gridFrames = HasFile("instances.tsfodat")
+                ? ReadOptional<LegacyReferenceInstancesDocument>("instances.tsfodat", "legacy-reference-grid", "grid placements") : null;
+            var byInstance = new Dictionary<LegacyReferenceInstance, LegacyReferenceGridPlacement>();
+            if (gridFrames != null)
+                foreach (var placement in gridAttributes.ResolveZKitGridPlacements(gridFrames, drawables, zkit))
+                    byInstance.TryAdd(placement.Instance, placement);
             foreach (var placement in gridPlacements)
                 byInstance.TryAdd(placement.Instance, placement);
+            if (gridFrames == null && foreignObjects != null)
+                foreach (var placement in gridAttributes.RecoverZKitGridPlacements(foreignObjects, drawables, zkit))
+                    byInstance.TryAdd(placement.Instance, placement);
             gridPlacements = instances.Where(byInstance.ContainsKey).Select(instance => byInstance[instance]);
         }
         var gridInstances = gridAttributes != null

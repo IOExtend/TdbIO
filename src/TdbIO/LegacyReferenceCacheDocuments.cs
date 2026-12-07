@@ -310,6 +310,9 @@ public readonly record struct LegacyReferenceGridPlacement(LegacyReferenceInstan
 {
     /// <summary>The saved frame of the axes. For ZKit, the geometry instance is already placed.</summary>
     public LegacyReferenceInstance AxisPlacement { get; init; } = Instance;
+
+    /// <summary>Matched ZKit segments in cache metres and axis order when recovered without an instance frame.</summary>
+    public IReadOnlyList<TrimBimLineSegment>? PlacedSegments { get; init; }
 }
 
 /// <summary>The saved descriptive fields of a foreign object in an older reference cache.</summary>

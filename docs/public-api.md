@@ -852,6 +852,10 @@ If `definitions.tsfodat` is missing but the instance table is still available,
 endpoints against the ZKit float offsets. Each drawable must match the instance
 ordinal and its object, material and layer keys. The result keeps the original
 axis frame separate from the already placed ZKit geometry instance.
+When the instance table is also missing, `RecoverZKitGridPlacements()` uses the
+oriented box directions and seeks a translation consistent with ZKit rounding.
+Every attribute axis must match a distinct saved line. The result exposes those
+original ZKit segments in cache metres and in axis attribute order.
 
 `LegacyReferenceObjectsDocument.OrientedBounds` exposes saved boxes by foreign
 object key. The origin and local limits are in metres. The local Y direction

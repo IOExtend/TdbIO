@@ -675,6 +675,46 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void RecoversZKitGridLinesFromOrientedBoundsWithoutInstancePlacement()
+    {
+        using var file = new MemoryStream(Gzip(Concat(
+            LegacyReferenceGridAxisRecord(1, 25, "A", new(1000, 2000, 0), new(4000, 2000, 0)),
+            LegacyReferenceGridAxisRecord(2, 25, "1", new(2000, 1000, 0), new(2000, 3000, 0)))));
+        var attributes = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(file, "attributes.tsfodat"));
+        var drawables = new LegacyReferenceDrawablesDocument([new(1, 5, 3, 25)]);
+        var bounds = new LegacyReferenceOrientedBounds(new(91, -39, 13), new(0, 1, 0), new(0, 0, 1), default, new(4, 3, 0));
+        var objects = ReadObjects(bounds);
+
+        var match = Assert.Single(attributes.RecoverZKitGridPlacements(objects, drawables, ReadGrid(LegacyReferenceZKitGridRecord(1))));
+        Assert.Equal(Assert.Single(drawables.ReadPlacedInstances()), match.Instance);
+        Assert.Equal(attributes.GridAxes, match.Axes);
+        Assert.Equal(new TrimBimLineSegment[]
+        {
+            new(new(-0.75, -6.5, 13), new(-0.75, -3.5, 13)),
+            new(new(0.25, -5.5, 13), new(-1.75, -5.5, 13)),
+        }, match.PlacedSegments);
+
+        Assert.Empty(attributes.RecoverZKitGridPlacements(ReadObjects(bounds with { AxisX = new(1, 0, 0) }),
+            drawables, ReadGrid(LegacyReferenceZKitGridRecord(1))));
+        Assert.Empty(attributes.RecoverZKitGridPlacements(objects, drawables,
+            ReadGrid(LegacyReferenceZKitGridRecord(1, movedEndpoint: true))));
+        Assert.Empty(attributes.RecoverZKitGridPlacements(objects, drawables,
+            ReadGrid(LegacyReferenceZKitGridRecord(1, swappedEndpoints: true))));
+
+        static LegacyReferenceObjectsDocument ReadObjects(LegacyReferenceOrientedBounds bounds)
+        {
+            using var stream = new MemoryStream(Gzip(LegacyReferenceOrientedBoundsRecord(25, null, bounds)));
+            return Assert.IsType<LegacyReferenceObjectsDocument>(TdbFile.Open(stream, "foreignobjects.tsfodat"));
+        }
+
+        static LegacyReferenceZKitDocument ReadGrid(byte[] record)
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<LegacyReferenceZKitDocument>(TdbFile.Open(stream, "zkit.tsfodat"));
+        }
+    }
+
+    [Fact]
     public void RejectsMalformedGridAxes()
     {
         byte[] valid = LegacyReferenceGridAxisRecord(1, 25, "X", default, new(5000, 100, 0));

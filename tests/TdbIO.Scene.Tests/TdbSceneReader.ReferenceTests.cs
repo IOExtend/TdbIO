@@ -768,13 +768,18 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void PlacesVerifiedZKitGridLabelsWhenTheDefinitionTableIsMissing(bool generateGeometry, bool keepFrame)
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    public void PlacesVerifiedZKitGridLabelsWhenTheDefinitionTableIsMissing(bool generateGeometry, bool keepFrame, bool hasBounds)
     {
+        const string gridId = "0000000000000000000025";
         string path = CreateInput(writeCurrent: false, host: Synthetic.ReferenceScenePayload(firstZ: 1000, secondZ: 3000));
-        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, "0000000000000000000025"));
+        var bounds = new LegacyReferenceOrientedBounds(new(91, -39, 13), new(0, 1, 0), new(0, 0, 1), default, new(4, 3, 0));
+        string cache = CreateLegacyCache(hasBounds ? Synthetic.LegacyReferenceOrientedBoundsRecord(25, gridId, bounds)
+            : Synthetic.LegacyReferenceObjectRecord(25, gridId));
         string definitions = Path.Combine(cache, "definitions.tsfodat");
         string instances = Path.Combine(cache, "instances.tsfodat");
         File.WriteAllBytes(definitions, Synthetic.Gzip(Synthetic.LegacyReferenceGridDefinitionRecord(18,
@@ -793,7 +798,7 @@ public sealed class TdbSceneReferenceTests : IDisposable
         if (!keepFrame) File.Delete(instances);
         var fallback = TdbSceneReader.Read(path, options);
         Assert.Empty(fallback.Diagnostics);
-        if (keepFrame)
+        if (keepFrame || hasBounds)
         {
             Assert.Equal(ordinary.Grids.Select(ReadLines), fallback.Document.Grids.Select(ReadLines));
             Assert.Empty(fallback.Document.Instances);

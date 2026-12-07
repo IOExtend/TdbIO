@@ -29,7 +29,6 @@ public sealed partial class LegacyReferenceAttributesDocument
         }
     }
 
-
     /// <summary>Matches saved grid axes to placed ZKit line drawables from the same reference cache.</summary>
     /// <param name="instances">The original instance table with the saved affine frames.</param>
     /// <param name="drawables">The ZKit drawable links.</param>
@@ -46,8 +45,7 @@ public sealed partial class LegacyReferenceAttributesDocument
         if (GridAxes.Count == 0) yield break;
 
         var axesByObject = GridAxesByObject();
-        var meshes = zkit.Meshes.Where(mesh => mesh.TriangleCornerIndices.Count == 0 && mesh.LineVertexIndices.Count > 0)
-            .ToDictionary(mesh => mesh.Id);
+        var meshes = ZKitLineMeshes(zkit);
         foreach (var link in drawables.Links)
         {
             if (link.Id == 0 || link.Id > instances.Instances.Count ||
@@ -59,8 +57,7 @@ public sealed partial class LegacyReferenceAttributesDocument
                 mesh.LineVertexIndices.Count != 2L * axes.Count)
                 continue;
 
-            var offsets = Enumerable.Range(0, axes.Count).Select(index => new TrimBimLineSegment(
-                mesh.Vertices[mesh.LineVertexIndices[2 * index]], mesh.Vertices[mesh.LineVertexIndices[2 * index + 1]]));
+            var offsets = ReadZKitLineOffsets(mesh);
             var placedAxes = axes.Select(axis => new TrimBimLineSegment(PlaceOffset(axis.Start), PlaceOffset(axis.End)));
             if (MatchesGridLines(offsets, placedAxes))
                 yield return new(link.AsPlacedInstance(), axes) { AxisPlacement = frame };
@@ -74,6 +71,16 @@ public sealed partial class LegacyReferenceAttributesDocument
                     (float)(frame.AxisX.Z * x + frame.AxisY.Z * y + frame.AxisZ.Z * z + frame.Origin.Z - mesh.Origin.Z));
             }
         }
+    }
+
+    private static Dictionary<uint, LegacyReferenceZKitMesh> ZKitLineMeshes(LegacyReferenceZKitDocument zkit) =>
+        zkit.Meshes.Where(mesh => mesh.TriangleCornerIndices.Count == 0 && mesh.LineVertexIndices.Count > 0)
+            .ToDictionary(mesh => mesh.Id);
+
+    private static IEnumerable<TrimBimLineSegment> ReadZKitLineOffsets(LegacyReferenceZKitMesh mesh)
+    {
+        for (int index = 0; index < mesh.LineVertexIndices.Count; index += 2)
+            yield return new(mesh.Vertices[mesh.LineVertexIndices[index]], mesh.Vertices[mesh.LineVertexIndices[index + 1]]);
     }
 
     private Dictionary<uint, IReadOnlyList<LegacyReferenceGridAxis>> GridAxesByObject() =>

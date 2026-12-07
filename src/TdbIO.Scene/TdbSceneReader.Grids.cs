@@ -38,8 +38,14 @@ public static partial class TdbSceneReader
             var frame = placement.AxisPlacement;
             var transform = new Transform3d(ToSceneVector(frame.AxisX), ToSceneVector(frame.AxisY),
                 ToSceneVector(frame.AxisZ), ToSceneVector(frame.Origin));
-            foreach (var axis in placement.Axes)
-                system.Lines.Add(GridLine(axis.Label ?? string.Empty, transform.Apply(ToMetres(axis.Start)), transform.Apply(ToMetres(axis.End))));
+            for (int index = 0; index < placement.Axes.Count; index++)
+            {
+                var axis = placement.Axes[index];
+                var (start, end) = placement.PlacedSegments is { } segments
+                    ? (ToSceneVector(segments[index].Start), ToSceneVector(segments[index].End))
+                    : (transform.Apply(ToMetres(axis.Start)), transform.Apply(ToMetres(axis.End)));
+                system.Lines.Add(GridLine(axis.Label ?? string.Empty, start, end));
+            }
             scene.Grids.Add(system);
         }
         return matched;
