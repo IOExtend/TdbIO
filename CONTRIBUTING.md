@@ -82,6 +82,8 @@ The SQLite header, page and record readers live in `Internal/Container`.
 `Internal/Parsing/History` reads the Tekla history schema and joins revisions and object actions.
 The history object linker resolves saved action identities against DB1 table 1.
 The decoded history records live in `Model/History`.
+DSTV line framing lives in `Internal/Container/Nc1LineReader`. The block parser
+lives in `Internal/Parsing/Dstv` and the decoded NC records in `Model/Dstv`.
 In `Internal/Parsing`, the model builder assembles the native object graph.
 `PartModelReader` resolves part records, source offsets, placement and stored section geometry.
 The native DB1 attribute decoders live in `Internal/Parsing/Attributes`.

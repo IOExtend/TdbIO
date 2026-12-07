@@ -98,9 +98,9 @@ public sealed class Nc1Block
     /// <exception cref="InvalidDataException">An information row lacks a description or colon separator.</exception>
     public IEnumerable<Nc1InformationEntry> ReadInformation() => Code == "IN" ? ReadRawRows(Nc1Reader.ReadInformation) : [];
 
-    private IEnumerable<T> ReadRawRows<T>(Func<Nc1Reader.Line, T> readRow)
+    private IEnumerable<T> ReadRawRows<T>(Func<Nc1SourceLine, T> readRow)
     {
-        foreach (var line in Nc1Reader.ReadBodyLines(RawLines, LineNumber, _offset))
+        foreach (var line in Nc1LineReader.ReadBodyLines(RawLines, LineNumber, _offset))
             yield return readRow(line);
     }
 

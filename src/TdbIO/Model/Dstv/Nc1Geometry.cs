@@ -1,5 +1,11 @@
 namespace TdbIO;
 
+/// <summary>The nominal dimensions of a DSTV sheet or plate, in millimetres.</summary>
+/// <param name="Length">The first length in field 9.</param>
+/// <param name="Width">The width in field 10.</param>
+/// <param name="Thickness">The thickness in field 13.</param>
+public readonly record struct Nc1PlateDimensions(decimal Length, decimal Width, decimal Thickness);
+
 /// <summary>A DSTV reference face.</summary>
 public enum Nc1Face
 {

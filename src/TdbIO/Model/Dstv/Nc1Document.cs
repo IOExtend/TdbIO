@@ -73,6 +73,11 @@ public sealed class Nc1Document : TdbDocument
     /// <summary>Field 13: the web thickness slot, in millimetres.</summary>
     public decimal WebThickness => _numericFields[4];
 
+    /// <summary>The stored length, width and thickness for a sheet or plate with profile code <c>B</c>.</summary>
+    public Nc1PlateDimensions? PlateDimensions => ProfileTypeCode.AsSpan().Trim(' ').SequenceEqual("B")
+        ? new(Length, ProfileHeight, WebThickness)
+        : null;
+
     /// <summary>Field 14: the profile radius slot, in millimetres.</summary>
     public decimal Radius => _numericFields[5];
 

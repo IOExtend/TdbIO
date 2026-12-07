@@ -2219,6 +2219,8 @@ action with no matching row in the supplied snapshot.
 | `Nc1Token` | `Text` (with any letter codes, so `-0` and `0u` stay as they are), `Number`, `Prefix` and `Suffix` (lower-case codes or null). |
 
 Fields 10–14 expose the profile height, flange width, flange thickness, web thickness and radius slots in millimetres.
+`PlateDimensions` returns the nominal length, width and thickness in millimetres for profile code `B`.
+It uses the first length in field 9 and the plate values in fields 10 and 13.
 `MassRate` and `PaintingSurfaceRate` return fields 15–16 as stored.
 `WebStartCutAngle`, `WebEndCutAngle`, `FlangeStartCutAngle` and `FlangeEndCutAngle` give fields 17–20 in degrees.
 `PieceText` contains the four trailing text slots with their structural indentation removed, including empty slots.
