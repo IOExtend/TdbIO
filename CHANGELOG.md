@@ -12,6 +12,7 @@ API between minor releases.
   their GUID trailers, text chains, paper dimensions, view geometry, the object index, named properties, view presets,
   and links to text and model objects.
   Read its mark positions, model object associations, and model and plane label references.
+  Read dimension geometry, dimension sets and stored links to model objects.
   The CLI reports their tables.
 - Read saved Task Manager scenarios and their active task links, including scenarios without tasks.
 - Read saved planned and actual dates of objects assigned to a Task Manager task using its work type catalog.

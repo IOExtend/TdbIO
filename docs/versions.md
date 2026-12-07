@@ -103,6 +103,10 @@ mark position in table 34. Codes 264, 100010 and 100011 relate drawing object ID
 Table 30 holds model object GUIDs with text head IDs. Table 38 holds plane label references
 and their coordinate pairs. Both tables use the text chains in table 19.
 The meaning of the two trailer integers remains unspecified.
+Dimension and dimension set rows use the same body layouts as type 0x20, in tables
+3 and 4 respectively. Table 29 holds dimension model object links, tables 31 and 32
+have the full-width and compact reference layouts, and table 37 holds dimension set
+object references.
 
 ### Drawing layout files
 

@@ -283,6 +283,72 @@ public sealed class DrawingDatabaseTests
         Assert.Equal((long)drawing.Sections[38].GetRow(0).Offset + 17, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsDimensionsAndPreservesTheirReferenceTablesAndTrailers()
+    {
+        byte[][] sections = Enumerable.Range(0, 38).Select(_ => Section(1, [1])).ToArray();
+        byte[] dimension = ViewBody(1496, 256, 61, 6);
+        BinaryPrimitives.WriteUInt32LittleEndian(dimension.AsSpan(12), 62);
+        WriteViewDouble(dimension, 25, 3);
+        WriteViewDouble(dimension, 33, 4);
+        WriteViewDouble(dimension, 49, 8);
+        WriteViewDouble(dimension, 57, 4);
+        WriteViewDouble(dimension, 121, -2);
+        WriteViewDouble(dimension, 177, 1);
+        WriteViewDouble(dimension, 193, -2.5);
+        sections[3] = Section(1496, [1], Row(dimension));
+        sections[4] = Section(144, [1], Row(ViewBody(144, 257, 62, 6)));
+        byte[] view = ViewBody(4740, 260, 12, 6);
+        WriteViewDouble(view, 385, 10);
+        sections[6] = Section(4740, [1], Row(view));
+        sections[29] = Section(28, [1], Row(Concat(Le32(63), Le32(62), Le32(61), FirstGuid.ToByteArray(bigEndian: true))));
+        byte[] fullTail = Enumerable.Repeat((byte)0xA1, 20).ToArray();
+        sections[31] = Section(48, [1], Row(Concat(Le32(64), Le32(61), Le32(7), FirstGuid.ToByteArray(bigEndian: true), fullTail)));
+        byte[] compactTail = [1, 2, 3, 4];
+        sections[32] = Section(32, [1], Row(Concat(Le32(65), Le32(61), Le32(8), SecondGuid.ToByteArray(bigEndian: true), compactTail)));
+        byte[] setTail = Enumerable.Repeat((byte)0xB2, 16).ToArray();
+        sections[37] = Section(40, [1], Row(Concat(Le32(66), Le32(62), SecondGuid.ToByteArray(bigEndian: true), setTail)));
+
+        var drawing = Open(Payload(sections));
+        var parsed = Assert.Single(drawing.ReadDimensions());
+        Assert.Equal(new DrawingDimension(drawing.Sections[3].GetRow(0).Offset, 61, 6, 62,
+            new DrawingPoint3D(3, 4, 0), new DrawingPoint3D(8, 4, 0), new DrawingPoint3D(0, 1, 0), 0, 0)
+        {
+            StoredSetReferencePoint = new DrawingPoint3D(-2, 0, 0),
+            PaperLineOffset = -2.5,
+        }, parsed);
+        Assert.Equal(new DrawingPoint3D(3, -21, 0), parsed.GetLinePoint(Assert.Single(drawing.ReadViewGeometry())));
+        Assert.Equal(new DrawingDimensionSet(drawing.Sections[4].GetRow(0).Offset, 62, 6),
+            Assert.Single(drawing.ReadDimensionSets()));
+        Assert.Equal(new DrawingDimensionModelObjectLink(drawing.Sections[29].GetRow(0).Offset, 63, 62, 61, FirstGuid),
+            Assert.Single(drawing.ReadDimensionModelObjectLinks()));
+
+        var references = drawing.ReadDimensionObjectReferences().ToArray();
+        Assert.Equal(new[] { 31, 32 }, references.Select(reference => reference.SectionOrdinal));
+        Assert.Equal(new[] { drawing.Sections[31].Offset + 16L, drawing.Sections[32].Offset + 16L },
+            references.Select(reference => reference.Offset));
+        Assert.Equal(new[] { FirstGuid, SecondGuid }, references.Select(reference => reference.ModelObjectGuid));
+        Assert.Equal(fullTail, references[0].RawTail.ToArray());
+        Assert.Equal(compactTail, references[1].RawTail.ToArray());
+
+        var setReference = Assert.Single(drawing.ReadDimensionSetObjectReferences());
+        Assert.Equal(62u, setReference.DimensionSetId);
+        Assert.Equal(SecondGuid, setReference.ModelObjectGuid);
+        Assert.Equal(setTail, setReference.RawTail.ToArray());
+    }
+
+    [Fact]
+    public void ReportsTheFileOffsetOfAnInvalidDimensionLineOffset()
+    {
+        byte[][] sections = Enumerable.Range(0, 4).Select(_ => Section(1, [1])).ToArray();
+        byte[] dimension = ViewBody(1496, 256, 61, 6);
+        WriteViewDouble(dimension, 193, double.PositiveInfinity);
+        sections[3] = Section(1496, [1], Row(dimension));
+        var drawing = Open(Payload(sections));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadDimensions().ToArray());
+        Assert.Equal((long)drawing.Sections[3].GetRow(0).Offset + 193, error.Data["Offset"]);
+    }
+
     private static byte[] AssociationBody(uint id, uint code, uint field9, Guid guid, uint field29) =>
         Concat(Le32(id), Le32(code), Le32(field9), guid.ToByteArray(bigEndian: true), Le32(field29));
 

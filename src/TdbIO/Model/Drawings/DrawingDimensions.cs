@@ -59,7 +59,7 @@ public readonly record struct DrawingDimensionSet(long Offset, uint Id, uint Vie
 public readonly record struct DrawingDimensionModelObjectLink(long Offset, uint Id, uint DimensionSetId,
     uint DimensionId, Guid ModelObjectGuid);
 
-/// <summary>A stored reference from a dimension to a model object in drawing section 29 or 30.</summary>
+/// <summary>A stored reference from a dimension to a model object in a full-width or compact section.</summary>
 /// <param name="Offset">The offset of the row flag in the unpacked file.</param>
 /// <param name="SectionOrdinal">The zero-based ordinal of the source section.</param>
 /// <param name="Id">The stored reference identifier.</param>

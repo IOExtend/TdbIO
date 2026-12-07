@@ -542,6 +542,9 @@ property values and scopes. `ReadNextObjectId()` returns the saved object counte
 `ReadMarkPositionLinks()` gives the source and position IDs that join to `ReadMarkPositions()`.
 `ReadModelObjectLabelLinks()` and `ReadPlaneLabelReferences()` return the saved text head IDs
 and their associated GUIDs or plane coordinates.
+`ReadDimensions()` and `ReadDimensionSets()` expose the stored endpoints, direction, paper
+line offset and set/view IDs. The dimension reference readers preserve the saved model GUIDs,
+table ordinals and trailing bytes.
 `tdbio info` and `tdbio tables` summarize the tables.
 
 ## Drawing layouts
