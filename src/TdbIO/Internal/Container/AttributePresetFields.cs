@@ -4,19 +4,11 @@ using System.Text;
 
 namespace TdbIO.Internal;
 
-internal sealed class GridPresetFields(string encodingName, Dictionary<string, string> values)
+/// <summary>Reads the text fields shared by Tekla property presets.</summary>
+internal sealed class AttributePresetFields(string encodingName, Dictionary<string, string> values, string formatName)
 {
     internal string EncodingName { get; } = encodingName;
     internal IReadOnlyDictionary<string, string> Settings { get; } = new ReadOnlyDictionary<string, string>(values);
-
-    internal static bool HasLayoutHeader(ReadOnlySpan<byte> data)
-    {
-        var head = ContentStart(data);
-        if (!head.StartsWith("encoding "u8)) return false;
-        var layout = AfterLine(head);
-        var coordinates = AfterLine(layout);
-        return layout.StartsWith("Type "u8) && (coordinates.StartsWith("xcoord "u8) || coordinates.StartsWith("xcoord\t"u8));
-    }
 
     internal static ReadOnlySpan<byte> ContentStart(ReadOnlySpan<byte> data)
     {
@@ -24,7 +16,7 @@ internal sealed class GridPresetFields(string encodingName, Dictionary<string, s
         return data.TrimStart(" \t\r\n"u8);
     }
 
-    internal static GridPresetFields Read(byte[] data, Encoding? encoding, string prefix)
+    internal static AttributePresetFields Read(byte[] data, Encoding? encoding, string prefix, string formatName)
     {
         ReadOnlySpan<byte> head = data.AsSpan().TrimStart(" \t\r\n"u8);
         if (encoding is null && head.StartsWith("encoding "u8))
@@ -32,7 +24,7 @@ internal sealed class GridPresetFields(string encodingName, Dictionary<string, s
             int end = head.IndexOfAny((byte)'\r', (byte)'\n');
             if (end < 0 || !int.TryParse(Encoding.ASCII.GetString(head[9..end].Trim(" \t"u8)),
                 NumberStyles.None, CultureInfo.InvariantCulture, out int codePage) || codePage is <= 0 or > ushort.MaxValue)
-                throw FormatError.At("invalid grid preset encoding", 0);
+                throw FormatError.At($"invalid {formatName.ToLowerInvariant()} encoding", 0);
 
             encoding = codePage switch
             {
@@ -42,7 +34,7 @@ internal sealed class GridPresetFields(string encodingName, Dictionary<string, s
                     EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
             };
             if (encoding is null || !encoding.IsSingleByte && codePage != 65001)
-                throw new NotSupportedException($"Grid preset code page {codePage} is not supported.");
+                throw new NotSupportedException($"{formatName} code page {codePage} is not supported.");
         }
 
         string text = TextDecoding.Decode(data, encoding, out string encodingName);
@@ -54,16 +46,16 @@ internal sealed class GridPresetFields(string encodingName, Dictionary<string, s
             if (line.Length == 0) continue;
             int split = line.AsSpan().IndexOfAny(' ', '\t');
             if (split <= 0 || split == line.Length - 1)
-                throw new InvalidDataException($"Invalid grid preset field on line {lineNumber}.");
+                throw new InvalidDataException($"Invalid {formatName.ToLowerInvariant()} field on line {lineNumber}.");
             string key = line[..split];
             if (key.StartsWith(prefix, StringComparison.Ordinal)) key = key[prefix.Length..];
             if (key.Length == 0 || !settings.TryAdd(key, line[(split + 1)..].TrimStart()))
-                throw new InvalidDataException($"Empty or repeated grid preset field on line {lineNumber}.");
+                throw new InvalidDataException($"Empty or repeated {formatName.ToLowerInvariant()} field on line {lineNumber}.");
         }
-        return new(encodingName, settings);
+        return new(encodingName, settings, formatName);
     }
 
-    private static ReadOnlySpan<byte> AfterLine(ReadOnlySpan<byte> bytes)
+    internal static ReadOnlySpan<byte> AfterLine(ReadOnlySpan<byte> bytes)
     {
         int end = bytes.IndexOfAny((byte)'\r', (byte)'\n');
         return end < 0 ? [] : bytes[(end + 1)..].TrimStart(" \t\r\n"u8);
@@ -73,7 +65,7 @@ internal sealed class GridPresetFields(string encodingName, Dictionary<string, s
     {
         if (!Settings.TryGetValue(key, out string? value)) return null;
         if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
-            throw new InvalidDataException($"Grid preset field '{key}' must be quoted.");
+            throw new InvalidDataException($"{formatName} field '{key}' must be quoted.");
         return value[1..^1];
     }
 
@@ -87,20 +79,20 @@ internal sealed class GridPresetFields(string encodingName, Dictionary<string, s
     {
         if (ReadText(key) is not { } value) return null;
         if (value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not [var first, var second])
-            throw new InvalidDataException($"Grid preset field '{key}' must contain two numbers.");
+            throw new InvalidDataException($"{formatName} field '{key}' must contain two numbers.");
         return (ParseNumber(key, first), ParseNumber(key, second));
     }
 
-    internal ModelVector3D? ReadOrigin()
+    internal ModelVector3D? ReadPoint(string keyX, string keyY, string keyZ)
     {
-        double? x = ReadNumber("x0"), y = ReadNumber("y0"), z = ReadNumber("z0");
+        double? x = ReadNumber(keyX), y = ReadNumber(keyY), z = ReadNumber(keyZ);
         return x is double px && y is double py && z is double pz ? new(px, py, pz) : null;
     }
 
-    private static double ParseNumber(string key, string value)
+    private double ParseNumber(string key, string value)
     {
         if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double result) || !double.IsFinite(result))
-            throw new InvalidDataException($"Grid preset field '{key}' must be finite.");
+            throw new InvalidDataException($"{formatName} field '{key}' must be finite.");
         return result;
     }
 
@@ -109,6 +101,6 @@ internal sealed class GridPresetFields(string encodingName, Dictionary<string, s
         null => null,
         "0" => false,
         "1" => true,
-        _ => throw new InvalidDataException($"Grid preset field '{key}' must be 0 or 1."),
+        _ => throw new InvalidDataException($"{formatName} field '{key}' must be 0 or 1."),
     };
 }

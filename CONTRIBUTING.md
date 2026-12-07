@@ -80,6 +80,9 @@ single-shape `.tsc` container. `ShapeCatalogFiles` indexes shape definitions and
 supplied catalog order.
 The GUID map line reader and the ID range record reader also live in `Internal/Container`.
 The identifier documents and lookup APIs live in `Model/Identifiers`.
+`Internal/Container/AttributePresetFields` reads text property fields shared by grid and model view presets.
+The DB1 table 251 decoder lives in `Internal/Parsing/Views`; the view records and model view preset
+document live in `Model/Views`.
 The SQLite header, page and record readers live in `Internal/Container`.
 `Internal/Parsing/History` reads the Tekla history schema and joins revisions and object actions.
 The history object linker resolves saved action identities against DB1 table 1.

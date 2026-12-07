@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 using TdbIO.CommandLine;
+using TdbIO.Internal;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
 
@@ -457,6 +458,30 @@ public sealed class CliTests : IDisposable
         var views = meta.RootElement.GetProperty("viewpoints");
         Assert.Equal(linkedIndices, views[0].GetProperty("hiddenElements").EnumerateArray().Select(index => index.GetInt32()));
         Assert.Empty(views[1].GetProperty("hiddenElements").EnumerateArray());
+    }
+
+    [Fact]
+    public void ReportsModelViewPresetAsJson()
+    {
+        string input = File("model.mvi", Ascii("""
+            encoding 1252
+            v1_floor 0
+            v1_name "Section"
+            v1_perspective 0
+            v1_depth_up 1250.5
+            v1_depth_up_enable 1
+            PourBreakVisibility 0
+            """));
+
+        var result = Run("info", input, "--json");
+        Assert.Equal(Cli.ExitOk, result.Exit);
+        using var json = JsonDocument.Parse(result.Out);
+        Assert.Equal("ModelViewPreset", json.RootElement.GetProperty("kind").GetString());
+        Assert.Equal("Section", json.RootElement.GetProperty("viewName").GetString());
+        Assert.Equal("Orthographic", json.RootElement.GetProperty("projection").GetString());
+        Assert.Equal(1250.5, json.RootElement.GetProperty("depthUp").GetDouble());
+        Assert.True(json.RootElement.GetProperty("depthUpEnabled").GetBoolean());
+        Assert.False(json.RootElement.GetProperty("pourBreaksVisible").GetBoolean());
     }
 
     [Fact]
@@ -1321,7 +1346,7 @@ public sealed class CliTests : IDisposable
         BinaryPrimitives.WriteInt32LittleEndian(body, ModelViewRow.TableKey);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 45);
         Ascii("Level").CopyTo(body, 640);
-        Ascii("custom").CopyTo(body, ModelViewRow.RepresentationOffset);
+        Ascii("custom").CopyTo(body, ModelViewReader.RepresentationOffset);
         foreach (int offset in new[] { 64, 96, 264, 296 })
             BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(offset), 1);
         foreach (int offset in new[] { 576, 584, 592 })
@@ -1338,9 +1363,9 @@ public sealed class CliTests : IDisposable
         shown[600] = 1 << 1;
         var filtered = (byte[])shown.Clone();
         Le32(47).CopyTo(filtered, 4);
-        filtered.AsSpan(ModelViewRow.NameOffset, ModelViewRow.NameWidth).Clear();
+        filtered.AsSpan(ModelViewReader.NameOffset, ModelViewReader.NameWidth).Clear();
         Ascii("Filtered level").CopyTo(filtered, 640);
-        Ascii("custom").CopyTo(filtered, ModelViewRow.FilterOffset);
+        Ascii("custom").CopyTo(filtered, ModelViewReader.FilterOffset);
         string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
             Db1Section(PartRow.TableKey, part.Length, [1], (0x04, part, 1, 1)),
             Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1),

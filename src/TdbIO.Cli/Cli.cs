@@ -637,6 +637,28 @@ internal static class Cli
                 Add("version", representation.Version);
                 Add("rules", representation.Rules.Count);
                 break;
+            case ModelViewPresetDocument viewPreset:
+                Add("encoding", viewPreset.EncodingName);
+                Add("viewName", viewPreset.ViewName);
+                Add("filterName", viewPreset.FilterName);
+                Add("representationName", viewPreset.RepresentationName);
+                Add("representationEnabled", viewPreset.RepresentationEnabled);
+                Add("projection", viewPreset.Projection.ToString());
+                Add("projectionEnabled", viewPreset.ProjectionEnabled);
+                Add("depthUp", viewPreset.DepthUp);
+                Add("depthDown", viewPreset.DepthDown);
+                Add("depthUpEnabled", viewPreset.DepthUpEnabled);
+                Add("depthDownEnabled", viewPreset.DepthDownEnabled);
+                Add("planePointsEnabled", viewPreset.PlanePointsEnabled);
+                if (viewPreset.PlanePoints is { } planePoints)
+                    Add("planePoints", new[] { planePoints.First, planePoints.Second, planePoints.Third }
+                        .Select(point => new[] { point.X, point.Y, point.Z }).ToArray());
+                Add("gridVisible", viewPreset.GridVisible);
+                Add("gridPlanesVisible", viewPreset.GridPlanesVisible);
+                Add("pourBreaksVisible", viewPreset.PourBreaksVisible);
+                Add("reinforcementVisible", viewPreset.ReinforcementVisible);
+                Add("reinforcementInsideComponentsVisible", viewPreset.ReinforcementInsideComponentsVisible);
+                break;
             case RectangularGridPresetDocument preset:
                 Add("encoding", preset.EncodingName);
                 Add("name", preset.Name);

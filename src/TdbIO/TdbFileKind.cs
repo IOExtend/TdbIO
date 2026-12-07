@@ -111,4 +111,7 @@ public enum TdbFileKind
 
     /// <summary>A gzip-compressed drawing database (<c>.dg</c>) with Xsteel type byte 0x23.</summary>
     DrawingDatabase,
+
+    /// <summary>A model view property preset (<c>.mvi</c>), recognised by its name and property header.</summary>
+    ModelViewPreset,
 }

@@ -212,7 +212,7 @@ The documentation site with the API reference is at <https://ioextend.github.io/
 
 ## Supported files
 
-File detection checks the content. Reports use the `.xsr` extension. Grid preset detection checks both the
+File detection checks the content. Reports use the `.xsr` extension. Property preset detection checks both the
 extension and the property fields.
 
 | Files | Kind | Read | Given raw, not decoded |
@@ -231,6 +231,7 @@ extension and the property fields.
 | `.grd` | `RectangularGridPreset` | Coordinate expressions, labels, origin, extensions and magnetism settings | Other saved value tokens, including style values |
 | `.rgrd` | `RadialGridPreset` | Radius, angle and elevation expressions, labels, origin and magnetism settings | Other saved value tokens, including style values |
 | `.grdp` | `GridLinePreset` | Label, depth, extension pairs, magnetism, drawing visibility and their enable switches | Other saved value tokens, including style values |
+| `.mvi` | `ModelViewPreset` | Model view name, filter, representation, projection, depth, plane points and selected visibility switches | Other saved property tokens |
 | Drawing files (`.dg`) | `Drawing` | `DrawingDocument` | Version 9.52 header, identifier list, size, raw sections, text chains, mark text links, view records and named properties |
 | Drawing databases (`.dg`) | `DrawingDatabase` | `DrawingDatabaseDocument` | Xsteel type 0x23, version 9.52 tables, row GUID pairs, text chains, view identifiers and size |
 | Drawing layouts (`.lay`) | `DrawingLayout` | `DrawingLayoutDocument` | Version 7.98 and 9.52 header, identifier list, raw sections, named sizes, table sets, table references and placement |

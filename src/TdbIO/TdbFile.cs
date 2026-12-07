@@ -32,7 +32,7 @@ public static class TdbFile
     /// is not disposed. Never throws for
     /// the content: data that is short, cut or not recognised gives <see cref="TdbFileKind.Unknown"/>.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used for reports, grid presets and older reference cache files.</param>
+    /// <param name="fileName">The file name, used for reports, property presets and older reference cache files.</param>
     /// <returns>The kind of the data.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> is not readable.</exception>
@@ -68,7 +68,7 @@ public static class TdbFile
     /// <summary>Reads the data from the current position to the end into the document of its kind. The stream need not be
     /// seekable and is not disposed.</summary>
     /// <param name="stream">A readable stream.</param>
-    /// <param name="fileName">The file name, used for reports, grid presets and older reference cache files.</param>
+    /// <param name="fileName">The file name, used for reports, property presets and older reference cache files.</param>
     /// <param name="options">Read options; null for the defaults.</param>
     /// <returns>The document; its type depends on <see cref="TdbDocument.Kind"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
@@ -143,6 +143,7 @@ public static class TdbFile
             TdbFileKind.RectangularGridPreset => RectangularGridPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.RadialGridPreset => RadialGridPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.GridLinePreset => GridLinePresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
+            TdbFileKind.ModelViewPreset => ModelViewPresetDocument.Create(ReadText(stream, head, cap), options.TextEncoding),
             TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(ReadText(stream, head, cap)),
             TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(ReadText(stream, head, cap)),
             _ => throw NotRecognised(),

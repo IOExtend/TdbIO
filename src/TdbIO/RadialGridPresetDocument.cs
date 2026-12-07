@@ -6,7 +6,7 @@ namespace TdbIO;
 /// <summary>A saved radial grid property file (.rgrd).</summary>
 public sealed class RadialGridPresetDocument : TdbDocument
 {
-    private RadialGridPresetDocument(GridPresetFields fields) : base(TdbFileKind.RadialGridPreset, [])
+    private RadialGridPresetDocument(AttributePresetFields fields) : base(TdbFileKind.RadialGridPreset, [])
     {
         if (fields.Settings.TryGetValue("Type", out string? type) && type != "0")
             throw new NotSupportedException("Only radial grid presets with Type 0 are supported.");
@@ -14,7 +14,7 @@ public sealed class RadialGridPresetDocument : TdbDocument
         EncodingName = fields.EncodingName;
         Settings = fields.Settings;
         Name = fields.ReadText("Name");
-        Origin = fields.ReadOrigin();
+        Origin = fields.ReadPoint("x0", "y0", "z0");
         IsMagnetic = fields.ReadSwitch("Magnetic");
         MagneticEnabled = fields.ReadSwitch("MagneticEnabled");
         RadialCoordinates = fields.RequireText("xcoord");
@@ -64,5 +64,5 @@ public sealed class RadialGridPresetDocument : TdbDocument
         GridDefinitionRow.ExpandAxis(ElevationCoordinates, ElevationLabels, absolute: true);
 
     internal static RadialGridPresetDocument Create(byte[] data, Encoding? encoding) =>
-        new(GridPresetFields.Read(data, encoding, "dia_grid_dialog."));
+        new(AttributePresetFields.Read(data, encoding, "dia_grid_dialog.", "Grid preset"));
 }

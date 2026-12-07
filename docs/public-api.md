@@ -16,7 +16,7 @@ from several threads.
 
 | Type | Use |
 | --- | --- |
-| `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` inspect at most the first 64 KiB. They give `Unknown` for an incomplete or unrecognised signature. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed. The file name is used for reports, grid presets and older reference cache tables. |
+| `TdbFile` | `DetectKind(path)` and `DetectKind(stream, fileName)` inspect at most the first 64 KiB. They give `Unknown` for an incomplete or unrecognised signature. `Open(path, options)` and `Open(stream, fileName, options)` read the file into the document of its kind. The stream need not be seekable and is not disposed. The file name is used for reports, property presets and older reference cache tables. |
 | `TdbFileKind` | `Unknown` or one of the file kinds listed below. |
 | `TdbReadOptions` | `MaxUnpackedLength`: the most bytes read into memory, the unpacked size of gzip data or the size of an uncompressed file (default 1 GiB, valid range 1 to `Array.MaxLength`). `TextEncoding`: the encoding of templates and reports and of the text values in table rows, or null to choose it from the bytes. `Default` gives a new instance with the defaults. |
 | `TdbDocument` | The base class of every document: `Kind` and `Warnings`. |
@@ -51,6 +51,7 @@ The kind of each document:
 | `RectangularGridPreset` | `RectangularGridPresetDocument` | a `.grd` file with rectangular grid property fields |
 | `RadialGridPreset` | `RadialGridPresetDocument` | a `.rgrd` file with grid property fields |
 | `GridLinePreset` | `GridLinePresetDocument` | a `.grdp` file with grid line property fields |
+| `ModelViewPreset` | `ModelViewPresetDocument` | a `.mvi` file with model view property fields |
 
 An `Xsteel` file with any other type byte is `Unknown` for `DetectKind`; `Open` throws `InvalidDataException` naming the
 type byte. Gzip data is never a report, whatever its file name.
@@ -121,6 +122,16 @@ with no name. The supported 1376- and 1416-byte layouts expose the local view ID
 the three basis axes and origins of the view and display coordinate systems, work area corners,
 projection, display orientation and the names of the object group filter and representation.
 Depths, origins and work area coordinates are in millimetres.
+
+`TdbFile.Open()` also reads a saved model view property preset (`.mvi`) as a
+`ModelViewPresetDocument`. Pass a `.mvi` file name when opening a stream. The preset
+contains the saved view name, object filter and representation, projection, view depths
+and three plane points. Depths and points are in millimetres. The reader exposes the
+saved enable switches for representation, projection, depths and plane points separately
+from their values. A missing projection has value `Unknown` and other missing decoded
+values are null. The grid, grid plane, pour-break and reinforcement visibility switches
+describe the preset. `Settings` retains the stored field tokens, with the common prefix
+removed in prefixed files.
 
 `ModelViewRow.GetDepthRange()` returns the signed depth limits along a unit
 normal of the saved view plane. The limits are dot products with the normal
