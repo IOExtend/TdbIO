@@ -44,6 +44,7 @@ API between minor releases.
 - Reconstruct polygon meshes with holes, UVs, normals and embedded images from older reference caches when a current TRB8 cache is absent.
 - Read older reference cache layer names, material colors and geometry instance placements from `.tsfodat` files.
 - Read saved import messages, class counts, ZKit primitive totals and bounds from older reference cache diagnostics tables.
+- Read saved polygonal solids with their owner keys, exterior contours and holes from older reference caches.
 - Read named TrimBIM layers on polygon mesh and curve set instances and list stored layer names in `tdbio info`.
 - Show saved Tekla object GUIDs on linked IFC elements when the identity matches within one insertion.
 - Resolve reference model journal links to stored child identities and child events.

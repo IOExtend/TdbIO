@@ -572,6 +572,12 @@ internal static class Cli
             case LegacyReferenceTexturesDocument textures:
                 Add("textures", textures.Textures.Count);
                 break;
+            case LegacyReferenceSolidsDocument solids:
+                Add("solids", solids.Solids.Count);
+                Add("solidFaces", solids.Solids.Sum(solid => (long)solid.Polygons.Count(polygon => polygon.OuterContourIndex == null)));
+                Add("solidHoleContours", solids.Solids.Sum(solid => (long)solid.Polygons.Count(polygon => polygon.OuterContourIndex != null)));
+                Add("unsupportedRecords", solids.UnsupportedRecordCount);
+                break;
             case LegacyReferenceInfoDocument referenceInfo:
                 Add("importMessages", referenceInfo.ImportMessages.Count);
                 Add("classCounts", referenceInfo.ClassCounts.Count);
