@@ -30,7 +30,7 @@ internal static class DrawingSnapshotJsonWriter
     {
         writer.WriteStartObject();
         writer.WriteString("kind", nameof(TdbFileKind.DrawingSnapshot));
-        writer.WriteNumber("layout", snapshot.Payload.Span[4]);
+        writer.WriteNumber("layout", snapshot.Layout);
         writer.WriteNumber("field3", snapshot.Field3);
         writer.WriteString("title", snapshot.Title);
         writer.WriteNumber("firstViewId", snapshot.FirstViewId);

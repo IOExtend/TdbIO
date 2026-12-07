@@ -492,6 +492,8 @@ its ID, paper origin, stored scale, stored object count and the offset after the
 has single precision in 0x71, 0x74 and 0x76 and double precision in 0x78. `CoordinateSystem` is
 null for an all-zero frame. Other frames expose the three stored points at double precision.
 The axis displacements keep their stored lengths, including Y axis displacements longer than one unit.
+For layout 0x78, `StoredShorteningGap` gives the saved gap in paper millimetres. The corresponding
+JSON field is `storedShorteningGap`. Earlier layouts return null and omit the JSON field.
 `ToPaperPoint()` adds the paper origin to a view-relative graphic point. `ToModelPlanePoint()`
 scales that same input by the stored view scale and maps it along the normalized axes of the model
 view plane. It returns null for a view without a coordinate system.

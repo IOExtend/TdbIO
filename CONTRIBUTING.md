@@ -135,7 +135,7 @@ validated section prefix across readers, and validates later sections as request
 Type 0x23 drawing database framing and GUID trailers live in `DrawingDatabaseReader`.
 Both drawing formats use `DrawingRecordReader` to decode paper dimensions, view geometry and
 links to text and model objects. Each document supplies the row offsets from its own table framing.
-Drawing snapshot commands and bolt-pattern decoding live in `Internal/Parsing/Drawings`.
+Drawing snapshot headers, commands and bolt-pattern decoding live in `Internal/Parsing/Drawings`.
 Drawing documents and decoded records live in `Model/Drawings`.
 `Db1DrawingTableReader` handles the model database's drawing table in `Internal/Parsing/Drawings`.
 The project, base point, phase and owner record readers live in `Internal/Parsing/Metadata`,

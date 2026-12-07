@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TdbIO;
 
 /// <summary>A view header in the graphic data of a drawing snapshot.</summary>
@@ -12,6 +14,10 @@ public readonly record struct DrawingSnapshotViewHeader(long Offset, int Id, Dra
 {
     /// <summary>The stored view coordinate system with its original axis points, or null if all nine values are zero.</summary>
     public DrawingViewCoordinateSystem? CoordinateSystem { get; internal init; }
+
+    /// <summary>The shortening gap in paper millimetres for layout 0x78, or null for other layouts.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? StoredShorteningGap { get; internal init; }
 
     /// <summary>Moves a view-relative paper point into sheet coordinates in millimetres.</summary>
     /// <param name="point">A graphic point relative to this view, in paper millimetres.</param>

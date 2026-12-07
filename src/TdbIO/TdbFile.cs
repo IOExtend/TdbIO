@@ -133,7 +133,7 @@ public static class TdbFile
             TdbFileKind.History => HistoryDocument.Create(head, n + InputReader.CountRest(stream, cap, n)),
             TdbFileKind.DrawingLayout => DrawingLayoutDocument.Create(
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
-            TdbFileKind.DrawingSnapshot => DrawingSnapshotDocument.Create(
+            TdbFileKind.DrawingSnapshot => DrawingSnapshotHeaderReader.Read(
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
             TdbFileKind.BoltCatalog => BoltCatalogDocument.Create(
                 InputReader.ReadAll(stream, cap, head, "MaxUnpackedLength"), options.TextEncoding),
