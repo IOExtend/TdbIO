@@ -129,8 +129,11 @@ public sealed class Db1ReferenceModelTests
         Assert.Empty(model.GetReferenceModelObjectIdentities(13));
     }
 
-    [Fact]
-    public void KeepsIdentitiesWithAmbiguousOrUnsupportedOwnership()
+    [Theory]
+    [InlineData(14)]
+    [InlineData(13)]
+    [InlineData(99)]
+    public void KeepsIdentitiesWithAmbiguousOrUnsupportedOwnership(int competingOwner)
     {
         var doc = Open(
             Db1Section(1, 72, [1], (4, Object(11, 48), 5, 8), (4, Object(12, 48), 5, 8), (4, Object(13, 2), 5, 8),
@@ -139,7 +142,7 @@ public sealed class Db1ReferenceModelTests
             Db1Section(55, 361, [1], (4, Reference(11, "one.ifc"), 5, 8), (4, Reference(12, "two.ifc"), 5, 8),
                 (4, Reference(12, "duplicate.ifc"), 5, 8), (4, Reference(13, "three.ifc"), 5, 8),
                 (4, Reference(14, "four.ifc"), 5, 8), (4, Reference(37, "self.ifc"), 5, 8)),
-            Db1Section(16, 60, [1], (4, Ownership(41, 11, 31), 5, 8), (4, Ownership(42, 14, 31), 5, 8),
+            Db1Section(16, 60, [1], (4, Ownership(41, 11, 31), 5, 8), (4, Ownership(42, competingOwner, 31), 5, 8),
                 (4, Ownership(43, 12, 32), 5, 8), (4, Ownership(44, 13, 33), 5, 8), (4, Ownership(45, 34, 11), 5, 8),
                 (4, Ownership(46, 11, 35, type: 87), 5, 8), (12, Ownership(47, 11, 36), 1, 4), (4, Ownership(48, 37, 37), 5, 8)),
             Db1Section(32, 60, [1], (4, Ownership(49, 11, 36), 5, 8)),

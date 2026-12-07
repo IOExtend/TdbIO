@@ -16,11 +16,16 @@ internal static class Db1ReferenceModelReader
         var rows = ReadRows(sections).ToList();
         if (rows.Count == 0) return [];
 
-        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize);
-        var positions = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize);
+        var referenceIds = rows.Select(row => Bytes.I32(row.Body.Span, 0)).ToHashSet();
+        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize,
+            includeId: referenceIds.Contains);
+        var positions = TableRowIndex.Create(sections, CoordsysRow.TableKey, CoordsysRow.ExpectedRowSize,
+            includeId: referenceIds.Contains);
+        var directionIds = positions.SelectMany(group => group).Select(row => row.AsCoordsys().AttrId).ToHashSet();
         var directions = TableRowIndex.Create(sections, CoordsysAxesRow.TableKey,
-            CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset);
-        var phases = TableRowIndex.Create(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize);
+            CoordsysAxesRow.ExpectedRowSize, CoordsysAxesRow.IdOffset, includeId: directionIds.Contains);
+        var phases = TableRowIndex.Create(sections, ObjectPhaseRow.TableKey, ObjectPhaseRow.ExpectedRowSize,
+            includeId: referenceIds.Contains);
         var references = new List<Db1ReferenceModel>(rows.Count);
         foreach (var row in rows)
         {
@@ -63,17 +68,18 @@ internal static class Db1ReferenceModelReader
         var identities = TableRowIndex.Create(sections, ObjectIdentityTableKey, ObjectIdentityRowSize);
         if (identities.Count == 0) yield break;
 
-        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize);
-        var referenceModelIds = ReadRows(sections)
+        var ownerCandidates = ReadRows(sections)
             .GroupBy(row => Bytes.I32(row.Body.Span, 0))
-            .Where(group => group.Count() == 1 &&
-                TableRowIndex.FindUnique(objects, group.Key)?.AsObject() is { Type: 48, Subtype: 0 })
+            .Where(group => group.Count() == 1)
             .Select(group => group.Key)
             .ToHashSet();
-        var ownership = sections
-            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) == ReferenceObjectRelationType)
+        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize,
+            includeId: id => ownerCandidates.Contains(id) || identities.Contains(id));
+        var referenceModelIds = ownerCandidates.Where(id =>
+            TableRowIndex.FindUnique(objects, id)?.AsObject() is { Type: 48, Subtype: 0 }).ToHashSet();
+        var ownership = TableRowIndex.EnumerateMatchingActiveRows(sections, RelationRow.TableKey, RelationRow.ExpectedRowSize)
+            .Where(row => Bytes.I32(row.Body.Span, 4) == ReferenceObjectRelationType &&
+                identities.Contains(Bytes.I32(row.Body.Span, 12)))
             .ToLookup(row => Bytes.I32(row.Body.Span, 12));
         foreach (var group in identities)
         {
@@ -168,6 +174,5 @@ internal static class Db1ReferenceModelReader
     }
 
     internal static IEnumerable<TableRow> ReadRows(IReadOnlyList<TableSection> sections) =>
-        sections.Where(section => section.Key == ReferenceModelRow.TableKey && section.RowSize == ReferenceModelRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows).Where(row => row.IsActive);
+        TableRowIndex.EnumerateMatchingActiveRows(sections, ReferenceModelRow.TableKey, ReferenceModelRow.ExpectedRowSize);
 }
