@@ -77,6 +77,161 @@ internal static partial class Synthetic
             U16Values(indices), U16Values(definitionEdges ?? []), new byte[12]));
     }
 
+    internal static byte[] LegacyReferenceTexturedSeamRecord(uint id, double? boundaryVertexY = null)
+    {
+        byte[] vertices = LegacyDoubles(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0);
+        byte[] first = Concat(Le32(3), Le32(0), Le32(0), Le32(1), Le32(2));
+        byte[] uvs = Floats(0, 0, .5f, 0, 0, .5f, 1, 0, .5f, .5f, 1, .5f);
+        if (boundaryVertexY is double y)
+        {
+            vertices = Concat(vertices, LegacyDoubles(.5, y, 0));
+            first = Concat(Le32(4), Le32(0), Le32(0), Le32(6), Le32(1), Le32(2));
+            uvs = Concat(uvs, Floats(.1f, .1f));
+        }
+        byte[] body = Concat(Le32(vertices.Length / 24), Le32(0), vertices, Le32(2), Le32(0), first,
+            Le32(3), Le32(0), Le32(3), Le32(5), Le32(4), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body, uvs));
+    }
+
+    internal static byte[] LegacyReferenceZKitTexturedSeamRecord(uint id, ushort[] indices, ushort[]? sourceEdges = null) =>
+        LegacyReferenceRecord(id, Concat(
+            Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(sourceEdges == null ? 4 : 5), Le32(1), Le32(4), Le32(indices.Length), Le32(0),
+            Le32((sourceEdges?.Length ?? 0) / 2), Le32(0),
+            Floats(0, 0, 0, 0, 1, 0, -1, 0, 0, -1, 1, 0),
+            sourceEdges == null ? [] : Floats(0, .5f, 0),
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3), U16Values(indices),
+            U16Values(sourceEdges ?? []), new byte[12]));
+
+    internal static byte[] LegacyReferenceTexturedConcaveMesh(uint id, double cornerHeight, bool tilted = false)
+    {
+        double baseHeight = tilted ? 1 : 0, lowHeight = tilted ? .7f : 0;
+        byte[] body = Concat(Le32(7), Le32(0),
+            LegacyDoubles(0, 0, baseHeight, 2, 0, baseHeight, 1, -.25, cornerHeight, 1, -1, lowHeight,
+                0, 0, baseHeight, 2, 0, baseHeight, 1, 0, baseHeight + 1),
+            Le32(2), Le32(0), Le32(4), Le32(0), Le32(0), Le32(3), Le32(1), Le32(2),
+            Le32(3), Le32(0), Le32(4), Le32(5), Le32(6), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, .5f, 0, .25f, .125f, .25f, .5f, .5f, 0, 1, 0, .75f, .5f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitConcaveMesh(uint id, float cornerHeight, bool tilted = false,
+        float normalX = .3f)
+    {
+        float baseHeight = tilted ? 1 : 0, lowHeight = tilted ? .7f : 0;
+        return LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(5), Le32(1), Le32(5), Le32(9), Le32(0), Le32(0), Le32(0),
+            Floats(0, 0, baseHeight, 0, 2, baseHeight, .25f, 1, cornerHeight, 1, 1, lowHeight, 0, 1, baseHeight + 1),
+            Floats(tilted ? normalX : 0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4),
+            U16Values(0, 1, 2, 1, 0, 3, 0, 1, 4), new byte[12]));
+    }
+
+    internal static byte[] LegacyReferenceTexturedJunctionMesh(uint id, double offset)
+    {
+        byte[] body = Concat(Le32(9), Le32(0),
+            LegacyDoubles(0, 0, 0, 3, 0, 0, 0, 1, 0, 1, 0, 0, 2, offset, 0, 1.5, -1, 0, 0, 0, 0, 3, 0, 0, 1, 0, 1),
+            Le32(2), Le32(0), Le32(6), Le32(0), Le32(0), Le32(3), Le32(5), Le32(4), Le32(1), Le32(2),
+            Le32(3), Le32(0), Le32(6), Le32(7), Le32(8), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, .5f, 0, 0, .5f, .2f, .1f, .3f, .1f, .25f, .5f, .5f, 0, 1, 0, .75f, .5f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitJunctionMesh(uint id, float offset) =>
+        LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(7), Le32(1), Le32(7), Le32(9), Le32(0), Le32(0), Le32(0),
+            Floats(0, 0, 0, 0, 3, 0, -1, 0, 0, 0, 1, 0, -offset, 2, 0, 1, 1.5f, 0, 0, 1, 1),
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6),
+            U16Values(0, 1, 2, 3, 5, 4, 0, 1, 6), new byte[12]));
+
+    internal static byte[] LegacyReferenceTexturedRetracedMesh(uint id, double offset, bool perpendicular = false)
+    {
+        byte[] body = Concat(Le32(9), Le32(0),
+            LegacyDoubles(0, 0, 0, 3, 0, 0, 0, 3, 0, 1, 0, 0, 0, 1, 0, 2,
+                perpendicular ? 0 : offset, perpendicular ? offset : 0, 0, 0, 0, 3, 0, 0, 1, 0, 1),
+            Le32(2), Le32(0), Le32(8), Le32(0), Le32(0), Le32(3), Le32(1), Le32(2), Le32(4), Le32(0), Le32(5), Le32(3),
+            Le32(3), Le32(0), Le32(6), Le32(7), Le32(8), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, 1, 0, 0, 1, .25f, .1f, .1f, .25f, .5f, .1f, .5f, 0, 1, 0, .75f, .5f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitRetracedMesh(uint id, float? boundaryOffset = null) =>
+        LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(boundaryOffset.HasValue ? 7 : 4), Le32(1), Le32(4), Le32(6), Le32(0), Le32(0), Le32(0),
+            Floats(0, 0, 0, 0, 3, 0, -3, 0, 0, 0, 1, 1),
+            boundaryOffset is float z ? Floats(0, 1, 0, -1, 0, 0, 0, 2, z) : [],
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3), U16Values(0, 1, 2, 0, 1, 3), new byte[12]));
+
+    internal static byte[] LegacyReferenceTexturedRoundedMesh(uint id, double offset)
+    {
+        byte[] body = Concat(Le32(7), Le32(0),
+            LegacyDoubles(0, 0, 0, 3, 0, 0, 0, 3, 0, 1, offset, 0, 0, 0, 0, 3, 0, 0, 1, 0, 1),
+            Le32(2), Le32(0), Le32(4), Le32(0), Le32(0), Le32(3), Le32(1), Le32(2),
+            Le32(3), Le32(0), Le32(4), Le32(5), Le32(6), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, .5f, 0, 0, .5f, .1f, .25f, .5f, 0, 1, 0, .75f, .5f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitRoundedMesh(uint id) =>
+        LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(3.25, -7.5, 13),
+            Le32(5), Le32(1), Le32(5), Le32(9), Le32(0), Le32(0), Le32(0),
+            Floats(-2, 0, 0, -2, 3, 0, -5, 0, 0, -2, 1, 0, -2, 1, 1),
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4),
+            U16Values(0, 3, 1, 0, 1, 2, 0, 1, 4), new byte[12]));
+
+    internal static byte[] LegacyReferenceTexturedCoveredHole(uint id)
+    {
+        byte[] body = Concat(Le32(9), Le32(0),
+            LegacyDoubles(0, 0, 0, 4, 0, 0, 4, 4, 0, 0, 4, 0, 1, 1, 0, 3, 1, 0, 3, 3, 0, 1, 3, 0, 2, 1, 0),
+            Le32(2), Le32(0),
+            Le32(4), Le32(0), Le32(0), Le32(1), Le32(2), Le32(3),
+            Le32(5), Le32(0), Le32(4), Le32(8), Le32(5), Le32(6), Le32(7),
+            Le32(1), Le32(0), Le32(0), Le32(0), Le32(1), Le32(0),
+            Le32(5), Le32(0), Le32(4), Le32(8), Le32(5), Le32(6), Le32(7));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, 1, 0, 1, 1, 0, 1, .25f, .25f, .75f, .25f, .75f, .75f, .25f, .75f, .6f, .3f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitCoveredHole(uint id, bool reversed)
+    {
+        ushort[] cover = reversed ? [4, 6, 5, 4, 7, 6] : [4, 5, 6, 4, 6, 7];
+        return LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(8), Le32(1), Le32(8), Le32(30), Le32(0), Le32(0), Le32(0),
+            Floats(0, 0, 0, 0, 4, 0, -4, 4, 0, -4, 0, 0, -1, 1, 0, -1, 3, 0, -3, 3, 0, -3, 1, 0),
+            Floats(0, 0, 1), U16Values(0, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7),
+            U16Values(0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7),
+            U16Values(cover), new byte[12]));
+    }
+
+    internal static byte[] LegacyReferenceTexturedPatch(uint id, bool folded)
+    {
+        byte[] points = folded
+            ? LegacyDoubles(0, 0, 0, 4, 0, 0, 3, -1, 0, 1, -2, 0, 5, -3, 0)
+            : LegacyDoubles(0, 0, 0, 4, 0, 0, 4, 3, 0, 2, 1, 0, 0, 3, 0);
+        byte[] ring = folded
+            ? Concat(Le32(0), Le32(3), Le32(4), Le32(1), Le32(2))
+            : Concat(Le32(0), Le32(1), Le32(2), Le32(3), Le32(4));
+        byte[] body = Concat(Le32(8), Le32(0), points, LegacyDoubles(0, 0, 0, 4, 0, 0, 1, 0, 1),
+            Le32(2), Le32(0), Le32(5), Le32(0), ring,
+            Le32(3), Le32(0), Le32(5), Le32(6), Le32(7), Le32(0), Le32(0));
+        return LegacyReferenceRecord(id, Concat(Le32(4), Le32(body.Length), body,
+            Floats(0, 0, .5f, 0, .4f, .25f, .125f, .5f, .6f, .75f, .5f, 0, 1, 0, .75f, .5f)));
+    }
+
+    internal static byte[] LegacyReferenceZKitPatch(uint id, bool folded, bool corroborated, bool zeroNormal)
+    {
+        byte[] points = folded
+            ? Floats(0, 0, 0, 0, 4, 0, 1, 3, 0, 2, 1, 0, 3, 5, 0, 0, 1, 1)
+            : Floats(0, 0, 0, 0, 4, 0, -3, 4, 0, -1, 2, 0, -3, 0, 0, 0, 1, 1);
+        bool differentNormal = folded && !corroborated && !zeroNormal;
+        ushort[] indices = folded ? [0, 1, 2, 1, 0, 3, 3, 4, 1, 0, 1, 5] : [1, 2, 3, 0, 3, 4, 0, 1, 5];
+        bool hasEdge = !folded && corroborated;
+        return LegacyReferenceRecord(id, Concat(Le32(1), LegacyDoubles(1.25, -7.5, 13),
+            Le32(6), Le32(differentNormal ? 2 : 1), Le32(6), Le32(indices.Length), Le32(0), Le32(hasEdge ? 2 : 0), Le32(0),
+            points, differentNormal ? Floats(0, 0, 1, 0, 1, 0) : Floats(0, 0, zeroNormal ? 0 : 1),
+            U16Values(0, 0, 0, 1, 0, 2, 0, 3, differentNormal ? (ushort)1 : (ushort)0, 4, 0, 5),
+            U16Values(indices), hasEdge ? U16Values(0, 0, 1, 0) : [], new byte[12]));
+    }
+
     internal static byte[] LegacyReferenceZKitPathRecord(uint id)
         => LegacyReferenceRecord(id, Concat(Le32(3), Le32(1), Le32(2),
             Le32(1), LegacyDoubles(1, 0, 0, 4, 0, 0),

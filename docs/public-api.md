@@ -901,7 +901,41 @@ returns definition vertex indices in triangle order and their surface area in
 square metres. It requires matching drawable identities and placed vertices,
 and agreement across all instances. Near the rebased origin it also accepts
 rounding at the scale of the saved axis span if the saved edge buffers match
-the complete source contour edge set. When contour triangulation omits faces
+the complete source contour edge set. When ZKit stores fewer positions than
+a textured definition, the lookup follows the definition's face order and
+uses the corner indices of each face to preserve UV seams. Each triangle must
+have the face winding and together the triangles must reproduce the directed
+boundary, including hole edges. If the only difference is a straight edge
+that spans a chain of source vertices, the lookup can split the saved
+triangle along that chain and restore the original UVs. A chain with more
+than one intermediate vertex must follow a source coordinate axis.
+For several such edges, the lookup checks that the directed intervals cancel
+on each exact coordinate line and retains every original boundary vertex
+involved in the subdivision.
+If the vertices differ perpendicular to the face projection, the lookup
+can apply the same check in that projection and in the stored ZKit positions.
+Both must describe the same ordered straight chains. The result retains
+the original three-dimensional coordinates and UV indices.
+For one omitted corner where the source projection is also bent, the
+lookup can use the shorter edges when both are present in the ZKit edge
+table and their saved positions subdivide the straight triangle edge.
+If a following contour shares the same vertex indices as a hole, the
+lookup can close the first face before consuming triangles that belong
+to the following contour. Each face must match its own directed boundary.
+If the boundary is still incomplete, the lookup can retain a stored
+zero-area triangle whose original vertices give it positive face winding.
+The recovered mesh must still pass contour and placement checks.
+For a folded pair of triangles, the lookup can replace their shared diagonal
+when the replacement preserves the boundary and both triangles face the
+same way as the source contour. The four vertices must share a constant
+source coordinate or admit a common plane within their single-precision rounding cells.
+In the second case, all stored corners must share a normal and its
+single-precision rounding cell must contain a direction that supports the plane.
+For a folded fan, the lookup can follow a unique sequence of diagonal
+exchanges when one saved plane supports the entire resulting patch.
+A triangular gap can be closed if two sides are exposed triangle edges
+and the remaining side is recorded in the ZKit edge table.
+When contour triangulation omits faces
 from an untextured definition, the scene uses those triangles if they cover
 more area.
 `UnsupportedDrawableCount` counts

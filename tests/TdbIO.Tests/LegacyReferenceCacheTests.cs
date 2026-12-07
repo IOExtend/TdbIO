@@ -186,6 +186,334 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    public void RepairsATriangularGapOrFoldedFanOnlyWithSavedEvidence(bool folded, bool corroborated, bool zeroNormal)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedPatch(18, folded));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitPatch(1, folded, corroborated, zeroNormal));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (corroborated)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(folded ? new[] { 3, 4, 2, 0, 3, 2, 4, 1, 2, 5, 6, 7 }
+                : new[] { 1, 2, 3, 0, 3, 4, 0, 1, 3, 5, 6, 7 }, triangles.Item1);
+            Assert.Equal(folded ? 9.5 : 10, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KeepsHoleAndFollowingCoverAsSeparateSourceFaces(bool reversed)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat", LegacyReferenceTexturedCoveredHole(18));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitCoveredHole(1, reversed));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (reversed)
+        {
+            Assert.Null(result);
+        }
+        else
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 1, 5, 5, 8, 0, 8, 4, 0, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4,
+                3, 4, 7, 4, 8, 6, 8, 5, 6, 4, 6, 7 }, triangles.Item1);
+            Assert.Equal(16, triangles.Item2);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(.925f, .3f, true)]
+    [InlineData(.925f, .29999992f, true)]
+    [InlineData(.95f, .3f, false)]
+    [InlineData(.925f, 0f, false)]
+    public void RepairsARoundedObliqueFoldOnlyWhenTheSavedNormalSupportsThePlane(float height, float normalX, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedConcaveMesh(18, height, tilted: true));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat",
+            LegacyReferenceZKitConcaveMesh(1, height, tilted: true, normalX: normalX));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 3, 2, 3, 1, 2, 4, 5, 6 }, triangles.Item1);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(-1e-9, true)]
+    [InlineData(1e-9, false)]
+    public void RestoresARoundedZKitTriangleOnlyWhenItsSourceWindingMatches(double offset, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedRoundedMesh(18, offset));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitRoundedMesh(1));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 3, 1, 0, 1, 2, 4, 5, 6 }, triangles.Item1);
+            Assert.Equal(6 - 1.5 * offset, triangles.Item2, 12);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, true)]
+    [InlineData(2e-9f, false)]
+    public void RestoresProjectedBoundaryOnlyWhenTheSavedVerticesAreCollinear(float boundaryOffset, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedRetracedMesh(18, 1e-9, perpendicular: true));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitRetracedMesh(1, boundaryOffset));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 2, 4, 3, 4, 0, 3, 3, 5, 2, 5, 1, 2, 6, 7, 8 }, triangles.Item1);
+            Assert.Equal(1e-9, Assert.Single(definitions.Meshes).Vertices[triangles.Item1[7]].Z);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(0.000001, 0, false)]
+    [InlineData(1e-9, 1, false)]
+    [InlineData(1e-9, 2, true)]
+    public void RestoresAnOmittedUvCornerWithAStraightChainOrTwoSavedEdges(double boundaryVertexY, int edgeCount, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedSeamRecord(18, boundaryVertexY));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        ushort[]? sourceEdges = edgeCount switch
+        {
+            1 => [0, 0, 4, 0],
+            2 => [0, 0, 4, 0, 4, 0, 1, 0],
+            _ => null,
+        };
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat",
+            LegacyReferenceZKitTexturedSeamRecord(1, [0, 1, 2, 1, 3, 2], sourceEdges));
+        var definition = Assert.Single(definitions.Meshes);
+        var topology = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(definition);
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(topology);
+            Assert.Equal(new[] { 0, 6, 2, 6, 1, 2, 3, 5, 4 }, triangles.Item1);
+            Assert.Equal(1 - .5 * boundaryVertexY, triangles.Item2, 12);
+            Assert.Equal(new TrimBimTextureCoordinate(.1f, .1f), definition.TextureCoordinates![6]);
+        }
+        else
+        {
+            Assert.Null(topology);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(.125, false)]
+    public void RestoresSeveralStraightEdgesWhenTheRetracedBoundaryCancels(double offset, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedRetracedMesh(18, offset));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitRetracedMesh(1));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 2, 4, 3, 4, 0, 3, 3, 5, 2, 5, 1, 2, 6, 7, 8 }, triangles.Item1);
+            Assert.Equal(6, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, true)]
+    [InlineData(.125f, false)]
+    public void RestoresTexturedTJunctionOnlyWhenTheSourceChainIsStraight(float offset, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedJunctionMesh(18, offset));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitJunctionMesh(1, offset));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 3, 2, 3, 4, 2, 4, 1, 2, 3, 5, 4, 6, 7, 8 }, triangles.Item1);
+            Assert.Equal(3.5, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, true)]
+    [InlineData(.125f, false)]
+    public void RepairsFoldedConcaveTrianglesOnlyInTheirSourcePlane(float cornerHeight, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat",
+            LegacyReferenceTexturedConcaveMesh(18, cornerHeight));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitConcaveMesh(1, cornerHeight));
+        var result = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(Assert.Single(definitions.Meshes));
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(result);
+            Assert.Equal(new[] { 0, 3, 2, 3, 1, 2, 4, 5, 6 }, triangles.Item1);
+            Assert.Equal(1.75, triangles.Item2);
+        }
+        else
+        {
+            Assert.Null(result);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
+    [InlineData("matching", true)]
+    [InlineData("missing face", false)]
+    [InlineData("face order reversed", false)]
+    [InlineData("triangle winding reversed", false)]
+    public void ResolvesWeldedZKitVerticesToTheOriginalUvSeam(string savedGeometry, bool resolves)
+    {
+        var definitions = Open<LegacyReferenceDefinitionsDocument>("definitions.tsfodat", LegacyReferenceTexturedSeamRecord(18));
+        var instances = Open<LegacyReferenceInstancesDocument>("instances.tsfodat", LegacyReferenceInstanceRecord(18, 5, 3, 25));
+        var drawables = Open<LegacyReferenceDrawablesDocument>("objects.tsfodat", LegacyReferenceDrawableRecord(1, 5, 3, 25));
+        ushort[] indices = savedGeometry switch
+        {
+            "missing face" => [0, 1, 2],
+            "face order reversed" => [1, 3, 2, 0, 1, 2],
+            "triangle winding reversed" => [0, 2, 1, 1, 3, 2],
+            _ => [0, 1, 2, 1, 3, 2],
+        };
+        var zkit = Open<LegacyReferenceZKitDocument>("zkit.tsfodat", LegacyReferenceZKitTexturedSeamRecord(1, indices));
+        var definition = Assert.Single(definitions.Meshes);
+        var topology = zkit.CreateTriangleLookup(instances, drawables).ResolveTriangles(definition);
+
+        if (resolves)
+        {
+            var triangles = Assert.IsType<ValueTuple<IReadOnlyList<int>, double>>(topology);
+            Assert.Equal(new[] { 0, 1, 2, 3, 5, 4 }, triangles.Item1);
+            Assert.Equal(1, triangles.Item2);
+            Assert.Equal(definition.Vertices[1], definition.Vertices[3]);
+            Assert.NotEqual(definition.TextureCoordinates![1], definition.TextureCoordinates[3]);
+        }
+        else
+        {
+            Assert.Null(topology);
+        }
+
+        static T Open<T>(string name, byte[] record) where T : TdbDocument
+        {
+            using var stream = new MemoryStream(Gzip(record));
+            return Assert.IsType<T>(TdbFile.Open(stream, name));
+        }
+    }
+
+    [Theory]
     [InlineData(0.00000002f, "same", true)]
     [InlineData(0.00000002f, "missing", false)]
     [InlineData(0.00000002f, "different", false)]
