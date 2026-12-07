@@ -487,6 +487,56 @@ public sealed class ReinforcementTests
         Assert.False(groups[1].GetProperty("members")[0].TryGetProperty("storedPourObjectId", out _));
     }
 
+    [Theory]
+    [InlineData(false, 27)]
+    [InlineData(true, null)]
+    public void ReadsRebarSetClassIndependentlyOfUnsupportedGeometry(bool unresolvedModifier, int? inheritedClass)
+    {
+        var model = OpenGeneratedGroups(unresolvedModifier: unresolvedModifier, unsupportedDefinition: true).ReadModel();
+        var source = model.FindReinforcement(20)!;
+        Assert.Equal(27, source.Class);
+        Assert.Null(source.StoredSubtype9Definition);
+        Assert.Equal(inheritedClass, model.FindGeneratedReinforcementGroup(30)!.Class);
+    }
+
+    [Fact]
+    public void ReadsStoredBarOffsetsWithoutEnablingUnsupportedGeometry()
+    {
+        var model = OpenBarOffsets().ReadModel();
+        var source = Assert.Single(model.Reinforcements);
+        Assert.Equal(new ReinforcementBarOffsets(36.25, null, 0), source.StoredBarOffsets);
+        Assert.Null(source.StoredSubtype9Definition);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        var offsets = json.RootElement.GetProperty("reinforcements")[0].GetProperty("storedBarOffsets");
+        Assert.Equal(36.25, offsets.GetProperty("atDepth").GetDouble());
+        Assert.False(offsets.TryGetProperty("start", out _));
+        Assert.Equal(0, offsets.GetProperty("end").GetDouble());
+    }
+
+    [Theory]
+    [InlineData(91, 3, 0, 0)]
+    [InlineData(90, 2, 0, 0)]
+    [InlineData(90, 3, 91, 0)]
+    [InlineData(90, 3, 0, 2)]
+    public void LeavesUnsupportedBarOffsetLayoutsUnresolved(int link, int count, int continuation, int otherField)
+    {
+        var model = OpenBarOffsets(link, count, continuation, otherField).ReadModel();
+        Assert.Null(Assert.Single(model.Reinforcements).StoredBarOffsets);
+
+        using var json = JsonDocument.Parse(model.ToJson());
+        Assert.False(json.RootElement.GetProperty("reinforcements")[0].TryGetProperty("storedBarOffsets", out _));
+    }
+
+    [Fact]
+    public void ReportsANonFiniteStoredBarOffsetAtItsByteOffset()
+    {
+        var document = OpenBarOffsets(depth: double.PositiveInfinity);
+        TableRow row = Assert.Single(document.ReadTables().Single(section => section.Key == 52).Rows);
+        var error = Assert.Throws<InvalidDataException>(() => document.ReadModel());
+        Assert.Equal(row.Offset + 25, error.Offset);
+    }
+
     [Fact]
     public void ReportsANonFiniteGeneratedReinforcementBoundAtItsStoredOffset()
     {
@@ -595,6 +645,18 @@ public sealed class ReinforcementTests
         Assert.Equal("size label", exported.GetProperty("size").GetString());
         Assert.Equal(27, exported.GetProperty("class").GetInt32());
         Assert.Equal(25.5, exported.GetProperty("bendingRadius").GetDouble());
+    }
+
+    [Fact]
+    public void ReadsTheFaceAndGuideLinksFromARebarSetWithBarOffsets()
+    {
+        var model = OpenSubtype9(withBarOffsets: true).ReadModel();
+        var set = model.FindReinforcement(21)!;
+        Assert.Equal(new ReinforcementBarOffsets(6.5, null, 12), set.StoredBarOffsets);
+        Assert.Null(set.StoredSubtype9Definition);
+        var definition = Assert.IsType<ModelReinforcementSubtype9Definition>(set.BarOffsetDefinition);
+        Assert.Equal(41, Assert.Single(definition.Elements8).Id);
+        Assert.Equal(43, Assert.Single(definition.Elements12).Id);
     }
 
     [Fact]
@@ -1297,7 +1359,8 @@ public sealed class ReinforcementTests
         Assert.Contains("line 3", error.Message);
     }
 
-    private static Db1Document OpenGeneratedGroups(double minimumX = -3, bool unresolvedModifier = false)
+    private static Db1Document OpenGeneratedGroups(double minimumX = -3, bool unresolvedModifier = false,
+        bool unsupportedDefinition = false)
     {
         Guid groupGuid = new("ae29f753-7d48-451f-8985-537c52defc76");
         Guid memberGuid = new("d43f510e-b462-4998-8366-9222914c86c3");
@@ -1351,7 +1414,8 @@ public sealed class ReinforcementTests
             Synthetic.Db1Section(52, 120, [1], (4, points, 1, 2)),
             Synthetic.Db1Section(96, 44, [1], (4, Numbering(80, "R"), 1, 2)),
             Synthetic.Db1Section(105, 12, [1], (4, Body(12, (0, 61), (4, 77), (8, 80)), 1, 2)),
-            Synthetic.Db1Section(113, 28, [1], (4, Body(28, (0, 20), (4, 70)), 1, 2)),
+            Synthetic.Db1Section(113, 36, [1],
+                (4, Body(36, (0, 20), (4, 70), (16, unsupportedDefinition ? 17 : 0)), 1, 2)),
             Synthetic.Db1Section(114, 58, [1], (4, Body(58, (0, 70), (4, 27)), 1, 2)),
             Synthetic.Db1Section(131, 20, [1],
                 (4, member, 1, 2), (4, duplicateGuid1, 1, 2), (4, duplicateGuid2, 1, 2)),
@@ -1361,6 +1425,21 @@ public sealed class ReinforcementTests
 
         static byte[] Relation(int id, int kind, int first, int second) =>
             Body(60, (0, id), (4, kind), (8, first), (12, second));
+    }
+
+    private static Db1Document OpenBarOffsets(int link = 90, int count = 3, int continuation = 0,
+        int otherField = 0, double depth = 36.25)
+    {
+        byte[] values = Body(120, (0, 90), (4, continuation), (8, count));
+        WriteDoubles(values, 24, depth, int.MinValue, 0);
+        byte[] data = Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1], (4, Identity(20, 47, subtype: 9), 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, values, 1, 2)),
+            Synthetic.Db1Section(113, 36, [1],
+                (4, Body(36, (0, 20), (24, link), (32, otherField)), 1, 2)));
+        using var stream = new MemoryStream(Synthetic.Gzip(data));
+        return Assert.IsType<Db1Document>(TdbFile.Open(stream));
     }
 
     private static Db1Document OpenSubtype9Associations(int parts = 54)
@@ -1388,7 +1467,7 @@ public sealed class ReinforcementTests
     }
 
     private static Db1Document OpenSubtype9(int next = 50, int count = 1, int elementId = 42,
-        int valueContinuation = 83, byte settingsMarker = 4, double originX = 100)
+        int valueContinuation = 83, byte settingsMarker = 4, double originX = 100, bool withBarOffsets = false)
     {
         byte[] frame = Body(40, (0, 20), (4, 60));
         WriteDoubles(frame, 8, originX, 200, 300);
@@ -1400,6 +1479,8 @@ public sealed class ReinforcementTests
         WriteDoubles(firstValues, 24, 15.5, 0);
         byte[] lastValues = Body(120, (0, 83), (8, 1));
         WriteDoubles(lastValues, 24, -7.25);
+        byte[] offsets = Body(120, (0, 84), (8, 3));
+        WriteDoubles(offsets, 24, 6.5, int.MinValue, 12);
         byte[] data = Synthetic.Db1TablesPayload(
             Synthetic.Db1Section(null, 4, [1]),
             Synthetic.Db1Section(1, 72, [1],
@@ -1417,14 +1498,15 @@ public sealed class ReinforcementTests
                 (4, Synthetic.StringPoolChunk(73, 0, "size label"u8), 1, 2),
                 (4, Synthetic.StringPoolChunk(74, 0, ""u8), 1, 2)),
             Synthetic.Db1Section(51, 60, [1], (4, Body(60, (0, 81), (20, 7), (24, 11)), 1, 2)),
-            Synthetic.Db1Section(52, 120, [1], (4, lastValues, 1, 2), (4, firstValues, 1, 2)),
+            Synthetic.Db1Section(52, 120, [1], (4, lastValues, 1, 2), (4, firstValues, 1, 2), (4, offsets, 1, 2)),
             Synthetic.Db1Section(102, 60, [1],
                 (4, Body(60, (0, 50), (8, 1), (20, 41)), 1, 2),
                 (4, Body(60, (0, 51), (4, next), (8, count), (20, elementId)), 1, 2),
                 (4, Body(60, (0, 52), (8, 1), (20, 43)), 1, 2)),
             Synthetic.Db1Section(113, 28, [1], (4, Body(28, (0, 20), (4, 70), (8, 51), (12, 52)), 1, 2)),
             Synthetic.Db1Section(113, 36, [1],
-                (4, Body(36, (0, 21), (4, 70), (12, 52)), 1, 2),
+                (4, Body(36, (0, 21), (4, 70), (8, withBarOffsets ? 50 : 0), (12, 52),
+                    (24, withBarOffsets ? 84 : 0)), 1, 2),
                 (4, Body(36, (0, 22), (12, 99)), 1, 2)),
             Synthetic.Db1Section(114, 58, [1], (4, attributes, 1, 2)),
             Synthetic.Db1Section(115, 28, [1], (4, Body(28, (0, 41), (4, 91)), 1, 2)),

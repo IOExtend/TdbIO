@@ -9,6 +9,7 @@ internal static class GeneratedReinforcementAxesReader
     {
         if (ReadArrangement(group) is not { } arrangement) return null;
         var (bounds, frame, count, spacing) = arrangement;
+        // The saved bounds describe the generated axes after the bar offsets are applied.
         var start = frame.ToModelPoint(new ModelVector3D(bounds.Min.X, bounds.Min.Y, bounds.Min.Z));
         var end = frame.ToModelPoint(new ModelVector3D(bounds.Min.X, bounds.Min.Y, bounds.Max.Z));
         var lastOffset = Along(frame.AxisX, bounds.Max.X - bounds.Min.X);
@@ -89,8 +90,8 @@ internal static class GeneratedReinforcementAxesReader
     {
         int count = group.Members.Count;
         if (count < 2 || group.StoredBounds is not { } bounds || group.StoredPlaneOperationCount != 0 ||
-            group.Source is not { StoredSubtype9Definition: { StoredFrame: { } frame } definition } source ||
-            source.PlaneOperations.Count != source.StoredPlaneOperationCount ||
+            group.Source is not { } source || source.PlaneOperations.Count != source.StoredPlaneOperationCount ||
+            group.StraightBarDefinition is not { StoredFrame: { } frame } definition ||
             definition.Elements8 is not [{ Points: { Count: 4 } face }] ||
             definition.Elements12 is not [{ Points: [var first, var last],
                 StoredSettings: { Field20: 1, Field24: 1, Values: [_, _, var spacing] } }] ||

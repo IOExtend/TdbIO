@@ -1492,7 +1492,8 @@ the `groupPlacement` JSON adds `firstOffset`,
 least two interior bars. All offsets are relative to the stored reference path in model millimetres.
 The native JSON adds a `reinforcements` array for models with reinforcement objects and writes available paths as `referencePath`.
 For a bar, group or mesh with a linked attribute row, `ModelReinforcement.Class` and the JSON `class` property expose the
-stored class from byte 8 of table 54. For a RebarSet they expose the default class from byte 4 of table 114.
+stored class from byte 8 of table 54. For a RebarSet they expose the default class from byte 4 of table 114,
+including when its linked definition uses an unsupported geometry layout.
 Generated groups inherit that class when every linked modifier is identified as an end detail or splitter.
 The scene adapter uses the resolved class to color supported reinforcement geometry.
 It stores the serial number, start number and prefix from the linked numbering entry as separate fields,
@@ -1540,6 +1541,12 @@ perpendicular to a single straight table 117 guide. The fraction runs from the f
 point to the last. Supported contours are planar convex quadrilaterals with straight edges.
 The resulting segments use stored coordinates. They describe sections through the saved
 contours before cover, bends or bar distribution.
+
+`ModelReinforcement.StoredBarOffsets` exposes the saved leg depth, start and end offsets
+in millimetres. In the supported 36-byte table 113 layout, byte 24 links to a single
+table 52 block with three scalars in that order. Each unset value is exposed as null.
+Native JSON writes the available values in `storedBarOffsets` as `atDepth`, `start`
+and `end`. These inputs are available independently of geometry support.
 
 `ModelReinforcement.StoredSubtype9Associations` exposes the active table 145 row
 for a subtype-9 reinforcement. The table 102 lists of related set identifiers and
@@ -1694,7 +1701,10 @@ yield no result. The method uses the same readers as the following group methods
 rectangular contour with a straight guide. The group's saved bounds and member
 count constrain the spacing and the last axis. The final interval can be
 shorter than the regular intervals. The result gives a reference centerline
-and translations in model millimetres. Both full and shortened intervals
+and translations in model millimetres. The same calculation supports the
+extended RebarSet record with a single rectangular leg face, a straight guide
+and no additional leg face offset, attached leg surfaces or modifiers. The
+saved bounds already include the bar offsets. Both full and shortened intervals
 describe axes only. If an active source cut intersects the saved axis extent,
 the group is left unresolved.
 `ResolvePlaneCutAxes(modelOptions, actualDiameter)` handles a single supported

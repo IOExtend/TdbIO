@@ -609,6 +609,14 @@ internal static partial class ModelJsonWriter
                 if (setAttributes.Name is { } name) writer.WriteString("name", name);
                 writer.WriteNumber("bendingRadius", setAttributes.BendingRadius);
             }
+            if (reinforcement.StoredBarOffsets is { } offsets)
+            {
+                writer.WriteStartObject("storedBarOffsets");
+                if (offsets.AtDepth is double depth) writer.WriteNumber("atDepth", depth);
+                if (offsets.Start is double start) writer.WriteNumber("start", start);
+                if (offsets.End is double end) writer.WriteNumber("end", end);
+                writer.WriteEndObject();
+            }
             if (reinforcement.IsStraightBar) writer.WriteBoolean("isStraightBar", true);
             writer.WriteNumber("phase", reinforcement.Phase);
             if (reinforcement.ParentId is int parentId) writer.WriteNumber("parentId", parentId);
