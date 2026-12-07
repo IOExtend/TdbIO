@@ -13,6 +13,7 @@ API between minor releases.
   and links to text and model objects.
   Read its mark positions, model object associations, and model and plane label references.
   Read dimension geometry, dimension sets and stored links to model objects.
+  Read section marks, grids and grid lines with their saved view and label links.
   The CLI reports their tables.
 - Read saved Task Manager scenarios and their active task links, including scenarios without tasks.
 - Read saved planned and actual dates of objects assigned to a Task Manager task using its work type catalog.

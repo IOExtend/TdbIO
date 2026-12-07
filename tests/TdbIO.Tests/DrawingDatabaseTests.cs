@@ -349,6 +349,67 @@ public sealed class DrawingDatabaseTests
         Assert.Equal((long)drawing.Sections[3].GetRow(0).Offset + 193, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsGridLinesAndSectionMarksWithTheirStoredLinks()
+    {
+        byte[][] sections = Enumerable.Range(0, 26).Select(_ => Section(1, [1])).ToArray();
+        sections[6] = Section(4740, [1], Row(ViewBody(4740, 260, 12, 6)),
+            Row(ViewBody(4740, 260, 13, 7)));
+        byte[] mark = ViewBody(964, 273, 17, 6);
+        WriteViewDouble(mark, 17, 2);
+        WriteViewDouble(mark, 49, 3);
+        BinaryPrimitives.WriteUInt32LittleEndian(mark.AsSpan(248), 7);
+        BinaryPrimitives.WriteUInt32LittleEndian(mark.AsSpan(400), 33);
+        sections[12] = Section(964, [1], Row(mark));
+        byte[] grid = ViewBody(240, 275, 18, 6);
+        FirstGuid.ToByteArray(bigEndian: true).CopyTo(grid, 156);
+        sections[13] = Section(240, [1], Row(grid));
+        sections[19] = Section(45, [1], Row(TextBody(33, 0, 8, Ascii("A"))));
+        byte[] line = ViewBody(296, 302, 19, 6);
+        BinaryPrimitives.WriteUInt32LittleEndian(line.AsSpan(12), 18);
+        BinaryPrimitives.WriteUInt32LittleEndian(line.AsSpan(64), 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(line.AsSpan(68), 5);
+        BinaryPrimitives.WriteUInt32LittleEndian(line.AsSpan(92), 33);
+        SecondGuid.ToByteArray(bigEndian: true).CopyTo(line, 176);
+        WriteViewDouble(line, 209, 6);
+        WriteViewDouble(line, 217, 7);
+        WriteViewDouble(line, 225, 8);
+        WriteViewDouble(line, 233, 9);
+        WriteViewDouble(line, 241, 10);
+        WriteViewDouble(line, 249, 11);
+        sections[25] = Section(296, [1], Row(line));
+
+        var drawing = Open(Payload(sections));
+        Assert.Equal(new DrawingSectionMark(drawing.Sections[12].GetRow(0).Offset, 17, 6, 0,
+            new DrawingPoint3D(2, 0, 0), new DrawingPoint3D(0, 3, 0), 33, 0, 0, 0)
+        {
+            SectionViewNumber = 7,
+        }, Assert.Single(drawing.ReadSectionMarks()));
+        Assert.Equal(new DrawingGrid(drawing.Sections[13].GetRow(0).Offset, 18, 6, FirstGuid, 0),
+            Assert.Single(drawing.ReadGrids()));
+        Assert.Equal(new DrawingGridLine(drawing.Sections[25].GetRow(0).Offset, 19, 6, 18, SecondGuid, 33, 0)
+        {
+            LineTypeCode = 4,
+            ColorCode = 5,
+            Field209 = new DrawingPoint3D(6, 7, 10),
+            Field225 = new DrawingPoint3D(8, 9, 11),
+        }, Assert.Single(drawing.ReadGridLines()));
+        Assert.Equal(33u, Assert.Single(drawing.ReadTextSection().Chains).HeadId);
+        Assert.Equal([6u, 7u], drawing.ReadViews().Select(view => view.Number));
+    }
+
+    [Fact]
+    public void ReportsTheFileOffsetOfAnInvalidGridLineZCoordinate()
+    {
+        byte[][] sections = Enumerable.Range(0, 26).Select(_ => Section(1, [1])).ToArray();
+        byte[] line = ViewBody(296, 302, 19, 6);
+        WriteViewDouble(line, 249, double.NaN);
+        sections[25] = Section(296, [1], Row(line));
+        var drawing = Open(Payload(sections));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadGridLines().ToArray());
+        Assert.Equal((long)drawing.Sections[25].GetRow(0).Offset + 249, error.Data["Offset"]);
+    }
+
     private static byte[] AssociationBody(uint id, uint code, uint field9, Guid guid, uint field29) =>
         Concat(Le32(id), Le32(code), Le32(field9), guid.ToByteArray(bigEndian: true), Le32(field29));
 

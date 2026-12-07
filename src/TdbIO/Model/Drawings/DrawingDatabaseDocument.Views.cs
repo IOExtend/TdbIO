@@ -8,6 +8,9 @@ public sealed partial class DrawingDatabaseDocument
     private const int ViewSectionOrdinal = 6;
     private const int MarkSectionOrdinal = 8;
     private const int ViewShorteningSectionOrdinal = 10;
+    private const int SectionMarkSectionOrdinal = 12;
+    private const int GridSectionOrdinal = 13;
+    private const int GridLineSectionOrdinal = 25;
     private const int ObjectIndexSectionOrdinal = 27;
     private const int ViewPlacementLinkSectionOrdinal = 47;
 
@@ -56,6 +59,24 @@ public sealed partial class DrawingDatabaseDocument
     public IEnumerable<DrawingViewPlacementLink> ReadViewPlacementLinks() =>
         ReadDrawingRowOffsets(ViewPlacementLinkSectionOrdinal, DrawingRecordReader.ViewPlacementLinkRowSize,
             "view placement link").Select(row => DrawingRecordReader.ReadViewPlacementLink(Payload, row));
+
+    /// <summary>Reads the stored drawing grids and their model object GUIDs.</summary>
+    /// <exception cref="InvalidDataException">The grid section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingGrid> ReadGrids() =>
+        ReadDrawingRowOffsets(GridSectionOrdinal, DrawingRecordReader.GridRowSize, "grid")
+            .Select(row => DrawingRecordReader.ReadGrid(Payload.Span, row));
+
+    /// <summary>Reads the stored grid line owners, label links, style fields and coordinates.</summary>
+    /// <exception cref="InvalidDataException">The grid line section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingGridLine> ReadGridLines() =>
+        ReadDrawingRowOffsets(GridLineSectionOrdinal, DrawingRecordReader.GridLineRowSize, "grid line")
+            .Select(row => DrawingRecordReader.ReadGridLine(Payload.Span, row));
+
+    /// <summary>Reads section marks with their source and target views, saved points and label links.</summary>
+    /// <exception cref="InvalidDataException">The section mark section or one of its records is malformed.</exception>
+    public IEnumerable<DrawingSectionMark> ReadSectionMarks() =>
+        ReadDrawingRowOffsets(SectionMarkSectionOrdinal, DrawingRecordReader.SectionMarkRowSize, "section mark")
+            .Select(row => DrawingRecordReader.ReadSectionMark(Payload.Span, row));
 
     private IEnumerable<long> ReadDrawingRowOffsets(int ordinal, int rowSize, string name)
     {

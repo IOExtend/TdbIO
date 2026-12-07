@@ -545,6 +545,9 @@ and their associated GUIDs or plane coordinates.
 `ReadDimensions()` and `ReadDimensionSets()` expose the stored endpoints, direction, paper
 line offset and set/view IDs. The dimension reference readers preserve the saved model GUIDs,
 table ordinals and trailing bytes.
+`ReadSectionMarks()` exposes the source and target views, stored points and label links.
+`ReadGrids()` and `ReadGridLines()` expose the saved grid and view IDs, model GUIDs, labels,
+style codes and stored grid line coordinates.
 `tdbio info` and `tdbio tables` summarize the tables.
 
 ## Drawing layouts

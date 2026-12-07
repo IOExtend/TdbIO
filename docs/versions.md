@@ -107,6 +107,8 @@ Dimension and dimension set rows use the same body layouts as type 0x20, in tabl
 3 and 4 respectively. Table 29 holds dimension model object links, tables 31 and 32
 have the full-width and compact reference layouts, and table 37 holds dimension set
 object references.
+Table 12 holds type-273 section marks. Tables 13 and 25 hold type-275 grid records and
+type-302 grid lines. These use the type 0x20 record bodies with the type 0x23 row framing.
 
 ### Drawing layout files
 

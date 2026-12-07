@@ -8,6 +8,9 @@ internal static class DrawingRecordReader
     internal const int ModelObjectReferenceRowSize = 664;
     internal const int MarkRowSize = 584;
     internal const int ObjectIndexRowSize = 24;
+    internal const int GridRowSize = 240;
+    internal const int GridLineRowSize = 296;
+    internal const int SectionMarkRowSize = 964;
 
     private const int ViewModelObjectGuidOffset = 25;
     private const int FirstViewCoordinateSystemOffset = 49;
@@ -39,6 +42,54 @@ internal static class DrawingRecordReader
     public static DrawingObjectIndexEntry ReadObjectIndexEntry(ReadOnlySpan<byte> payload, long row) =>
         new(row, Bytes.U32(payload, row + 1), Bytes.U32(payload, row + 5),
             Bytes.U32(payload, row + 9), Bytes.U32(payload, row + 13));
+
+    public static DrawingGrid ReadGrid(ReadOnlySpan<byte> payload, long row)
+    {
+        if (Bytes.U32(payload, row + 1) != 275)
+            throw FormatError.At("unexpected drawing grid type", row + 1);
+
+        return new DrawingGrid(row, Bytes.U32(payload, row + 5), Bytes.U32(payload, row + 9),
+            Bytes.Guid(payload, row + 157), Bytes.U32(payload, row + 173));
+    }
+
+    public static DrawingGridLine ReadGridLine(ReadOnlySpan<byte> payload, long row)
+    {
+        if (Bytes.U32(payload, row + 1) != 302)
+            throw FormatError.At("unexpected drawing grid line type", row + 1);
+
+        return new DrawingGridLine(row, Bytes.U32(payload, row + 5), Bytes.U32(payload, row + 9),
+            Bytes.U32(payload, row + 13), Bytes.Guid(payload, row + 177),
+            Bytes.U32(payload, row + 93), Bytes.U32(payload, row + 113))
+        {
+            LineTypeCode = Bytes.U32(payload, row + 65),
+            ColorCode = Bytes.U32(payload, row + 69),
+            Field209 = ReadGridLinePoint(payload, row + 209, row + 241),
+            Field225 = ReadGridLinePoint(payload, row + 225, row + 249),
+        };
+    }
+
+    public static DrawingSectionMark ReadSectionMark(ReadOnlySpan<byte> payload, long row)
+    {
+        if (Bytes.U32(payload, row + 1) != 273)
+            throw FormatError.At("unexpected drawing section mark type", row + 1);
+
+        const string coordinate = "drawing section mark coordinate";
+        uint sectionView = Bytes.U32(payload, row + 249);
+        return new DrawingSectionMark(row, Bytes.U32(payload, row + 5), Bytes.U32(payload, row + 9),
+            Bytes.U32(payload, row + 13), ReadFinitePoint(payload, row + 17, coordinate),
+            ReadFinitePoint(payload, row + 41, coordinate), Bytes.U32(payload, row + 401),
+            Bytes.U32(payload, row + 405), Bytes.U32(payload, row + 609), Bytes.U32(payload, row + 613))
+        {
+            SectionViewNumber = sectionView == 0 ? null : sectionView,
+        };
+    }
+
+    private static DrawingPoint3D ReadGridLinePoint(ReadOnlySpan<byte> payload, long xyOffset, long zOffset)
+    {
+        const string name = "drawing grid line coordinate";
+        return new DrawingPoint3D(ReadFiniteCoordinate(payload, xyOffset, name),
+            ReadFiniteCoordinate(payload, xyOffset + sizeof(double), name), ReadFiniteCoordinate(payload, zOffset, name));
+    }
 
     public static DrawingViewPlacementLink ReadViewPlacementLink(ReadOnlyMemory<byte> payload, long row)
     {
