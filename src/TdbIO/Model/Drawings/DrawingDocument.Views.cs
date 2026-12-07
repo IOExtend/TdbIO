@@ -9,7 +9,6 @@ public sealed partial class DrawingDocument
     private const int MarkSectionOrdinal = 6;
     private const int ViewShorteningSectionOrdinal = 8;
     private const int ViewPlacementLinkSectionOrdinal = 45;
-    private const string ViewPropertyPresetKey = "gr_cl_view_prop";
 
     /// <summary>Reads model object references from drawing records with type code 259.</summary>
     /// <returns>References in file order, with the stored view numbers and object GUIDs.</returns>
@@ -55,33 +54,8 @@ public sealed partial class DrawingDocument
     /// <returns>Assignments in text property link order. Only links with a nonzero view number are eligible.</returns>
     /// <exception cref="InvalidDataException">The view or text property data is malformed, IDs are ambiguous,
     /// or a link to a text property or preset view is missing its target.</exception>
-    public IEnumerable<DrawingViewPropertyPreset> ReadViewPropertyPresets()
-    {
-        var properties = new Dictionary<uint, DrawingTextProperty>();
-        foreach (DrawingTextProperty property in ReadTextProperties())
-        {
-            if (!properties.TryAdd(property.Id, property))
-                throw FormatError.At("repeated drawing text property identifier", property.Offset + 1);
-        }
-
-        var views = new Dictionary<uint, DrawingView>();
-        foreach (DrawingView view in ReadViews())
-        {
-            if (!views.TryAdd(view.Number, view))
-                throw FormatError.At("repeated drawing view number", view.Offset + 9);
-        }
-
-        foreach (DrawingPropertyLink link in ReadTextPropertyLinks())
-        {
-            if (!properties.TryGetValue(link.PropertyId, out DrawingTextProperty property))
-                throw FormatError.At("drawing text property link has no target", link.Offset + 5);
-            if (property.Name != ViewPropertyPresetKey || link.ScopeId == 0) continue;
-            if (!views.TryGetValue(link.ScopeId, out DrawingView view))
-                throw FormatError.At("drawing view property preset has no view", link.Offset + 9);
-
-            yield return new DrawingViewPropertyPreset(view, link, property.Value);
-        }
-    }
+    public IEnumerable<DrawingViewPropertyPreset> ReadViewPropertyPresets() =>
+        DrawingPropertyReader.ReadViewPresets(ReadTextProperties(), ReadViews(), ReadTextPropertyLinks());
 
     /// <summary>Reads the stored text links of drawing records with type code 264.</summary>
     /// <returns>The links in row and field order. Resolve their view numbers and text IDs within this drawing.</returns>

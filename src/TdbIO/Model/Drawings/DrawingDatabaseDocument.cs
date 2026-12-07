@@ -1,3 +1,4 @@
+using System.Text;
 using TdbIO.Internal;
 
 namespace TdbIO;
@@ -8,14 +9,16 @@ public sealed partial class DrawingDatabaseDocument : TdbDocument
     private const int SizeSectionOrdinal = 9;
     private const int SizeCopySectionOrdinal = 11;
     private const int TextSectionOrdinal = 19;
+    private readonly Encoding? _textEncoding;
 
     internal DrawingDatabaseDocument(string version, ReadOnlyMemory<byte> payload, int contentOffset,
-        IReadOnlyList<DrawingDatabaseSection> sections) : base(TdbFileKind.DrawingDatabase, [])
+        IReadOnlyList<DrawingDatabaseSection> sections, Encoding? textEncoding) : base(TdbFileKind.DrawingDatabase, [])
     {
         Version = version;
         Payload = payload;
         ContentOffset = contentOffset;
         Sections = sections;
+        _textEncoding = textEncoding;
     }
 
     /// <summary>The version stored in the header.</summary>

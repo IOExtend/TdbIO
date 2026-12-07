@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using Xunit;
 using static TdbIO.Tests.Synthetic;
 
@@ -180,6 +181,54 @@ public sealed class DrawingDatabaseTests
         var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewGeometry().ToArray());
         Assert.Equal((long)drawing.Sections[6].GetRow(0).Offset + 385, error.Data["Offset"]);
     }
+
+    [Fact]
+    public void ReadsLinkedPropertiesAndViewPresetsWithTheSelectedEncoding()
+    {
+        byte[] payload = PropertyPayload(7);
+        using var input = new MemoryStream(Gzip(payload));
+        var drawing = Assert.IsType<DrawingDatabaseDocument>(
+            TdbFile.Open(input, options: new TdbReadOptions { TextEncoding = Encoding.Latin1 }));
+
+        var number = Assert.Single(drawing.ReadNumericProperties());
+        Assert.Equal(new DrawingNumericProperty(drawing.Sections[21].GetRow(0).Offset, 4, 0, "gr_next_object_id", 48), number);
+        Assert.Equal(48u, drawing.ReadNextObjectId());
+        Assert.Equal(new DrawingPropertyLink(drawing.Sections[20].GetRow(0).Offset, 5, number.Id, 0),
+            Assert.Single(drawing.ReadNumericPropertyLinks()));
+
+        var text = Assert.Single(drawing.ReadTextProperties());
+        Assert.Equal(new DrawingTextProperty(drawing.Sections[23].GetRow(0).Offset, 7, "gr_cl_view_prop", " vue é "), text);
+        var link = Assert.Single(drawing.ReadTextPropertyLinks());
+        Assert.Equal(new DrawingPropertyLink(drawing.Sections[22].GetRow(0).Offset, 8, text.Id, 6), link);
+        Assert.Equal(new DrawingViewPropertyPreset(Assert.Single(drawing.ReadViews()), link, text.Value),
+            Assert.Single(drawing.ReadViewPropertyPresets()));
+    }
+
+    [Fact]
+    public void ReportsTheFileOffsetOfAnUnresolvedPropertyLink()
+    {
+        using var input = new MemoryStream(Gzip(PropertyPayload(99)));
+        var drawing = Assert.IsType<DrawingDatabaseDocument>(
+            TdbFile.Open(input, options: new TdbReadOptions { TextEncoding = Encoding.Latin1 }));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadViewPropertyPresets().ToArray());
+        Assert.Equal((long)drawing.Sections[22].GetRow(0).Offset + 5, error.Data["Offset"]);
+    }
+
+    private static byte[] PropertyPayload(uint target)
+    {
+        byte[][] sections = Enumerable.Range(0, 24).Select(_ => Section(1, [1])).ToArray();
+        sections[6] = Section(4740, [1], Row(ViewBody(4740, 260, 12, 6)));
+        sections[20] = Section(12, [1], Row(Concat(Le32(5), Le32(4), Le32(0))));
+        sections[21] = Section(37, [1], Row(Concat(Le32(4), Le32(0), Le64(BitConverter.DoubleToUInt64Bits(48)),
+            PropertyField(Ascii("gr_next_object_id"), 21))));
+        sections[22] = Section(12, [1], Row(Concat(Le32(8), Le32(target), Le32(6))));
+        sections[23] = Section(110, [1], Row(Concat(Le32(7), Le32(2), PropertyField(Ascii("gr_cl_view_prop"), 21),
+            PropertyField(Encoding.Latin1.GetBytes(" vue é "), 81))));
+        return Payload(sections);
+    }
+
+    private static byte[] PropertyField(byte[] value, int width) =>
+        Concat(value, new byte[width - value.Length]);
 
     internal static byte[] BasicPayload() =>
         Payload(Section(4, [1, 0], Row(Le32(21)), Row(Le32(22))), Section(7, [1]));

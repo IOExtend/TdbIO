@@ -93,6 +93,9 @@ and 47, respectively. Type 259 model object GUIDs
 are stored in network byte order inside the body.
 Drawing dimensions in millimetres are the same paired f64 fields described above, in tables 9 and 11.
 Table 19 uses the drawing text-row body with linked fragments and NUL-terminated final fragments.
+Tables 20 and 22 hold numeric and text property links. Their properties are in tables 21
+and 23. Their body layouts match those of the type 0x20 property rows. A nonzero scope
+in a `gr_cl_view_prop` link names a view in table 6.
 The meaning of the two trailer integers remains unspecified.
 
 ### Drawing layout files

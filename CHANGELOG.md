@@ -9,7 +9,8 @@ API between minor releases.
 ### Added
 
 - Read Xsteel type 0x23 drawing databases with `DrawingDatabaseDocument`, including table rows,
-  their GUID trailers, text chains, paper dimensions, view geometry, and links to text and model objects.
+  their GUID trailers, text chains, paper dimensions, view geometry, named properties, view presets,
+  and links to text and model objects.
   The CLI reports their tables.
 - Read saved Task Manager scenarios and their active task links, including scenarios without tasks.
 - Read saved planned and actual dates of objects assigned to a Task Manager task using its work type catalog.

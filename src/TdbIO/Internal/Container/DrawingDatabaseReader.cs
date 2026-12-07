@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace TdbIO.Internal;
 
 internal static class DrawingDatabaseReader
@@ -11,7 +13,7 @@ internal static class DrawingDatabaseReader
     private const int RowReferenceLength = sizeof(uint) + GuidLength;
     internal const int RowOverhead = 1 + 2 * RowReferenceLength;
 
-    public static DrawingDatabaseDocument Read(byte[] payload)
+    public static DrawingDatabaseDocument Read(byte[] payload, Encoding? textEncoding)
     {
         string version = XsteelHeader.ReadVersion(payload, "drawing database");
         if (version != "9.52") throw new NotSupportedException("drawing database version is not supported");
@@ -61,7 +63,7 @@ internal static class DrawingDatabaseReader
             offset++;
         } while (offset < payload.Length);
 
-        return new DrawingDatabaseDocument(version, payload, HeaderLength, sections.AsReadOnly());
+        return new DrawingDatabaseDocument(version, payload, HeaderLength, sections.AsReadOnly(), textEncoding);
     }
 
     internal static DrawingDatabaseRow ReadRow(ReadOnlyMemory<byte> rows, int offset, int rowSize, int fileOffset)

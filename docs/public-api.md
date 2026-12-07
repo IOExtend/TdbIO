@@ -534,6 +534,9 @@ intervals and placement directions.
 `ReadViewLabelLinks()` and `ReadMarkTextLinks()` link to the text head IDs in the same drawing.
 `ReadSize()` reads and compares the two stored copies of the paper dimensions.
 `ReadTextSection()` joins the stored text fragments, including embedded XML bytes.
+`ReadNumericProperties()`, `ReadTextProperties()` and their link readers expose the saved
+property values and scopes. `ReadNextObjectId()` returns the saved object counter when present.
+`ReadViewPropertyPresets()` resolves the saved view preset assignments.
 `tdbio info` and `tdbio tables` summarize the tables.
 
 ## Drawing layouts
