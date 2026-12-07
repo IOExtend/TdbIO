@@ -11,7 +11,8 @@ internal static class Db1TaskDependencyReader
         var dependencies = TableRowIndex.Create(sections, TableKey, RowSize);
         if (dependencies.Count == 0) return [];
 
-        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize);
+        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize,
+            includeId: dependencies.Contains);
         var result = new List<Db1TaskDependency>(dependencies.Count);
         foreach (var group in dependencies)
         {

@@ -11,7 +11,8 @@ internal static class Db1TaskWorkTypeReader
         var types = TableRowIndex.Create(sections, TableKey, RowSize);
         if (types.Count == 0) return [];
 
-        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize);
+        var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize,
+            includeId: types.Contains);
         var result = new List<Db1TaskWorkType>(types.Count);
         foreach (var group in types)
         {

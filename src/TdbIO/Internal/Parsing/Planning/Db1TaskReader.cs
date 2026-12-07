@@ -15,10 +15,8 @@ internal static class Db1TaskReader
         if (tasks.Count == 0) return [];
         var objects = TableRowIndex.Create(sections, ObjectRow.TableKey, ObjectRow.ExpectedRowSize, includeId: tasks.Contains);
 
-        var relations = sections
-            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is TaskMemberRelation or
+        var relations = TableRowIndex.EnumerateMatchingActiveRows(sections, RelationRow.TableKey, RelationRow.ExpectedRowSize)
+            .Where(row => Bytes.I32(row.Body.Span, 4) is TaskMemberRelation or
                 Db1TaskScenarioReader.DefinitionRelation or Db1TaskScenarioReader.MembershipRelation)
             .ToList();
         var members = relations.Where(row => Bytes.I32(row.Body.Span, 4) == TaskMemberRelation)

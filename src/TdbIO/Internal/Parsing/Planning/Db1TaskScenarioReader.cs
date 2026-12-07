@@ -18,10 +18,8 @@ internal static class Db1TaskScenarioReader
         if (!sections.Any(section => section.Key == HierarchyObjectTable && section.Rows.Count > 0))
             return [];
 
-        var relations = sections
-            .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
-            .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is DefinitionRelation or MembershipRelation)
+        var relations = TableRowIndex.EnumerateMatchingActiveRows(sections, RelationRow.TableKey, RelationRow.ExpectedRowSize)
+            .Where(row => Bytes.I32(row.Body.Span, 4) is DefinitionRelation or MembershipRelation)
             .ToList();
         var rows = ReadRows(sections, relations);
         if (rows.Count == 0) return [];
