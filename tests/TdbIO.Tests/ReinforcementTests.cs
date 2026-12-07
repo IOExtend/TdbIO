@@ -1106,12 +1106,8 @@ public sealed class ReinforcementTests
             Distribution = new(1, [60, 130, 80], points),
         };
         var frame = new ModelReinforcementFrame(default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
-        byte[] axes = new byte[52];
-        BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
-        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
-        var basis = new TableRow(0, 4, axes, 1, 1);
         bar.Stirrup = Assert.IsType<ReinforcementStirrup>(ReinforcementStirrup.Read(bar, frame, 1));
-        bar.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(bar, basis);
+        bar.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(bar, frame);
         Assert.Equal([0d, -60, -190, -270], bar.ExactSpacingOffsets.Select(offset => offset.Z));
         bar.GroupPlacementCandidate = new ModelReinforcementGroupPlacement(bar.ExactSpacingCandidates);
         var path = Assert.IsType<ModelReinforcementPath>(bar.GetBentPath(10));
@@ -1149,10 +1145,8 @@ public sealed class ReinforcementTests
             ],
             Distribution = new(1, [100, 150], [first, last, new(0, 0, 20), new(0, 0, 20)]),
         };
-        byte[] axes = new byte[52];
-        BinaryPrimitives.WriteDoubleLittleEndian(axes, 1);
-        BinaryPrimitives.WriteDoubleLittleEndian(axes.AsSpan(32), 1);
-        bar.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(bar, new(0, 4, axes, 1, 1));
+        var frame = new ModelReinforcementFrame(new(100, 200, 300), new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
+        bar.ExactSpacingCandidates = ReinforcementExactSpacing.Resolve(bar, frame);
         Assert.Equal(3, bar.ExactSpacingOffsets.Count);
         Assert.Equal(spatial ? new(0, 12, 31) : new(0, 0, 20), bar.ExactSpacingOffsets[0]);
         Assert.Equal(spatial ? new(0, 162, 231) : new(0, 0, 270), bar.ExactSpacingOffsets[^1]);

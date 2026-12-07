@@ -89,7 +89,10 @@ and reinforcement. `BoltModelReader` resolves bolt groups and hole rows, and
 `AssemblyModelReader` reads assembly records and resolves their saved numbering.
 `Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
 `AssemblyMembershipLinker` sets assembly, part, bolt, weld and reinforcement memberships.
-`ReinforcementRelationshipReader` links reinforcement hosts and splice endpoints.
+In `Internal/Parsing/Reinforcement`, `ReinforcementRelationshipReader` links reinforcement hosts
+and splice endpoints. The other readers there resolve native definitions, coordinate frames,
+paths, modifiers, and generated group records. The algorithms in `Internal/Geometry/Reinforcement`
+use decoded model geometry and frames to resolve contours, spacing, bends, and generated bars.
 `ModelObjectReader` resolves remaining native objects and stored reinforcement numbering.
 `ComponentModelReader` recognizes table 6 connections and supported table 37 macro records, and links their stored inputs.
 `ConnectionInputReader` resolves the connection objects, positioning point and secondary object list.

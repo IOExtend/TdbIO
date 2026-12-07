@@ -4,7 +4,7 @@ internal static class ReinforcementExactSpacing
 {
     private const double LengthTolerance = 1e-6;
 
-    internal static IReadOnlyList<ModelVector3D> Resolve(ModelReinforcement reinforcement, TableRow basis, bool omitFirst = false)
+    internal static IReadOnlyList<ModelVector3D> Resolve(ModelReinforcement reinforcement, ModelReinforcementFrame frame, bool omitFirst = false)
     {
         if (reinforcement.Distribution is not { SpacingModeCode: ReinforcementDistribution.ByExactSpacing } distribution ||
             reinforcement.ReferencePath.Count < 2 || distribution.SpacingValues.Count == 0)
@@ -40,18 +40,18 @@ internal static class ReinforcementExactSpacing
         }
 
         double sign = Math.Sign(span);
-        var axis = ReinforcementPathReader.TransformVector(basis, new ModelVector3D(0, 0, sign));
+        var axis = frame.ToModelVector(new ModelVector3D(0, 0, sign));
         ModelVector3D startOffset = default;
         if (polyline)
         {
             if (transverse > LengthTolerance)
             {
-                var spread = ReinforcementPathReader.TransformVector(basis, new(last.X - first.X, last.Y - first.Y, span));
+                var spread = frame.ToModelVector(new(last.X - first.X, last.Y - first.Y, span));
                 if (spread.Unit() is not { } direction) return [];
                 axis = direction;
             }
             // The stored elevation remains on the reference Z axis even when the interval direction is skewed.
-            startOffset = ReinforcementPathReader.TransformVector(basis, new ModelVector3D(0, 0, first.Z));
+            startOffset = frame.ToModelVector(new ModelVector3D(0, 0, first.Z));
         }
         ModelVector3D origin = reinforcement.ReferencePath[0];
         bool hasLength = false;
