@@ -67,8 +67,9 @@ public sealed partial class DrawingDocument
         {
             long row = start + offset;
             yield return new DrawingAnnotationPlaneLink(row, Bytes.U32(_payload, row + 1), Bytes.U32(_payload, row + 5),
-                Bytes.U32(_payload, row + 9), ReadModelObjectLabelReference(row + 13),
-                ReadModelObjectLabelReference(row + 33), Bytes.U32(_payload, row + 53), Bytes.F64(_payload, row + 57));
+                Bytes.U32(_payload, row + 9), DrawingAssociationReader.ReadModelObjectLabelReference(_payload, row + 13),
+                DrawingAssociationReader.ReadModelObjectLabelReference(_payload, row + 33),
+                Bytes.U32(_payload, row + 53), Bytes.F64(_payload, row + 57));
         }
     }
 

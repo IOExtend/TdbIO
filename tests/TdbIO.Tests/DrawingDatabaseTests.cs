@@ -221,6 +221,74 @@ public sealed class DrawingDatabaseTests
         Assert.Equal((long)drawing.Sections[22].GetRow(0).Offset + 5, error.Data["Offset"]);
     }
 
+    [Fact]
+    public void ReadsTheStoredAssociationsAndLabelCoordinates()
+    {
+        byte[][] sections = Enumerable.Range(0, 39).Select(_ => Section(1, [1])).ToArray();
+        sections[18] = Section(32, [1],
+            Row(AssociationBody(21, 264, 0, FirstGuid, 72)),
+            Row(AssociationBody(22, 100010, 74, SecondGuid, 0)),
+            Row(AssociationBody(23, 311, 72, Guid.Empty, 81)));
+        sections[30] = Section(72, [1],
+            Row(Concat(Le32(27), Le32(72), Le32(1),
+                LabelReference(FirstGuid, 33), LabelReference(SecondGuid, 34), new byte[20])),
+            Row(Concat(Le32(28), Le32(74), Le32(2),
+                LabelReference(FirstGuid, 33), LabelReference(SecondGuid, 34), LabelReference(FirstGuid, 35))));
+        byte[] position = ViewBody(120, 0, 81, 0);
+        WriteViewDouble(position, 25, 10);
+        WriteViewDouble(position, 33, -12);
+        WriteViewDouble(position, 41, 13);
+        WriteViewDouble(position, 49, 14);
+        BinaryPrimitives.WriteUInt32LittleEndian(position.AsSpan(60), 6);
+        sections[34] = Section(120, [1], Row(position));
+        byte[] plane = ViewBody(56, 91, 72, 33);
+        WriteViewDouble(plane, 17, 15);
+        WriteViewDouble(plane, 25, 16);
+        WriteViewDouble(plane, 33, 17);
+        WriteViewDouble(plane, 41, -18);
+        sections[38] = Section(56, [1], Row(plane));
+
+        var drawing = Open(Payload(sections));
+        var associations = drawing.Sections[18];
+        Assert.Equal(
+            [new DrawingModelObjectAssociation(associations.GetRow(0).Offset, 21, 264, 72, FirstGuid),
+             new DrawingModelObjectAssociation(associations.GetRow(1).Offset, 22, 100010, 74, SecondGuid)],
+            drawing.ReadModelObjectAssociations());
+        Assert.Equal(new DrawingMarkPositionLink(associations.GetRow(2).Offset, 23, 72, 81),
+            Assert.Single(drawing.ReadMarkPositionLinks()));
+        Assert.Equal(new DrawingMarkPosition(drawing.Sections[34].GetRow(0).Offset, 81, 10, -12, 13, 14, 6),
+            Assert.Single(drawing.ReadMarkPositions()));
+
+        var labels = drawing.Sections[30];
+        var first = new DrawingModelObjectLabelReference(FirstGuid, 33);
+        var second = new DrawingModelObjectLabelReference(SecondGuid, 34);
+        Assert.Equal(
+            [new DrawingModelObjectLabelLink(labels.GetRow(0).Offset, 27, 72, 1, first, second, null),
+             new DrawingModelObjectLabelLink(labels.GetRow(1).Offset, 28, 74, 2, first, second,
+                 new DrawingModelObjectLabelReference(FirstGuid, 35))],
+            drawing.ReadModelObjectLabelLinks());
+        Assert.Equal(new DrawingPlaneLabelReference(drawing.Sections[38].GetRow(0).Offset, 91, 72, 33,
+            new DrawingPoint2D(15, 16), new DrawingPoint2D(17, -18)), Assert.Single(drawing.ReadPlaneLabelReferences()));
+    }
+
+    [Fact]
+    public void ReportsTheFileOffsetOfAnInvalidPlaneLabelCoordinate()
+    {
+        byte[][] sections = Enumerable.Range(0, 39).Select(_ => Section(1, [1])).ToArray();
+        byte[] plane = ViewBody(56, 91, 72, 33);
+        WriteViewDouble(plane, 17, double.NaN);
+        sections[38] = Section(56, [1], Row(plane));
+        var drawing = Open(Payload(sections));
+        var error = Assert.Throws<InvalidDataException>(() => drawing.ReadPlaneLabelReferences().ToArray());
+        Assert.Equal((long)drawing.Sections[38].GetRow(0).Offset + 17, error.Data["Offset"]);
+    }
+
+    private static byte[] AssociationBody(uint id, uint code, uint field9, Guid guid, uint field29) =>
+        Concat(Le32(id), Le32(code), Le32(field9), guid.ToByteArray(bigEndian: true), Le32(field29));
+
+    private static byte[] LabelReference(Guid guid, uint head) =>
+        Concat(guid.ToByteArray(bigEndian: true), Le32(head));
+
     private static byte[] PropertyPayload(uint target)
     {
         byte[][] sections = Enumerable.Range(0, 24).Select(_ => Section(1, [1])).ToArray();

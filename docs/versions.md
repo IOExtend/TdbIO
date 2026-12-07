@@ -98,6 +98,10 @@ and 23. Their body layouts match those of the type 0x20 property rows. A nonzero
 in a `gr_cl_view_prop` link names a view in table 6.
 Table 27 uses the drawing object index layout. Its first three u32 fields are the type code,
 object identifier and view number.
+Table 18 holds drawing object associations. Code 311 links a source drawing object to a
+mark position in table 34. Codes 264, 100010 and 100011 relate drawing object IDs to model GUIDs.
+Table 30 holds model object GUIDs with text head IDs. Table 38 holds plane label references
+and their coordinate pairs. Both tables use the text chains in table 19.
 The meaning of the two trailer integers remains unspecified.
 
 ### Drawing layout files

@@ -538,6 +538,10 @@ intervals and placement directions.
 property values and scopes. `ReadNextObjectId()` returns the saved object counter when present.
 `ReadViewPropertyPresets()` resolves the saved view preset assignments.
 `ReadObjectIndex()` returns the stored type codes, object identifiers and view numbers in index order.
+`ReadModelObjectAssociations()` keeps the saved drawing object IDs and model object GUIDs.
+`ReadMarkPositionLinks()` gives the source and position IDs that join to `ReadMarkPositions()`.
+`ReadModelObjectLabelLinks()` and `ReadPlaneLabelReferences()` return the saved text head IDs
+and their associated GUIDs or plane coordinates.
 `tdbio info` and `tdbio tables` summarize the tables.
 
 ## Drawing layouts
