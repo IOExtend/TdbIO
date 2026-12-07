@@ -6,6 +6,8 @@ API between minor releases.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
 ### Added
 
 - Read Xsteel type 0x23 drawing databases with `DrawingDatabaseDocument`, including table rows,
@@ -16,6 +18,7 @@ API between minor releases.
   Read section marks, grids and grid lines with their saved view and label links.
   The CLI reports their tables.
 - Read saved Task Manager scenarios and their active task links, including scenarios without tasks.
+- Expose the saved Task Manager scenario name attribute independently of membership and include it in native planning JSON.
 - Read saved planned and actual dates of objects assigned to a Task Manager task using its work type catalog.
 - Read the saved Task Manager report properties and unit labels from WorkTypeProperties.xml.
 - Read the stored axis and diameter of approximate ZKit mesh envelopes and retain unparsed trailers.
@@ -34,6 +37,7 @@ API between minor releases.
 - Read labeled straight grid axes from older reference caches and include matching axes in scene and HTML exports.
 - Read the saved IFC project origin and map conversion in older reference caches and show them on the reference scene root.
 - Read custom profile names and extrusion frames from older reference caches and expose them as scene properties.
+- Recover custom extrusion profiles and holes where the two saved mesh end faces agree.
 - Read nominal channel extrusion dimensions and placement from older reference caches and expose them as scene properties.
 - Read I-section and angle extrusion placements, section dimensions and root radii from older reference caches.
 - Read saved rectangular extrusion placements and nominal profile sizes from older reference caches.
@@ -53,6 +57,7 @@ API between minor releases.
 - Read saved import messages, class counts, ZKit primitive totals and bounds from older reference cache diagnostics tables.
 - Read saved polygonal solids with their owner keys, exterior contours and holes from older reference caches.
 - Read named TrimBIM layers on polygon mesh and curve set instances and list stored layer names in `tdbio info`.
+- Read saved bounding spheres for supported DWG objects in TrimBIM caches.
 - Show saved Tekla object GUIDs on linked IFC elements when the identity matches within one insertion.
 - Resolve reference model journal links to stored child identities and child events.
 - Link saved reference object identities to their owning reference model insertions.
@@ -78,10 +83,16 @@ API between minor releases.
 - Catalog I-section meshes include paired round openings that cross the flange root fillets and clear the web.
 - Intersecting round bolt passages normal to the same planar face pair can share one opening boundary in section meshes.
 - Scene exports cut circular oversized holes from legacy bolt groups whose stored boundaries all carry the oversized tag.
+- Read native bolt, bolt assembly, material and shape catalogs, including saved catalog properties.
+- Read saved model view presets and apply a selected view's object representation during scene export.
+- Read the saved shortening gap in layout 0x78 drawing snapshots.
+- Stream scene JSON to standard output.
 
 ### Fixed
 
 - Decode the object GUIDs in `history.db` in network byte order so they match DB1 object identities.
+- Decode Japanese text values using code page 932 when the saved encoding calls for it.
+- Identify IFC mechanical fasteners in older reference caches from their saved occurrence properties.
 - Retain metadata and report missing geometry for sharp bent plates whose inner miter overruns the outgoing leg.
 - Reconstruct supported contour plates with signed depth offsets or small normal residuals confirmed by stored reference points.
 - Close near-coincident contour cuts on layered solids without leaving thin strips along the stock boundary.

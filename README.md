@@ -246,7 +246,7 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 
 ## Limitations
 
-- Version 0.3.0 is a preview. The API can change before 1.0.
+- Version 0.4.0 is a preview. The API can change before 1.0.
 - Reading only. There is no support for writing or changing files.
 - Typed rows cover the most used tables of a model database and known `.db2` numbering series. All rows also expose
   their original bytes and offsets. Many section keys, descriptor words and row stamps still have unknown meanings.
