@@ -610,11 +610,19 @@ same saved metadata on the decoded model. The `ToJson` and `WriteJson`
 overloads with `includeProjectMetadata: true` include available
 `projectInfo`, `phaseDefinitions`, `basePoints`, `referenceModels` and
 `planning` in native model JSON. The `planning` section contains `tasks`,
-`dependencies` and `workTypes` in their native file order. Task `memberIds`
-preserve the saved relation order and can refer to objects or child tasks.
+`dependencies` and `workTypes` in their native file order. When present, `scenarios` lists
+the saved scenarios with their IDs, available names and directly linked task IDs.
+Task `memberIds` preserve the saved relation order and can refer to objects or child tasks.
 Dependency endpoint IDs are preserved even when they do not resolve in
 the file. A dependency's `type` and a task's `dependencyBehavior` use their
 saved numeric codes. Optional values are omitted when unavailable.
+
+`Db1Document.ReadTaskScenarios()` and `TeklaModel.TaskScenarios` read the
+active scenario objects in table 92 order, including those with no tasks.
+A scenario must link uniquely to a table 91 definition of scenario kind.
+`TaskIds` lists the active, directly linked tasks once each, in first relation
+order. If one task is linked to several scenarios, each scenario retains that
+link and the task's single `ScenarioId` remains null.
 
 `Db1Document.ReadTasks()` and `TeklaModel.Tasks` read the active planning tasks
 from the 332-byte layout of table 87. They expose names, planned and actual dates,
@@ -622,6 +630,7 @@ and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
 The task also exposes the saved scenario name and completion percentage.
+
 `ObjectGuid` identifies the task across saves when its table 1 identity
 resolves uniquely. `ActivityCode` exposes the saved Task Manager activity code.
 `ExternalIds` lists each complete `system:id;` entry in file order,

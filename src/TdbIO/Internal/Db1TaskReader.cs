@@ -6,16 +6,6 @@ internal static class Db1TaskReader
     internal const int TaskSize = 332;
     internal const int TaskType = 80;
     private const int TaskMemberRelation = 80;
-    private const int HierarchyDefinitionTable = 91;
-    private const int HierarchyDefinitionSize = 224;
-    private const int HierarchyObjectTable = 92;
-    private const int HierarchyObjectSize = 96;
-    private const int ExtendedHierarchyObjectSize = 272;
-    private const int LegacyScenarioNameWidth = 80;
-    private const int ExtendedScenarioNameWidth = 256;
-    private const int DefinitionRelation = 86;
-    private const int HierarchyMemberRelation = 87;
-    private const int ScenarioKind = 4;
     private const int DescriptionOffset = 276;
     private const int UrlOffset = 280;
 
@@ -28,17 +18,18 @@ internal static class Db1TaskReader
         var relations = sections
             .Where(section => section.Key == RelationRow.TableKey && section.RowSize == RelationRow.ExpectedRowSize)
             .SelectMany(section => section.Rows)
-            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is TaskMemberRelation or DefinitionRelation or HierarchyMemberRelation)
+            .Where(row => row.IsActive && Bytes.I32(row.Body.Span, 4) is TaskMemberRelation or
+                Db1TaskScenarioReader.DefinitionRelation or Db1TaskScenarioReader.MembershipRelation)
             .ToList();
         var members = relations.Where(row => Bytes.I32(row.Body.Span, 4) == TaskMemberRelation)
             .ToLookup(row => Bytes.I32(row.Body.Span, 8), row => Bytes.I32(row.Body.Span, 12));
-        var scenarioRows = ReadScenarioRows(sections, relations);
+        var scenarioRows = Db1TaskScenarioReader.ReadRows(sections, relations);
         var attributes = Db1TaskAttributeReader.Read(payload, sections, tasks);
         var taskText = ReadTaskText(sections, tasks);
         var scenarioNames = new Dictionary<int, string?>();
-        var scenarios = relations.Where(row => Bytes.I32(row.Body.Span, 4) == HierarchyMemberRelation &&
-                scenarioRows.ContainsKey(Bytes.I32(row.Body.Span, 8)))
-            .ToLookup(row => Bytes.I32(row.Body.Span, 12), row => Bytes.I32(row.Body.Span, 8));
+        var scenarios = Db1TaskScenarioReader.ReadMemberships(relations)
+            .Where(link => scenarioRows.ContainsKey(link.ScenarioId))
+            .ToLookup(link => link.TaskId, link => link.ScenarioId);
 
         var result = new List<Db1Task>(tasks.Count);
         foreach (var group in tasks)
@@ -53,7 +44,7 @@ internal static class Db1TaskReader
             string? scenarioName = null;
             if (scenarioId is int scenario && !scenarioNames.TryGetValue(scenario, out scenarioName))
             {
-                scenarioName = ReadScenarioName(payload, scenarioRows[scenario]);
+                scenarioName = Db1TaskScenarioReader.ReadName(payload, scenarioRows[scenario]);
                 scenarioNames.Add(scenario, scenarioName);
             }
             int completion = Bytes.I32(body, 264);
@@ -161,34 +152,6 @@ internal static class Db1TaskReader
     {
         double value = Bytes.F64(body, offset);
         return double.IsFinite(value) ? value : null;
-    }
-
-    private static Dictionary<int, TableRow> ReadScenarioRows(IReadOnlyList<TableSection> sections, List<TableRow> relations)
-    {
-        var definitions = TableRowIndex.Create(sections, HierarchyDefinitionTable, HierarchyDefinitionSize);
-        var objects = TableRowIndex.Create(sections, HierarchyObjectTable, HierarchyObjectSize,
-            alternateRowSize: ExtendedHierarchyObjectSize);
-        var definitionLinks = relations.Where(row => Bytes.I32(row.Body.Span, 4) == DefinitionRelation)
-            .ToLookup(row => Bytes.I32(row.Body.Span, 12));
-        var result = new Dictionary<int, TableRow>();
-        foreach (var group in objects)
-        {
-            int id = group.Key;
-            if (TableRowIndex.FindUnique(objects, id) is { } row &&
-                TableRowIndex.FindUnique(definitionLinks, id) is { } link &&
-                TableRowIndex.FindUnique(definitions, Bytes.I32(link.Body.Span, 8)) is { } definition &&
-                Bytes.I32(definition.Body.Span, 204) == ScenarioKind)
-                result.Add(id, row);
-        }
-        return result;
-    }
-
-    private static string? ReadScenarioName(ReadOnlySpan<byte> payload, TableRow row)
-    {
-        const int offset = 4;
-        int capacity = row.Body.Length == HierarchyObjectSize ? LegacyScenarioNameWidth : ExtendedScenarioNameWidth;
-        int width = row.Body.Span.Slice(offset, capacity).IndexOf((byte)0);
-        return width > 0 ? Bytes.Text(payload, row.Offset + 1 + offset, width, row.TextEncoding, row.Text?.CodePage) : null;
     }
 
     private static DateTimeOffset? ReadDate(ReadOnlySpan<byte> body, int at)
