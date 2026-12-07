@@ -245,6 +245,8 @@ assembly, and the current dependency ID must equal the current object's ID.
 `Db2Document.ReadNumberingSeries()` reads the labels of active key-22 rows with an 80-byte body.
 Each `Db2NumberingSeries` exposes the stored label, the prefix and signed start number, and the raw
 words at offsets 52, 56, and 72. Its offset points to the marker in the unpacked file.
+`PartPosition`, `AssemblyPosition` and `ReinforcementPosition` name those three stored positions.
+The positions come from the saved series and can differ from the highest positions in the current DB1.
 
 ## Drawing files
 

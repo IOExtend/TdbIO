@@ -43,12 +43,14 @@ public class Db2Tests
         var document = Assert.IsType<Db2Document>(TdbFile.Open(stream));
 
         Assert.Equal(rows, document.Records[0].Rows.ToArray());
+        var series = document.ReadNumberingSeries();
         Assert.Equal(
             [
                 new Db2NumberingSeries(61, "UNIT/BAY/-12", "UNIT/BAY", -12, 12, 34, 56),
                 new Db2NumberingSeries(304, "/2147483647", "", int.MaxValue, 0, 0, 0),
             ],
-            document.ReadNumberingSeries());
+            series);
+        Assert.Equal((12u, 34u, 56u), (series[0].PartPosition, series[0].AssemblyPosition, series[0].ReinforcementPosition));
 
         static byte[] SeriesRow(byte marker, ReadOnlySpan<byte> label, int field52 = 0, int field56 = 0, int field72 = 0)
         {
@@ -60,6 +62,19 @@ public class Db2Tests
             Synthetic.Le32(field72).CopyTo(row, 73);
             return row;
         }
+    }
+
+    [Fact]
+    public void InvalidSeriesLabelReportsItsAbsoluteOffset()
+    {
+        var row = new byte[81];
+        row[0] = 4;
+        new byte[] { (byte)'A', (byte)'B', 0x81, (byte)'/', (byte)'8' }.CopyTo(row, 1);
+        var document = Db2Document.Create(Db2(Synthetic.Db2Record(21, 0, 0, []),
+            Synthetic.Db2Record(22, 1, 80, row)));
+        long offset = document.Records[1].Offset + 12 + 1 + 2;
+
+        Assert.Equal(offset, Assert.Throws<InvalidDataException>(() => document.ReadNumberingSeries()).Offset);
     }
 
     [Theory]

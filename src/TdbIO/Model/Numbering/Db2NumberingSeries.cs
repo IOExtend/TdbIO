@@ -9,4 +9,14 @@ namespace TdbIO;
 /// <param name="Field56">The raw word at offset 56 of the row body.</param>
 /// <param name="Field72">The raw word at offset 72 of the row body.</param>
 public readonly record struct Db2NumberingSeries(
-    long Offset, string Label, string Prefix, int StartNumber, uint Field52, uint Field56, uint Field72);
+    long Offset, string Label, string Prefix, int StartNumber, uint Field52, uint Field56, uint Field72)
+{
+    /// <summary>The part position stored for this series.</summary>
+    public uint PartPosition => Field52;
+
+    /// <summary>The assembly position stored for this series.</summary>
+    public uint AssemblyPosition => Field56;
+
+    /// <summary>The reinforcement position stored for this series.</summary>
+    public uint ReinforcementPosition => Field72;
+}

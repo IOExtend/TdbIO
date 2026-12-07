@@ -85,7 +85,7 @@ internal static class Bytes
         return DecodeText(data.Slice((int)at, length), at, encoding, null);
     }
 
-    private static string DecodeText(ReadOnlySpan<byte> field, long at, Encoding? encoding, int? codePage)
+    internal static string DecodeText(ReadOnlySpan<byte> field, long at, Encoding? encoding, int? codePage = null)
     {
         if (field.IsEmpty) return string.Empty;
         try

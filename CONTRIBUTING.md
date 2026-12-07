@@ -90,7 +90,10 @@ and reinforcement. `BoltModelReader` resolves bolt groups and hole rows, and
 `WeldModelReader` reads weld objects, seam attributes and their shared reference text.
 `WeldGeometryReader` links the saved polygon records and uses `WeldSeamPathReader` for continued seams.
 `AssemblyModelReader` reads assembly records and resolves their saved numbering.
-`Db1NumberingReferenceReader` reads numbering associations for the model and exposes their historical rows.
+The numbering decoders live in `Internal/Parsing/Numbering`.
+`Db1NumberingReferenceReader` reads numbering associations and historical rows.
+`Db2NumberingReader` decodes the saved numbering series from records framed by `Internal/Container/Db2Reader`.
+The decoded DB2 numbering series live in `Model/Numbering`.
 `AssemblyMembershipLinker` sets assembly, part, bolt, weld and reinforcement memberships.
 In `Internal/Parsing/Reinforcement`, `ReinforcementRelationshipReader` links reinforcement hosts
 and splice endpoints. The other readers there resolve native definitions, coordinate frames,
