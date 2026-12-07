@@ -894,6 +894,65 @@ public sealed class LegacyReferenceCacheTests
     }
 
     [Fact]
+    public void ResolvesMatchingCustomProfileContoursAndHolesInStartFaceOrder()
+    {
+        var profile = Assert.Single(ResolveCustomProfile(endHoleShift: 0.05));
+        Assert.Equal(25u, profile.ObjectId);
+        Assert.Equal(new LegacyReferenceProfilePoint[] { new(0, 0), new(400, 0), new(400, 300), new(0, 300) },
+            profile.Outer.Select(Round));
+        Assert.Equal(2, profile.Holes.Count);
+        Assert.Equal(new LegacyReferenceProfilePoint[] { new(50, 60), new(90, 60), new(60, 100) },
+            profile.Holes[0].Select(Round));
+        Assert.Equal(new LegacyReferenceProfilePoint[] { new(250, 200), new(290, 200), new(260, 235) },
+            profile.Holes[1].Select(Round));
+
+        static LegacyReferenceProfilePoint Round(LegacyReferenceProfilePoint point) =>
+            new(Math.Round(point.X, 6), Math.Round(point.Y, 6));
+    }
+
+    [Theory]
+    [InlineData(0.5, 0, false, false)]
+    [InlineData(0, 0.5, false, false)]
+    [InlineData(0, 0, true, false)]
+    [InlineData(0, 0, false, true)]
+    public void OmitsCustomProfilesWhenEndFacesOrInstancesAreAmbiguous(double endHoleShift, double endHoleDepth,
+        bool extraFace, bool extraInstance)
+    {
+        Assert.Empty(ResolveCustomProfile(endHoleShift, endHoleDepth, extraFace, extraInstance));
+    }
+
+    private static LegacyReferenceCustomProfile[] ResolveCustomProfile(double endHoleShift, double endHoleDepth = 0,
+        bool extraFace = false, bool extraInstance = false)
+    {
+        using var attributeFile = new MemoryStream(Gzip(LegacyReferenceCustomExtrusionRecord(1, 25)));
+        var attributes = Assert.IsType<LegacyReferenceAttributesDocument>(TdbFile.Open(attributeFile, "attributes.tsfodat"));
+        LegacyReferenceProfilePoint[] points =
+        [
+            new(0, 0), new(400, 0), new(400, 300), new(0, 300),
+            new(50, 60), new(90, 60), new(60, 100), new(250, 200), new(290, 200), new(260, 235),
+        ];
+        var vertices = points.Select(point => ToMesh(point, 0)).Concat(points.Select((point, index) =>
+            index == 4 ? ToMesh(point with { X = point.X + endHoleShift }, 10000 + endHoleDepth)
+                : ToMesh(point, 10000))).ToArray();
+        var polygons = new List<LegacyReferencePolygon>
+        {
+            new([0, 1, 2, 3], null), new([12, 11, 10, 13], null),
+        };
+        if (extraFace) polygons.Add(new([0, 1, 2], null));
+        polygons.AddRange([new([4, 5, 6], 0), new([7, 8, 9], 0), new([18, 17, 19], 1), new([16, 14, 15], 1)]);
+
+        var instance = new LegacyReferenceInstance(18, 5, 3, 25, new(1.25, -7.5, 13),
+            new(0, 1, 0), new(-1, 0, 0), new(0, 0, 1));
+        var instances = new LegacyReferenceInstancesDocument(extraInstance ? [instance, instance with { DefinitionId = 19 }] : [instance]);
+        var definitions = new LegacyReferenceDefinitionsDocument([new(18, vertices, polygons)], [], 0);
+        return attributes.ResolveCustomProfiles(instances, definitions).ToArray();
+
+        static ModelVector3D ToMesh(LegacyReferenceProfilePoint point, double depth) => new(
+            7 + point.X / 1000, -(0.8 * point.Y + 0.6 * depth) / 1000,
+            -10 + (0.6 * point.Y - 0.8 * depth) / 1000);
+    }
+
+    [Fact]
     public void RejectsMalformedExtrusions()
     {
         byte[] valid = LegacyReferenceCircularHollowExtrusionRecord(1, 25);

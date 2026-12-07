@@ -997,6 +997,14 @@ The legacy object reader recognizes the saved IFC classes for reinforcing
 bars, reinforcing meshes and grids. `UnsupportedDefinitionCount` counts
 unhandled entries in the definition table.
 
+`LegacyReferenceAttributesDocument.ResolveCustomProfiles(instances, definitions)`
+joins custom extrusion attributes to their saved mesh instances. It returns
+the outer contour and holes in the nominal start face's saved order when a
+single face at each nominal end has matching contours. The comparison permits
+0.1 mm per coordinate and accepts reversed winding, rotated starting vertices,
+and reordered holes. Profile coordinates are local to the saved extrusion
+frame, in millimetres. Use the saved mesh for the complete geometry.
+
 Open a legacy cache's ZKit geometry table with `TdbFile.Open` to read its
 saved triangles, lines and axis paths. The mesh positions are offsets in
 metres from a cache-space origin. Triangle indices refer to corners, each
