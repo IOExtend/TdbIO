@@ -27,7 +27,8 @@ public sealed class LegacyReferenceZKitTriangleLookup
         double surfaceArea = 0;
         foreach (var (instance, drawableId) in instancesByDefinition[definition.Id])
         {
-            if (!linksById.TryGetValue(drawableId, out var link) || !link.Matches(instance) ||
+            if (!linksById.TryGetValue(drawableId, out var link) || link.ObjectId != instance.ObjectId ||
+                link.LayerId != instance.LayerId || link.MaterialId != instance.MaterialId ||
                 !meshesById.TryGetValue(drawableId, out var saved) || !MatchesDefinition(instance, definition, saved))
                 return null;
 

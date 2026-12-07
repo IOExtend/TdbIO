@@ -55,7 +55,9 @@ public sealed partial class LegacyReferenceAttributesDocument
                 continue;
 
             var frame = instances.Instances[(int)link.Id - 1];
-            if (!link.Matches(frame) || mesh.LineVertexIndices.Count != 2L * axes.Count) continue;
+            if (frame.ObjectId != link.ObjectId || frame.MaterialId != link.MaterialId || frame.LayerId != link.LayerId ||
+                mesh.LineVertexIndices.Count != 2L * axes.Count)
+                continue;
 
             var offsets = Enumerable.Range(0, axes.Count).Select(index => new TrimBimLineSegment(
                 mesh.Vertices[mesh.LineVertexIndices[2 * index]], mesh.Vertices[mesh.LineVertexIndices[2 * index + 1]]));

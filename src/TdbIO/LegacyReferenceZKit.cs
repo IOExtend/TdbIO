@@ -23,9 +23,6 @@ public readonly record struct LegacyReferenceDrawableLink(uint Id, uint Material
 {
     internal LegacyReferenceInstance AsPlacedInstance() =>
         new(Id, MaterialId, LayerId, ObjectId, default, new(1, 0, 0), new(0, 1, 0), new(0, 0, 1));
-
-    internal bool Matches(LegacyReferenceInstance instance) =>
-        MaterialId == instance.MaterialId && LayerId == instance.LayerId && ObjectId == instance.ObjectId;
 }
 
 /// <summary>Placed geometry saved in the ZKit table of an older reference cache.</summary>
