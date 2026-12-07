@@ -120,6 +120,7 @@ public static class TdbFile
                 TdbFileKind.LegacyReferenceAttributes => LegacyReferenceCacheReader.ReadAttributes(payload),
                 TdbFileKind.LegacyReferenceDrawables => LegacyReferenceCacheReader.ReadDrawables(payload),
                 TdbFileKind.LegacyReferenceZKit => LegacyReferenceCacheReader.ReadZKit(payload),
+                TdbFileKind.LegacyReferenceInfo => LegacyReferenceCacheReader.ReadInfo(payload),
                 _ => throw NotRecognised(),
             };
         }

@@ -83,6 +83,26 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void InfoSummarizesOlderReferenceImportDiagnostics()
+    {
+        string file = File("info.tsfodat", Gzip(Concat(
+            LegacyReferenceRecord(1, Concat(Le32(3), Le32(0))),
+            LegacyReferenceRecord(2, Concat(Le32(4), Le32(2), Le32(29), Le32(17))),
+            LegacyReferenceRecord(3, Concat(Le32(6), new byte[6 * sizeof(double)])),
+            LegacyReferenceRecord(4, Le32(99)))));
+        var info = Run("info", file, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        Assert.Empty(info.Err);
+        using var decoded = JsonDocument.Parse(info.Out);
+        var json = decoded.RootElement;
+        Assert.Equal("LegacyReferenceInfo", json.GetProperty("kind").GetString());
+        Assert.Equal(1, json.GetProperty("importMessages").GetInt32());
+        Assert.Equal(1, json.GetProperty("classCounts").GetInt32());
+        Assert.True(json.GetProperty("hasSavedBounds").GetBoolean());
+        Assert.Equal(1, json.GetProperty("unsupportedRecords").GetInt32());
+    }
+
+    [Fact]
     public void InfoShowsSavedLegacyReferenceLayerNames()
     {
         string file = File("layers.tsfodat", Gzip(Concat(Le32(1), Le32(22),

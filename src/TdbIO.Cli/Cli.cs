@@ -571,6 +571,12 @@ internal static class Cli
             case LegacyReferenceTexturesDocument textures:
                 Add("textures", textures.Textures.Count);
                 break;
+            case LegacyReferenceInfoDocument referenceInfo:
+                Add("importMessages", referenceInfo.ImportMessages.Count);
+                Add("classCounts", referenceInfo.ClassCounts.Count);
+                Add("hasSavedBounds", referenceInfo.SavedBounds.HasValue);
+                Add("unsupportedRecords", referenceInfo.UnsupportedRecordCount);
+                break;
             case IdRangeDocument ranges:
                 Add("next", ranges.Next);
                 Add("ranges", ranges.Ranges.Count);

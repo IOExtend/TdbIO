@@ -12,6 +12,7 @@ API between minor releases.
 - Read the saved Task Manager report properties and unit labels from WorkTypeProperties.xml.
 - Read the stored axis and diameter of approximate ZKit mesh envelopes and retain unparsed trailers.
 - Read the two polygon edge groups and their associated normal indices in older ZKit reference meshes.
+- Read saved import messages, class counts and bounds from older reference cache diagnostics tables.
 - Recover incomplete legacy meshes from matching ZKit triangles when the saved topology adds missing surface area.
 - Use validated tessellation for reference faces with holes when Clipper cannot reproduce the saved contour.
 - Read placed triangles, lines and axis paths from older ZKit reference caches. Use them if the definition and instance tables are incomplete.
