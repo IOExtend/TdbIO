@@ -6,9 +6,11 @@ internal static partial class LegacyReferenceCacheReader
 {
     private const uint ImportMessageRecord = 3;
     private const uint ClassCountRecord = 4;
+    private const uint PrimitiveCountRecord = 5;
     private const uint CacheBoundsRecord = 6;
     private const int ImportMessageHeaderSize = 2 * sizeof(uint);
     private const int ClassCountRecordSize = 4 * sizeof(uint);
+    private const int PrimitiveCountRecordSize = 5 * sizeof(uint);
     private const int CacheBoundsRecordSize = sizeof(uint) + 6 * sizeof(double);
     private static readonly Encoding InfoTextEncoding = new UTF8Encoding(false, true);
 
@@ -16,6 +18,7 @@ internal static partial class LegacyReferenceCacheReader
     {
         var messages = new List<string>();
         var counts = new List<LegacyReferenceClassCount>();
+        LegacyReferencePrimitiveCounts? primitives = null;
         LegacyReferenceCacheBounds? bounds = null;
         int unsupported = 0;
         var ids = new HashSet<uint>();
@@ -38,6 +41,13 @@ internal static partial class LegacyReferenceCacheReader
                     counts.Add(new LegacyReferenceClassCount(Bytes.U32(data, body + 4),
                         Bytes.U32(data, body + 8), Bytes.U32(data, body + 12)));
                     break;
+                case PrimitiveCountRecord:
+                    if (size != PrimitiveCountRecordSize)
+                        throw FormatError.At("Invalid reference cache primitive count size", body - sizeof(uint));
+                    if (primitives.HasValue) throw FormatError.At("Duplicate reference cache primitive counts", body);
+                    primitives = new LegacyReferencePrimitiveCounts(Bytes.U32(data, body + 4),
+                        Bytes.U32(data, body + 8), Bytes.U32(data, body + 12), Bytes.U32(data, body + 16));
+                    break;
                 case CacheBoundsRecord:
                     if (size != CacheBoundsRecordSize)
                         throw FormatError.At("Invalid reference cache bounds size", body - sizeof(uint));
@@ -54,6 +64,6 @@ internal static partial class LegacyReferenceCacheReader
             }
         }
 
-        return new LegacyReferenceInfoDocument(messages.AsReadOnly(), counts.AsReadOnly(), bounds, unsupported);
+        return new LegacyReferenceInfoDocument(messages.AsReadOnly(), counts.AsReadOnly(), primitives, bounds, unsupported);
     }
 }

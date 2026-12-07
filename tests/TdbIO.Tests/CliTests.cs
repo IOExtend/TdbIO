@@ -89,7 +89,8 @@ public sealed class CliTests : IDisposable
             LegacyReferenceRecord(1, Concat(Le32(3), Le32(0))),
             LegacyReferenceRecord(2, Concat(Le32(4), Le32(2), Le32(29), Le32(17))),
             LegacyReferenceRecord(3, Concat(Le32(6), new byte[6 * sizeof(double)])),
-            LegacyReferenceRecord(4, Le32(99)))));
+            LegacyReferenceRecord(4, Le32(99)),
+            LegacyReferenceRecord(5, Concat(Le32(5), Le32(10), Le32(14), Le32(2), Le32(1))))));
         var info = Run("info", file, "--json");
         Assert.Equal(Cli.ExitOk, info.Exit);
         Assert.Empty(info.Err);
@@ -98,6 +99,10 @@ public sealed class CliTests : IDisposable
         Assert.Equal("LegacyReferenceInfo", json.GetProperty("kind").GetString());
         Assert.Equal(1, json.GetProperty("importMessages").GetInt32());
         Assert.Equal(1, json.GetProperty("classCounts").GetInt32());
+        Assert.Equal(10, json.GetProperty("zKitTriangles").GetInt32());
+        Assert.Equal(14, json.GetProperty("zKitFirstEdges").GetInt32());
+        Assert.Equal(2, json.GetProperty("zKitSecondEdges").GetInt32());
+        Assert.Equal(1, json.GetProperty("zKitLines").GetInt32());
         Assert.True(json.GetProperty("hasSavedBounds").GetBoolean());
         Assert.Equal(1, json.GetProperty("unsupportedRecords").GetInt32());
     }

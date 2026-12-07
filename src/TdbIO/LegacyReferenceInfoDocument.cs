@@ -4,12 +4,13 @@ namespace TdbIO;
 public sealed class LegacyReferenceInfoDocument : TdbDocument
 {
     internal LegacyReferenceInfoDocument(IReadOnlyList<string> importMessages,
-        IReadOnlyList<LegacyReferenceClassCount> classCounts, LegacyReferenceCacheBounds? savedBounds,
-        int unsupportedRecordCount)
+        IReadOnlyList<LegacyReferenceClassCount> classCounts, LegacyReferencePrimitiveCounts? primitiveCounts,
+        LegacyReferenceCacheBounds? savedBounds, int unsupportedRecordCount)
         : base(TdbFileKind.LegacyReferenceInfo, [])
     {
         ImportMessages = importMessages;
         ClassCounts = classCounts;
+        PrimitiveCounts = primitiveCounts;
         SavedBounds = savedBounds;
         UnsupportedRecordCount = unsupportedRecordCount;
     }
@@ -19,6 +20,9 @@ public sealed class LegacyReferenceInfoDocument : TdbDocument
 
     /// <summary>The saved class counts in file order. The table may omit classes.</summary>
     public IReadOnlyList<LegacyReferenceClassCount> ClassCounts { get; }
+
+    /// <summary>Saved counts of ZKit mesh primitives, or null when the record is absent.</summary>
+    public LegacyReferencePrimitiveCounts? PrimitiveCounts { get; }
 
     /// <summary>The bounds saved by the importer, or null when the record is absent.</summary>
     public LegacyReferenceCacheBounds? SavedBounds { get; }
@@ -32,6 +36,13 @@ public sealed class LegacyReferenceInfoDocument : TdbDocument
 /// <param name="ClassCode">The saved class code within the group.</param>
 /// <param name="Count">The saved object count for the class.</param>
 public readonly record struct LegacyReferenceClassCount(uint ClassGroup, uint ClassCode, uint Count);
+
+/// <summary>Saved totals across ZKit mesh drawables. Separate path drawables are excluded.</summary>
+/// <param name="Triangles">The number of triangles.</param>
+/// <param name="FirstEdges">The number of edges in the first edge group.</param>
+/// <param name="SecondEdges">The number of edges in the second edge group.</param>
+/// <param name="Lines">The number of indexed line segments.</param>
+public readonly record struct LegacyReferencePrimitiveCounts(uint Triangles, uint FirstEdges, uint SecondEdges, uint Lines);
 
 /// <summary>Axis-aligned bounds in cache coordinates, in metres.</summary>
 /// <param name="Minimum">The minimum extent along each axis.</param>

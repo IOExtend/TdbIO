@@ -921,9 +921,12 @@ lists the cache paths consulted during conversion.
 
 `LegacyReferenceInfoDocument` exposes the saved UTF-8 import messages and
 object counts by class group and code from `info.tsfodat`. The saved histogram
-can omit classes. `SavedBounds` gives the importer's axis-aligned extents in
-cache coordinates and metres, when present. `tdbio info` reports the message,
-class row and unsupported record counts and whether saved bounds are present.
+can omit classes. `PrimitiveCounts` gives the saved totals for triangles,
+both edge groups and indexed line segments across ZKit mesh drawables.
+`SavedBounds` gives the importer's axis-aligned extents in cache coordinates
+and metres, when present. `tdbio info` reports the message, class row and
+unsupported record counts, the saved primitive totals, and whether saved
+bounds are present.
 
 `ReadCurveSets()` enumerates the saved line segments and circular arcs.
 Arc parameters are stored in local coordinates with a sweep in radians.

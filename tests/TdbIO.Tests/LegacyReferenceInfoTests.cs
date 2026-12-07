@@ -14,7 +14,8 @@ public sealed class LegacyReferenceInfoTests
         using var file = new MemoryStream(Gzip(Concat(
             LegacyReferenceRecord(4, Concat(Le32(3), Le32(imported.Length), imported)),
             LegacyReferenceRecord(9, Concat(Le32(4), Le32(2), Le32(29), Le32(120))),
-            LegacyReferenceRecord(6, Concat(Le32(5), Le32(374))),
+            LegacyReferenceRecord(6, Concat(Le32(99), Le32(374))),
+            LegacyReferenceRecord(7, Concat(Le32(5), Le32(15), Le32(18), Le32(9), Le32(0))),
             LegacyReferenceRecord(3, Concat(Le32(4), Le32(3), Le32(29), Le32(17))),
             LegacyReferenceRecord(17, Concat(Le32(3), Le32(0))),
             LegacyReferenceRecord(1, Bounds(-1.25, -2, 3, 4, 5.5, 3)))));
@@ -24,6 +25,7 @@ public sealed class LegacyReferenceInfoTests
         var document = Assert.IsType<LegacyReferenceInfoDocument>(TdbFile.Open(file, "info.tsfodat"));
         Assert.Equal(new[] { message, string.Empty }, document.ImportMessages);
         Assert.Equal(new LegacyReferenceClassCount[] { new(2, 29, 120), new(3, 29, 17) }, document.ClassCounts);
+        Assert.Equal(new LegacyReferencePrimitiveCounts(15, 18, 9, 0), document.PrimitiveCounts);
         Assert.Equal(new LegacyReferenceCacheBounds(new(-1.25, -2, 3), new(4, 5.5, 3)), document.SavedBounds);
         Assert.Equal(1, document.UnsupportedRecordCount);
     }
@@ -37,6 +39,7 @@ public sealed class LegacyReferenceInfoTests
         Assert.Empty(document.ImportMessages);
         Assert.Empty(document.ClassCounts);
         Assert.Null(document.SavedBounds);
+        Assert.Null(document.PrimitiveCounts);
         Assert.Equal(0, document.UnsupportedRecordCount);
     }
 
@@ -48,6 +51,7 @@ public sealed class LegacyReferenceInfoTests
         Reject(LegacyReferenceRecord(1, Concat(Le32(3), Le32(uint.MaxValue), [65])), 8);
         Reject(LegacyReferenceRecord(1, Concat(Le32(3), Le32(1), [255])), 16);
         Reject(LegacyReferenceRecord(1, Concat(Le32(4), Le32(2), Le32(4))), 4);
+        Reject(LegacyReferenceRecord(1, Concat(Le32(5), new byte[12])), 4);
         Reject(LegacyReferenceRecord(1, Bounds(0, 1, 2, 3, 4, 5)[..^1]), 4);
         Reject(LegacyReferenceRecord(1, Le32(99))[..^1], 8);
     }
@@ -60,6 +64,8 @@ public sealed class LegacyReferenceInfoTests
         Reject(Concat(first, LegacyReferenceRecord(2, Bounds(0, 1, 2, 3, 4, 5))), first.Length + 8);
         Reject(LegacyReferenceRecord(1, Bounds(0, 1, 2, 3, 0, 5)), 8);
         Reject(LegacyReferenceRecord(1, Bounds(0, 1, 2, 3, 4, double.NaN)), 36);
+        byte[] counts = Concat(Le32(5), new byte[16]);
+        Reject(Concat(LegacyReferenceRecord(1, counts), LegacyReferenceRecord(2, counts)), 36);
     }
 
     private static byte[] Bounds(params double[] coordinates) =>

@@ -574,6 +574,13 @@ internal static class Cli
             case LegacyReferenceInfoDocument referenceInfo:
                 Add("importMessages", referenceInfo.ImportMessages.Count);
                 Add("classCounts", referenceInfo.ClassCounts.Count);
+                if (referenceInfo.PrimitiveCounts is { } primitives)
+                {
+                    Add("zKitTriangles", primitives.Triangles);
+                    Add("zKitFirstEdges", primitives.FirstEdges);
+                    Add("zKitSecondEdges", primitives.SecondEdges);
+                    Add("zKitLines", primitives.Lines);
+                }
                 Add("hasSavedBounds", referenceInfo.SavedBounds.HasValue);
                 Add("unsupportedRecords", referenceInfo.UnsupportedRecordCount);
                 break;
