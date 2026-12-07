@@ -68,6 +68,7 @@ internal static partial class ModelJsonWriter
         writer.WriteString("name", task.Name);
         if (task.ScenarioId is int scenario) writer.WriteNumber("scenarioId", scenario);
         if (task.ScenarioName is { } scenarioName) writer.WriteString("scenarioName", scenarioName);
+        if (task.ScenarioNameAttribute is { } scenarioNameAttribute) writer.WriteString("scenarioNameAttribute", scenarioNameAttribute);
         if (task.ScheduleRowIndex is int index) writer.WriteNumber("scheduleRowIndex", index);
         if (task.PlannedStart is { } plannedStart) writer.WriteString("plannedStart", plannedStart);
         if (task.PlannedEnd is { } plannedEnd) writer.WriteString("plannedEnd", plannedEnd);

@@ -89,6 +89,41 @@ public sealed partial class Db1TaskTests
     }
 
     [Fact]
+    public void ReadsScenarioNameAttributeIndependentlyOfMembership()
+    {
+        byte[] scenario = RowWithId(30, 96);
+        Ascii("Current name").CopyTo(scenario, 4);
+        byte[] savedName = TaskTextValue(50, "SCENARIO_UDANAME", "");
+        Encoding.UTF8.GetBytes("Имя сценария").CopyTo(savedName, 29);
+        var doc = OpenUtf8(
+            Db1Section(87, 332, [1], (4, Task(10, "Linked"), 1, 8), (4, Task(11, "Unlinked"), 1, 8),
+                (4, Task(12, "Conflicting"), 1, 8), (4, Task(13, "Empty attribute"), 1, 8)),
+            Db1Section(91, 224, [1], (4, Definition(20, 4), 1, 8)),
+            Db1Section(92, 96, [1], (4, scenario, 1, 8)),
+            Db1Section(16, 60, [1], (4, Link(1, 86, 20, 30), 1, 8), (4, Link(2, 87, 30, 10), 1, 8)),
+            Db1Section(39, 24, [1], (4, Assignment(1, 50, 10), 1, 8), (4, Assignment(2, 50, 11), 1, 8),
+                (4, Assignment(3, 50, 12), 1, 8), (4, Assignment(4, 51, 12), 1, 8),
+                (4, Assignment(5, 52, 13), 1, 8)),
+            Db1Section(49, 120, [1], (4, savedName, 1, 8),
+                (4, TaskTextValue(51, "SCENARIO_UDANAME", "Conflicting name"), 1, 8),
+                (4, TaskTextValue(52, "SCENARIO_UDANAME", ""), 1, 8)));
+
+        var tasks = doc.ReadTasks();
+        Assert.Equal(new[] { "Имя сценария", "Имя сценария", null, null },
+            tasks.Select(task => task.ScenarioNameAttribute));
+        Assert.Equal("Current name", tasks[0].ScenarioName);
+        Assert.Null(tasks[1].ScenarioName);
+
+        var model = doc.ReadModel();
+        Assert.Equal(tasks.Select(task => task.ScenarioNameAttribute), model.Tasks.Select(task => task.ScenarioNameAttribute));
+        using var json = JsonDocument.Parse(model.ToJson(indented: false, includeProjectMetadata: true));
+        var exported = json.RootElement.GetProperty("planning").GetProperty("tasks");
+        Assert.Equal("Имя сценария", exported[1].GetProperty("scenarioNameAttribute").GetString());
+        Assert.False(exported[1].TryGetProperty("scenarioId", out _));
+        Assert.False(exported[2].TryGetProperty("scenarioNameAttribute", out _));
+    }
+
+    [Fact]
     public void ExportsScenarioMetadataWhenNoTasksHaveBeenSaved()
     {
         byte[] row = RowWithId(30, 96);

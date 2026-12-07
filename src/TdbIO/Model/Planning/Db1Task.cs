@@ -29,6 +29,9 @@ public sealed record Db1Task(TableRow Row, int Id, string Name, DateTimeOffset? 
     /// <summary>The saved scenario name when available.</summary>
     public string? ScenarioName { get; internal init; }
 
+    /// <summary>The saved scenario name from the task's <c>SCENARIO_UDANAME</c> text attribute.</summary>
+    public string? ScenarioNameAttribute { get; internal init; }
+
     /// <summary>The saved completion percentage from zero to one hundred, or null when outside the supported range.</summary>
     public int? CompletionPercentage { get; internal init; }
 

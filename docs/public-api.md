@@ -689,7 +689,10 @@ from the 332-byte layout of table 87. They expose names, planned and actual date
 and directly assigned objects, including child tasks. Dates use the stored Unix
 seconds and return null for a zero value. A task's scenario resolves through its
 table 16 membership and a hierarchy definition of the task scenario kind.
-The task also exposes the saved scenario name and completion percentage.
+The task also exposes the linked scenario name and completion percentage.
+`ScenarioNameAttribute` reads the saved `SCENARIO_UDANAME` text independently
+of membership. It returns null when the attribute is missing, empty, or
+ambiguous. Native planning JSON writes it as `scenarioNameAttribute` when present.
 
 `ObjectGuid` identifies the task across saves when its table 1 identity
 resolves uniquely. `ActivityCode` exposes the saved Task Manager activity code.

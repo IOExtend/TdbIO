@@ -8,6 +8,7 @@ internal sealed class Db1TaskAttributeReader
         WorkTypeName,
         ContractorCode,
         ContractorName,
+        ScenarioName,
         ActivityCode,
         ExternalIdText,
         TrackingMode,
@@ -33,6 +34,26 @@ internal sealed class Db1TaskAttributeReader
     internal string? ReadText(int taskId, Field field) => _text.GetValueOrDefault((taskId, field));
     internal double? ReadNumber(int taskId, Field field) => _numbers.GetValueOrDefault((taskId, field));
 
+    internal static DateTimeOffset? ReadObjectDate(IEnumerable<Db1AttributeReference> references, string? name)
+    {
+        if (name is null) return null;
+        double? seconds = null;
+        foreach (var reference in references)
+        {
+            if (reference.TableKey != NumAttrRow.TableKey || !string.Equals(reference.Name, name, StringComparison.Ordinal))
+                continue;
+            if (reference.ValueRow is not { } row) return null;
+
+            var body = row.Body.Span;
+            double value = Bytes.F64(body, 8);
+            if (Bytes.I32(body, 4) != 0 || value is not (> 0 and <= uint.MaxValue) || value != Math.Truncate(value))
+                return null;
+            if (seconds.HasValue && seconds != value) return null;
+            seconds = value;
+        }
+        return seconds is double stored ? DateTimeOffset.FromUnixTimeSeconds((long)stored) : null;
+    }
+
     internal static Db1TaskAttributeReader Read(ReadOnlySpan<byte> payload, IReadOnlyList<TableSection> sections,
         ILookup<int, TableRow> tasks)
     {
@@ -50,6 +71,7 @@ internal sealed class Db1TaskAttributeReader
                     : name.StartsWith("TASKTYPE_UDANAME\0"u8) ? Field.WorkTypeName
                     : name.StartsWith("TASK_CONTRACTOR\0"u8) ? Field.ContractorCode
                     : name.StartsWith("CONTRACTOR_UDANAME\0"u8) ? Field.ContractorName
+                    : name.StartsWith("SCENARIO_UDANAME\0"u8) ? Field.ScenarioName
                     : name.StartsWith("TM_ACTIVITYCODE\0"u8) ? Field.ActivityCode
                     : name.StartsWith("EXTERNAL_IDS\0"u8) ? Field.ExternalIdText
                     : name.StartsWith("TRACKING_MODE\0"u8) ? Field.TrackingMode

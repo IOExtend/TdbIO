@@ -56,6 +56,7 @@ internal static class Db1TaskReader
                 ExternalIdText = externalIdText,
                 ExternalIds = ReadExternalIds(externalIdText),
                 ScenarioName = scenarioName,
+                ScenarioNameAttribute = attributes.ReadText(id, Db1TaskAttributeReader.Field.ScenarioName),
                 CompletionPercentage = completion is >= 0 and <= 100 ? completion : null,
                 TrackingMode = attributes.ReadText(id, Db1TaskAttributeReader.Field.TrackingMode) switch
                 {

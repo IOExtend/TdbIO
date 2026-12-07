@@ -150,6 +150,7 @@ decoded from the profile catalog rows.
 The Task Manager decoders for DB1 records, the working calendar, and XML catalog
 inputs live in `Internal/Parsing/Planning`. The decoded tasks, scenarios,
 dependencies, catalogs, and calendar calculations live in `Model/Planning`.
+`TeklaModel` selects tasks and their saved links. `Db1TaskHierarchy` resolves the tree from those links.
 Native JSON and scene export consume the planning model APIs.
 
 The model entities and their geometry value types live under `src/TdbIO/Model`.
