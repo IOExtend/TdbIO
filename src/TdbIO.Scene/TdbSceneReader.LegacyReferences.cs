@@ -89,10 +89,10 @@ public static partial class TdbSceneReader
         var objectIndices = objectKeys.Select((key, index) => (key, index)).ToDictionary(pair => pair.key, pair => pair.index);
         var relations = usableRelations.Select(relation => new TrimBimObjectRelation(objectIndices[relation.ParentObjectId],
             objectIndices[relation.ChildObjectId], (int)relation.KindCode)).ToArray();
-        int[] parents = TrimBimSceneReader.ReadParents(relations, objectKeys.Length, out var spatialParents, out int discardedParents);
-        if (discardedParents > 0)
+        var objectHierarchy = TrimBimObjectHierarchy.Resolve(relations, objectKeys.Length);
+        if (objectHierarchy.DiscardedParentCount > 0)
             diagnostics.Add(new(SceneSeverity.Warning, "legacy-reference-parent",
-                string.Create(CultureInfo.InvariantCulture, $"The older cache left {discardedParents} objects at the scene root after encountering conflicting or cyclic parents.")));
+                string.Create(CultureInfo.InvariantCulture, $"The older cache left {objectHierarchy.DiscardedParentCount} objects at the scene root after encountering conflicting or cyclic parents.")));
         var groupMembers = relations.Where(relation => relation.IsGroupMembership)
             .ToLookup(relation => relation.ParentObjectIndex, relation => relation.ChildObjectIndex);
         var layerProperties = new Dictionary<uint, int>();
@@ -105,7 +105,7 @@ public static partial class TdbSceneReader
             var label = attributes?.Labels.GetValueOrDefault(objectKey) ?? default;
             var element = new SceneElement
             {
-                Id = ElementId(index), ModelId = 1, ParentId = parents[index] < 0 ? 1 : ElementId(parents[index]),
+                Id = ElementId(index), ModelId = 1, ParentId = objectHierarchy.GetParentIndex(index) is int parent ? ElementId(parent) : 1,
                 SourceId = ifcGlobalId ?? id, IfcGuid = ifcGlobalId,
                 Kind = groupMembers.Contains(index) || TrimBimSceneReader.IsIfcGroup(savedObject.IfcTypeName)
                     ? SceneNodeKind.Group : SceneNodeKind.Element,
@@ -133,7 +133,7 @@ public static partial class TdbSceneReader
                 attributes?.MaterialNames.GetValueOrDefault(objectKey));
             source.Elements.Add(element);
         }
-        TrimBimSceneReader.AddLevels(source, parents, spatialParents,
+        TrimBimSceneReader.AddLevels(source, objectHierarchy,
             index => objects.GetValueOrDefault(objectKeys[index]).StoreyElevation);
         TrimBimSceneReader.AddGroupMemberships(source, groupMembers);
         var units = (attributes != null && foreignObjects != null ? attributes.ReadPropertyUnits(foreignObjects) : [])

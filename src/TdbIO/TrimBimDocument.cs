@@ -53,6 +53,14 @@ public sealed partial class TrimBimDocument : TdbDocument
             yield return ReadRelation(offset + (long)index * RelationSize, placements);
     }
 
+    /// <summary>Resolves the hierarchy and spatial parents in the source object vector.</summary>
+    /// <exception cref="InvalidDataException">A vector or relationship endpoint is invalid.</exception>
+    public TrimBimObjectHierarchy ReadObjectHierarchy()
+    {
+        var (_, count) = ReadObjectVector(index: 0, PlacementSize);
+        return TrimBimObjectHierarchy.Resolve(ReadObjectRelations(), (int)count);
+    }
+
     private (long Offset, uint Count) ReadObjectVector(int index, int width)
         => ReadOffsetVector(_objectVectorsOffset, index, width);
 
