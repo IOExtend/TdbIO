@@ -29,7 +29,7 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
 | `tdbio tables <file>` | model databases (`.db1`), DBV@ files | A tab-separated header line, then one line per table section. |
 | `tdbio text <file>` | model databases (`.db1`) | A tab-separated header line, then one line per text chain, then one line per orphan row. |
 | `tdbio history <file>` | model history (`history.db`) | Two tab-separated tables of revisions and object actions. |
-| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`), profile catalogs (`profdb.bin`), shape definitions and geometries (`.xml`, `.tez`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
+| `tdbio export <file> [output]` | model databases (`.db1`), drawing snapshots (`.dg.dpm`), profile and material catalogs (`profdb.bin`, `matdb.bin`), shape definitions and geometries (`.xml`, `.tez`) | Native JSON. For model databases, use `--ifc` for IFC, `--scene-json` for IOScene JSON or `--html` for a standalone viewer. An `.ifc`, `.html` or `.htm` destination selects the corresponding format when no format option is given. |
 | `tdbio --help`, `tdbio -h` | | The usage text, on standard output. |
 | `tdbio --version` | | `tdbio <version>`, for example `tdbio 0.2.0`. |
 
@@ -42,7 +42,7 @@ Reports use the `.xsr` extension. Property preset detection checks both the exte
 | --- | --- | --- |
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--pool-save-stamps` | `text` | Lists the string pool's save stamps by head ID, row offset, and saved date and time. JSON uses the `poolSaveStamps` array. |
-| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots, profile catalogs and property presets. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
+| `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots, catalogs and property presets. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, base points, reference models with their source paths and revisions, and saved planning data. |
 | `--shape-catalog <path>` | `export --scene-json`, `export --html` | Draws catalog items using a model folder or Tekla `.tsc` shape archive. Repeat the option in priority order. |
@@ -112,6 +112,8 @@ reads the main SQLite file from a saved model. Journal and write-ahead log conte
 ```sh
 tdbio info profdb.bin --json
 tdbio export profdb.bin profiles.json --indent
+tdbio info matdb.bin --json
+tdbio export matdb.bin materials.json --indent
 ```
 
 The version 10 catalog JSON includes the section headers, fixed-profile definitions, name index,

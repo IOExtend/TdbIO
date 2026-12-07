@@ -109,6 +109,7 @@ public static class TdbFile
                 TdbFileKind.GuidMapper => GuidMapperDocument.Create(payload),
                 TdbFileKind.Dbv => DbvDocument.Create(payload, options.TextEncoding),
                 TdbFileKind.ProfileCatalog => ProfileCatalogDocument.Create(payload, options.TextEncoding),
+                TdbFileKind.MaterialCatalog => MaterialCatalogDocument.Create(payload, options.TextEncoding),
                 TdbFileKind.ShapeDefinition => ShapeDefinitionDocument.Create(payload),
                 TdbFileKind.ShapeGeometry => ShapeGeometryDocument.Create(payload),
                 TdbFileKind.LegacyReferenceLayers => LegacyReferenceCacheReader.ReadLayers(payload),

@@ -113,24 +113,10 @@ public sealed class ProfileCatalogDocument : TdbDocument
         int at = sizeof(int);
         for (int i = 0; i < sections.Length; i++)
         {
-            int rowCount = Bytes.I32(data, at);
-            int width = Bytes.I32(data, at + 4);
-            if (rowCount < 0)
-                throw FormatError.At("negative profile catalog row count", at);
-            if (width != SectionRowSizes[i])
-                throw FormatError.At("unexpected profile catalog row size", at + 4);
-
-            int stride = width + 1;
-            long length = (long)rowCount * stride;
-            int start = at + 8;
-            Bytes.Need(start, length, data.Length, "profile catalog section");
-            int end = start + (int)length;
-            for (int row = start; row < end; row += stride)
-                if (data[row] != 0x04)
-                    throw FormatError.At("unexpected profile catalog row marker", row);
-
-            sections[i] = new(at, rowCount, width, data.AsMemory(start, (int)length));
-            at = end;
+            int width = SectionRowSizes[i];
+            var (count, rows) = CatalogSectionReader.Read(data, at, width, "profile catalog");
+            sections[i] = new(at, count, width, rows);
+            at += 8 + rows.Length;
         }
         if (data.Length - at != 8)
             throw FormatError.At("profile catalog trailer must contain eight bytes", at);

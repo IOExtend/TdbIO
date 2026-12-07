@@ -114,4 +114,7 @@ public enum TdbFileKind
 
     /// <summary>A model view property preset (<c>.mvi</c>), recognised by its name and property header.</summary>
     ModelViewPreset,
+
+    /// <summary>A gzip-compressed version 3 material catalog (<c>matdb.bin</c>).</summary>
+    MaterialCatalog,
 }

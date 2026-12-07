@@ -37,7 +37,7 @@ internal static class Cli
           history   Revisions and object actions in a main history.db file.
           export    Writes a model database (.db1) as JSON, IFC, or a 3D HTML viewer.
                     TrimBIM caches (.trb) export as scene JSON or a 3D HTML viewer.
-                    Drawing snapshots (.dg.dpm), profile catalogs (profdb.bin) and shape files (.xml, .tez)
+                    Drawing snapshots (.dg.dpm), catalogs (profdb.bin, matdb.bin) and shape files (.xml, .tez)
                     export as native JSON.
 
         Arguments:
@@ -66,7 +66,7 @@ internal static class Cli
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
           --rebar-model-options <file>    Use the model's options_model.db for supported plane-cut bars.
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
-                        drawing snapshots (.dg.dpm) and profile catalogs (profdb.bin), instead of detecting it (info, export).
+                        drawing snapshots (.dg.dpm) and catalogs (profdb.bin, matdb.bin), instead of detecting it (info, export).
 
         Warnings go to stderr and do not change the exit code.
         Exit codes: 0 done, 1 usage error, 2 input error (missing, malformed or unsupported file).
@@ -134,8 +134,9 @@ internal static class Cli
             {
                 TdbFileKind kind = TdbFile.DetectKind(command.Path);
                 if (kind is not (TdbFileKind.Template or TdbFileKind.Report or TdbFileKind.Db1 or TdbFileKind.Dbv
-                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog or TdbFileKind.ObjectGroup or TdbFileKind.ObjectRepresentation))
-                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots, profile catalogs and object group or representation files only.");
+                    or TdbFileKind.DrawingSnapshot or TdbFileKind.ProfileCatalog or TdbFileKind.MaterialCatalog
+                    or TdbFileKind.ObjectGroup or TdbFileKind.ObjectRepresentation))
+                    throw new UsageException("Option '--encoding' applies to templates, reports, model databases (.db1), DBV@ files, drawing snapshots, profile and material catalogs and object group or representation files only.");
             }
 
             TdbDocument doc = TdbFile.Open(command.Path, new TdbReadOptions
@@ -495,6 +496,11 @@ internal static class Cli
                 Add("profiles", profiles.Profiles.Count);
                 Add("properties", profiles.Properties.Count);
                 Add("definitions", profiles.Definitions.Count);
+                break;
+            case MaterialCatalogDocument materials:
+                Add("version", materials.Version);
+                Add("sections", materials.Sections.Count);
+                Add("grades", materials.Grades.Count);
                 break;
             case ShapeDefinitionDocument shape:
                 Add("version", shape.Version);
@@ -857,6 +863,8 @@ internal static class Cli
             return ExportNativeJson(w, cmd, snapshot.ToJson, snapshot.WriteJson, "Drawing snapshot");
         if (doc is ProfileCatalogDocument catalog)
             return ExportNativeJson(w, cmd, catalog.ToJson, catalog.WriteJson, "Profile catalog");
+        if (doc is MaterialCatalogDocument materials)
+            return ExportNativeJson(w, cmd, materials.ToJson, materials.WriteJson, "Material catalog");
         if (doc is ShapeDefinitionDocument shape)
             return ExportNativeJson(w, cmd, shape.ToJson, shape.WriteJson, "Shape definition");
         if (doc is ShapeGeometryDocument geometry)
@@ -866,7 +874,7 @@ internal static class Cli
 
         var geometryWarnings = new List<string>();
         if (doc is not Db1Document db1)
-            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm), profile catalog (profdb.bin) or shape file, not {doc.Kind}.");
+            throw new WrongKindException($"'export' needs a model database (.db1), drawing snapshot (.dg.dpm), catalog (profdb.bin, matdb.bin) or shape file, not {doc.Kind}.");
         var model = db1.ReadModel();
         model.ValidateFiniteNumbers();
 

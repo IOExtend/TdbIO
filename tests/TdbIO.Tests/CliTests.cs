@@ -485,6 +485,25 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ReportsAndExportsAMaterialCatalog()
+    {
+        byte[] payload = MaterialCatalogTests.Payload(MaterialCatalogTests.Grade(1, "Acier spécial"));
+        string path = File("matdb.bin", Gzip(payload));
+        var info = Run("info", path, "--json");
+        Assert.Equal(Cli.ExitOk, info.Exit);
+        using var infoJson = JsonDocument.Parse(info.Out);
+        Assert.Equal("MaterialCatalog", infoJson.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(1, infoJson.RootElement.GetProperty("grades").GetInt32());
+
+        var export = Run("export", path, "--encoding", "cp1252");
+        Assert.Equal(Cli.ExitOk, export.Exit);
+        using var exportJson = JsonDocument.Parse(export.Out);
+        var grade = exportJson.RootElement.GetProperty("grades")[0];
+        Assert.Equal("Acier spécial", grade.GetProperty("name").GetString());
+        Assert.Equal("Steel", grade.GetProperty("materialType").GetString());
+    }
+
+    [Fact]
     public void ReportsSavedGridPresetValuesAsJson()
     {
         string input = File("grid.grd", Ascii("""

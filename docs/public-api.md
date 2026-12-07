@@ -43,6 +43,7 @@ The kind of each document:
 | `LegacyReferenceSolids` | `LegacyReferenceSolidsDocument` | a gzip table of polygonal records named `solids.tsfodat` |
 | `Dbv` | `DbvDocument` | gzip data that unpacks to `DBV@` (uncompressed `DBV@` data is `Unknown`) |
 | `History` | `HistoryDocument` | an uncompressed SQLite 3 header |
+| `MaterialCatalog` | `MaterialCatalogDocument` | a gzip-compressed version 3 material catalog (`matdb.bin`) |
 | `Nc1` | `Nc1Document` | uncompressed text starting with `ST`, optionally preceded by `**` comment lines in the 64 KiB detection prefix |
 | `Template` | `TemplateDocument` | uncompressed text whose first word is `template`, after an optional UTF-8 byte order mark and blank lines |
 | `Report` | `ReportDocument` | no signature: content that is not recognised, in a file whose name ends with `.xsr` |
@@ -2158,6 +2159,21 @@ moment of inertia.
 Their section includes the saved slope, thickness at half width, and circular root fillets.
 `Sections` exposes the raw rows with their marker bytes, and `Trailer` holds the final eight
 bytes. `ToJson()` and `WriteJson()` export the headers, definitions, index, properties and trailer.
+
+## Material catalogs
+
+`TdbFile.Open` recognizes gzip-compressed version 3 material catalogs (`matdb.bin`).
+`MaterialCatalogDocument.Grades` reads material names, the three alternate names, the stored
+type and its decoded category, profile and plate densities in kg/m³, elastic modulus in Pa,
+Poisson ratio, thermal expansion, and the active design code.
+
+Use `FindGrade(part.Material)` with a DB1 part to look up its grade in the matching catalog.
+Lookup is case sensitive and accepts an exact grade name or alias. A name claimed by more than
+one record returns null. Unknown category codes remain available as `TypeCode`.
+
+`Sections` exposes the raw section rows and `Payload` retains the unpacked bytes.
+`ToJson()`, `WriteJson()` and `tdbio export matdb.bin` export the section headers and
+decoded grades.
 
 ## Shape catalogs
 
