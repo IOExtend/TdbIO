@@ -19,6 +19,16 @@ public sealed class IdRangeDocument : TdbDocument
     /// ends.</summary>
     public IReadOnlyList<IdRange> Ranges { get; }
 
+    /// <summary>Returns the first stored range containing <paramref name="value"/>, or null when no
+    /// stored range contains it.</summary>
+    public IdRange? FindRange(uint value)
+    {
+        foreach (IdRange range in Ranges)
+            if (value >= range.Start && value < range.EndExclusive)
+                return range;
+        return null;
+    }
+
     internal static IdRangeDocument Create(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);

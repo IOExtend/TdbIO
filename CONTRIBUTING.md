@@ -78,6 +78,8 @@ physical layout of DB1 and DBV@ sections. It reads the DB1 id map and transactio
 and exposes the stored table rows without assembling model objects. `ShapeCatalogArchive` reads the
 single-shape `.tsc` container. `ShapeCatalogFiles` indexes shape definitions and geometry by GUID in the
 supplied catalog order.
+The GUID map line reader and the ID range record reader also live in `Internal/Container`.
+The identifier documents and lookup APIs live in `Model/Identifiers`.
 The SQLite header, page and record readers live in `Internal/Container`.
 `Internal/Parsing/History` reads the Tekla history schema and joins revisions and object actions.
 The history object linker resolves saved action identities against DB1 table 1.

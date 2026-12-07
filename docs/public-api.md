@@ -2177,10 +2177,10 @@ The adapter applies solid cuts to closed meshes and draws open shapes as surface
 
 | Type | Use |
 | --- | --- |
-| `GuidMapperDocument` | A `guid.mapper` file: `HeaderLine` (the first line as raw bytes) and `Pairs`. |
-| `GuidPair` | `First` and `Second`; no two lines share `First`. The meaning of the columns is not known. |
-| `IdRangeDocument` | An id range file (`.idrm`): `Next` and `Ranges`. |
-| `IdRange` | `Start`, `Id`, `Field20` (raw) and `Length`. |
+| `GuidMapperDocument` | A `guid.mapper` file with `HeaderLine` (raw bytes), `Pairs`, and `FindMappedGuid(first)`. The lookup returns `Second` from the matching line, or null. |
+| `GuidPair` | `First` and `Second`. Each `First` is unique. A `Second` can occur on multiple lines. |
+| `IdRangeDocument` | An id range file (`.idrm`) with `Next`, `Ranges`, and `FindRange(value)`. The lookup returns the first containing range in file order, or null. |
+| `IdRange` | `Start`, `Id`, `Field20` (raw), `Length`, and `EndExclusive` (64-bit). |
 | `HistoryDocument` | The SQLite 3 header of a `history.db` file, with `PageSize` (raw), `PageCount` and `Length`. |
 
 ### Model history
