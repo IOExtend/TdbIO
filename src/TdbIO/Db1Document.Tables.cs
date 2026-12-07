@@ -37,6 +37,12 @@ public sealed partial class Db1Document
     public IReadOnlyList<Db1Task> ReadTasks() => HoldsOnlyTextSections()
         ? [] : Db1TaskReader.Read(Payload.Span, ReadTables());
 
+    /// <summary>Reads active saved Task Manager scenarios, including scenarios without tasks.</summary>
+    /// <returns>The scenarios in table 92 order with their directly linked active tasks.</returns>
+    /// <exception cref="InvalidDataException">The model tables or scenario text cannot be read.</exception>
+    public IReadOnlyList<Db1TaskScenario> ReadTaskScenarios() => HoldsOnlyTextSections()
+        ? [] : Db1TaskScenarioReader.Read(Payload.Span, ReadTables());
+
     /// <summary>Reads active planning dependencies from the supported table 88 layout.</summary>
     /// <returns>The dependencies in file order, with the stored task IDs even when an endpoint is unresolved.</returns>
     /// <exception cref="InvalidDataException">The model tables cannot be read.</exception>
