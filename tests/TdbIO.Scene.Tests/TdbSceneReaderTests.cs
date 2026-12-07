@@ -3140,6 +3140,7 @@ public sealed partial class TdbSceneReaderTests
         new(5, new(0, 0, 1), boundary, boundary.Select(point => point with { Z = point.Z + 5 }).ToArray());
 
     [Theory]
+    [InlineData(-1, 144, 202, 249)]
     [InlineData(0, 0, 0, 0)]
     [InlineData(4, 30, 67, 131)]
     [InlineData(5, 32, 202, 157)]

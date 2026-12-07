@@ -2310,6 +2310,11 @@ using groups from `RepresentationGroups`. The adapter resolves default colors an
 reports evaluation issues as scene warnings. `TransparentParts` sets the opacity of
 parts with drawable geometry.
 
+`TeklaClassPalette.GetColor(classNumber)` returns the default class RGB used
+for parts and reinforcement, with classes above 14 cycling through 1–14.
+Negative values have no default class color. Representation rules and view
+opacity are applied separately.
+
 See the [Tekla representation settings](https://help.trimble.com/doc/tekla-structures/2026/mod_creating_object_representation_settings).
 
 ## Limits
