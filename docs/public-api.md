@@ -2376,6 +2376,13 @@ bracket alternatives. Disabled rows are ignored. Mixed AND and OR at the same
 level require explicit brackets. An unsupported rule or unbalanced expression
 returns null so the caller can keep the view's type visibility.
 
+Call `CreateModelFilter(materialCatalog, includeUnresolved)` for template
+`MATERIAL_TYPE` rules. The reader looks up a part's saved grade, or the main part's grade
+for an assembly. The [Tekla material type values](https://help.trimble.com/doc/tekla-structures/2026/material_type)
+are `STEEL`, `CONCRETE`, `TIMBER` and `MISCELLANEOUS`. Missing or ambiguous grades
+and types outside that set produce an unresolved result. `RequiresMaterialCatalog`
+identifies groups with an enabled material type rule.
+
 For named viewpoints, `TdbSceneOptions.ModelViewFilters` accepts group documents
 keyed by the exact saved filter name. `TdbSceneReader` combines the matching
 group with the saved object-type switches for rendered model objects. Grid
@@ -2394,6 +2401,10 @@ native `ModelObject` instances. Supply named `.PObjGrp` documents by their exact
 name. The evaluator returns the selected RGB override and opacity from
 `Evaluate(object)`, or null when the object uses its default appearance.
 Its `Issue` describes unsupported saved settings.
+Pass the material catalog to `CreateEvaluator(groups, materialCatalog)` when groups
+use template material types. `TdbSceneOptions.MaterialCatalog` supplies the same catalog
+for saved viewpoint filters and appearance groups. Viewpoint filters keep objects with
+unresolved material types. Appearance groups require a confirmed match.
 `ObjectRepresentationRule.Opacity` converts visibility codes
 0 through 10 to 8-bit alpha. It returns null for В«As isВ» and unsupported codes.
 The earliest matching rule with an explicit visibility sets opacity. Color comes

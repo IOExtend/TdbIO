@@ -1358,9 +1358,15 @@ public sealed class CliTests : IDisposable
 
     [Theory]
     [InlineData("proCLASS", true)]
+    [InlineData("MATERIAL_TYPE", true)]
     [InlineData("unsupported_property", false)]
     public void ExportModelViewsWritesHtmlSectionAndSceneCamera(string filterProperty, bool supportedFilter)
     {
+        bool materialFilter = filterProperty == "MATERIAL_TYPE";
+        string category = materialFilter ? "TemplateCategory" : "co_part";
+        string filterValue = materialFilter ? "STEEL" : "42";
+        string appearanceProperty = materialFilter ? "MATERIAL_TYPE" : "proCLASS";
+        string appearanceValue = materialFilter ? "CONCRETE" : "0";
         var body = new byte[1416];
         BinaryPrimitives.WriteInt32LittleEndian(body, ModelViewRow.TableKey);
         BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(4), 45);
@@ -1376,6 +1382,11 @@ public sealed class CliTests : IDisposable
         BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(40), 250);
         var part = new byte[PartRow.ExpectedRowSize];
         Le32(101).CopyTo(part, 0);
+        Le32(102).CopyTo(part, 4);
+        var attribute = new byte[PartAttrRow.ExpectedRowSize];
+        Le32(102).CopyTo(attribute, 0);
+        Ascii("0").CopyTo(attribute, 32);
+        Ascii("Local grade").CopyTo(attribute, 268);
         var shown = (byte[])body.Clone();
         Le32(46).CopyTo(shown, 4);
         Ascii("Level with parts").CopyTo(shown, 640);
@@ -1387,6 +1398,7 @@ public sealed class CliTests : IDisposable
         Ascii("custom").CopyTo(filtered, ModelViewReader.FilterOffset);
         string input = File("views.db1", Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
             Db1Section(PartRow.TableKey, part.Length, [1], (0x04, part, 1, 1)),
+            Db1Section(PartAttrRow.TableKey, attribute.Length, [1], (0x04, attribute, 1, 1)),
             Db1Section(ModelViewRow.TableKey, body.Length, [1], (0x04, body, 1, 1),
                 (0x04, filtered, 1, 1), (0x04, shown, 1, 1)))));
         Directory.CreateDirectory(Path.Combine(_folder, "attributes"));
@@ -1399,19 +1411,19 @@ public sealed class CliTests : IDisposable
             {
             0
             1
-            co_part
+            {{category}}
             {{filterProperty}}
-            Class
+            {{filterProperty}}
             ==
             Equals
-            42
+            {{filterValue}}
             0
             Empty
             }
             }
             """));
 
-        File(Path.Combine("attributes", "Color group.PObjGrp"), Ascii("""
+        File(Path.Combine("attributes", "Color group.PObjGrp"), Ascii($$"""
             TITLE_OBJECT_GROUP
             {
             Version= 1.05
@@ -1420,12 +1432,12 @@ public sealed class CliTests : IDisposable
             {
             0
             1
-            co_part
-            proCLASS
-            Class
+            {{category}}
+            {{appearanceProperty}}
+            {{appearanceProperty}}
             ==
             Equals
-            0
+            {{appearanceValue}}
             0
             Empty
             }
@@ -1508,6 +1520,10 @@ public sealed class CliTests : IDisposable
             }
             """));
 
+        string? catalog = materialFilter
+            ? File("matdb.bin", Gzip(MaterialCatalogTests.Payload(MaterialCatalogTests.Grade(2, "Local grade"))))
+            : null;
+
         var scene = Run("export", input, "--scene-json", "--model-views");
         Assert.Equal(Cli.ExitOk, scene.Exit);
         using var sceneJson = JsonDocument.Parse(scene.Out);
@@ -1543,6 +1559,29 @@ public sealed class CliTests : IDisposable
         var repCollision = Run("export", input, appearance, "--html", "--model-views");
         Assert.Equal(Cli.ExitUsage, repCollision.Exit);
         Assert.Contains("same as a model view attribute", repCollision.Err);
+
+        if (catalog is not null)
+        {
+            var catalogCollision = Run("export", input, catalog, "--html", "--model-views");
+            Assert.Equal(Cli.ExitUsage, catalogCollision.Exit);
+            Assert.Equal(TdbFileKind.MaterialCatalog, TdbFile.DetectKind(catalog));
+
+            string overridePath = File("override.bin",
+                Gzip(MaterialCatalogTests.Payload(MaterialCatalogTests.Grade(1, "Local grade"))));
+            var overridden = Run("export", input, "--scene-json", "--model-views", "--material-catalog", overridePath);
+            Assert.Equal(Cli.ExitOk, overridden.Exit);
+            using var overriddenJson = JsonDocument.Parse(overridden.Out);
+            Assert.Equal(255, overriddenJson.RootElement.GetProperty("Materials")[0].GetProperty("Color")[3].GetInt32());
+            var overrideCollision = Run("export", input, overridePath, "--html", "--material-catalog", overridePath);
+            Assert.Equal(Cli.ExitUsage, overrideCollision.Exit);
+
+            File("matdb.bin", Ascii("invalid catalog"));
+            var fallback = Run("export", input, "--scene-json", "--model-views");
+            Assert.Equal(Cli.ExitOk, fallback.Exit);
+            Assert.Contains("material catalog could not be read", fallback.Err);
+            var invalid = Run("export", input, "--scene-json", "--model-views", "--material-catalog", catalog);
+            Assert.Equal(Cli.ExitInput, invalid.Exit);
+        }
     }
 
     [Theory]

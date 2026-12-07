@@ -73,6 +73,9 @@ public sealed class TdbSceneOptions
     /// <summary>Optional catalog for fixed section geometry and rectangular proxy dimensions by exact profile name.</summary>
     public ProfileCatalogDocument? ProfileCatalog { get; set; }
 
+    /// <summary>The optional DB1 material catalog used by saved object group filters.</summary>
+    public MaterialCatalogDocument? MaterialCatalog { get; set; }
+
     /// <summary>Optional reinforcement catalog for actual diameters of supported bars and groups.</summary>
     public ReinforcementCatalog? ReinforcementCatalog { get; set; }
 

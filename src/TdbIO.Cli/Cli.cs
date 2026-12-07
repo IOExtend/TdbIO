@@ -24,7 +24,8 @@ internal static class Cli
                tdbio history <file> [--json]
                tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
                       [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-                      [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
+                      [--material-catalog <file>] [--shape-catalog <path>]
+                      [--round-bar-alias <prefix>] [--rebar-catalog <file>]
                       [--rebar-model-options <file>] [--reference-models] [--reference-visibility <file>]
                       [--transparent-parts] [--model-views] [--grid-axes]
                       [--task-schedule] [--task-scenario <id>]
@@ -61,6 +62,7 @@ internal static class Cli
           --task-scenario <id>          Export the tasks of one saved scenario by its DB1 identifier.
           --reference-visibility <file> Include only the reference models visible in the chosen xs_user.* file.
           --profile-catalog <file>  Use catalog sections and proxy dimensions in scene JSON or HTML.
+          --material-catalog <file> Use the given material catalog for model view and appearance filters.
           --shape-catalog <path>  Read a model folder or .tsc archive for scene JSON or HTML. Repeat in priority order.
           --round-bar-alias <prefix>  Use an exact additional solid round bar prefix in DB1 JSON or HTML exports.
           --rebar-catalog <file>          Use rebar_database.inp to draw supported bars in scene JSON or HTML.
@@ -89,6 +91,7 @@ internal static class Cli
         bool Html,
         Encoding? Encoding,
         string? ProfileCatalogPath,
+        string? MaterialCatalogPath,
         string[] ShapeCatalogPaths,
         string[] RoundBarAliases,
         string? ReinforcementCatalogPath,
@@ -192,6 +195,7 @@ internal static class Cli
         string? outputPath = null;
         string? encodingName = null;
         string? profileCatalogPath = null;
+        string? materialCatalogPath = null;
         var shapeCatalogPaths = new List<string>();
         var roundBarAliases = new List<string>();
         string? reinforcementCatalogPath = null;
@@ -296,6 +300,13 @@ internal static class Cli
                     throw new UsageException("Option '--profile-catalog' needs a file path.");
                 profileCatalogPath = args[++i];
             }
+            else if (arg == "--material-catalog" && name == "export")
+            {
+                if (materialCatalogPath != null) throw new UsageException("Option '--material-catalog' is repeated.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--material-catalog' needs a file path.");
+                materialCatalogPath = args[++i];
+            }
             else if (arg == "--shape-catalog" && name == "export")
             {
                 if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
@@ -373,6 +384,10 @@ internal static class Cli
             throw new UsageException("Option '--profile-catalog' applies to scene JSON and HTML exports.");
         if (profileCatalogPath != null && outputPath != null && AreSameFile(profileCatalogPath, outputPath))
             throw new UsageException("The output file path must not be the same as the profile catalog.");
+        if (materialCatalogPath != null && !sceneJson && !html)
+            throw new UsageException("Option '--material-catalog' applies to scene JSON and HTML exports.");
+        if (materialCatalogPath != null && outputPath != null && AreSameFile(materialCatalogPath, outputPath))
+            throw new UsageException("The output file path must not be the same as the material catalog.");
         if (shapeCatalogPaths.Count > 0 && !sceneJson && !html)
             throw new UsageException("Option '--shape-catalog' applies to scene JSON and HTML exports.");
         if (roundBarAliases.Count > 0 && ifc)
@@ -402,7 +417,7 @@ internal static class Cli
             throw new UsageException("Task schedule options apply to DB1 scene JSON and HTML exports.");
 
         return new Command(name, path, outputPath, json, indent, projectMetadata, sceneJson, ifc, html,
-            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, shapeCatalogPaths.ToArray(),
+            encodingName == null ? null : EncodingOf(encodingName), profileCatalogPath, materialCatalogPath, shapeCatalogPaths.ToArray(),
             roundBarAliases.ToArray(), reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
             modelViews, gridAxes, includeReferenceModels, referenceVisibilityPath, includeTaskSchedule, taskScenarioId);
     }
@@ -849,6 +864,8 @@ internal static class Cli
     {
         if (cmd.ProjectMetadata && doc is not Db1Document)
             throw new UsageException("Option '--project-metadata' applies to native model JSON.");
+        if (cmd.MaterialCatalogPath != null && doc is not Db1Document)
+            throw new UsageException("Option '--material-catalog' applies to model databases (.db1).");
         if (cmd.TransparentParts && doc is not Db1Document)
             throw new UsageException("Option '--transparent-parts' applies to model databases (.db1).");
         if (cmd.IncludeModelViews && doc is not Db1Document)
@@ -904,6 +921,8 @@ internal static class Cli
                     viewAttributeInputs.AddRange(LoadModelViewFilters(cmd, options, geometryWarnings));
                 viewAttributeInputs.AddRange(LoadObjectRepresentation(cmd, options, geometryWarnings));
             }
+            if (LoadViewMaterialCatalog(cmd, options, geometryWarnings) is { } materialCatalogInput)
+                viewAttributeInputs.Add(materialCatalogInput);
             if (cmd.IncludeGridAxes) options.GridPlanes = db1.ReadGridPlaneGeometry();
             var sceneResult = TdbSceneReader.Read(model, options);
             if (cmd.TaskScenarioId is int scenario && sceneResult.Document.Schedules.Count == 0)
@@ -1117,6 +1136,37 @@ internal static class Cli
             warnings.Add($"The saved object representation could not be read. {error.Message}");
         }
         return inputs;
+    }
+
+    private static string? LoadViewMaterialCatalog(Command cmd, TdbSceneOptions options, List<string> warnings)
+    {
+        if (cmd.MaterialCatalogPath is { } explicitPath)
+        {
+            options.MaterialCatalog = ReadCatalog(explicitPath);
+            return explicitPath;
+        }
+
+        var groups = (options.ModelViewFilters?.Values ?? []).Concat(options.RepresentationGroups?.Values ?? []);
+        if (!groups.Any(group => group.RequiresMaterialCatalog)) return null;
+
+        string directory = Path.GetDirectoryName(Path.GetFullPath(cmd.Path))!;
+        string path = Path.Combine(directory, "matdb.bin");
+        if (!File.Exists(path)) return null;
+        try
+        {
+            options.MaterialCatalog = ReadCatalog(path);
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or WrongKindException
+            or IOException or UnauthorizedAccessException)
+        {
+            warnings.Add($"The model's material catalog could not be read. {error.Message}");
+        }
+
+        return path;
+
+        MaterialCatalogDocument ReadCatalog(string catalogPath) =>
+            TdbFile.Open(catalogPath, new TdbReadOptions { TextEncoding = cmd.Encoding }) as MaterialCatalogDocument
+                ?? throw new WrongKindException("Expected a supported material catalog (matdb.bin).");
     }
 
     private static ILookup<string, string> LocalAttributes(string modelPath, string extension)

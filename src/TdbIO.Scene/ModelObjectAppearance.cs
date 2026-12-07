@@ -12,7 +12,7 @@ internal static class ModelObjectAppearance
 
     internal static ObjectRepresentationEvaluator? Read(TdbSceneOptions options, List<SceneDiagnostic> diagnostics)
     {
-        var evaluator = options.ObjectRepresentation?.CreateEvaluator(options.RepresentationGroups);
+        var evaluator = options.ObjectRepresentation?.CreateEvaluator(options.RepresentationGroups, options.MaterialCatalog);
         string? message = evaluator?.Issue switch
         {
             ObjectRepresentationIssue.UnsupportedVisibility =>

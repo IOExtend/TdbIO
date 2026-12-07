@@ -23,7 +23,7 @@ public static partial class TdbSceneReader
             foreach (string name in views.Select(view => view.FilterName).Distinct(StringComparer.Ordinal))
             {
                 if (!filters.TryGetValue(name, out var group)) continue;
-                var filter = group.CreateModelFilter();
+                var filter = group.CreateModelFilter(options.MaterialCatalog, includeUnresolved: true);
                 hiddenByFilter.Add(name, filter is null ? null : Array.AsReadOnly(viewObjects
                     .Where(entry => !filter(entry.Value)).Select(entry => entry.Key).ToArray()));
             }

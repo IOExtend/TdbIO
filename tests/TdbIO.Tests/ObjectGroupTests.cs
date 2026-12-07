@@ -260,6 +260,46 @@ public class ObjectGroupTests
         Assert.False(criterion(Part("FRAME 1", "box", 1)));
     }
 
+    [Theory]
+    [InlineData("==", true, false)]
+    [InlineData("!=", false, true)]
+    public void UsesTheCatalogForMaterialTypeRules(string comparison, bool concreteMatches, bool steelMatches)
+    {
+        using var stream = new MemoryStream(Synthetic.Gzip(MaterialCatalogTests.Payload(
+            MaterialCatalogTests.Grade(1, "Literal concrete", "Steel alias"),
+            MaterialCatalogTests.Grade(2, "Literal steel", "Concrete alias"),
+            MaterialCatalogTests.Grade(5, "Unambiguous timber", "Ambiguous"),
+            MaterialCatalogTests.Grade(6, "Unambiguous other", "Ambiguous"),
+            MaterialCatalogTests.Grade(99, "Unknown type"))));
+        var catalog = Assert.IsType<MaterialCatalogDocument>(TdbFile.Open(stream));
+
+        var rule = Rule("TemplateCategory", "MATERIAL_TYPE", comparison, "CONCRETE");
+        Assert.Null(Internal.ObjectGroupFilter.Compile([rule]));
+
+        var confirmed = Assert.IsType<Predicate<ModelObject>>(
+            Internal.ObjectGroupFilter.Compile([rule], includeUnresolved: false, materialCatalog: catalog));
+        var liberal = Assert.IsType<Predicate<ModelObject>>(
+            Internal.ObjectGroupFilter.Compile([rule], includeUnresolved: true, materialCatalog: catalog));
+
+        var part = Part("PLATE", "box", 1, material: "Concrete alias");
+        Assert.Equal(concreteMatches, confirmed(part));
+        Assert.Equal(steelMatches, confirmed(Part("PLATE", "box", 1, material: "Steel alias")));
+        var assembly = new ModelAssembly(2, Guid.Empty, 3, 0, 1, null, "ASSEMBLY", "A", 1, 1, 0, 0)
+        {
+            MainPart = part,
+        };
+        Assert.Equal(concreteMatches, confirmed(assembly));
+        assembly.MainPart = null;
+        Assert.False(confirmed(assembly));
+        Assert.True(liberal(assembly));
+        foreach (string material in new[] { "", "Ambiguous", "Unknown type", "Missing" })
+        {
+            var unresolved = Part("PLATE", "box", 1, material: material);
+            Assert.False(confirmed(unresolved));
+            Assert.True(liberal(unresolved));
+        }
+    }
+
     [Fact]
     public void RejectsUnsupportedRulesAndUnbalancedExpressionsAsAWhole()
     {
@@ -274,8 +314,8 @@ public class ObjectGroupTests
         new(opening, true, category, property, property, comparison, comparison, value, closing, connector);
 
     private static ModelPart Part(string name, string profile, int classNumber,
-        IReadOnlyDictionary<string, string>? attributes = null) =>
-        new(1, Guid.Empty, 2, 0, 1, null, null, name, profile, "Concrete", "P", 1, 1, classNumber, "",
+        IReadOnlyDictionary<string, string>? attributes = null, string material = "Concrete") =>
+        new(1, Guid.Empty, 2, 0, 1, null, null, name, profile, material, "P", 1, 1, classNumber, "",
             null, null, 100, null, stringAttributes: attributes);
 
 }

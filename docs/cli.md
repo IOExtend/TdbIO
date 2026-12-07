@@ -15,7 +15,8 @@ Usage: tdbio info <file> [--json] [--encoding ascii|utf-8|cp1251|cp1252]
        tdbio history <file> [--json]
        tdbio export <file> [output] [--indent] [--project-metadata] [--scene-json] [--ifc] [--html]
               [--encoding ascii|utf-8|cp1251|cp1252] [--profile-catalog <file>]
-              [--shape-catalog <path>] [--round-bar-alias <prefix>] [--rebar-catalog <file>]
+              [--material-catalog <file>] [--shape-catalog <path>]
+              [--round-bar-alias <prefix>] [--rebar-catalog <file>]
               [--rebar-model-options <file>] [--transparent-parts] [--model-views] [--grid-axes]
               [--task-schedule] [--task-scenario <id>]
        tdbio --help | -h | --version
@@ -43,6 +44,7 @@ Reports use the `.xsr` extension. Property preset detection checks both the exte
 | `--json` | all | Write one indented JSON object (UTF-8) instead of text. |
 | `--pool-save-stamps` | `text` | Lists the string pool's save stamps by head ID, row offset, and saved date and time. JSON uses the `poolSaveStamps` array. |
 | `--encoding <name>` | `info`, `export` | Sets the text encoding for templates, reports, model databases, DBV@ files, drawing snapshots, catalogs and property presets. Accepted values are `ascii`, `utf-8`, `cp1251` and `cp1252`. The option applies to the snapshot title, graphic text and resource names. |
+| `--material-catalog <file>` | DB1 scene JSON and HTML export | Supplies a material catalog for saved material type rules used with `--model-views`. The explicit path takes precedence over a local `matdb.bin`. |
 | `--profile-catalog <file>` | `export --scene-json`, `export --html` | Uses I-sections, angles, channels, hollow sections, fixed outlines, numeric slab thicknesses and proxy dimensions from the supplied catalog with an exact, case-sensitive profile name. |
 | `--project-metadata` | Native `.db1` JSON export | Includes saved project information, active phases, base points, reference models with their source paths and revisions, and saved planning data. |
 | `--shape-catalog <path>` | `export --scene-json`, `export --html` | Draws catalog items using a model folder or Tekla `.tsc` shape archive. Repeat the option in priority order. |
@@ -85,6 +87,9 @@ rules with each view's object-type visibility. A missing local `standard` file
 uses the saved type visibility. Missing custom files and unsupported groups
 produce warnings. Scene JSON carries the saved viewpoint cameras.
 With `--reference-models`, a saved view also hides or shows the included reference objects.
+When a loaded view or representation group has an active `MATERIAL_TYPE` rule, the
+export reads `matdb.bin` beside the DB1 if it exists. Use `--material-catalog <file>`
+to select a different catalog.
 
 When all named views share one representation, the export loads the matching
 `attributes/<name>.rep` and its local `.PObjGrp` files. Supported custom RGB and

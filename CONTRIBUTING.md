@@ -172,7 +172,8 @@ appearance evaluator and class palette live in `Model/Views`.
 `ModelViewRow` resolves display axes and the work area with saved view
 depth. The scene adapter selects the display types for its geometry, supplies
 default colors, and builds a scene camera from the native view.
-The CLI locates local attribute files for export.
+The native filter compiler resolves template material types from an optional material
+catalog. The CLI locates the local catalog and attribute files for the scene adapter.
 
 `TdbIO.Scene` converts the model into an IOScene document and uses only the
 public API of `TdbIO`. No engine project references an IOScene type or

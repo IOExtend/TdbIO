@@ -6,7 +6,8 @@ namespace TdbIO.Internal;
 
 internal static class ObjectGroupFilter
 {
-    internal static Predicate<ModelObject>? Compile(IReadOnlyList<ObjectGroupRule> rules, bool includeUnresolved = true)
+    internal static Predicate<ModelObject>? Compile(IReadOnlyList<ObjectGroupRule> rules, bool includeUnresolved = true,
+        MaterialCatalogDocument? materialCatalog = null)
     {
         var groups = new Stack<Group>();
         groups.Push(new());
@@ -14,7 +15,7 @@ internal static class ObjectGroupFilter
         foreach (var rule in rules)
         {
             if (!rule.Enabled) continue;
-            if (rule.OpeningParentheses > 3 || rule.ClosingParentheses > 3 || Rule(rule) is not { } predicate)
+            if (rule.OpeningParentheses > 3 || rule.ClosingParentheses > 3 || Rule(rule, materialCatalog) is not { } predicate)
                 return null;
             for (int i = 0; i < rule.OpeningParentheses; i++)
             {
@@ -37,7 +38,7 @@ internal static class ObjectGroupFilter
         return obj => root.Evaluate(obj) ?? includeUnresolved;
     }
 
-    private static Func<ModelObject, bool?>? Rule(ObjectGroupRule rule)
+    private static Func<ModelObject, bool?>? Rule(ObjectGroupRule rule, MaterialCatalogDocument? materialCatalog)
     {
         if (ReadValues(rule.Value) is not { } values) return null;
         if (rule is { Category: "co_object", Property: "proOBJECT_TYPE" })
@@ -68,6 +69,8 @@ internal static class ObjectGroupFilter
             ("co_assembly", "proNAME") => obj => (obj as ModelAssembly)?.Name,
             ("co_pour_object", "proPOUR_TYPE") => obj => (obj as ModelPourObject)?.PourType,
             ("TemplateCategory", "MAINPART.NAME") => obj => (obj as ModelAssembly)?.MainPart?.Name,
+            ("TemplateCategory", "MATERIAL_TYPE") when materialCatalog is not null =>
+                obj => MaterialTypeName(obj, materialCatalog),
             ("TemplateCategory", "NAME") => obj => obj switch { ModelPart p => p.Name, ModelAssembly a => a.Name, _ => null },
             _ => null,
         };
@@ -82,6 +85,26 @@ internal static class ObjectGroupFilter
         return obj => property(obj) is { } value
             ? patterns.Any(pattern => pattern.IsMatch(value)) != exclude
             : rule.Category == "TemplateCategory" ? null : false;
+    }
+
+    private static string? MaterialTypeName(ModelObject obj, MaterialCatalogDocument catalog)
+    {
+        string? name = obj switch
+        {
+            ModelPart part => part.Material,
+            ModelAssembly assembly => assembly.MainPart?.Material,
+            _ => null,
+        };
+        if (name is null) return null;
+
+        return catalog.FindGrade(name)?.MaterialType switch
+        {
+            MaterialCatalogType.Steel => "STEEL",
+            MaterialCatalogType.Concrete => "CONCRETE",
+            MaterialCatalogType.Timber => "TIMBER",
+            MaterialCatalogType.Miscellaneous => "MISCELLANEOUS",
+            _ => null,
+        };
     }
 
     private static Func<ModelObject, bool?>? ObjectTypeRule(string comparison, string[] values)

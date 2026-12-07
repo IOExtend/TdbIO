@@ -27,7 +27,14 @@ public sealed class ObjectRepresentationDocument : TdbDocument
     /// <param name="groups">The object group documents keyed by their saved names.</param>
     /// <returns>An evaluator with the outcome of preparing the rules.</returns>
     public ObjectRepresentationEvaluator CreateEvaluator(IReadOnlyDictionary<string, ObjectGroupDocument>? groups = null)
-        => ObjectRepresentationEvaluator.Create(Rules, groups);
+        => CreateEvaluator(groups, materialCatalog: null);
+
+    /// <summary>Prepares the saved appearance rules with a material catalog for group filters.</summary>
+    /// <param name="groups">The object group documents keyed by their saved names.</param>
+    /// <param name="materialCatalog">The model's catalog for resolving template material types.</param>
+    /// <returns>An evaluator with the outcome of preparing the rules.</returns>
+    public ObjectRepresentationEvaluator CreateEvaluator(IReadOnlyDictionary<string, ObjectGroupDocument>? groups,
+        MaterialCatalogDocument? materialCatalog) => ObjectRepresentationEvaluator.Create(Rules, groups, materialCatalog);
 
     internal static ObjectRepresentationDocument Create(byte[] data, Encoding? encoding)
     {

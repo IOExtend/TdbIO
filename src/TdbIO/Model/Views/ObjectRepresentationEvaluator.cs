@@ -53,7 +53,7 @@ public sealed class ObjectRepresentationEvaluator
     }
 
     internal static ObjectRepresentationEvaluator Create(IReadOnlyList<ObjectRepresentationRule> savedRules,
-        IReadOnlyDictionary<string, ObjectGroupDocument>? groups)
+        IReadOnlyDictionary<string, ObjectGroupDocument>? groups, MaterialCatalogDocument? materialCatalog = null)
     {
         var rules = new List<Rule>();
         var issue = ObjectRepresentationIssue.None;
@@ -67,7 +67,7 @@ public sealed class ObjectRepresentationEvaluator
             Predicate<ModelObject>? group = null;
             if (rule.GroupName != "All")
             {
-                group = groups?.GetValueOrDefault(rule.GroupName)?.CreateModelFilter(includeUnresolved: false);
+                group = groups?.GetValueOrDefault(rule.GroupName)?.CreateModelFilter(materialCatalog, includeUnresolved: false);
                 if (group is null)
                     return new ObjectRepresentationEvaluator([], ObjectRepresentationIssue.UnresolvedGroup);
             }
