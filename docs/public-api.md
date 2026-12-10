@@ -1874,6 +1874,36 @@ catalogue X and Y. The scene adapter uses 36 segments for each circular boundary
 supported cuts and fittings. `TdbSceneResult.CatalogOutlineCount` counts parts exported using
 these outlines.
 
+`ModelParametricProfile.TryParse(name, out profile)` builds the cross section of a supported parametric
+profile from its name. The name is the prefix followed by the dimensions in millimetres; whitespace after the
+prefix is ignored, the decimal separator is a point, and the separators are those of the form below.
+
+| Family | Name forms | Dimensions |
+| --- | --- | --- |
+| `WeldedI` | `HIh-s-t*b`, `HIh-s-t1*b1-t2*b2` | height, web thickness, flange thickness and width; the first flange is the top flange |
+| `T` | `Th-s-t-b` | height, stem thickness, flange thickness, flange width; the flange is at the top |
+| `Z` | `Zh*b*t` | height, flange width from the outside of the web, wall thickness |
+| `C` | `Ch*b*t` | height, flange width, wall thickness |
+
+`Values` keeps the dimensions in name order, `Dimensions` gives the envelope height and width, and
+`Outline` gives a polygon without holes, centred on the envelope. Section Y points to the top of the section.
+C flanges open toward positive section X; the Z bottom flange runs toward positive X and the top flange toward
+negative X. Corners are sharp: the outlines have no root radii or bend radii. The name forms come from the
+Tekla Structures help page on predefined parametric profiles. That page shows the meaning of each letter only in
+pictures, so the dimension roles, the flange order of asymmetric `HI` names and the orientation of `T`, `Z` and `C`
+are interpretations that have not been compared with a native Tekla export. Tapered `HI` forms, `HK`, `HQ`, `CC`,
+`CW` and the other parametric families are not supported.
+
+`ModelPart.ParametricProfile` holds the parsed profile of a straight form part (type 2, subtype 0) when the stored
+profile prefix is one of these prefixes and the stored parameters form a supported name. A name stored without a
+separate prefix is a catalogue name and is not parsed. `ModelPart.ResolveParametricProfileMemberGeometry()` returns
+the outline and its extrusion frame in a `ModelCatalogOutlineMemberGeometry`. It uses the plane and depth codes and
+offsets of the positioning record, as for a rectangular section of the envelope size, and requires zero axial
+offsets and a K10 origin within 0.001 mm of the resulting envelope centre. The scene adapter extrudes the outline,
+applies supported cuts and fittings and counts the parts in `TdbSceneResult.ParametricProfileCount`. The IFC
+exporter writes the outline extrusion as a faceted BREP instead of the proxy box; it applies no cuts or fittings.
+Other parts keep their proxy geometry.
+
 A straight part with a supported parametric `D` or `PD` section exposes
 `ModelPart.RoundSection` and the JSON object `roundSection`. The outside and inside
 diameters are in millimetres. The inner diameter is zero for a solid round section.
@@ -2056,7 +2086,7 @@ of axial separation at any vertex.
 | --- | --- |
 | `TdbSceneReader` | `Read(path, options)` and `Read(model, options)` convert a model database or an in-memory model into a scene. |
 | `TdbSceneOptions` | `ModelKey`, `IncludeBolts`, `IncludeWelds`, `GenerateGeometry`, optional `ProfileCatalog` for fixed sections and rectangular proxy dimensions, optional `ShapeCatalog` for items, optional `ReinforcementCatalog` for supported bars and groups, and optional `ReinforcementModelOptions` for supported plane-cut bars. |
-| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `BentReinforcementGroupCount`, `BoltPassageGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
+| `TdbSceneResult` | `Document`, `Diagnostics`, `GeometryDiagnostics`, `MetresPerUnit`, `ElementCount`, `PartCount`, `ElementsWithGeometry`, `CenteredPlateCount`, `CatalogISectionCount`, `RoundSectionCount`, `RectangularHollowSectionCount`, `CatalogAngleSectionCount`, `ParametricAngleSectionCount`, `RectangularSectionCount`, `CatalogChannelSectionCount`, `TaperedISectionCount`, `CatalogShapeCount`, `CatalogOutlineCount`, `ParametricProfileCount`, `StraightReinforcementCount`, `BentReinforcementCount`, `StraightReinforcementGroupCount`, `BentReinforcementGroupCount`, `BoltPassageGroupCount`, `ProxyBoxCount`, `GeometryCount`. |
 | `TdbGeometryDiagnostic` | One finding about proxy dimensions or missing geometry: `Kind` (`FallbackDimensions`, `NoGeometry`), `ElementId`, `SourceId`, `Profile`, `Message`. |
 
 Pass saved DB1 views through `TdbSceneOptions.ModelViews` to generate named viewpoints with the
