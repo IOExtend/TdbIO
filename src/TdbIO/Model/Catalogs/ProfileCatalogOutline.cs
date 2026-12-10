@@ -7,6 +7,7 @@ public readonly record struct ProfileCatalogPoint(double X, double Y);
 public readonly record struct ProfileCatalogCircle(ProfileCatalogPoint Center, double Radius);
 
 /// <summary>A supported fixed catalogue cross section with a polygonal or circular outer boundary and circular openings.</summary>
+/// <remarks><see cref="ModelParametricProfile.Outline"/> uses the same type for a cross section built from a parametric name.</remarks>
 public sealed class ProfileCatalogOutline
 {
     internal ProfileCatalogOutline(ProfileCatalogDimensions dimensions, ProfileCatalogPoint[] boundary,

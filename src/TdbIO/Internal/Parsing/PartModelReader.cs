@@ -85,6 +85,7 @@ internal static class PartModelReader
                 sectionPlacement = new(0, 0);
             var (bentPlate, hasOverlappingFold) = BentPlateReader.Read(obj, pa, paramStr, localFrame,
                 geometry, position, startPt, endPt);
+            ModelParametricProfile? parametricProfile = ParametricSectionReader.ReadParametricProfile(obj, pa, paramStr);
 
             var part = new ModelPart(
                 p.Id,
@@ -134,6 +135,10 @@ internal static class PartModelReader
                 RectangularSection = rectangle ?? sweptRectangle ??
                     ParametricSectionReader.ReadCenteredPolybeamRectangle(obj, pa, paramStr, polybeamPath, localFrame, position),
                 TaperedRectangularSection = ParametricSectionReader.ReadTaperedRectangle(obj, pa, paramStr),
+                ParametricProfile = parametricProfile,
+                ParametricProfilePlacement = parametricProfile is { } parametric
+                    ? ParametricSectionReader.ReadParametricProfilePlacement(parametric, position)
+                    : null,
                 FlaredFootingGeometry = FlaredFootingReader.Read(obj, pa, paramStr, p.Length, localFrame, startPt, endPt, position),
                 RectangularSectionPlacement = rectangle is { } section
                     ? ParametricSectionReader.ReadRectanglePlacement(section, obj, pa, paramStr,

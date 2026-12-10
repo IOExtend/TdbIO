@@ -49,6 +49,21 @@ public sealed class CliTests : IDisposable
 
     private string Dbv() => File("d.db5", Gzip(new DbvParts { Sections = [DbvSection(4, [1], (1, Counting(4), 0x401, 0x402))] }.Build()));
 
+    [Theory]
+    [InlineData("HI", "400-15-20*300", false)]
+    [InlineData("HK", "400-15-20*300-100", true)]
+    public void ExportsDoNotCountParametricOutlinesAsProxyBoxes(string prefix, string parameters, bool proxy)
+    {
+        string model = File("parametric.db1", ParametricProfilePartDb1(prefix, parameters));
+
+        foreach (string format in new[] { "--ifc", "--scene-json" })
+        {
+            var (exit, _, err) = Run("export", model, format);
+            Assert.Equal(Cli.ExitOk, exit);
+            Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void InfoAndTablesReportTheDrawingDatabase()
     {

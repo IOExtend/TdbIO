@@ -941,7 +941,7 @@ internal static class Cli
 
         if (cmd.Ifc)
         {
-            int boxes = model.Parts.Count(HasIfcBody);
+            int boxes = model.Parts.Count(HasIfcProxyBox);
             if (boxes > 0)
                 geometryWarnings.Add(ProxyBoxWarning(boxes, model.Parts.Count(part => !part.IsCuttingOperand)));
             if (cmd.OutputPath != null)
@@ -1271,9 +1271,11 @@ internal static class Cli
     }
 
     // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.
-    private static bool HasIfcBody(ModelPart part)
+    // The IFC export draws a box for every exported part with an axis, except a confirmed parametric profile outline.
+    private static bool HasIfcProxyBox(ModelPart part)
     {
-        if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
+        if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end ||
+            part.ResolveParametricProfileMemberGeometry() is not null) return false;
         double dx = end.X - start.X, dy = end.Y - start.Y, dz = end.Z - start.Z;
         return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= 0.001;
     }

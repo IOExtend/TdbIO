@@ -535,4 +535,48 @@ public sealed class IfcExportTests
         }
         return dict;
     }
+
+    [Theory]
+    [InlineData("HI", "400-15-20*300", 14, 17400)]
+    [InlineData("C", "200*60*3", 10, 942)]
+    [InlineData("Z", "200*60*3", 10, 942)]
+    [InlineData("HK", "400-15-20*300-100", 6, 400 * 400)]
+    public void WritesParametricOutlinesAsOutwardFacetedBreps(string prefix, string parameters, int faces, double area)
+    {
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1(prefix, parameters));
+        string ifc = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel().ToIfc();
+        var entities = ParseIfcEntities(ifc);
+
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var faceIds = shell.Args[0].Trim('(', ')').Split(',').Select(Reference).ToArray();
+        Assert.Equal(faces, faceIds.Length);
+
+        // The divergence theorem gives the enclosed volume only for a closed shell with outward face loops.
+        double volume = 0;
+        foreach (int faceId in faceIds)
+        {
+            var bound = entities[Reference(entities[faceId].Args[0].Trim('(', ')'))];
+            Assert.Equal(".T.", bound.Args[1]);
+            var loop = entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',')
+                .Select(id => Point(entities[Reference(id)].Args[0])).ToArray();
+            for (int i = 1; i + 1 < loop.Length; i++)
+                volume += Dot(loop[0], Cross(loop[i], loop[i + 1])) / 6;
+        }
+        Assert.Equal(area * 1000 * 1e-9, volume, 12);
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+
+        static (double X, double Y, double Z) Point(string list)
+        {
+            var values = list.Trim('(', ')').Split(',').Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+            return (values[0], values[1], values[2]);
+        }
+
+        static (double X, double Y, double Z) Cross((double X, double Y, double Z) a, (double X, double Y, double Z) b) =>
+            (a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+
+        static double Dot((double X, double Y, double Z) a, (double X, double Y, double Z) b) =>
+            a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+    }
 }

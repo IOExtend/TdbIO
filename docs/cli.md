@@ -230,6 +230,9 @@ For supported I-section holes at the web-to-flange fillet, the cutter uses the n
 A slot across the I-section width at the flange-to-web junction uses the two
 nominal width faces. A slot directed through the flange thickness uses the
 flange identified by its saved boundary pair.
+Straight parts with a supported parametric `HI`, `T`, `Z` or `C` profile are extruded from the outline built from
+the profile name in Scene, HTML and IFC, without a catalog, when the saved origin confirms the section placement.
+IFC writes them as faceted BREPs without cuts or fittings.
 The remaining scene parts
 and the IFC output use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
 The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
