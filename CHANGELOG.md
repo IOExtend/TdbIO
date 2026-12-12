@@ -6,6 +6,10 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- The CLI accepts `--` before positional paths, so file names starting with a hyphen do not look like options.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
