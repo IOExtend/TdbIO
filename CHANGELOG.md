@@ -13,6 +13,7 @@ API between minor releases.
 - Resolve the placed extrusion of these profiles with `ModelPart.ResolveParametricProfileMemberGeometry()` when the
   saved origin confirms the positioning. The scene, HTML and IFC exports extrude them instead of drawing proxy boxes,
   and `TdbSceneResult.ParametricProfileCount` counts them.
+- The CLI accepts `--` before positional paths, so file names starting with a hyphen do not look like options.
 
 ## [0.4.0] - 2026-12-07
 
