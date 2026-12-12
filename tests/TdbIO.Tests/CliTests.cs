@@ -716,6 +716,44 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void EndOfOptionsPreservesExportOptionsBeforeIt()
+    {
+        string input = Db1WithTables();
+        string output = Path.Combine(_folder, "-converted.json");
+        var expected = Run("export", input, "--indent");
+
+        var result = Run("export", "--indent", "--", input, output);
+
+        Assert.Equal(Cli.ExitOk, expected.Exit);
+        Assert.Equal(Cli.ExitOk, result.Exit);
+        Assert.Empty(result.Err);
+        Assert.Equal(expected.Out.TrimEnd(), System.IO.File.ReadAllText(output).TrimEnd());
+    }
+
+    [Fact]
+    public void EndOfOptionsDoesNotInterpretFollowingFileNamesAsFlags()
+    {
+        var result = Run("info", "--", "--json");
+
+        Assert.Equal(Cli.ExitInput, result.Exit);
+        Assert.Empty(result.Out);
+        Assert.Contains("--json", result.Err, StringComparison.Ordinal);
+        Assert.DoesNotContain("usage", result.Err, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("info", "--encoding", "needs a value")]
+    [InlineData("export", "--profile-catalog", "needs a file path")]
+    public void EndOfOptionsCannotBeConsumedAsAnOptionValue(string command, string flag, string diagnostic)
+    {
+        var result = Run(command, flag, "--", Db1WithTables());
+
+        Assert.Equal(Cli.ExitUsage, result.Exit);
+        Assert.Empty(result.Out);
+        Assert.Contains($"Option '{flag}' {diagnostic}.", result.Err, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EncodingOnAFileWithoutTextValuesIsAUsageError()
     {
         var (exit, stdout, _) = Run("info", File("p.nc1", Nc1File(Nc1Rectangle())), "--encoding", "cp1251");
