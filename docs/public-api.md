@@ -1882,16 +1882,15 @@ prefix is ignored, the decimal separator is a point, and the separators are thos
 | --- | --- | --- |
 | `WeldedI` | `HIh-s-t*b`, `HIh-s-t1*b1-t2*b2` | height, web thickness, flange thickness and width; the first flange is the top flange |
 | `T` | `Th-s-t-b` | height, stem thickness, flange thickness, flange width; the flange is at the top |
-| `Z` | `Zh*b*t` | height, flange width from the outside of the web, wall thickness |
+| `Z` | `Zh*b*t` | height, full width between the outer flange tips, wall thickness |
 | `C` | `Ch*b*t` | height, flange width, wall thickness |
 
 `Values` keeps the dimensions in name order, `Dimensions` gives the envelope height and width, and
 `Outline` gives a polygon without holes, centred on the envelope. Section Y points to the top of the section.
 C flanges open toward positive section X; the Z bottom flange runs toward positive X and the top flange toward
-negative X. Corners are sharp: the outlines have no root radii or bend radii. The name forms come from the
-Tekla Structures help page on predefined parametric profiles. That page shows the meaning of each letter only in
-pictures, so the dimension roles, the flange order of asymmetric `HI` names and the orientation of `T`, `Z` and `C`
-are interpretations that have not been compared with a native Tekla export. Tapered `HI` forms, `HK`, `HQ`, `CC`,
+negative X. Corners are sharp: the outlines have no root radii or bend radii. The name forms and section dimensions
+follow the diagrams in the Tekla Structures help page on predefined parametric profiles. Placement and orientation
+in model coordinates still need comparison with a native Tekla export. Tapered `HI` forms, `HK`, `HQ`, `CC`,
 `CW` and the other parametric families are not supported.
 
 `ModelPart.ParametricProfile` holds the parsed profile of a straight form part (type 2, subtype 0) when the stored

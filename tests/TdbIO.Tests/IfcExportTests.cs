@@ -539,7 +539,7 @@ public sealed class IfcExportTests
     [Theory]
     [InlineData("HI", "400-15-20*300", 14, 17400)]
     [InlineData("C", "200*60*3", 10, 942)]
-    [InlineData("Z", "200*60*3", 10, 942)]
+    [InlineData("Z", "200*60*3", 10, 771)]
     [InlineData("HK", "400-15-20*300-100", 6, 400 * 400)]
     public void WritesParametricOutlinesAsOutwardFacetedBreps(string prefix, string parameters, int faces, double area)
     {

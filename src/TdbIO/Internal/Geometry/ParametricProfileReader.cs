@@ -68,7 +68,7 @@ internal static class ParametricProfileReader
         return Create(ModelParametricProfileFamily.T, "T", [h, s, t, b], h, b, boundary);
     }
 
-    // Ch*b*t and Zh*b*t: one wall thickness, b measured from the outside of the web.
+    // Ch*b*t and Zh*b*t: one wall thickness, with b spanning the full section width.
     private static ModelParametricProfile? ReadThinWalled(ReadOnlySpan<char> parameters,
         ModelParametricProfileFamily family, string prefix)
     {
@@ -92,13 +92,13 @@ internal static class ParametricProfileReader
         }
 
         // The web is centred; the bottom flange runs toward positive X and the top flange toward negative X.
-        double w = t / 2, reach = b - w;
+        double w = t / 2, reach = b / 2;
         ProfileCatalogPoint[] zed =
         [
             new(-w, y0), new(reach, y0), new(reach, y1), new(w, y1),
             new(w, y3), new(-reach, y3), new(-reach, y2), new(-w, y2),
         ];
-        return Create(family, prefix, [h, b, t], h, 2 * reach, zed);
+        return Create(family, prefix, [h, b, t], h, b, zed);
     }
 
     private static ModelParametricProfile? Create(ModelParametricProfileFamily family, string prefix, double[] values,

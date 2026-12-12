@@ -11,7 +11,8 @@ public sealed partial class TdbSceneReaderTests
     [InlineData("HI", "500-12-25*250-15*350", 1, 0, 250, 0, 17020, 0.5, 0.35)]
     [InlineData("T", "200-10-15-150", 0, 1, 0, 75, 4100, 0.2, 0.15)]
     [InlineData("C", "200*60*3", 2, 0, -100, 0, 942, 0.2, 0.06)]
-    [InlineData("Z", "200*60*3", 0, 0, 0, 0, 942, 0.2, 0.117)]
+    [InlineData("Z", "200*60*3", 0, 0, 0, 0, 771, 0.2, 0.06)]
+    [InlineData("Z", "200*60*3", 0, 1, 0, 30, 771, 0.2, 0.06)]
     public void ExtrudesParametricProfilesFromTheirNames(string prefix, string parameters, int plane, int depth,
         double frameY, double frameZ, double area, double height, double width)
     {

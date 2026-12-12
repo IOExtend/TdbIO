@@ -11,7 +11,7 @@ public sealed class ModelParametricProfileTests
     [InlineData("HI 300.5-8-10.25*150", ModelParametricProfileFamily.WeldedI, new[] { 300.5, 8, 10.25, 150 }, 300.5, 150, 12, 5315)]
     [InlineData("T200-10-15-150", ModelParametricProfileFamily.T, new[] { 200d, 10, 15, 150 }, 200, 150, 8, 4100)]
     [InlineData("C200*60*3", ModelParametricProfileFamily.C, new[] { 200d, 60, 3 }, 200, 60, 8, 942)]
-    [InlineData("Z200*60*3", ModelParametricProfileFamily.Z, new[] { 200d, 60, 3 }, 200, 117, 8, 942)]
+    [InlineData("Z200*60*3", ModelParametricProfileFamily.Z, new[] { 200d, 60, 3 }, 200, 60, 8, 771)]
     public void ParsesTheNameAndBuildsAClosedOutlineCentredOnItsEnvelope(string name, ModelParametricProfileFamily family,
         double[] values, double height, double width, int vertices, double area)
     {
@@ -44,8 +44,8 @@ public sealed class ModelParametricProfileTests
         Assert.Equal(2, channel.Outline.Boundary.Count(point => point.X == -27));
         Assert.Equal(4, channel.Outline.Boundary.Count(point => point.X == 30));
         Assert.True(ModelParametricProfile.TryParse("Z200*60*3", out var zed));
-        Assert.Equal([-58.5, 1.5], TopEdge(zed));
-        Assert.Equal([-1.5, 58.5], zed.Outline.Boundary.Where(point => point.Y == -100).Select(point => point.X).Order());
+        Assert.Equal([-30d, 1.5], TopEdge(zed));
+        Assert.Equal([-1.5, 30], zed.Outline.Boundary.Where(point => point.Y == -100).Select(point => point.X).Order());
 
         static IEnumerable<double> TopEdge(ModelParametricProfile profile)
         {
@@ -97,6 +97,7 @@ public sealed class ModelParametricProfileTests
     [InlineData("C", "200*60*3", 0, 1, 0f, 0f, 0, 0, false)]
     [InlineData("T", "200-10-15-150", 1, 1, 0f, 0f, 100, 75, true)]
     [InlineData("Z", "200*60*3", 0, 0, 0f, 0f, 0, 0, true)]
+    [InlineData("Z", "200*60*3", 0, 1, 0f, 0f, 0, 30, true)]
     public void ResolvesTheExtrusionWhenTheStoredOriginConfirmsTheEnvelopeCentre(string prefix, string parameters,
         int plane, int depth, float heightShift, float depthShift, double frameY, double frameZ, bool resolved)
     {
