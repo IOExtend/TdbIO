@@ -71,6 +71,8 @@ internal static class Cli
           --encoding    The text encoding for templates, reports, model databases (.db1), DBV@ files and
                         drawing snapshots (.dg.dpm) and catalogs (profdb.bin, matdb.bin, screwdb.db, assdb.db), instead of detecting it (info, export).
 
+        Use -- before a file name that starts with a hyphen. Everything after -- is a file name.
+
         Warnings go to stderr and do not change the exit code.
         Exit codes: 0 done, 1 usage error, 2 input error (missing, malformed or unsupported file).
         """;
@@ -221,10 +223,21 @@ internal static class Cli
         bool taskSchedule = false;
         int? taskScenarioId = null;
 
+        bool optionsEnded = false;
         for (int i = 1; i < args.Length; i++)
         {
             string arg = args[i];
-            if (arg == "--json")
+            if (optionsEnded)
+            {
+                AddPath(arg);
+                continue;
+            }
+
+            if (arg == "--")
+            {
+                optionsEnded = true;
+            }
+            else if (arg == "--json")
             {
                 if (json) throw new UsageException("Option '--json' is repeated.");
                 json = true;
@@ -310,7 +323,7 @@ internal static class Cli
             else if (arg == "--profile-catalog" && name == "export")
             {
                 if (profileCatalogPath != null) throw new UsageException("Option '--profile-catalog' is repeated.");
-                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                     throw new UsageException("Option '--profile-catalog' needs a file path.");
                 profileCatalogPath = args[++i];
             }
@@ -350,14 +363,15 @@ internal static class Cli
             else if (arg == "--encoding" && name is ("info" or "export"))
             {
                 if (encodingName != null) throw new UsageException("Option '--encoding' is repeated.");
-                if (i + 1 == args.Length) throw new UsageException("Option '--encoding' needs a value.");
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                    throw new UsageException("Option '--encoding' needs a value.");
                 encodingName = args[++i];
             }
-            else if (string.IsNullOrWhiteSpace(arg)) throw new UsageException("The file name is empty.");
-            else if (arg[0] == '-') throw new UsageException($"Unknown option '{arg}' for '{name}'.");
-            else if (path == null) path = arg;
-            else if (outputPath == null && name == "export") outputPath = arg;
-            else throw new UsageException($"Unexpected argument '{arg}'.");
+            else
+            {
+                if (arg.StartsWith('-')) throw new UsageException($"Unknown option '{arg}' for '{name}'.");
+                AddPath(arg);
+            }
         }
         if (path == null) throw new UsageException("No file given.");
 
@@ -439,6 +453,14 @@ internal static class Cli
             roundBarAliases.ToArray(), reinforcementCatalogPath, reinforcementModelOptionsPath, poolSaveStamps, transparentParts,
             modelViews || modelViewId.HasValue, modelViewId, gridAxes, includeReferenceModels, referenceVisibilityPath,
             includeTaskSchedule, taskScenarioId);
+
+        void AddPath(string arg)
+        {
+            if (string.IsNullOrWhiteSpace(arg)) throw new UsageException("The file name is empty.");
+            if (path == null) path = arg;
+            else if (outputPath == null && name == "export") outputPath = arg;
+            else throw new UsageException($"Unexpected argument '{arg}'.");
+        }
     }
 
     // Strict encodings: a byte the encoding does not define is an input error, never replaced.
