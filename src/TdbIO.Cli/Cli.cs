@@ -323,7 +323,7 @@ internal static class Cli
             else if (arg == "--profile-catalog" && name == "export")
             {
                 if (profileCatalogPath != null) throw new UsageException("Option '--profile-catalog' is repeated.");
-                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                if (i + 1 == args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1] == "--")
                     throw new UsageException("Option '--profile-catalog' needs a file path.");
                 profileCatalogPath = args[++i];
             }

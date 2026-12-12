@@ -754,6 +754,18 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void ProfileCatalogAcceptsAPathStartingWithTwoHyphens()
+    {
+        string catalog = $"--{Path.GetFileName(_folder)}.bin";
+
+        var result = Run("export", "--scene-json", "--profile-catalog", catalog, Db1WithTables());
+
+        Assert.Equal(Cli.ExitInput, result.Exit);
+        Assert.Empty(result.Out);
+        Assert.Contains(catalog, result.Err, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EncodingOnAFileWithoutTextValuesIsAUsageError()
     {
         var (exit, stdout, _) = Run("info", File("p.nc1", Nc1File(Nc1Rectangle())), "--encoding", "cp1251");
