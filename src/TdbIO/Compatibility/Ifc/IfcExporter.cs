@@ -154,7 +154,10 @@ internal static class IfcExporter
             {
                 var p0 = part.StartPoint.Value;
                 var p1 = part.EndPoint.Value;
-                if (WritePartFacetedBrep(w, p0, p1, part.Profile, scale) is int geomId)
+                int? brepId = part.ResolveParametricProfileMemberGeometry() is { } parametric
+                    ? WriteOutlineFacetedBrep(w, parametric, scale)
+                    : null;
+                if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale)) is int geomId)
                 {
                     shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
                         $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
@@ -446,13 +449,62 @@ internal static class IfcExporter
         return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
     }
 
+    // A straight extrusion of a polygonal outline. Null, with nothing written, for an outline with holes or arcs.
+    private static int? WriteOutlineFacetedBrep(StepWriter w, ModelCatalogOutlineMemberGeometry member, double scale)
+    {
+        var outline = member.Outline;
+        int count = outline.Boundary.Count;
+        if (outline.OuterCircle is not null || outline.Holes.Count != 0 || count < 3)
+            return null;
+
+        double area = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var (a, b) = (outline.Boundary[i], outline.Boundary[(i + 1) % count]);
+            area += a.X * b.Y - b.X * a.Y;
+        }
+        ModelVector3D x = member.SectionXAxis, y = member.SectionYAxis, axis = member.Axis;
+        double handedness = x.Cross(y).Dot(axis);
+        if (!(Math.Abs(area) > 0) || !(Math.Abs(handedness) > 0.5))
+            return null;
+
+        // Order the ring counterclockwise about the extrusion axis so that every face loop points outward.
+        bool forward = area * handedness > 0;
+        var start = new int[count];
+        var end = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            var point = outline.Boundary[forward ? i : count - 1 - i];
+            start[i] = AddOutlinePoint(member.StartOrigin, point);
+            end[i] = AddOutlinePoint(member.EndOrigin, point);
+        }
+
+        var faces = new List<int>(count + 2)
+        {
+            CreateFace(w, Enumerable.Reverse(start).ToArray()),
+            CreateFace(w, end),
+        };
+        for (int i = 0; i < count; i++)
+        {
+            int next = (i + 1) % count;
+            faces.Add(CreateFace(w, start[i], start[next], end[next], end[i]));
+        }
+
+        int shellId = w.Add("IFCCLOSEDSHELL", StepWriter.List(faces.Select(StepWriter.Ref)));
+        return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
+
+        int AddOutlinePoint(ModelVector3D origin, ProfileCatalogPoint point) => AddPoint(w,
+            (origin.X + x.X * point.X + y.X * point.Y) * scale,
+            (origin.Y + x.Y * point.X + y.Y * point.Y) * scale,
+            (origin.Z + x.Z * point.X + y.Z * point.Y) * scale);
+    }
+
     private static int AddPoint(StepWriter w, double x, double y, double z) =>
         w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.Real(x), StepWriter.Real(y), StepWriter.Real(z)));
 
-    private static int CreateFace(StepWriter w, int p0, int p1, int p2, int p3)
+    private static int CreateFace(StepWriter w, params int[] points)
     {
-        int loopId = w.Add("IFCPOLYLOOP",
-            StepWriter.List(StepWriter.Ref(p0), StepWriter.Ref(p1), StepWriter.Ref(p2), StepWriter.Ref(p3)));
+        int loopId = w.Add("IFCPOLYLOOP", StepWriter.List(points.Select(StepWriter.Ref)));
         int boundId = w.Add("IFCFACEOUTERBOUND", $"{StepWriter.Ref(loopId)},.T.");
         return w.Add("IFCFACE", StepWriter.List(StepWriter.Ref(boundId)));
     }

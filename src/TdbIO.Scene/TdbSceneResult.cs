@@ -120,6 +120,9 @@ public sealed class TdbSceneResult
     /// <summary>Number of parts extruded from a fixed outline of the supplied profile catalogue.</summary>
     public int CatalogOutlineCount { get; }
 
+    /// <summary>Number of parts extruded from an outline built from a supported parametric profile name.</summary>
+    public int ParametricProfileCount { get; internal init; }
+
     /// <summary>Number of straight single bars drawn using an actual catalog diameter.</summary>
     public int StraightReinforcementCount { get; }
 

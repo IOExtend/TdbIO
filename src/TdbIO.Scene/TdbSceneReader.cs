@@ -132,6 +132,7 @@ public static partial class TdbSceneReader
         int taperedISectionCount = 0;
         int catalogShapeCount = 0;
         int catalogOutlineCount = 0;
+        int parametricProfileCount = 0;
         int straightReinforcementCount = 0;
         int bentReinforcementCount = 0;
         int straightReinforcementGroupCount = 0;
@@ -411,6 +412,13 @@ public static partial class TdbSceneReader
                 CatalogOutlineMesh.Create(nextGeomId, outline) is { } outlineMesh)
             {
                 if (AddSectionGeometry(outlineMesh)) catalogOutlineCount++;
+                continue;
+            }
+
+            if (part.ResolveParametricProfileMemberGeometry() is { } parametricProfile &&
+                CatalogOutlineMesh.Create(nextGeomId, parametricProfile) is { } parametricMesh)
+            {
+                if (AddSectionGeometry(parametricMesh)) parametricProfileCount++;
                 continue;
             }
 
@@ -1174,6 +1182,7 @@ public static partial class TdbSceneReader
             catalogShapeCount, parametricAngleSectionCount, catalogOutlineCount, straightReinforcementCount, bentReinforcementCount,
             straightReinforcementGroupCount, bentReinforcementGroupCount, boltPassageGroupCount)
         {
+            ParametricProfileCount = parametricProfileCount,
             ViewpointBounds = viewpointBounds,
             ViewpointHiddenElements = viewpointHiddenElements,
             ReferenceCacheFiles = referenceCacheFiles.ToArray(),

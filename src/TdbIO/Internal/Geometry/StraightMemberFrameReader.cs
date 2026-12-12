@@ -188,6 +188,19 @@ internal static class StraightMemberFrameReader
         return new(section, frame.Start, frame.End, frame.Axis, frame.HeightAxis, frame.WidthAxis);
     }
 
+    internal static ModelCatalogOutlineMemberGeometry? ReadParametricProfile(ModelPart part)
+    {
+        if (part is not { ParametricProfile: { } profile, ParametricProfilePlacement: { } placement,
+                LocalFrame.Origin: var center } ||
+            Read(part, 0, 0, placement.HeightOffset, placement.WidthOffset) is not { } frame ||
+            !(Distance(frame.Start, center) <= 0.001))
+            return null;
+
+        // Positive section Y follows the saved K10 height direction, as for catalogue outlines.
+        var sectionY = new ModelVector3D(-frame.HeightAxis.X, -frame.HeightAxis.Y, -frame.HeightAxis.Z);
+        return new(profile.Outline, frame.Start, frame.End, frame.Axis, frame.WidthAxis, sectionY);
+    }
+
     internal static ModelRectangularHollowMemberGeometry? ReadRectangularHollow(ModelPart part, ProfileCatalogDocument? catalog)
     {
         if (part.ISectionPlacement is not { HeightFactor: 0, WidthFactor: 0 } ||

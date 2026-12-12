@@ -19,7 +19,8 @@ DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
 - Walks the table sections of model databases and DBV@ files to the last byte. Rows are given as raw bytes, and the
   rows of the most used tables of a model database also as typed values.
 - Builds a read-only object model of parts, assemblies, bolts and welds, and reads reinforcement identities, numbering and host links.
-- Writes the object model as JSON, or as IFC (IFC2x3 and IFC4) with each part approximated by a box.
+- Writes the object model as JSON, or as IFC (IFC2x3 and IFC4) with each part approximated by a box, except supported
+  parametric `HI`, `T`, `Z` and `C` profiles, which are extruded from their outline.
 - Turns the object model into an IOScene scene document in metres (`TdbIO.Scene`), which the command line tool also
   writes as a standalone HTML viewer.
 - Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.

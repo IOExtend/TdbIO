@@ -50,6 +50,55 @@ internal static partial class Synthetic
             Le32(1), Le32(0xDBCEC0BCu), Le32(0), Le32(1), Le32(0x0D), Le32(1), Le32(1), Le32(5), Le32(0),
             FirstSectionLead(), Concat(sections));
 
+    /// <summary>A gzip <c>.db1</c> with one straight part from (0, 0, 0) to (<paramref name="length"/>, 0, 0). The saved
+    /// axes give local X along the part and local Y along model Y. The K10 origin is at (0, frameY, frameZ).</summary>
+    public static byte[] ParametricProfilePartDb1(string prefix, string parameters, int plane = 0, int depth = 0,
+        float heightShift = 0, float depthShift = 0, double frameY = 0, double frameZ = 0, double length = 1000,
+        float startOffset = 0, int type = 2, int subtype = 0)
+    {
+        var identity = new byte[72];
+        Le32(15).CopyTo(identity, 0);
+        Le32(type).CopyTo(identity, 28);
+        Le32(subtype).CopyTo(identity, 32);
+        var part = new byte[64];
+        Le32(15).CopyTo(part, 0);
+        Le32(33).CopyTo(part, 4);
+        Le32(52).CopyTo(part, 8);
+        Le32(71).CopyTo(part, 12);
+        Le32(72).CopyTo(part, 16);
+        Le32(61).CopyTo(part, 24);
+        Le64(BitConverter.DoubleToUInt64Bits(frameY)).CopyTo(part, 40);
+        Le64(BitConverter.DoubleToUInt64Bits(frameZ)).CopyTo(part, 48);
+        Le64(BitConverter.DoubleToUInt64Bits(length)).CopyTo(part, 56);
+        var attributes = new byte[372];
+        Le32(33).CopyTo(attributes, 0);
+        Le32(type).CopyTo(attributes, 4);
+        Ascii(prefix).CopyTo(attributes, 116);
+        Le32(51).CopyTo(attributes, 180);
+        var pool = ChainRows(51, 0, Ascii(parameters))
+            .Select((row, index) => ((byte)4, row[1..46], index + 1, index + 2)).ToArray();
+        var position = new byte[52];
+        Le32(52).CopyTo(position, 0);
+        Le32(BitConverter.SingleToInt32Bits(startOffset)).CopyTo(position, 4);
+        Le32(plane).CopyTo(position, 28);
+        Le32(BitConverter.SingleToInt32Bits(heightShift)).CopyTo(position, 32);
+        Le32(depth).CopyTo(position, 44);
+        Le32(BitConverter.SingleToInt32Bits(depthShift)).CopyTo(position, 48);
+        byte[] axes = Concat(Le64(BitConverter.DoubleToUInt64Bits(1)), new byte[24],
+            Le64(BitConverter.DoubleToUInt64Bits(1)), new byte[8], Le32(61));
+        byte[] start = Concat(Le32(71), Le32(0), new byte[24]);
+        byte[] end = Concat(Le32(72), Le32(0), Le64(BitConverter.DoubleToUInt64Bits(length)), new byte[16]);
+        return Gzip(Db1TablesPayload(
+            Db1Section(null, 4, [1]),
+            Db1Section(1, 72, [1], (4, identity, 1, 2)),
+            Db1Section(10, 64, [1], (4, part, 1, 2)),
+            Db1Section(13, 32, [1], (4, start, 1, 2), (4, end, 2, 3)),
+            Db1Section(44, 372, [1], (4, attributes, 1, 2)),
+            Db1Section(47, 52, [1], (4, axes, 1, 2)),
+            Db1Section(50, 45, [1], pool),
+            Db1Section(119, 52, [1], (4, position, 1, 2))));
+    }
+
     public static byte[] StraightReinforcementDb1(bool withHook = false, double bendRadius = 12,
         double hookAngle = -90, int hookComponents = 6, bool inAssembly = false) =>
         ReinforcementDb1(withHook ? [hookAngle, 15, 28, 0, 0, 0] : null, bendRadius, hookComponents, web: null,

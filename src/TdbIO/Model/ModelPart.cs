@@ -150,6 +150,20 @@ public sealed class ModelPart : ModelObject
     public ModelCatalogOutlineMemberGeometry? ResolveCatalogOutlineMemberGeometry(ProfileCatalogDocument? catalog) =>
         Internal.CatalogOutlineMemberReader.ResolveMember(this, catalog);
 
+    /// <summary>The parsed parametric profile of a straight part whose stored profile prefix names a supported family.</summary>
+    /// <remarks>See <see cref="ModelParametricProfile"/> for the supported name forms.</remarks>
+    public ModelParametricProfile? ParametricProfile { get; internal init; }
+
+    internal ModelRectangularSectionPlacement? ParametricProfilePlacement { get; init; }
+
+    /// <summary>Resolves the parametric profile outline and its extrusion frame in model millimetres.</summary>
+    /// <remarks>
+    /// The stored K10 origin must agree with the section envelope centre given by the K13 reference axis and the
+    /// positioning record. The outline is returned in <see cref="ModelCatalogOutlineMemberGeometry.Outline"/>.
+    /// </remarks>
+    public ModelCatalogOutlineMemberGeometry? ResolveParametricProfileMemberGeometry() =>
+        Internal.StraightMemberFrameReader.ReadParametricProfile(this);
+
     /// <summary>The circular dimensions of a supported straight section or centered round polybeam.</summary>
     public ModelRoundSection? RoundSection { get; internal init; }
 

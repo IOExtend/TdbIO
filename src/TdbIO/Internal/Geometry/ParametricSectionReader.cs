@@ -309,6 +309,19 @@ internal static class ParametricSectionReader
         return placement;
     }
 
+    internal static ModelParametricProfile? ReadParametricProfile(ObjectRow part, PartAttrRow attributes, string parameters) =>
+        part is { Type: 2, Subtype: 0 } && attributes is { ObjType: 2, Profile: { } prefix }
+            ? ParametricProfileReader.Read(prefix, parameters)
+            : null;
+
+    // The section envelope takes the place of the rectangle; the reader confirms the result against K10.
+    internal static ModelRectangularSectionPlacement? ReadParametricProfilePlacement(ModelParametricProfile profile,
+        PositioningRow? positioning) =>
+        ReadSectionOffsets(positioning) is { Plane: 0 or 1 or 2, Depth: 0 or 1 or 2, Start: 0, End: 0 } offsets
+            ? new(0, 0, CenterOffset(offsets.Plane, profile.Dimensions.Height, offsets.Height),
+                CenterOffset(offsets.Depth, profile.Dimensions.Width, offsets.Width))
+            : null;
+
     private static bool HasStripFootingProfile(PartAttrRow attributes, string parameters) =>
         attributes is { Profile: "", FormType: 40 } && parameters.Contains('X');
 

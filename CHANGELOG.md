@@ -6,6 +6,14 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- Build cross sections from parametric `HIh-s-t*b`, `HIh-s-t1*b1-t2*b2`, `Th-s-t-b`, `Zh*b*t` and `Ch*b*t` profile
+  names with `ModelParametricProfile.TryParse` and expose them on straight parts as `ModelPart.ParametricProfile`.
+- Resolve the placed extrusion of these profiles with `ModelPart.ResolveParametricProfileMemberGeometry()` when the
+  saved origin confirms the positioning. The scene, HTML and IFC exports extrude them instead of drawing proxy boxes,
+  and `TdbSceneResult.ParametricProfileCount` counts them.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
