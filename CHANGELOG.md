@@ -99,6 +99,9 @@ API between minor releases.
 
 ### Fixed
 
+- IFC export preserves user-defined values whose names collide with another property in the same set.
+  Built-in and noncolliding property names stay unchanged.
+
 - Decode the object GUIDs in `history.db` in network byte order so they match DB1 object identities.
 - Decode Japanese text values using code page 932 when the saved encoding calls for it.
 - Identify IFC mechanical fasteners in older reference caches from their saved occurrence properties.
