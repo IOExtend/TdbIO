@@ -19,6 +19,8 @@ API between minor releases.
 
 - IFC exports write characters outside the Basic Multilingual Plane, such as emoji, as one `\X4\` code each instead
   of a UTF-16 surrogate pair inside `\X2\`, which ISO 10303-21 defines for 16-bit characters only.
+- IFC export preserves user-defined values whose names collide with another property in the same set.
+  Built-in and noncolliding property names stay unchanged.
 
 ## [0.4.0] - 2026-12-07
 

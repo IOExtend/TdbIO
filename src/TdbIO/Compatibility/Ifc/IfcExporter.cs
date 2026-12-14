@@ -511,136 +511,97 @@ internal static class IfcExporter
 
     private static void WritePartProperties(StepWriter w, int partStepId, ModelPart part, int ownerHistoryId, double scale)
     {
-        var props = new List<int>();
-
-        void AddLabel(string name, string? val)
-        {
-            if (!string.IsNullOrEmpty(val))
-            {
-                props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str(name)},$,IFCLABEL({StepWriter.Str(val)}),$"));
-            }
-        }
-
-        void AddInteger(string name, int val)
-        {
-            props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str(name)},$,IFCINTEGER({val}),$"));
-        }
-
-        void AddReal(string name, double val)
-        {
-            props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str(name)},$,IFCREAL({StepWriter.RealExact(val)}),$"));
-        }
-
-        AddLabel("Tekla_PartMark", part.Mark);
-        AddLabel("Tekla_Profile", part.Profile);
-        AddLabel("Tekla_Material", part.Material);
-        AddLabel("Tekla_Finish", part.Finish);
-        AddInteger("Tekla_Class", part.Class);
-        AddInteger("Tekla_Phase", part.Phase);
-        if (part.Length > 0)
-        {
-            props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str("Tekla_Length")},$,IFCLENGTHMEASURE({StepWriter.RealExact(part.Length * scale)}),$"));
-        }
-
-        foreach (var (k, v) in part.StringAttributes)
-        {
-            AddLabel($"Tekla_{k}", v);
-        }
-
-        foreach (var (k, v) in part.NumericAttributes)
-        {
-            AddReal($"Tekla_{k}", v);
-        }
-
-        if (props.Count > 0)
-        {
-            int psetId = w.Add("IFCPROPERTYSET",
-                $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},'Tekla_PartAttributes',$,{StepWriter.List(props.Select(StepWriter.Ref))}");
-            w.Add("IFCRELDEFINESBYPROPERTIES",
-                $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,({StepWriter.Ref(partStepId)}),{StepWriter.Ref(psetId)}");
-        }
+        var properties = new TeklaPropertySet();
+        properties.Label("PartMark", part.Mark);
+        properties.Label("Profile", part.Profile);
+        properties.Label("Material", part.Material);
+        properties.Label("Finish", part.Finish);
+        properties.Integer("Class", part.Class);
+        properties.Integer("Phase", part.Phase);
+        if (part.Length > 0) properties.Length("Length", part.Length * scale);
+        properties.Custom(part.StringAttributes, part.NumericAttributes);
+        properties.Write(w, partStepId, ownerHistoryId, "Tekla_PartAttributes");
     }
 
     private static void WriteAssemblyProperties(StepWriter w, int asmStepId, ModelAssembly asm, int ownerHistoryId)
     {
-        var props = new List<int>();
-
-        void AddLabel(string name, string? val)
-        {
-            if (!string.IsNullOrEmpty(val))
-            {
-                props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str(name)},$,IFCLABEL({StepWriter.Str(val)}),$"));
-            }
-        }
-
-        void AddInteger(string name, int val)
-        {
-            props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str(name)},$,IFCINTEGER({val}),$"));
-        }
-
-        AddLabel("Tekla_AssemblyMark", $"{asm.Prefix}{asm.PositionNumber}");
-        AddLabel("Tekla_Prefix", asm.Prefix);
-        AddInteger("Tekla_StartNumber", asm.StartNumber);
-        AddInteger("Tekla_PositionNumber", asm.PositionNumber);
-        AddInteger("Tekla_Class", asm.Class);
-        AddInteger("Tekla_Phase", asm.Phase);
-        AddInteger("Tekla_AssemblyType", asm.AssemblyType);
-
-        foreach (var (k, v) in asm.StringAttributes)
-        {
-            AddLabel($"Tekla_{k}", v);
-        }
-
-        foreach (var (k, v) in asm.NumericAttributes)
-        {
-            props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str($"Tekla_{k}")},$,IFCREAL({StepWriter.RealExact(v)}),$"));
-        }
-
-        if (props.Count > 0)
-        {
-            int psetId = w.Add("IFCPROPERTYSET",
-                $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},'Tekla_AssemblyAttributes',$,{StepWriter.List(props.Select(StepWriter.Ref))}");
-            w.Add("IFCRELDEFINESBYPROPERTIES",
-                $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,({StepWriter.Ref(asmStepId)}),{StepWriter.Ref(psetId)}");
-        }
+        var properties = new TeklaPropertySet();
+        properties.Label("AssemblyMark", $"{asm.Prefix}{asm.PositionNumber}");
+        properties.Label("Prefix", asm.Prefix);
+        properties.Integer("StartNumber", asm.StartNumber);
+        properties.Integer("PositionNumber", asm.PositionNumber);
+        properties.Integer("Class", asm.Class);
+        properties.Integer("Phase", asm.Phase);
+        properties.Integer("AssemblyType", asm.AssemblyType);
+        properties.Custom(asm.StringAttributes, asm.NumericAttributes);
+        properties.Write(w, asmStepId, ownerHistoryId, "Tekla_AssemblyAttributes");
     }
 
     private static void WriteBoltProperties(StepWriter w, int boltStepId, ModelBolt bolt, int ownerHistoryId)
     {
-        var props = new List<int>
-        {
-            w.Add("IFCPROPERTYSINGLEVALUE", $"'Tekla_HoleCount',$,IFCINTEGER({bolt.Holes.Count}),$"),
-            w.Add("IFCPROPERTYSINGLEVALUE", $"'Tekla_PositionCount',$,IFCINTEGER({bolt.Positions.Count}),$"),
-            w.Add("IFCPROPERTYSINGLEVALUE", $"'Tekla_Phase',$,IFCINTEGER({bolt.Phase}),$")
-        };
-
-        foreach (var (k, v) in bolt.StringAttributes)
-        {
-            props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str($"Tekla_{k}")},$,IFCLABEL({StepWriter.Str(v)}),$"));
-        }
-
-        int psetId = w.Add("IFCPROPERTYSET",
-            $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},'Tekla_BoltAttributes',$,{StepWriter.List(props.Select(StepWriter.Ref))}");
-        w.Add("IFCRELDEFINESBYPROPERTIES",
-            $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,({StepWriter.Ref(boltStepId)}),{StepWriter.Ref(psetId)}");
+        var properties = new TeklaPropertySet();
+        properties.Integer("HoleCount", bolt.Holes.Count);
+        properties.Integer("PositionCount", bolt.Positions.Count);
+        properties.Integer("Phase", bolt.Phase);
+        properties.Custom(bolt.StringAttributes, includeEmptyText: true);
+        properties.Write(w, boltStepId, ownerHistoryId, "Tekla_BoltAttributes");
     }
 
     private static void WriteWeldProperties(StepWriter w, int weldStepId, ModelWeld weld, int ownerHistoryId)
     {
-        var props = new List<int>
-        {
-            w.Add("IFCPROPERTYSINGLEVALUE", $"'Tekla_CommonAttrId',$,IFCINTEGER({weld.CommonAttrId}),$"),
-            w.Add("IFCPROPERTYSINGLEVALUE", $"'Tekla_Phase',$,IFCINTEGER({weld.Phase}),$")
-        };
+        var properties = new TeklaPropertySet();
+        properties.Integer("CommonAttrId", weld.CommonAttrId);
+        properties.Integer("Phase", weld.Phase);
+        properties.Custom(weld.StringAttributes, includeEmptyText: true);
+        properties.Write(w, weldStepId, ownerHistoryId, "Tekla_WeldAttributes");
+    }
 
-        foreach (var (k, v) in weld.StringAttributes)
+    private sealed class TeklaPropertySet
+    {
+        private readonly List<(string Name, string Nominal, string Kind)> _entries = [];
+
+        public void Label(string name, string? value, bool includeEmpty = false)
         {
-            props.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str($"Tekla_{k}")},$,IFCLABEL({StepWriter.Str(v)}),$"));
+            if (includeEmpty || !string.IsNullOrEmpty(value))
+                _entries.Add((name, $"IFCLABEL({StepWriter.Str(value)})", "text"));
         }
 
-        int psetId = w.Add("IFCPROPERTYSET",
-            $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},'Tekla_WeldAttributes',$,{StepWriter.List(props.Select(StepWriter.Ref))}");
-        w.Add("IFCRELDEFINESBYPROPERTIES",
-            $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,({StepWriter.Ref(weldStepId)}),{StepWriter.Ref(psetId)}");
+        public void Integer(string name, int value) => _entries.Add((name, $"IFCINTEGER({value})", "integer"));
+
+        public void Length(string name, double value) => _entries.Add((name, $"IFCLENGTHMEASURE({StepWriter.RealExact(value)})", "length"));
+
+        public void Custom(IReadOnlyDictionary<string, string> text, IReadOnlyDictionary<string, double>? numeric = null,
+            bool includeEmptyText = false)
+        {
+            foreach (var (name, value) in text) Label(name, value, includeEmptyText);
+            if (numeric is not null)
+                foreach (var (name, value) in numeric) _entries.Add((name, $"IFCREAL({StepWriter.RealExact(value)})", "number"));
+        }
+
+        public void Write(StepWriter w, int product, int ownerHistoryId, string setName)
+        {
+            if (_entries.Count == 0) return;
+            // Reserve original names before adding any suffix, so an unrelated UDA never loses its name.
+            var reserved = _entries.Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+            var emitted = new HashSet<string>(StringComparer.Ordinal);
+            var ids = new List<int>(_entries.Count);
+            foreach (var (name, nominal, kind) in _entries)
+            {
+                string unique = name;
+                if (!emitted.Add(unique))
+                {
+                    unique = $"{name} [{kind}]";
+                    int suffix = 2;
+                    while (!reserved.Add(unique))
+                        unique = FormattableString.Invariant($"{name} [{kind} {suffix++}]");
+                    emitted.Add(unique);
+                }
+                ids.Add(w.Add("IFCPROPERTYSINGLEVALUE", $"{StepWriter.Str($"Tekla_{unique}")},$,{nominal},$"));
+            }
+            int psetId = w.Add("IFCPROPERTYSET",
+                $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},{StepWriter.Str(setName)},$,{StepWriter.List(ids.Select(StepWriter.Ref))}");
+            w.Add("IFCRELDEFINESBYPROPERTIES",
+                $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,({StepWriter.Ref(product)}),{StepWriter.Ref(psetId)}");
+        }
     }
 }
