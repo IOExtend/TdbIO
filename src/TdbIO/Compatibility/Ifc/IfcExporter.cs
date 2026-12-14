@@ -543,7 +543,7 @@ internal static class IfcExporter
         properties.Integer("HoleCount", bolt.Holes.Count);
         properties.Integer("PositionCount", bolt.Positions.Count);
         properties.Integer("Phase", bolt.Phase);
-        properties.Custom(bolt.StringAttributes);
+        properties.Custom(bolt.StringAttributes, includeEmptyText: true);
         properties.Write(w, boltStepId, ownerHistoryId, "Tekla_BoltAttributes");
     }
 
@@ -552,7 +552,7 @@ internal static class IfcExporter
         var properties = new TeklaPropertySet();
         properties.Integer("CommonAttrId", weld.CommonAttrId);
         properties.Integer("Phase", weld.Phase);
-        properties.Custom(weld.StringAttributes);
+        properties.Custom(weld.StringAttributes, includeEmptyText: true);
         properties.Write(w, weldStepId, ownerHistoryId, "Tekla_WeldAttributes");
     }
 
@@ -560,18 +560,20 @@ internal static class IfcExporter
     {
         private readonly List<(string Name, string Nominal, string Kind)> _entries = [];
 
-        public void Label(string name, string? value)
+        public void Label(string name, string? value, bool includeEmpty = false)
         {
-            if (!string.IsNullOrEmpty(value)) _entries.Add((name, $"IFCLABEL({StepWriter.Str(value)})", "text"));
+            if (includeEmpty || !string.IsNullOrEmpty(value))
+                _entries.Add((name, $"IFCLABEL({StepWriter.Str(value)})", "text"));
         }
 
         public void Integer(string name, int value) => _entries.Add((name, $"IFCINTEGER({value})", "integer"));
 
         public void Length(string name, double value) => _entries.Add((name, $"IFCLENGTHMEASURE({StepWriter.RealExact(value)})", "length"));
 
-        public void Custom(IReadOnlyDictionary<string, string> text, IReadOnlyDictionary<string, double>? numeric = null)
+        public void Custom(IReadOnlyDictionary<string, string> text, IReadOnlyDictionary<string, double>? numeric = null,
+            bool includeEmptyText = false)
         {
-            foreach (var (name, value) in text) Label(name, value);
+            foreach (var (name, value) in text) Label(name, value, includeEmptyText);
             if (numeric is not null)
                 foreach (var (name, value) in numeric) _entries.Add((name, $"IFCREAL({StepWriter.RealExact(value)})", "number"));
         }

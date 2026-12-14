@@ -514,13 +514,21 @@ public sealed class IfcExportTests
         Assert.Equal("IFCLABEL('word')", part["'Tekla_Code'"]);
         Assert.Equal("IFCREAL(7.)", part["'Tekla_Code [number]'"]);
         Assert.Equal("IFCLABEL('native name')", part["'Tekla_FreeName'"]);
+        Assert.DoesNotContain("'Tekla_EmptyNote'", part.Keys);
 
         var assembly = Properties("Tekla_AssemblyAttributes");
         Assert.Equal("IFCINTEGER(1)", assembly["'Tekla_Phase'"]);
         Assert.Equal("IFCLABEL('custom phase')", assembly["'Tekla_Phase [text]'"]);
         Assert.Equal("IFCREAL(17.)", assembly["'Tekla_Phase [number]'"]);
-        Assert.Equal("IFCLABEL('custom phase')", Properties("Tekla_BoltAttributes")["'Tekla_Phase [text]'"]);
-        Assert.Equal("IFCLABEL('custom phase')", Properties("Tekla_WeldAttributes")["'Tekla_Phase [text]'"]);
+        Assert.DoesNotContain("'Tekla_EmptyNote'", assembly.Keys);
+
+        var bolt = Properties("Tekla_BoltAttributes");
+        Assert.Equal("IFCLABEL('custom phase')", bolt["'Tekla_Phase [text]'"]);
+        Assert.Equal("IFCLABEL('')", bolt["'Tekla_EmptyNote'"]);
+
+        var weld = Properties("Tekla_WeldAttributes");
+        Assert.Equal("IFCLABEL('custom phase')", weld["'Tekla_Phase [text]'"]);
+        Assert.Equal("IFCLABEL('')", weld["'Tekla_EmptyNote'"]);
 
         Dictionary<string, string> Properties(string set)
         {
@@ -537,12 +545,12 @@ public sealed class IfcExportTests
     {
         var p0 = new ModelPoint(1, 0, 0, 0);
         var p1 = new ModelPoint(2, 1000, 0, 0);
-        var phase = new Dictionary<string, string> { ["Phase"] = "custom phase" };
+        var phase = new Dictionary<string, string> { ["Phase"] = "custom phase", ["EmptyNote"] = "" };
         var part = new ModelPart(1, Guid.Empty, 1, 0, 1, null, null, "PART", "PL10", "S235", "", 1, 1, 1, "", p0, p1, 1000, null,
             new Dictionary<string, string>
             {
                 ["Length"] = "custom length", ["Length [text]"] = "already named",
-                ["Code"] = "word", ["FreeName"] = "native name",
+                ["Code"] = "word", ["FreeName"] = "native name", ["EmptyNote"] = "",
             },
             new Dictionary<string, double> { ["Length"] = 42, ["Code"] = 7 });
         var asm = new ModelAssembly(2, Guid.Empty, 2, 0, 1, null, "ASM", "A", 1, 1, 0, 1,
