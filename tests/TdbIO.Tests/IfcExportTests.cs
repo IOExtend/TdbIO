@@ -481,6 +481,61 @@ public sealed class IfcExportTests
         Assert.Equal($"'{weld.IfcGuid}'", ifcWeld.Args[0]);
     }
 
+    [Theory]
+    [InlineData("IFC2X3")]
+    [InlineData("IFC4")]
+    public void Ifc_CustomPropertiesKeepEveryValueWithoutDuplicateNames(string schema)
+    {
+        var ifc = CreateCollidingPropertyModel().ToIfc(new TeklaIfcExportOptions { SchemaVersion = schema });
+        var entities = ParseIfcEntities(ifc);
+
+        var part = Properties("Tekla_PartAttributes");
+        Assert.Equal("IFCLENGTHMEASURE(1.)", part["'Tekla_Length'"]);
+        Assert.Equal("IFCLABEL('custom length')", part["'Tekla_Length [text 2]'"]);
+        Assert.Equal("IFCLABEL('already named')", part["'Tekla_Length [text]'"]);
+        Assert.Equal("IFCREAL(42.)", part["'Tekla_Length [number]'"]);
+        Assert.Equal("IFCLABEL('word')", part["'Tekla_Code'"]);
+        Assert.Equal("IFCREAL(7.)", part["'Tekla_Code [number]'"]);
+        Assert.Equal("IFCLABEL('native name')", part["'Tekla_FreeName'"]);
+
+        var assembly = Properties("Tekla_AssemblyAttributes");
+        Assert.Equal("IFCINTEGER(1)", assembly["'Tekla_Phase'"]);
+        Assert.Equal("IFCLABEL('custom phase')", assembly["'Tekla_Phase [text]'"]);
+        Assert.Equal("IFCREAL(17.)", assembly["'Tekla_Phase [number]'"]);
+        Assert.Equal("IFCLABEL('custom phase')", Properties("Tekla_BoltAttributes")["'Tekla_Phase [text]'"]);
+        Assert.Equal("IFCLABEL('custom phase')", Properties("Tekla_WeldAttributes")["'Tekla_Phase [text]'"]);
+
+        Dictionary<string, string> Properties(string set)
+        {
+            var props = Assert.Single(entities.Values,
+                e => e.Type == "IFCPROPERTYSET" && e.Args[2] == $"'{set}'").Args[4];
+            // ToDictionary also verifies every property name is unique in this set.
+            return props.Trim('(', ')').Split(',')
+                .Select(reference => entities[int.Parse(reference.TrimStart('#'), CultureInfo.InvariantCulture)].Args)
+                .ToDictionary(args => args[0], args => args[2], StringComparer.Ordinal);
+        }
+    }
+
+    private static TeklaModel CreateCollidingPropertyModel()
+    {
+        var p0 = new ModelPoint(1, 0, 0, 0);
+        var p1 = new ModelPoint(2, 1000, 0, 0);
+        var phase = new Dictionary<string, string> { ["Phase"] = "custom phase" };
+        var part = new ModelPart(1, Guid.Empty, 1, 0, 1, null, null, "PART", "PL10", "S235", "", 1, 1, 1, "", p0, p1, 1000, null,
+            new Dictionary<string, string>
+            {
+                ["Length"] = "custom length", ["Length [text]"] = "already named",
+                ["Code"] = "word", ["FreeName"] = "native name",
+            },
+            new Dictionary<string, double> { ["Length"] = 42, ["Code"] = 7 });
+        var asm = new ModelAssembly(2, Guid.Empty, 2, 0, 1, null, "ASM", "A", 1, 1, 0, 1,
+            phase, new Dictionary<string, double> { ["Phase"] = 17 });
+        var bolt = new ModelBolt(3, Guid.Empty, 9, 0, 1, null, null, p0, p1, [], [], phase);
+        var weld = new ModelWeld(4, Guid.Empty, 13, 0, 1, null, null, 1, phase);
+        return new TeklaModel(Db1Document.Create(Synthetic.Db1Payload([])), Guid.Empty,
+            [asm], [part], [bolt], [weld], [part, asm, bolt, weld]);
+    }
+
     private static List<string> ParseStepArgs(string argsText)
     {
         var list = new List<string>();
