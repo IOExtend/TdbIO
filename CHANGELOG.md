@@ -15,6 +15,11 @@ API between minor releases.
   and `TdbSceneResult.ParametricProfileCount` counts them.
 - The CLI accepts `--` before positional paths, so file names starting with a hyphen do not look like options.
 
+### Fixed
+
+- IFC exports write characters outside the Basic Multilingual Plane, such as emoji, as one `\X4\` code each instead
+  of a UTF-16 surrogate pair inside `\X2\`, which ISO 10303-21 defines for 16-bit characters only.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
