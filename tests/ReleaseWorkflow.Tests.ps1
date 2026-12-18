@@ -151,7 +151,8 @@ try {
     Assert-Run 'NuGet.org returned HTTP 403*' ($retry + @('index', 'verify:tdbio'))
 
     [IO.File]::Delete((Join-Path $fixture.FullName "artifacts/$($packages[2])"))
-    Assert-Run '*Cannot find path*' @()
+    # The missing file is named in the built-in error; its wording depends on the host language, so match the name.
+    Assert-Run "*$($packages[2])*" @()
 } finally {
     Pop-Location
     $env:GITHUB_REF_NAME = $oldTag
