@@ -49,10 +49,13 @@ jobs:
       - name: Pack release
         shell: pwsh
         run: ./tools/pack-release.ps1
+      # A re-run of the same run (same tag) keeps the artifact of the earlier attempt, and without overwrite the upload
+      # would fail on the name before the retry reaches the NuGet push.
       - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: artifacts/*
+          overwrite: true
       # Trusted publishing: the NuGet policy for this repository and workflow file exchanges the GitHub OIDC token for a short-lived key.
       - uses: NuGet/login@v1
         id: nuget-login

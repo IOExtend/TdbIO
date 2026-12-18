@@ -7,6 +7,18 @@ $release = $workflow.IndexOf('run: ./tools/publish-github-release.ps1', [StringC
 if ($publish -lt 0 -or $release -le $publish) {
     throw 'The GitHub release step must follow the NuGet publication and verification step.'
 }
+# Nothing may publish a GitHub release ahead of the NuGet step, whatever tool does it.
+$earlyRelease = [regex]::Match($workflow.Substring(0, $publish), 'gh release|action-gh-release|create-release|upload-release-asset')
+if ($earlyRelease.Success) {
+    throw "'$($earlyRelease.Value)' appears before the NuGet publication and verification step."
+}
+# The same run is re-run for the same tag; an upload that cannot replace the artifact of the earlier attempt
+# would fail before the retry reaches the NuGet push.
+foreach ($upload in [regex]::Matches($workflow, '(?s)uses: actions/upload-artifact@.*?(?=\r?\n      - |\z)')) {
+    if ($upload.Value -cnotmatch '(?m)^\s+overwrite: true\s*$') {
+        throw 'Every artifact upload in the release workflow must set overwrite: true so a re-run can replace it.'
+    }
+}
 $publishScript = Join-Path $root 'tools/publish-nuget.ps1'
 $releaseScript = Join-Path $root 'tools/publish-github-release.ps1'
 $mock = @{}
@@ -151,7 +163,8 @@ try {
     Assert-Run 'NuGet.org returned HTTP 403*' ($retry + @('index', 'verify:tdbio'))
 
     [IO.File]::Delete((Join-Path $fixture.FullName "artifacts/$($packages[2])"))
-    Assert-Run '*Cannot find path*' @()
+    # The missing file is named in the built-in error; its wording depends on the host language, so match the name.
+    Assert-Run "*$($packages[2])*" @()
 } finally {
     Pop-Location
     $env:GITHUB_REF_NAME = $oldTag
