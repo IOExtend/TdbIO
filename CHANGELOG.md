@@ -6,6 +6,8 @@ API between minor releases.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 ### Added
 
 - Build cross sections from parametric `HIh-s-t*b`, `HIh-s-t1*b1-t2*b2`, `Th-s-t-b`, `Zh*b*t` and `Ch*b*t` profile
