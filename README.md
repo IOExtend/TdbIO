@@ -2,6 +2,8 @@
   <img src="docs/images/tdbio-banner.png" alt="TdbIO" width="640">
 </p>
 
+[![NuGet downloads for all TdbIO packages](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FIOExtend%2F.github%2Fnuget-stats%2Fdownloads.json&query=%24.totals.TdbIO&label=NuGet%20downloads&style=flat-square&color=22C55E&logo=nuget)](https://github.com/IOExtend/.github/blob/nuget-stats/README.md#tdbio)
+
 TdbIO is a .NET library and command line tool that reads Tekla Structures files directly from disk, without Tekla
 Structures. It reads model databases (`.db1`, `.db2` and their `.bak` copies), drawings (`.dg`),
 drawing snapshots (`.dg.dpm`), drawing layouts (`.lay`), shape definitions and geometries (`.xml`, `.tez`), DBV@ files, id range and GUID map files,
