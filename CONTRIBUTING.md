@@ -281,6 +281,8 @@ and checks that all three packages are downloadable before publishing the GitHub
 symbols, source and checksums. The release notes are the section of `CHANGELOG.md` for the version, so add that section before the tag.
 If publication fails partway through, rerun the failed workflow for the same tag.
 The workflow skips package versions that NuGet.org already accepted and resumes the GitHub release if it exists.
+Symbol packages are pushed separately, so a rerun also delivers symbols whose first upload failed.
+A rerun uses the workflow and scripts of the tagged commit.
 Run `pwsh -NoProfile -File tests/ReleaseWorkflow.Tests.ps1` to check the publication order and retry
 paths with local stand-ins for NuGet and GitHub. The Windows CI job runs the same check.
 After editing a workflow file, also lint it with [actionlint](https://github.com/rhysd/actionlint): `actionlint .github/workflows/*.yml`.

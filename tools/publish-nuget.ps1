@@ -3,11 +3,18 @@ $ErrorActionPreference = 'Stop'
 $source = 'https://api.nuget.org/v3/index.json'
 $version = $env:GITHUB_REF_NAME.Substring(1)
 $packageIds = @('TdbIO', 'TdbIO.Cli', 'TdbIO.Scene')
-$packages = foreach ($id in $packageIds) { Get-Item -LiteralPath "artifacts/$id.$version.nupkg" }
+# Every package ships with its symbols; a missing file stops the run before anything is pushed.
+$files = foreach ($id in $packageIds) {
+  foreach ($extension in 'nupkg', 'snupkg') { Get-Item -LiteralPath "artifacts/$id.$version.$extension" }
+}
 
-foreach ($package in $packages) {
-  dotnet nuget push $package.FullName --api-key $env:NUGET_API_KEY --source $source --skip-duplicate
-  if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push failed for $($package.Name) with exit code $LASTEXITCODE" }
+# dotnet skips the symbols of a package that NuGet.org already has, so each symbol package is pushed on its own:
+# a retry after a failed symbol upload still delivers it.
+foreach ($file in $files) {
+  $flags = @()
+  if ($file.Extension -eq '.nupkg') { $flags += '--no-symbols' }
+  dotnet nuget push $file.FullName --api-key $env:NUGET_API_KEY --source $source --skip-duplicate @flags
+  if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push failed for $($file.Name) with exit code $LASTEXITCODE" }
 }
 
 # A successful push can still be pending NuGet.org validation. Wait for the exact versions to be downloadable.
