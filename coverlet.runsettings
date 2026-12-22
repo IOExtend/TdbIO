@@ -2,13 +2,15 @@
 <RunSettings>
   <!--
     Directory.Build.props maps PDB source paths to /_/, so coverlet sees no local source files
-    and would skip every project. Keep those assemblies in the report.
+    and would skip every project. Keep those assemblies in the report. The include filter then
+    limits it to the shipped assemblies; without it the VSTest testhost is measured too.
   -->
   <DataCollectionRunSettings>
     <DataCollectors>
       <DataCollector friendlyName="XPlat Code Coverage">
         <Configuration>
           <Format>cobertura</Format>
+          <Include>[TdbIO]*,[TdbIO.Scene]*,[TdbIO.Cli]*</Include>
           <ExcludeAssembliesWithoutSources>None</ExcludeAssembliesWithoutSources>
         </Configuration>
       </DataCollector>
