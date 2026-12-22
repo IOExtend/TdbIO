@@ -277,7 +277,7 @@ Write commit messages in the imperative mood, for example,
 
 Push a tag matching the package version, such as `v0.1.0`, to run `release.yml`.
 The workflow builds and tests the solution, publishes the NuGet packages through Trusted Publishing,
-and checks that all three packages are downloadable before publishing the GitHub release with packages,
+and checks that all three packages and their symbols are downloadable before publishing the GitHub release with packages,
 symbols, source and checksums. The release notes are the section of `CHANGELOG.md` for the version, so add that section before the tag.
 If publication fails partway through, rerun the failed workflow for the same tag.
 The workflow skips package versions that NuGet.org already accepted and resumes the GitHub release if it exists.

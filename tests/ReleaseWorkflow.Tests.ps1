@@ -23,26 +23,31 @@ $publishScript = Join-Path $root 'tools/publish-nuget.ps1'
 $releaseScript = Join-Path $root 'tools/publish-github-release.ps1'
 $mock = @{}
 
-function Send-Fixture([string]$File) {
+function Send-Fixture([string]$File, [bool]$SkipDuplicate) {
     $mock.calls.Add("push:$File")
-    $global:LASTEXITCODE = [int]($File -eq $mock.pushFailure)
-    if ($LASTEXITCODE -ne 0) { return $false }
-    if ($mock.accepted.Add($File)) { return $true }
+    if ($File -eq $mock.pushFailure) { return 1 }
+    if ($mock.accepted.Add($File)) { return 0 }
     $mock.calls.Add("duplicate:$File")
-    return $false
+    if ($File.EndsWith('.snupkg') -and !$SkipDuplicate) { return 409 }
+    return 0
 }
 
 function dotnet {
-    if ($args[0] -ne 'nuget' -or $args[1] -ne 'push' -or $args -notcontains '--skip-duplicate') {
-        throw 'A package push must support retries with --skip-duplicate.'
-    }
+    if ($args[0] -ne 'nuget' -or $args[1] -ne 'push') { throw 'Unexpected dotnet command.' }
     $file = [IO.Path]::GetFileName($args[2])
     $isSymbols = $file.EndsWith('.snupkg')
-    if ($isSymbols -and $args -contains '--no-symbols') { throw '--no-symbols drops a symbol package push.' }
-    # Like dotnet: the symbols beside a package go with it, and are skipped when the package is a duplicate.
-    if ((Send-Fixture $file) -and !$isSymbols -and $args -notcontains '--no-symbols') {
-        $null = Send-Fixture ($file -replace '\.nupkg$', '.snupkg')
+    $skipDuplicate = $args -contains '--skip-duplicate'
+    if ($isSymbols) {
+        if ($skipDuplicate) { throw 'A symbol push must not use --skip-duplicate; a 409 means pending validation.' }
+        if ($args -contains '--no-symbols') { throw '--no-symbols drops a symbol package push.' }
+        $code = Send-Fixture $file $false
+        $global:LASTEXITCODE = [int]($code -ne 0)
+        if ($code -eq 409) { Write-Output 'error: Response status code does not indicate success: 409 (Conflict).' }
+        return
     }
+    if (!$skipDuplicate) { throw 'A package push must support retries with --skip-duplicate.' }
+    if ($args -notcontains '--no-symbols') { throw 'A package push must leave symbols to their own push.' }
+    $global:LASTEXITCODE = [int]((Send-Fixture $file $true) -ne 0)
 }
 
 function Invoke-RestMethod {
@@ -54,23 +59,37 @@ function Invoke-RestMethod {
 
 function Invoke-WebRequest {
     param([string]$Uri, [string]$Method, [int]$TimeoutSec, [switch]$SkipHttpErrorCheck)
-    if ($Method -ne 'Head' -or !$SkipHttpErrorCheck -or
-        $Uri -cnotmatch '^https://fixture\.invalid/content/(tdbio(?:\.cli|\.scene)?)/0\.2\.0-rc\.1/\1\.0\.2\.0-rc\.1\.nupkg$') {
+    if ($Method -ne 'Head' -or !$SkipHttpErrorCheck) {
         throw "Unexpected package verification request: $Method $Uri."
     }
-    $id = $Matches[1]
-    $mock.calls.Add("verify:$id")
-    if ($mock.verifyError) { return @{ StatusCode = 403 } }
-    if ($mock.delayScene -and $id -eq 'tdbio.scene') {
-        $mock.delayScene = $false
-        return @{ StatusCode = 404 }
+    if ($Uri -cmatch '^https://fixture\.invalid/content/(tdbio(?:\.cli|\.scene)?)/0\.2\.0-rc\.1/\1\.0\.2\.0-rc\.1\.nupkg$') {
+        $id = $Matches[1]
+        $mock.calls.Add("verify:$id")
+        if ($mock.verifyError) { return @{ StatusCode = 403 } }
+        if ($mock.delayScene -and $id -eq 'tdbio.scene') {
+            $mock.delayScene = $false
+            return @{ StatusCode = 404 }
+        }
+        return @{ StatusCode = 200 }
     }
-    @{ StatusCode = 200 }
+    if ($Uri -cmatch '^https://globalcdn\.nuget\.org/symbol-packages/(tdbio(?:\.cli|\.scene)?)\.0\.2\.0-rc\.1\.snupkg$') {
+        $id = $Matches[1]
+        $mock.calls.Add("verify-symbols:$id")
+        if ($mock.verifyError) { return @{ StatusCode = 403 } }
+        if ($mock.symbolsMissing) { return @{ StatusCode = 404 } }
+        return @{ StatusCode = 200 }
+    }
+    throw "Unexpected package verification request: $Method $Uri."
 }
 
 function Start-Sleep {
     param([int]$Seconds)
     $mock.calls.Add("wait:$Seconds")
+    $mock.now = $mock.now.AddSeconds($Seconds)
+}
+
+function Get-Date {
+    $mock.now
 }
 
 function gh {
@@ -112,6 +131,7 @@ function gh {
 
 function Assert-Run([string]$ExpectedFailure, [string[]]$ExpectedCalls) {
     $mock.calls = [Collections.Generic.List[string]]::new()
+    $mock.now = [DateTimeOffset]::UtcNow
     $failure = ''
     $trace = ''
     try {
@@ -152,13 +172,17 @@ try {
         $null = New-Item -ItemType File -Path (Join-Path artifacts $package)
     }
 
-    $verify = @('index', 'verify:tdbio', 'verify:tdbio.cli', 'verify:tdbio.scene')
+    $ids = 'tdbio', 'tdbio.cli', 'tdbio.scene'
+    $verify = @('index') + @(foreach ($id in $ids) { "verify:$id"; "verify-symbols:$id" })
+    $symbolVerify = @(foreach ($id in $ids) { "verify-symbols:$id" })
     $mock.accepted = [Collections.Generic.HashSet[string]]::new()
     $mock.releaseState = 'missing'
     $mock.pushFailure = $packages[2]
     $mock.verifyError = $false
     $mock.delayScene = $false
+    $mock.symbolsMissing = $false
     $mock.uploadFailure = $false
+    $mock.now = [DateTimeOffset]::UtcNow
     Assert-Run 'dotnet nuget push failed for TdbIO.Cli.*.nupkg *' @((Get-Pushes 0)[0..2])
 
     $mock.pushFailure = $packages[3]
@@ -189,6 +213,19 @@ try {
 
     $mock.verifyError = $true
     Assert-Run 'NuGet.org returned HTTP 403*' ($retry + @('index', 'verify:tdbio'))
+
+    # A retry finds the primary packages available and gets 409 for symbols still being validated. The release must
+    # wait until the matching symbols are downloadable, and fail if they never become available.
+    $mock.verifyError = $false
+    $mock.symbolsMissing = $true
+    $mock.releaseState = 'missing'
+    $timeout = @(Get-Pushes $packages.Count) + $verify
+    for ($i = 0; $i -lt 60; $i++) {
+        $timeout += 'wait:15'
+        $timeout += $symbolVerify
+    }
+    Assert-Run 'NuGet.org has not published version 0.2.0-rc.1 of: TdbIO symbols, TdbIO.Cli symbols, TdbIO.Scene symbols.' $timeout
+    $mock.symbolsMissing = $false
 
     # A missing symbol package or package stops the run before anything is pushed. The built-in error names
     # the file; its wording depends on the host language, so match the name.
