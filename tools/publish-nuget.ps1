@@ -11,20 +11,13 @@ $files = foreach ($id in $packageIds) {
 
 # dotnet skips the symbols of a package that NuGet.org already has, so each symbol package is pushed on its own:
 # a retry after a failed symbol upload still delivers it.
+# --skip-duplicate passes HTTP 409 only. For symbols that can also mean an earlier upload is still being validated,
+# so the verification below waits until they are downloadable.
 foreach ($file in $files) {
-  if ($file.Extension -eq '.nupkg') {
-    dotnet nuget push $file.FullName --api-key $env:NUGET_API_KEY --source $source --skip-duplicate --no-symbols
-    if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push failed for $($file.Name) with exit code $LASTEXITCODE" }
-    continue
-  }
-  # NuGet.org answers 409 while an earlier upload of the same symbols is still being validated; unlike a duplicate
-  # package, that does not mean the symbols are available. Let the verification below wait for them.
-  $pushOutput = dotnet nuget push $file.FullName --api-key $env:NUGET_API_KEY --source $source 2>&1
-  $exitCode = $LASTEXITCODE
-  $pushOutput | ForEach-Object { Write-Host $_ }
-  if ($exitCode -ne 0 -and ($pushOutput | Out-String) -notmatch '\b409\b') {
-    throw "dotnet nuget push failed for $($file.Name) with exit code $exitCode"
-  }
+  $options = @('--skip-duplicate')
+  if ($file.Extension -eq '.nupkg') { $options += '--no-symbols' }
+  dotnet nuget push $file.FullName --api-key $env:NUGET_API_KEY --source $source @options
+  if ($LASTEXITCODE -ne 0) { throw "dotnet nuget push failed for $($file.Name) with exit code $LASTEXITCODE" }
 }
 
 # A successful push can still be pending NuGet.org validation. Wait for the exact versions to be downloadable.

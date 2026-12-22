@@ -23,31 +23,26 @@ $publishScript = Join-Path $root 'tools/publish-nuget.ps1'
 $releaseScript = Join-Path $root 'tools/publish-github-release.ps1'
 $mock = @{}
 
-function Send-Fixture([string]$File, [bool]$SkipDuplicate) {
-    $mock.calls.Add("push:$File")
-    if ($File -eq $mock.pushFailure) { return 1 }
-    if ($mock.accepted.Add($File)) { return 0 }
-    $mock.calls.Add("duplicate:$File")
-    if ($File.EndsWith('.snupkg') -and !$SkipDuplicate) { return 409 }
-    return 0
-}
-
 function dotnet {
     if ($args[0] -ne 'nuget' -or $args[1] -ne 'push') { throw 'Unexpected dotnet command.' }
     $file = [IO.Path]::GetFileName($args[2])
-    $isSymbols = $file.EndsWith('.snupkg')
-    $skipDuplicate = $args -contains '--skip-duplicate'
-    if ($isSymbols) {
-        if ($skipDuplicate) { throw 'A symbol push must not use --skip-duplicate; a 409 means pending validation.' }
+    # With --skip-duplicate dotnet exits 0 on HTTP 409, so a duplicate is not a failure.
+    if ($args -notcontains '--skip-duplicate') { throw 'Every push must support retries with --skip-duplicate.' }
+    if ($file.EndsWith('.snupkg')) {
         if ($args -contains '--no-symbols') { throw '--no-symbols drops a symbol package push.' }
-        $code = Send-Fixture $file $false
-        $global:LASTEXITCODE = [int]($code -ne 0)
-        if ($code -eq 409) { Write-Output 'error: Response status code does not indicate success: 409 (Conflict).' }
-        return
+    } elseif ($args -notcontains '--no-symbols') {
+        throw 'A package push must leave symbols to their own push.'
     }
-    if (!$skipDuplicate) { throw 'A package push must support retries with --skip-duplicate.' }
-    if ($args -notcontains '--no-symbols') { throw 'A package push must leave symbols to their own push.' }
-    $global:LASTEXITCODE = [int]((Send-Fixture $file $true) -ne 0)
+    $mock.calls.Add("push:$file")
+    $global:LASTEXITCODE = 0
+    if ($file -eq $mock.pushFailure) {
+        # Like the real output, the progress line names the file.
+        Write-Output "Pushing $file to 'https://fixture.invalid/push'..."
+        Write-Output 'error: Response status code does not indicate success: 403 (Forbidden).'
+        $global:LASTEXITCODE = 1
+    } elseif (!$mock.accepted.Add($file)) {
+        $mock.calls.Add("duplicate:$file")
+    }
 }
 
 function Invoke-RestMethod {
@@ -77,6 +72,10 @@ function Invoke-WebRequest {
         $mock.calls.Add("verify-symbols:$id")
         if ($mock.verifyError) { return @{ StatusCode = 403 } }
         if ($mock.symbolsMissing) { return @{ StatusCode = 404 } }
+        if ($mock.delaySceneSymbols -and $id -eq 'tdbio.scene') {
+            $mock.delaySceneSymbols = $false
+            return @{ StatusCode = 404 }
+        }
         return @{ StatusCode = 200 }
     }
     throw "Unexpected package verification request: $Method $Uri."
@@ -136,6 +135,8 @@ function Assert-Run([string]$ExpectedFailure, [string[]]$ExpectedCalls) {
     $trace = ''
     try {
         & $publishScript
+        # Actions ends a pwsh step with 'exit $LASTEXITCODE', so a successful publish must leave it clean.
+        if ($global:LASTEXITCODE -ne 0) { throw "The publish step would exit with code $global:LASTEXITCODE." }
         & $releaseScript
     } catch {
         $failure = $_.Exception.Message
@@ -180,6 +181,7 @@ try {
     $mock.pushFailure = $packages[2]
     $mock.verifyError = $false
     $mock.delayScene = $false
+    $mock.delaySceneSymbols = $false
     $mock.symbolsMissing = $false
     $mock.uploadFailure = $false
     $mock.now = [DateTimeOffset]::UtcNow
@@ -206,7 +208,9 @@ try {
     Assert-Run '' ($retry + $verify + @('release:view', 'release:upload', 'release:edit'))
     if ($mock.releaseState -ne 'published') { throw 'A successful retry must promote the draft.' }
 
-    Assert-Run '' ($retry + $verify + @('release:view', 'release:upload', 'release:edit'))
+    # The last push is a 409 for symbols that are not downloadable yet: the step waits for them and succeeds.
+    $mock.delaySceneSymbols = $true
+    Assert-Run '' ($retry + $verify + @('wait:15', 'verify-symbols:tdbio.scene', 'release:view', 'release:upload', 'release:edit'))
 
     $mock.releaseState = 'forbidden'
     Assert-Run 'gh release view failed*HTTP 403*' ($retry + $verify + @('release:view'))
@@ -233,16 +237,27 @@ try {
         [IO.File]::Delete((Join-Path $fixture.FullName "artifacts/$missing"))
         Assert-Run "*$missing*" @()
     }
+
+    # A refused push fails even when its output contains 409, here through the version.
+    $env:GITHUB_REF_NAME = 'v1.2.409'
+    foreach ($package in $packages) {
+        $null = New-Item -ItemType File -Path (Join-Path artifacts $package.Replace('0.2.0-RC.1', '1.2.409'))
+    }
+    $mock.accepted.Clear()
+    $mock.pushFailure = 'TdbIO.1.2.409.snupkg'
+    Assert-Run 'dotnet nuget push failed for TdbIO.1.2.409.snupkg *' @('push:TdbIO.1.2.409.nupkg', 'push:TdbIO.1.2.409.snupkg')
 } finally {
     Pop-Location
     $env:GITHUB_REF_NAME = $oldTag
     $env:NUGET_API_KEY = $oldKey
     $artifacts = Join-Path $fixture.FullName 'artifacts'
     if ([IO.Directory]::Exists($artifacts)) {
-        foreach ($package in $packages) { [IO.File]::Delete((Join-Path $artifacts $package)) }
+        foreach ($file in [IO.Directory]::GetFiles($artifacts)) { [IO.File]::Delete($file) }
         [IO.Directory]::Delete($artifacts)
     }
     $fixture.Delete()
 }
 
+# The expected failures leave $LASTEXITCODE set, and the Actions pwsh wrapper would exit with it.
+$global:LASTEXITCODE = 0
 Write-Output 'Release ordering and retry tests passed.'
