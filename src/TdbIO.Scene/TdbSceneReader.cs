@@ -90,7 +90,6 @@ public static partial class TdbSceneReader
             Producer = Producer,
             SourceLengthUnit = "mm",
             Application = "Tekla Structures",
-            CreatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
         });
 
         // Root element of the model

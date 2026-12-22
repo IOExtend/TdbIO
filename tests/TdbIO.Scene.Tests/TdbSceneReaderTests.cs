@@ -533,6 +533,23 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Fact]
+    public void Read_LeavesCreatedAtNullAndWritesStableSceneJson()
+    {
+        var model = CreateSyntheticModel();
+        var options = new TdbSceneOptions { ModelKey = "test_model.db1" };
+        var first = TdbSceneReader.Read(model, options);
+        var second = TdbSceneReader.Read(model, options);
+
+        Assert.Null(Assert.Single(first.Document.Models).CreatedAt);
+        Assert.Null(Assert.Single(second.Document.Models).CreatedAt);
+        using var firstJson = new MemoryStream();
+        using var secondJson = new MemoryStream();
+        SceneJson.Write(first.Document, firstJson);
+        SceneJson.Write(second.Document, secondJson);
+        Assert.Equal(firstJson.ToArray(), secondJson.ToArray());
+    }
+
+    [Fact]
     public void SceneJson_Roundtrip_SucceedsAndValidates()
     {
         var model = CreateSyntheticModel();
