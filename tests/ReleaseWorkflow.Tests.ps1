@@ -23,14 +23,26 @@ $publishScript = Join-Path $root 'tools/publish-nuget.ps1'
 $releaseScript = Join-Path $root 'tools/publish-github-release.ps1'
 $mock = @{}
 
+function Send-Fixture([string]$File) {
+    $mock.calls.Add("push:$File")
+    $global:LASTEXITCODE = [int]($File -eq $mock.pushFailure)
+    if ($LASTEXITCODE -ne 0) { return $false }
+    if ($mock.accepted.Add($File)) { return $true }
+    $mock.calls.Add("duplicate:$File")
+    return $false
+}
+
 function dotnet {
     if ($args[0] -ne 'nuget' -or $args[1] -ne 'push' -or $args -notcontains '--skip-duplicate') {
         throw 'A package push must support retries with --skip-duplicate.'
     }
     $file = [IO.Path]::GetFileName($args[2])
-    $mock.calls.Add("push:$file")
-    $global:LASTEXITCODE = [int]($file -eq $mock.pushFailure)
-    if ($LASTEXITCODE -eq 0 -and !$mock.accepted.Add($file)) { $mock.calls.Add("duplicate:$file") }
+    $isSymbols = $file.EndsWith('.snupkg')
+    if ($isSymbols -and $args -contains '--no-symbols') { throw '--no-symbols drops a symbol package push.' }
+    # Like dotnet: the symbols beside a package go with it, and are skipped when the package is a duplicate.
+    if ((Send-Fixture $file) -and !$isSymbols -and $args -notcontains '--no-symbols') {
+        $null = Send-Fixture ($file -replace '\.nupkg$', '.snupkg')
+    }
 }
 
 function Invoke-RestMethod {
@@ -115,6 +127,14 @@ function Assert-Run([string]$ExpectedFailure, [string[]]$ExpectedCalls) {
     }
 }
 
+# The pushes of a run that finds the first $Published files already on NuGet.org.
+function Get-Pushes([int]$Published) {
+    foreach ($i in 0..($packages.Count - 1)) {
+        "push:$($packages[$i])"
+        if ($i -lt $Published) { "duplicate:$($packages[$i])" }
+    }
+}
+
 $fixture = [IO.Directory]::CreateTempSubdirectory('tdbio-release-check-')
 $oldTag = $env:GITHUB_REF_NAME
 $oldKey = $env:NUGET_API_KEY
@@ -123,34 +143,42 @@ try {
     $env:GITHUB_REF_NAME = 'v0.2.0-RC.1'
     $env:NUGET_API_KEY = 'test-only'
     $null = New-Item -ItemType Directory -Path artifacts
-    $packages = @('TdbIO.0.2.0-RC.1.nupkg', 'TdbIO.Cli.0.2.0-RC.1.nupkg', 'TdbIO.Scene.0.2.0-RC.1.nupkg')
+    # Every package and its symbols, in the order they are pushed.
+    $packages = @(foreach ($id in 'TdbIO', 'TdbIO.Cli', 'TdbIO.Scene') {
+        "$id.0.2.0-RC.1.nupkg"
+        "$id.0.2.0-RC.1.snupkg"
+    })
     foreach ($package in $packages) {
         $null = New-Item -ItemType File -Path (Join-Path artifacts $package)
     }
 
-    $pushes = $packages | ForEach-Object { "push:$_" }
     $verify = @('index', 'verify:tdbio', 'verify:tdbio.cli', 'verify:tdbio.scene')
     $mock.accepted = [Collections.Generic.HashSet[string]]::new()
     $mock.releaseState = 'missing'
-    $mock.pushFailure = $packages[1]
+    $mock.pushFailure = $packages[2]
     $mock.verifyError = $false
     $mock.delayScene = $false
     $mock.uploadFailure = $false
-    Assert-Run 'dotnet nuget push failed for TdbIO.Cli*' $pushes[0..1]
+    Assert-Run 'dotnet nuget push failed for TdbIO.Cli.*.nupkg *' @((Get-Pushes 0)[0..2])
+
+    $mock.pushFailure = $packages[3]
+    Assert-Run 'dotnet nuget push failed for TdbIO.Cli.*.snupkg *' @((Get-Pushes 2)[0..5])
 
     $mock.pushFailure = ''
     $mock.delayScene = $true
-    $retry = @($pushes[0], "duplicate:$($packages[0])", $pushes[1], $pushes[2])
-    Assert-Run '' ($retry + $verify + @('wait:15', 'verify:tdbio.scene', 'release:view', 'release:create'))
+    Assert-Run '' (@(Get-Pushes 3) + $verify + @('wait:15', 'verify:tdbio.scene', 'release:view', 'release:create'))
+    if (!$mock.accepted.SetEquals([string[]]$packages)) {
+        throw 'A retry must deliver every package and its symbols.'
+    }
 
     $mock.accepted.Clear()
     $mock.releaseState = 'draft'
     $mock.uploadFailure = $true
-    Assert-Run 'gh release upload failed*' ($pushes + $verify + @('release:view', 'release:upload'))
+    Assert-Run 'gh release upload failed*' (@(Get-Pushes 0) + $verify + @('release:view', 'release:upload'))
     if ($mock.releaseState -ne 'draft') { throw 'A failed upload must leave the release in draft.' }
 
     $mock.uploadFailure = $false
-    $retry = @(foreach ($i in 0..2) { $pushes[$i]; "duplicate:$($packages[$i])" })
+    $retry = @(Get-Pushes $packages.Count)
     Assert-Run '' ($retry + $verify + @('release:view', 'release:upload', 'release:edit'))
     if ($mock.releaseState -ne 'published') { throw 'A successful retry must promote the draft.' }
 
@@ -162,9 +190,12 @@ try {
     $mock.verifyError = $true
     Assert-Run 'NuGet.org returned HTTP 403*' ($retry + @('index', 'verify:tdbio'))
 
-    [IO.File]::Delete((Join-Path $fixture.FullName "artifacts/$($packages[2])"))
-    # The missing file is named in the built-in error; its wording depends on the host language, so match the name.
-    Assert-Run "*$($packages[2])*" @()
+    # A missing symbol package or package stops the run before anything is pushed. The built-in error names
+    # the file; its wording depends on the host language, so match the name.
+    foreach ($missing in $packages[5], $packages[4]) {
+        [IO.File]::Delete((Join-Path $fixture.FullName "artifacts/$missing"))
+        Assert-Run "*$missing*" @()
+    }
 } finally {
     Pop-Location
     $env:GITHUB_REF_NAME = $oldTag
