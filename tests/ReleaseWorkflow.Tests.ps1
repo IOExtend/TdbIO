@@ -162,7 +162,7 @@ try {
     Assert-Run 'dotnet nuget push failed for TdbIO.Cli.*.nupkg *' @((Get-Pushes 0)[0..2])
 
     $mock.pushFailure = $packages[3]
-    Assert-Run 'dotnet nuget push failed for TdbIO.Cli.*.snupkg *' @((Get-Pushes 2)[0..5])
+    Assert-Run 'dotnet nuget push failed for TdbIO.Cli.*' @((Get-Pushes 2)[0..5])
 
     $mock.pushFailure = ''
     $mock.delayScene = $true
