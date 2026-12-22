@@ -28,7 +28,19 @@ jobs:
         run: ./tests/ReleaseWorkflow.Tests.ps1
       - run: dotnet restore TdbIO.slnx
       - run: dotnet build TdbIO.slnx -c Release --no-restore
-      - run: dotnet test TdbIO.slnx -c Release --no-build
+      - name: Test with coverage
+        run: dotnet test TdbIO.slnx -c Release --no-build --collect "XPlat Code Coverage" --settings coverlet.runsettings --results-directory artifacts/coverage
+      - name: Generate coverage report
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.6.3
+          reportgenerator -reports:"artifacts/coverage/**/coverage.cobertura.xml" -targetdir:artifacts/coverage-report -reporttypes:"Html;MarkdownSummaryGithub;Cobertura"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.os }}
+          path: |
+            artifacts/coverage-report/**
+            artifacts/coverage/**/coverage.cobertura.xml
+          if-no-files-found: error
       # Test the engine and scene adapter without loading the legacy IFC output or CLI.
       - run: dotnet test tests/TdbIO.Tests/TdbIO.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path native-core-check
       - run: dotnet test tests/TdbIO.Scene.Tests/TdbIO.Scene.Tests.csproj -c Release -p:BuildNativeCoreOnly=true --artifacts-path native-core-check
