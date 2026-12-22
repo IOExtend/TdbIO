@@ -6,6 +6,10 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- Scene exports leave `SceneModel.CreatedAt` null for DB1 models instead of the conversion time, so repeated exports of the same model produce identical Scene JSON.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
