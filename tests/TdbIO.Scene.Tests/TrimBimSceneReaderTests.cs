@@ -24,6 +24,56 @@ public sealed class TrimBimSceneReaderTests
     }
 
     [Fact]
+    public void KeepsExactImportAttributeIdentityAcrossSceneJson()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimImportPayload(identityNames: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "import.trb");
+        Assert.Empty(result.Diagnostics);
+        string[] expected =
+        [
+            "trimbim:import:Plugin%20Name",
+            "trimbim:import:Plugin%20Name%3A2",
+            "trimbim:import:Plugin%2520Name",
+            "trimbim:import:Plugin%20Name:2",
+        ];
+        foreach (var scene in new[] { result.Document, SceneJson.Read(SceneJson.Write(result.Document)) })
+        {
+            var set = Assert.Single(scene.PropertySets);
+            Assert.Equal("trimbim:import", set.Key);
+            Assert.Equal(set.Id, Assert.Single(Assert.Single(scene.Elements).PropertySetIds));
+            Assert.Equal(expected, set.Properties.Select(property => property.Key));
+            Assert.Equal(new[] { "Probe.dll", "2.7 样\t", "2026.9", "" },
+                set.Properties.Select(property => property.Value.Text));
+        }
+    }
+
+    [Fact]
+    public void KeepsSavedSetAndPropertyIdentityAcrossSceneJson()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimLabelPayload(withProperties: true, identityNames: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.Read(source, "properties.trb");
+        Assert.Empty(result.Diagnostics);
+        const string key = "trimbim:property-set:Room%20%E6%A0%B7%2F01";
+        string[] expected = [key + ":Zone%3A2", key + ":Zone", key + ":Zone:2", key + ":zone", key + ":Zone%253A2"];
+        foreach (var scene in new[] { result.Document, SceneJson.Read(SceneJson.Write(result.Document)) })
+        {
+            var sets = scene.PropertySets.Where(set => set.Key == key).ToArray();
+            Assert.Equal(2, sets.Length);
+            Assert.Equal(expected, sets[0].Properties.Select(property => property.Key));
+            Assert.Equal(new[]
+            {
+                SceneValue.FromText("Тест 样"), SceneValue.FromInteger(-17, "-17"), SceneValue.FromBoolean(true, "True"),
+                SceneValue.FromNumber(-0.25, null, "-0.25"), SceneValue.FromText("1234.5"),
+            }, sets[0].Properties.Select(property => property.Value));
+            Assert.Equal(key + ":Zone%3A2", Assert.Single(sets[1].Properties).Key);
+            Assert.All(scene.Elements.Skip(1), element => Assert.Contains(sets[0].Id, element.PropertySetIds));
+            Assert.Single(scene.Elements, element => element.PropertySetIds.Contains(sets[1].Id));
+        }
+    }
+
+    [Fact]
     public void WarnsWhenOptionalImportMetadataIsMalformed()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimImportPayload(malformedName: true));
@@ -148,6 +198,8 @@ public sealed class TrimBimSceneReaderTests
         Assert.Equal("IFCBEAM", beam.Category);
         Assert.Empty(beam.PropertySetIds);
         var description = Assert.Single(result.Document.PropertySets, s => s.Id == Assert.Single(wall.PropertySetIds));
+        Assert.Equal("trimbim:object", description.Key);
+        Assert.Equal("trimbim:object:description", Assert.Single(description.Properties).Key);
         Assert.Equal(SceneValue.FromText("Exterior wall"), Assert.Single(description.Properties).Value);
     }
 
@@ -208,7 +260,10 @@ public sealed class TrimBimSceneReaderTests
         var scene = result.Document;
         var sets = scene.PropertySets.Where(set => set.Name == "Geometry layer").ToArray();
         Assert.Equal(2, sets.Length);
-        Assert.Equal(2, sets.Select(set => set.Key).Distinct().Count());
+        Assert.Equal(new[] { "trimbim:geometry-layer:Structure", "trimbim:geometry-layer:%D0%A1%D0%BB%D0%BE%D0%B9%20%E6%A0%B7%E6%9D%BF" },
+            sets.Select(set => set.Key));
+        Assert.Equal(new[] { "trimbim:geometry-layer:Structure:name", "trimbim:geometry-layer:%D0%A1%D0%BB%D0%BE%D0%B9%20%E6%A0%B7%E6%9D%BF:name" },
+            sets.Select(set => Assert.Single(set.Properties).Key));
         var structure = Assert.Single(sets, set => Assert.Single(set.Properties).Value == SceneValue.FromText("Structure"));
         var second = Assert.Single(sets, set => Assert.Single(set.Properties).Value == SceneValue.FromText("Слой 样板"));
         Assert.Equal(new[] { structure.Id, second.Id }, scene.Elements[1].PropertySetIds);
@@ -244,6 +299,8 @@ public sealed class TrimBimSceneReaderTests
         Assert.Empty(result.Diagnostics);
         var set = Assert.Single(result.Document.PropertySets);
         Assert.Equal("Geometry layer", set.Name);
+        Assert.Equal("trimbim:geometry-layer:Outline", set.Key);
+        Assert.Equal("trimbim:geometry-layer:Outline:name", Assert.Single(set.Properties).Key);
         Assert.Equal(SceneValue.FromText("Outline"), Assert.Single(set.Properties).Value);
         Assert.Equal(set.Id, Assert.Single(result.Document.Elements[1].PropertySetIds));
         Assert.Equal(generateGeometry ? 2 : 0, result.Document.Instances.Count);
