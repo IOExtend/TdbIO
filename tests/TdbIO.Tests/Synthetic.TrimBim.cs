@@ -5,12 +5,13 @@ namespace TdbIO.Tests;
 
 internal static partial class Synthetic
 {
-    internal static byte[] TrimBimImportPayload(bool malformedName = false)
+    internal static byte[] TrimBimImportPayload(bool malformedName = false, bool identityNames = false)
         => Concat(Le32(24), Ascii("TRB8"), [14, 0, 12, 0, 4, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0],
             Le32(16), Le32(8), Le32(24), Le32(3), Le32(12), Le32(8), Le32(4), Le32(0),
-            TrimBimPointers(8, Attribute("PluginName", "Probe.dll", malformedName),
-                Attribute("PluginVersion", "2.7 样\t"), Attribute("TrimBimConverter", "2026.9"),
-                Attribute("PluginName", "")));
+            TrimBimPointers(8, Attribute(identityNames ? "Plugin Name" : "PluginName", "Probe.dll", malformedName),
+                Attribute(identityNames ? "Plugin Name:2" : "PluginVersion", "2.7 样\t"),
+                Attribute(identityNames ? "Plugin%20Name" : "TrimBimConverter", "2026.9"),
+                Attribute(identityNames ? "Plugin Name" : "PluginName", "")));
 
     private static byte[] Attribute(string name, string value, bool malformed = false)
     {
@@ -76,7 +77,7 @@ internal static partial class Synthetic
     }
 
     internal static byte[] TrimBimLabelPayload(int nameIndex = 1, bool withProperties = false,
-        int propertyObjectIndex = 1, int? competingUnitsOwner = null)
+        int propertyObjectIndex = 1, int? competingUnitsOwner = null, bool identityNames = false)
     {
         byte[] header = Concat(
             Le32(20), Ascii("TRB8"), [8, 0, 12, 0, 4, 0, 8, 0, 0, 0, 0, 0],
@@ -116,8 +117,10 @@ internal static partial class Synthetic
                 instances.Add(Set(2, [2, 2], [owner]));
             }
             Append(96, TrimBimPointers(12, instances.ToArray()));
-            Append(100, TrimBimStrings("Sample properties", "UnitsInContext"));
-            Append(104, TrimBimStrings("Label", "Count", "Active", "Ratio", "Length", "Unknown",
+            Append(100, TrimBimStrings(identityNames ? "Room 样/01" : "Sample properties", "UnitsInContext"));
+            Append(104, TrimBimStrings(identityNames ? "Zone:2" : "Label", identityNames ? "Zone" : "Count",
+                identityNames ? "Zone" : "Active", identityNames ? "zone" : "Ratio",
+                identityNames ? "Zone%3A2" : "Length", "Unknown",
                 "LENGTHUNIT.Name", "LENGTHUNIT.ScaleFactor"));
             Append(108, TrimBimPointers(12, definitions.ToArray()));
             Append(112, Number(1234.5));
