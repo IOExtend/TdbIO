@@ -196,6 +196,44 @@ public sealed class TrimBimSceneReaderTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreservesDistinctGeometryLayersOnObjectsSharingMesh(bool generateGeometry)
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(
+            layers: ["Structure", "Слой 样板", "Unused"], secondLayer: 1, repeatFirstOnSecondLayer: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.ReadReference(source, "layers.trb", generateGeometry);
+        Assert.Empty(result.Diagnostics);
+        var scene = result.Document;
+        var sets = scene.PropertySets.Where(set => set.Name == "Geometry layer").ToArray();
+        Assert.Equal(2, sets.Length);
+        Assert.Equal(2, sets.Select(set => set.Key).Distinct().Count());
+        var structure = Assert.Single(sets, set => Assert.Single(set.Properties).Value == SceneValue.FromText("Structure"));
+        var second = Assert.Single(sets, set => Assert.Single(set.Properties).Value == SceneValue.FromText("Слой 样板"));
+        Assert.Equal(new[] { structure.Id, second.Id }, scene.Elements[1].PropertySetIds);
+        Assert.Equal(new[] { second.Id }, scene.Elements[2].PropertySetIds);
+        Assert.Equal(generateGeometry ? 1 : 0, scene.Geometries.Count);
+        Assert.Equal(generateGeometry ? 4 : 0, scene.Instances.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreservesOneLayerForACurveSetWithLinesAndPoints(bool generateGeometry)
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(layers: ["Outline"]));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.ReadReference(source, "curves.trb", generateGeometry);
+        Assert.Empty(result.Diagnostics);
+        var set = Assert.Single(result.Document.PropertySets);
+        Assert.Equal("Geometry layer", set.Name);
+        Assert.Equal(SceneValue.FromText("Outline"), Assert.Single(set.Properties).Value);
+        Assert.Equal(set.Id, Assert.Single(result.Document.Elements[1].PropertySetIds));
+        Assert.Equal(generateGeometry ? 2 : 0, result.Document.Instances.Count);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void RetainsTheHoleAndSharesTheMeshBetweenColoredInstances(bool extraBoundaryPoints)
