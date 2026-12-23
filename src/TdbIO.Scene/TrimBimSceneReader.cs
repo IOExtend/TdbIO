@@ -85,8 +85,28 @@ public static partial class TrimBimSceneReader
         AddCoordinateReferences(scene, document.ReadCoordinateReferences());
         AddImportMetadata(scene, document, diagnostics);
 
+        var layerSets = new Dictionary<string, int>(StringComparer.Ordinal);
         if (!generateGeometry)
         {
+            // Layer membership belongs to the stored instances, not the tessellated geometry.
+            var memberships = new List<(int ObjectIndex, string? LayerName)>();
+            try
+            {
+                if (document.ReadGeometryLayerNames().Count > 0)
+                {
+                    memberships.AddRange(document.ReadPolygonMeshInstances()
+                        .Select(instance => (instance.ObjectIndex, instance.LayerName)));
+                    memberships.AddRange(document.ReadCurveSetInstances()
+                        .Select(instance => (instance.ObjectIndex, instance.LayerName)));
+                }
+            }
+            catch (InvalidDataException error)
+            {
+                diagnostics.Add(new(SceneSeverity.Warning, "trimbim-geometry-layers", error.Message));
+                memberships.Clear();
+            }
+            foreach (var (objectIndex, layerName) in memberships)
+                AddLayer(objectIndex, layerName);
             diagnostics.AddRange(scene.Validate());
             return new TrimBimSceneResult(scene, diagnostics);
         }
@@ -121,6 +141,7 @@ public static partial class TrimBimSceneReader
         var textureMaterials = new Dictionary<int, int?>();
         foreach (var instance in document.ReadPolygonMeshInstances())
         {
+            AddLayer(instance.ObjectIndex, instance.LayerName);
             int id = instance.MeshIndex + 1;
             if (!meshIds.Contains(id)) continue;
             var placed = CreateInstance(id, placements[instance.ObjectIndex], instance.Origin,
@@ -136,9 +157,29 @@ public static partial class TrimBimSceneReader
             }
             scene.Instances.Add(placed);
         }
-        AddCurves(scene, document, placements, metresPerUnit);
+        AddCurves(scene, document, placements, metresPerUnit, AddLayer);
         diagnostics.AddRange(scene.Validate());
         return new TrimBimSceneResult(scene, diagnostics);
+
+        void AddLayer(int objectIndex, string? name)
+        {
+            if (name is null) return;
+            if (!layerSets.TryGetValue(name, out int id))
+            {
+                id = scene.PropertySets.Count + 1;
+                string key = $"trimbim:geometry-layer:{Uri.EscapeDataString(name)}";
+                scene.PropertySets.Add(new ScenePropertySet
+                {
+                    Id = id,
+                    Key = key,
+                    Name = "Geometry layer",
+                    Properties = [new SceneProperty { Key = $"{key}:name", Name = "Name", Value = SceneValue.FromText(name) }],
+                });
+                layerSets.Add(name, id);
+            }
+            var element = scene.Elements[objectIndex + 1];
+            if (!element.PropertySetIds.Contains(id)) element.PropertySetIds.Add(id);
+        }
     }
 
     private static int? AddTextureMaterial(SceneDocument scene, TrimBimTexture texture, List<SceneDiagnostic> diagnostics)

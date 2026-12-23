@@ -5,7 +5,7 @@ namespace TdbIO.Scene;
 public static partial class TrimBimSceneReader
 {
     private static void AddCurves(SceneDocument scene, TrimBimDocument document,
-        TrimBimObjectPlacement[] placements, double metresPerUnit)
+        TrimBimObjectPlacement[] placements, double metresPerUnit, Action<int, string?> addLayer)
     {
         var ids = new Dictionary<int, (int? Lines, int? Points)>();
         foreach (var curves in document.ReadCurveSets())
@@ -15,6 +15,7 @@ public static partial class TrimBimSceneReader
 
         foreach (var instance in document.ReadCurveSetInstances())
         {
+            addLayer(instance.ObjectIndex, instance.LayerName);
             var (lines, points) = ids[instance.CurveSetIndex];
             if (lines is int lineId) AddInstance(lineId, instance);
             if (points is int pointId) AddInstance(pointId, instance);

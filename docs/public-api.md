@@ -1108,6 +1108,10 @@ sets to an IOScene document. The adapter preserves shared meshes, holes,
 instance placement, RGBA, vertex normals and embedded textures. It uses source
 IFC GlobalIds for identity, saved names for display, and source classes as
 scene categories. Saved descriptions appear in the TrimBIM property set.
+Objects carry a shared Geometry layer property set for each distinct saved
+layer name of their polygon mesh and curve set instances, including in
+metadata-only reference scenes. Layer membership is object-level metadata;
+objects with instances on several layers retain all their names.
 The adapter also carries over saved property sets. It exports measurements in
 coherent SI for kinds with a resolved project declaration. Otherwise the
 stored measurement is displayed as text.
