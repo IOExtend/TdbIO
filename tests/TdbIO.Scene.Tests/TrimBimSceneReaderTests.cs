@@ -217,6 +217,22 @@ public sealed class TrimBimSceneReaderTests
         Assert.Equal(generateGeometry ? 4 : 0, scene.Instances.Count);
     }
 
+    [Fact]
+    public void WarnsAndKeepsMetadataWhenGeometryLayerInstancesAreCorrupted()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimScenePayload(
+            layers: ["Structure"], corruptFirstInstance: true));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var result = TrimBimSceneReader.ReadReference(source, "layers.trb", generateGeometry: false);
+        var warning = Assert.Single(result.Diagnostics);
+        Assert.Equal(SceneSeverity.Warning, warning.Severity);
+        Assert.Equal("trimbim-geometry-layers", warning.Code);
+        Assert.Equal(3, result.Document.Elements.Count);
+        Assert.Empty(result.Document.PropertySets);
+        Assert.Empty(result.Document.Geometries);
+        Assert.Empty(result.Document.Instances);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

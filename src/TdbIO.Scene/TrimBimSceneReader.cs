@@ -89,13 +89,24 @@ public static partial class TrimBimSceneReader
         if (!generateGeometry)
         {
             // Layer membership belongs to the stored instances, not the tessellated geometry.
-            if (document.ReadGeometryLayerNames().Count > 0)
+            var memberships = new List<(int ObjectIndex, string? LayerName)>();
+            try
             {
-                foreach (var instance in document.ReadPolygonMeshInstances())
-                    AddLayer(instance.ObjectIndex, instance.LayerName);
-                foreach (var instance in document.ReadCurveSetInstances())
-                    AddLayer(instance.ObjectIndex, instance.LayerName);
+                if (document.ReadGeometryLayerNames().Count > 0)
+                {
+                    memberships.AddRange(document.ReadPolygonMeshInstances()
+                        .Select(instance => (instance.ObjectIndex, instance.LayerName)));
+                    memberships.AddRange(document.ReadCurveSetInstances()
+                        .Select(instance => (instance.ObjectIndex, instance.LayerName)));
+                }
             }
+            catch (InvalidDataException error)
+            {
+                diagnostics.Add(new(SceneSeverity.Warning, "trimbim-geometry-layers", error.Message));
+                memberships.Clear();
+            }
+            foreach (var (objectIndex, layerName) in memberships)
+                AddLayer(objectIndex, layerName);
             diagnostics.AddRange(scene.Validate());
             return new TrimBimSceneResult(scene, diagnostics);
         }
