@@ -280,7 +280,8 @@ public static partial class TdbSceneReader
             }
             if (part.Length > 0)
             {
-                AddPartProp("Length", "tekla:part:length", SceneValue.FromNumber(part.Length * 0.001, "m", $"{part.Length:F1} mm"));
+                AddPartProp("Length", "tekla:part:length", SceneValue.FromNumber(part.Length * 0.001, "m",
+                    FormattableString.Invariant($"{part.Length:F1} mm")));
             }
 
             foreach (var (k, v) in part.StringAttributes)
