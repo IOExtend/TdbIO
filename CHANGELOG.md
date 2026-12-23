@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Fixed
 
+- TrimBIM scene exports preserve the saved geometry layer names on objects with polygon mesh or curve set instances.
 - Scene exports format the part length display text consistently across regional settings.
 - Scene exports leave `SceneModel.CreatedAt` null for DB1 models instead of the conversion time, so repeated exports of the same model produce identical Scene JSON.
 
