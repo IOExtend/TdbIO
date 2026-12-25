@@ -8,6 +8,7 @@ API between minor releases.
 
 ### Fixed
 
+- Deterministic GlobalIds of negative element IDs are the same under every regional setting; some cultures wrote the minus sign differently and changed the ID.
 - TrimBIM scene exports preserve the saved geometry layer names on objects with polygon mesh or curve set instances.
 - Scene exports format the part length display text consistently across regional settings.
 - Scene exports leave `SceneModel.CreatedAt` null for DB1 models instead of the conversion time, so repeated exports of the same model produce identical Scene JSON.

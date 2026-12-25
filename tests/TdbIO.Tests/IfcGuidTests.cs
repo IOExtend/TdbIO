@@ -1,3 +1,4 @@
+using System.Globalization;
 using TdbIO.Internal;
 using Xunit;
 
@@ -31,5 +32,25 @@ public sealed class IfcGuidTests
         Assert.Equal(22, guid1.Length);
         Assert.Equal(guid1, guid2);
         Assert.NotEqual(guid1, guidOther);
+    }
+
+    [Theory]
+    [InlineData("sv-SE")]
+    [InlineData("fa-IR")]
+    [InlineData("ru-RU")]
+    public void IfcGuid_FromNegativeElementId_IsTheSameInEveryCulture(string cultureName)
+    {
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            string expected = IfcGuid.FromElementId(-5, "Part");
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            Assert.Equal(expected, IfcGuid.FromElementId(-5, "Part"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }
