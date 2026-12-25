@@ -156,7 +156,9 @@ internal static class IfcExporter
                 var p1 = part.EndPoint.Value;
                 int? brepId = part.ResolveParametricProfileMemberGeometry() is { } parametric
                     ? WriteOutlineFacetedBrep(w, parametric, scale)
-                    : null;
+                    : part.ResolveRectangularMemberGeometry() is { } rectangular
+                        ? WriteRectangularFacetedBrep(w, rectangular, scale)
+                        : null;
                 if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale)) is int geomId)
                 {
                     shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
@@ -447,6 +449,15 @@ internal static class IfcExporter
 
         int shellId = w.Add("IFCCLOSEDSHELL", StepWriter.List(faces.Select(StepWriter.Ref)));
         return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
+    }
+
+    private static int? WriteRectangularFacetedBrep(StepWriter w, ModelRectangularMemberGeometry member, double scale)
+    {
+        double h = member.Section.Height / 2, b = member.Section.Width / 2;
+        ProfileCatalogPoint[] corners = [new(-b, -h), new(b, -h), new(b, h), new(-b, h)];
+        var outline = new ProfileCatalogOutline(new(member.Section.Height, member.Section.Width), corners, [], null);
+        return WriteOutlineFacetedBrep(w, new(outline, member.StartCenter, member.EndCenter, member.Axis,
+            member.WidthAxis, member.HeightAxis), scale);
     }
 
     // A straight extrusion of a polygonal outline. Null, with nothing written, for an outline with holes or arcs.

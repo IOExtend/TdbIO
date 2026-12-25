@@ -64,6 +64,17 @@ public sealed class CliTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(8, true)]
+    public void IfcReportsProxyOnlyWhenRectangularPlacementIsUnconfirmed(double centerZ, bool proxy)
+    {
+        string model = File("rectangular.db1", ParametricProfilePartDb1("PL", "90*12", depth: 0, frameZ: centerZ));
+        var (exit, _, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void InfoAndTablesReportTheDrawingDatabase()
     {

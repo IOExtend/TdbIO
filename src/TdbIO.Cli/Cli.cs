@@ -1293,11 +1293,11 @@ internal static class Cli
     }
 
     // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.
-    // The IFC export draws a box for every exported part with an axis, except a confirmed parametric profile outline.
+    // The IFC export draws a box for every exported part with an axis, except a confirmed parametric profile outline or placed rectangular stock.
     private static bool HasIfcProxyBox(ModelPart part)
     {
         if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end ||
-            part.ResolveParametricProfileMemberGeometry() is not null) return false;
+            part.ResolveParametricProfileMemberGeometry() is not null || part.ResolveRectangularMemberGeometry() is not null) return false;
         double dx = end.X - start.X, dy = end.Y - start.Y, dz = end.Z - start.Z;
         return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= 0.001;
     }

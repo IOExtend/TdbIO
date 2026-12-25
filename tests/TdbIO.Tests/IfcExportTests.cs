@@ -617,6 +617,35 @@ public sealed class IfcExportTests
     }
 
     [Theory]
+    [InlineData("IFC2X3", true, 1, 6)]
+    [InlineData("IFC4", true, 2, -6)]
+    [InlineData("IFC2X3", false, 2, -6)]
+    [InlineData("IFC4", false, 1, 6)]
+    public void WritesResolvedRectangularStockAtItsStoredDepth(string schema, bool metres, int depth, double centerZ)
+    {
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("PL", "90*12", depth: depth, frameZ: centerZ));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRectangularMemberGeometry());
+        var entities = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ConvertMmToMetres = metres }));
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var points = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .SelectMany(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',').Select(Reference))
+            .Distinct().Select(id => entities[id].Args[0].Trim('(', ')').Split(',')
+                .Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        double scale = metres ? .001 : 1;
+        Assert.Equal(8, points.Length);
+        foreach (double x in new[] { 0d, 1000 })
+            foreach (double y in new[] { -45d, 45 })
+                foreach (double z in new[] { centerZ - 6, centerZ + 6 })
+                    Assert.Contains(points, point => Math.Abs(point[0] - x * scale) < 1e-9 &&
+                        Math.Abs(point[1] - y * scale) < 1e-9 && Math.Abs(point[2] - z * scale) < 1e-9);
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
     [InlineData("HI", "400-15-20*300", 14, 17400)]
     [InlineData("C", "200*60*3", 10, 942)]
     [InlineData("Z", "200*60*3", 10, 771)]
