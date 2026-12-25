@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -81,7 +82,9 @@ internal static class IfcGuid
     /// <summary>Generate a deterministic IFC GUID from element ID and a namespace string.</summary>
     public static string FromElementId(int elemId, string ns = "Tekla")
     {
-        var bytes = Encoding.UTF8.GetBytes($"{ns}:{elemId}");
+        // The ID is formatted without the current culture: some cultures write a negative number with U+2212, which
+        // would change the hashed text and so the GlobalId.
+        var bytes = Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{ns}:{elemId}"));
         var hash = SHA256.HashData(bytes);
         var guidBytes = new byte[16];
         Array.Copy(hash, 0, guidBytes, 0, 16);
