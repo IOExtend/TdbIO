@@ -6,6 +6,11 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- Export confirmed straight rectangular stock in its decoded position to IFC instead of an axis-centred proxy.
+  Cuts, fittings and bolt holes are not reconstructed by the IFC exporter.
+
 ### Fixed
 
 - TrimBIM scene exports preserve the saved geometry layer names on objects with polygon mesh or curve set instances.
