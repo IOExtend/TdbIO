@@ -490,7 +490,7 @@ internal static class IfcExporter
         var boundary = new ProfileCatalogPoint[count];
         for (int i = 0; i < count; i++)
             boundary[i] = outline.Boundary[forward ? i : count - 1 - i];
-        if (!SurvivesRepresentation(member, boundary, forward ? area : -area, scale, requirePrecision))
+        if (!SurvivesRepresentation(member, boundary, scale, requirePrecision))
             return null;
 
         var start = new int[count];
@@ -525,7 +525,7 @@ internal static class IfcExporter
     // Checks that the placed corners are finite and, with requirePrecision, that they and the extrusion span survive
     // rounding to the coordinates StepWriter.Real writes. Parametric outlines keep edges shorter than the precision.
     private static bool SurvivesRepresentation(ModelCatalogOutlineMemberGeometry member,
-        IReadOnlyList<ProfileCatalogPoint> boundary, double signedArea, double scale, bool requirePrecision)
+        IReadOnlyList<ProfileCatalogPoint> boundary, double scale, bool requirePrecision)
     {
         ModelVector3D x = member.SectionXAxis, y = member.SectionYAxis;
         int count = boundary.Count;
@@ -540,28 +540,40 @@ internal static class IfcExporter
         if (!requirePrecision)
             return true;
 
-        ModelVector3D first = start[0];
+        for (int i = 0; i < count; i++)
+        {
+            if (!(Distance(start[i], end[i]) > RepresentationPrecision))
+                return false;
+        }
+
+        // Rounding depends on each cap's origin, so one cap can collapse while the other survives.
+        return CapSurvives(start, x, y, member.Axis) && CapSurvives(end, x, y, member.Axis);
+    }
+
+    private static bool CapSurvives(ModelVector3D[] cap, ModelVector3D x, ModelVector3D y, ModelVector3D axis)
+    {
+        ModelVector3D first = cap[0];
         double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
         double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
         double area = 0;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < cap.Length; i++)
         {
-            int next = (i + 1) % count;
-            if (!(Distance(start[i], start[next]) > RepresentationPrecision) ||
-                !(Distance(end[i], end[next]) > RepresentationPrecision) ||
-                !(Distance(start[i], end[i]) > RepresentationPrecision))
+            var next = cap[(i + 1) % cap.Length];
+            if (!(Distance(cap[i], next) > RepresentationPrecision))
                 return false;
 
-            double ax = Project(start[i], first, x), ay = Project(start[i], first, y);
-            double bx = Project(start[next], first, x), by = Project(start[next], first, y);
-            area += ax * by - bx * ay;
+            var a = RelativeTo(cap[i], first);
+            var b = RelativeTo(next, first);
+            // Cross the written offsets before projecting so a line does not gain area from projecting its points.
+            area += a.Cross(b).Dot(axis);
+            double ax = a.Dot(x), ay = a.Dot(y);
             minX = Math.Min(minX, ax);
             maxX = Math.Max(maxX, ax);
             minY = Math.Min(minY, ay);
             maxY = Math.Max(maxY, ay);
         }
         return maxX - minX > RepresentationPrecision && maxY - minY > RepresentationPrecision &&
-            area * signedArea > 0;
+            area > 0;
     }
 
     private static bool TryWrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
@@ -586,11 +598,8 @@ internal static class IfcExporter
         return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
-    private static double Project(ModelVector3D point, ModelVector3D origin, ModelVector3D axis)
-    {
-        double dx = point.X - origin.X, dy = point.Y - origin.Y, dz = point.Z - origin.Z;
-        return dx * axis.X + dy * axis.Y + dz * axis.Z;
-    }
+    private static ModelVector3D RelativeTo(ModelVector3D point, ModelVector3D origin) =>
+        new(point.X - origin.X, point.Y - origin.Y, point.Z - origin.Z);
 
     private static double Distance(ModelVector3D a, ModelVector3D b) =>
         double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z);

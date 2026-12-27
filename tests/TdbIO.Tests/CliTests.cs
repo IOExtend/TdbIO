@@ -88,6 +88,19 @@ public sealed class CliTests : IDisposable
             err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void IfcReportsProxyWhenEitherPlacedStockCapCollapses(bool distant, bool reverse)
+    {
+        string model = File("rolled.db1", RolledRectangularStockDb1(distant, reverse));
+        var (exit, _, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(distant, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void IfcReportsProxyWhenPlacedStockOutlineUnderflowsToZeroArea()
     {

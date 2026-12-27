@@ -721,6 +721,47 @@ public sealed class IfcExportTests
     }
 
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void WrittenRectangularStockHasTwoUsableCaps(bool distant, bool reverse)
+    {
+        using var stream = new MemoryStream(Synthetic.RolledRectangularStockDb1(distant, reverse));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRectangularMemberGeometry());
+        var entities = ParseIfcEntities(model.ToIfc());
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var faces = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .Select(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',')
+                .Select(Reference).Select(id => Point(entities[id].Args[0])).ToArray()).ToArray();
+        Assert.Equal(6, faces.Length);
+        foreach (var cap in faces.Take(2))
+        {
+            Assert.Equal(4, cap.Length);
+            // Subtract the written corner before taking cross products at this translation.
+            var a = Difference(cap[1], cap[0]);
+            var b = Difference(cap[2], cap[0]);
+            var c = Difference(cap[3], cap[0]);
+            Assert.NotNull(a.Cross(b).Unit());
+            Assert.NotNull(b.Cross(c).Unit());
+            Assert.Equal(distant ? 2 : 4, cap.Select(point => point.Z).Distinct().Count());
+        }
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+
+        static ModelVector3D Point(string list)
+        {
+            var values = list.Trim('(', ')').Split(',').Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+            return new(values[0], values[1], values[2]);
+        }
+
+        static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+    }
+
+    [Theory]
     [InlineData("HI", "400-15-20*300", 14, 17400)]
     [InlineData("C", "200*60*3", 10, 942)]
     [InlineData("Z", "200*60*3", 10, 771)]

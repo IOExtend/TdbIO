@@ -50,11 +50,12 @@ internal static partial class Synthetic
             Le32(1), Le32(0xDBCEC0BCu), Le32(0), Le32(1), Le32(0x0D), Le32(1), Le32(1), Le32(5), Le32(0),
             FirstSectionLead(), Concat(sections));
 
-    /// <summary>A gzip <c>.db1</c> with one straight part from (0, 0, 0) to (<paramref name="length"/>, 0, 0). The saved
-    /// axes give local X along the part and local Y along model Y. The K10 origin is at (0, frameY, frameZ).</summary>
+    /// <summary>A gzip <c>.db1</c> with one straight part. Unless a reference frame is supplied, the part runs along
+    /// model X at <paramref name="referenceY"/>, and the K10 origin is at (0, frameY, frameZ).</summary>
     public static byte[] ParametricProfilePartDb1(string prefix, string parameters, int plane = 0, int depth = 0,
         float heightShift = 0, float depthShift = 0, double frameY = 0, double frameZ = 0, double length = 1000,
-        float startOffset = 0, int type = 2, int subtype = 0, double referenceY = 0)
+        float startOffset = 0, int type = 2, int subtype = 0, double referenceY = 0,
+        (ModelVector3D Start, ModelVector3D End, ModelVector3D Height)? reference = null)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -90,6 +91,18 @@ internal static partial class Synthetic
         byte[] start = Concat(Le32(71), Le32(0), new byte[8], referenceYBytes, new byte[8]);
         byte[] end = Concat(Le32(72), Le32(0), Le64(BitConverter.DoubleToUInt64Bits(length)),
             referenceYBytes, new byte[8]);
+        if (reference is { } frame)
+        {
+            var delta = new ModelVector3D(frame.End.X - frame.Start.X, frame.End.Y - frame.Start.Y,
+                frame.End.Z - frame.Start.Z);
+            var along = delta.Unit()!.Value;
+            PutVector(part, 32, frame.Start);
+            BinaryPrimitives.WriteDoubleLittleEndian(part.AsSpan(56), delta.Dot(along));
+            PutVector(axes, 0, along);
+            PutVector(axes, 24, frame.Height);
+            PutVector(start, 8, frame.Start);
+            PutVector(end, 8, frame.End);
+        }
         return Gzip(Db1TablesPayload(
             Db1Section(null, 4, [1]),
             Db1Section(1, 72, [1], (4, identity, 1, 2)),
@@ -99,6 +112,24 @@ internal static partial class Synthetic
             Db1Section(47, 52, [1], (4, axes, 1, 2)),
             Db1Section(50, 45, [1], pool),
             Db1Section(119, 52, [1], (4, position, 1, 2))));
+
+        static void PutVector(byte[] row, int offset, ModelVector3D vector)
+        {
+            BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(offset), vector.X);
+            BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(offset + 8), vector.Y);
+            BinaryPrimitives.WriteDoubleLittleEndian(row.AsSpan(offset + 16), vector.Z);
+        }
+    }
+
+    public static byte[] RolledRectangularStockDb1(bool distant, bool reverse)
+    {
+        double shift = distant ? 1e16 : 0;
+        var start = new ModelVector3D(shift + 1050, shift + 1000, 0);
+        var end = new ModelVector3D(shift + 1100, shift + 1001000, 0);
+        var along = new ModelVector3D(50, 1000000, 0).Unit()!.Value;
+        // Keep the same section direction when reversing the member.
+        var height = new ModelVector3D(-along.Y, along.X, 1).Unit()!.Value;
+        return ParametricProfilePartDb1("", "120*12", reference: reverse ? (end, start, height) : (start, end, height));
     }
 
     public static byte[] StraightReinforcementDb1(bool withHook = false, double bendRadius = 12,
