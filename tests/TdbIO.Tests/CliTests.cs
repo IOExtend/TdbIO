@@ -75,6 +75,30 @@ public sealed class CliTests : IDisposable
         Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("90*0.0004")]
+    [InlineData("90*0.1")]
+    public void IfcReportsProxyOnlyWhenPlacedStockSurvivesItsWrittenRepresentation(string parameters)
+    {
+        string model = File("placed.db1", ParametricProfilePartDb1("", parameters));
+        var (exit, _, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(parameters == "90*0.0004",
+            err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void IfcReportsProxyWhenPlacedStockOutlineUnderflowsToZeroArea()
+    {
+        string tiny = "0." + new string('0', 162) + "1";
+        string model = File("underflow.db1", ParametricProfilePartDb1("", $"{tiny}*{tiny}"));
+        var (exit, stdout, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.StartsWith("tdbio: warning: 1 of 1 part uses rectangular proxy boxes", Assert.Single(Lines(err)));
+        Assert.Equal(8, Lines(stdout).Count(line => line.Contains("=IFCCARTESIANPOINT((", StringComparison.Ordinal) &&
+            line.Contains("0.075", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void InfoAndTablesReportTheDrawingDatabase()
     {
