@@ -460,12 +460,14 @@ internal static class IfcExporter
         ProfileCatalogPoint[] corners = [new(-b, -h), new(b, -h), new(b, h), new(-b, h)];
         var outline = new ProfileCatalogOutline(new(member.Section.Height, member.Section.Width), corners, [], null);
         return WriteOutlineFacetedBrep(w, new(outline, member.StartCenter, member.EndCenter, member.Axis,
-            member.WidthAxis, member.HeightAxis), scale);
+            member.WidthAxis, member.HeightAxis), scale, requirePrecision: true);
     }
 
     // A straight extrusion of a polygonal outline. Null, with nothing written, for an outline with holes or arcs,
-    // or when the placed section or span collapses at the precision of the written representation.
-    private static int? WriteOutlineFacetedBrep(StepWriter w, ModelCatalogOutlineMemberGeometry member, double scale)
+    // or with a corner that is not finite. With requirePrecision also null when the placed section or span collapses
+    // at the precision of the written representation.
+    private static int? WriteOutlineFacetedBrep(StepWriter w, ModelCatalogOutlineMemberGeometry member, double scale,
+        bool requirePrecision = false)
     {
         var outline = member.Outline;
         int count = outline.Boundary.Count;
@@ -488,7 +490,7 @@ internal static class IfcExporter
         var boundary = new ProfileCatalogPoint[count];
         for (int i = 0; i < count; i++)
             boundary[i] = outline.Boundary[forward ? i : count - 1 - i];
-        if (!SurvivesRepresentation(member, boundary, forward ? area : -area, scale))
+        if (!SurvivesRepresentation(member, boundary, forward ? area : -area, scale, requirePrecision))
             return null;
 
         var start = new int[count];
@@ -520,9 +522,10 @@ internal static class IfcExporter
             (origin.Z + x.Z * point.X + y.Z * point.Y) * scale);
     }
 
-    // Checks the placed corners and extrusion span after rounding to the coordinates StepWriter.Real writes.
+    // Checks that the placed corners are finite and, with requirePrecision, that they and the extrusion span survive
+    // rounding to the coordinates StepWriter.Real writes. Parametric outlines keep edges shorter than the precision.
     private static bool SurvivesRepresentation(ModelCatalogOutlineMemberGeometry member,
-        IReadOnlyList<ProfileCatalogPoint> boundary, double signedArea, double scale)
+        IReadOnlyList<ProfileCatalogPoint> boundary, double signedArea, double scale, bool requirePrecision)
     {
         ModelVector3D x = member.SectionXAxis, y = member.SectionYAxis;
         int count = boundary.Count;
@@ -534,6 +537,8 @@ internal static class IfcExporter
                 !TryWrittenPoint(member.EndOrigin, boundary[i], x, y, scale, out end[i]))
                 return false;
         }
+        if (!requirePrecision)
+            return true;
 
         ModelVector3D first = start[0];
         double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;

@@ -725,6 +725,8 @@ public sealed class IfcExportTests
     [InlineData("C", "200*60*3", 10, 942)]
     [InlineData("Z", "200*60*3", 10, 771)]
     [InlineData("HK", "400-15-20*300-100", 6, 400 * 400)]
+    // The top flange overhangs the web by 0.005 mm per side, less than the representation precision.
+    [InlineData("HI", "400-299.99-20*300-20*350", 14, 120996.4)]
     public void WritesParametricOutlinesAsOutwardFacetedBreps(string prefix, string parameters, int faces, double area)
     {
         using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1(prefix, parameters));

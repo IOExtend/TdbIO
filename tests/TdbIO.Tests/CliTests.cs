@@ -52,6 +52,7 @@ public sealed class CliTests : IDisposable
     [Theory]
     [InlineData("HI", "400-15-20*300", false)]
     [InlineData("HK", "400-15-20*300-100", true)]
+    [InlineData("HI", "400-299.99-20*300-20*350", false)]
     public void ExportsDoNotCountParametricOutlinesAsProxyBoxes(string prefix, string parameters, bool proxy)
     {
         string model = File("parametric.db1", ParametricProfilePartDb1(prefix, parameters));
@@ -109,6 +110,21 @@ public sealed class CliTests : IDisposable
         Assert.StartsWith("tdbio: warning: 1 of 1 part uses rectangular proxy boxes", Assert.Single(Lines(err)));
         Assert.Equal(8, Lines(stdout).Count(line => line.Contains("=IFCCARTESIANPOINT((", StringComparison.Ordinal) &&
             line.Contains("0.075", StringComparison.Ordinal)));
+    }
+
+    // Only the second reference position puts a corner of the 2e307 mm high outline past the largest finite number.
+    [Theory]
+    [InlineData(1.5e308, false, 14)]
+    [InlineData(1.75e308, true, 6)]
+    public void IfcReportsProxyWhenParametricOutlineCornerOverflows(double referenceY, bool proxy, int faces)
+    {
+        string height = "2" + new string('0', 307);
+        string model = File("overflow.db1", ParametricProfilePartDb1("HI", $"{height}-1-1*2",
+            frameY: referenceY, referenceY: referenceY));
+        var (exit, stdout, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        Assert.Equal(faces, Lines(stdout).Count(line => line.Contains("=IFCFACEOUTERBOUND(", StringComparison.Ordinal)));
     }
 
     [Fact]

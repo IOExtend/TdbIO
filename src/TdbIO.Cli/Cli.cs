@@ -1293,8 +1293,8 @@ internal static class Cli
     }
 
     // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.
-    // The IFC export draws a box for every exported part with an axis, except a parametric profile or placed
-    // rectangular stock whose outline survives the written representation at the default metre scale.
+    // The IFC export draws a box for every exported part with an axis, except a parametric profile outline with finite
+    // corners or placed rectangular stock whose outline survives the written representation at the default metre scale.
     private static bool HasIfcProxyBox(ModelPart part)
     {
         if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
@@ -1320,8 +1320,8 @@ internal static class Cli
             if (!(Math.Abs(area) > 0) || !(Math.Abs(handedness) > 0.5))
                 return false;
             bool forward = area * handedness > 0;
-            return OutlineSurvives(parametric.StartOrigin, parametric.EndOrigin,
-                parametric.SectionXAxis, parametric.SectionYAxis, outline.Boundary, forward, forward ? area : -area);
+            return OutlineSurvives(parametric.StartOrigin, parametric.EndOrigin, parametric.SectionXAxis,
+                parametric.SectionYAxis, outline.Boundary, forward, forward ? area : -area, requirePrecision: false);
         }
         if (part.ResolveRectangularMemberGeometry() is { } rectangular)
         {
@@ -1332,8 +1332,8 @@ internal static class Cli
             if (!(Math.Abs(area) > 0) || !(Math.Abs(handedness) > 0.5))
                 return false;
             bool forward = area * handedness > 0;
-            return OutlineSurvives(rectangular.StartCenter, rectangular.EndCenter,
-                rectangular.WidthAxis, rectangular.HeightAxis, boundary, forward, forward ? area : -area);
+            return OutlineSurvives(rectangular.StartCenter, rectangular.EndCenter, rectangular.WidthAxis,
+                rectangular.HeightAxis, boundary, forward, forward ? area : -area, requirePrecision: true);
         }
         return false;
     }
@@ -1359,7 +1359,8 @@ internal static class Cli
     }
 
     private static bool OutlineSurvives(ModelVector3D startOrigin, ModelVector3D endOrigin,
-        ModelVector3D x, ModelVector3D y, IReadOnlyList<ProfileCatalogPoint> boundary, bool forward, double signedArea)
+        ModelVector3D x, ModelVector3D y, IReadOnlyList<ProfileCatalogPoint> boundary, bool forward, double signedArea,
+        bool requirePrecision)
     {
         int count = boundary.Count;
         var start = new ModelVector3D[count];
@@ -1371,6 +1372,8 @@ internal static class Cli
                 !TryWrittenPoint(endOrigin, point, x, y, out end[i]))
                 return false;
         }
+        if (!requirePrecision)
+            return true;
 
         ModelVector3D first = start[0];
         double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
