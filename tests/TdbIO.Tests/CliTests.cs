@@ -100,6 +100,18 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void IfcReportsProxyWhenPlacedStockCornerOverflows()
+    {
+        string height = "1" + new string('0', 308);
+        string model = File("overflow.db1", ParametricProfilePartDb1("", $"{height}*90", referenceY: 1.5e308));
+        var (exit, stdout, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.StartsWith("tdbio: warning: 1 of 1 part uses rectangular proxy boxes", Assert.Single(Lines(err)));
+        Assert.Equal(8, Lines(stdout).Count(line => line.Contains("=IFCCARTESIANPOINT((", StringComparison.Ordinal) &&
+            line.Contains("0.075", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void InfoAndTablesReportTheDrawingDatabase()
     {
         string file = File("drawing.dg", Gzip(DrawingDatabaseTests.BasicPayload()));

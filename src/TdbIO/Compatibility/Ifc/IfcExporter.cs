@@ -530,8 +530,9 @@ internal static class IfcExporter
         var end = new ModelVector3D[count];
         for (int i = 0; i < count; i++)
         {
-            start[i] = WrittenPoint(member.StartOrigin, boundary[i], x, y, scale);
-            end[i] = WrittenPoint(member.EndOrigin, boundary[i], x, y, scale);
+            if (!TryWrittenPoint(member.StartOrigin, boundary[i], x, y, scale, out start[i]) ||
+                !TryWrittenPoint(member.EndOrigin, boundary[i], x, y, scale, out end[i]))
+                return false;
         }
 
         ModelVector3D first = start[0];
@@ -558,11 +559,20 @@ internal static class IfcExporter
             area * signedArea > 0;
     }
 
-    private static ModelVector3D WrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
-        ModelVector3D x, ModelVector3D y, double scale) => new(
-        Written((origin.X + x.X * point.X + y.X * point.Y) * scale),
-        Written((origin.Y + x.Y * point.X + y.Y * point.Y) * scale),
-        Written((origin.Z + x.Z * point.X + y.Z * point.Y) * scale));
+    private static bool TryWrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
+        ModelVector3D x, ModelVector3D y, double scale, out ModelVector3D written)
+    {
+        double px = (origin.X + x.X * point.X + y.X * point.Y) * scale;
+        double py = (origin.Y + x.Y * point.X + y.Y * point.Y) * scale;
+        double pz = (origin.Z + x.Z * point.X + y.Z * point.Y) * scale;
+        if (!double.IsFinite(px) || !double.IsFinite(py) || !double.IsFinite(pz))
+        {
+            written = default;
+            return false;
+        }
+        written = new(Written(px), Written(py), Written(pz));
+        return true;
+    }
 
     private static double Written(double value)
     {

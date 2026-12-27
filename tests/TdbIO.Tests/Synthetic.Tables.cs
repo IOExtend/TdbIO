@@ -54,7 +54,7 @@ internal static partial class Synthetic
     /// axes give local X along the part and local Y along model Y. The K10 origin is at (0, frameY, frameZ).</summary>
     public static byte[] ParametricProfilePartDb1(string prefix, string parameters, int plane = 0, int depth = 0,
         float heightShift = 0, float depthShift = 0, double frameY = 0, double frameZ = 0, double length = 1000,
-        float startOffset = 0, int type = 2, int subtype = 0)
+        float startOffset = 0, int type = 2, int subtype = 0, double referenceY = 0)
     {
         var identity = new byte[72];
         Le32(15).CopyTo(identity, 0);
@@ -86,8 +86,10 @@ internal static partial class Synthetic
         Le32(BitConverter.SingleToInt32Bits(depthShift)).CopyTo(position, 48);
         byte[] axes = Concat(Le64(BitConverter.DoubleToUInt64Bits(1)), new byte[24],
             Le64(BitConverter.DoubleToUInt64Bits(1)), new byte[8], Le32(61));
-        byte[] start = Concat(Le32(71), Le32(0), new byte[24]);
-        byte[] end = Concat(Le32(72), Le32(0), Le64(BitConverter.DoubleToUInt64Bits(length)), new byte[16]);
+        byte[] referenceYBytes = Le64(BitConverter.DoubleToUInt64Bits(referenceY));
+        byte[] start = Concat(Le32(71), Le32(0), new byte[8], referenceYBytes, new byte[8]);
+        byte[] end = Concat(Le32(72), Le32(0), Le64(BitConverter.DoubleToUInt64Bits(length)),
+            referenceYBytes, new byte[8]);
         return Gzip(Db1TablesPayload(
             Db1Section(null, 4, [1]),
             Db1Section(1, 72, [1], (4, identity, 1, 2)),

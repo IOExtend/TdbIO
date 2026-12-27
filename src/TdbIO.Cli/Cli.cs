@@ -1367,8 +1367,9 @@ internal static class Cli
         for (int i = 0; i < count; i++)
         {
             var point = boundary[forward ? i : count - 1 - i];
-            start[i] = WrittenPoint(startOrigin, point, x, y);
-            end[i] = WrittenPoint(endOrigin, point, x, y);
+            if (!TryWrittenPoint(startOrigin, point, x, y, out start[i]) ||
+                !TryWrittenPoint(endOrigin, point, x, y, out end[i]))
+                return false;
         }
 
         ModelVector3D first = start[0];
@@ -1394,11 +1395,20 @@ internal static class Cli
             area * signedArea > 0;
     }
 
-    private static ModelVector3D WrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
-        ModelVector3D x, ModelVector3D y) => new(
-        Written((origin.X + x.X * point.X + y.X * point.Y) * IfcMetreScale),
-        Written((origin.Y + x.Y * point.X + y.Y * point.Y) * IfcMetreScale),
-        Written((origin.Z + x.Z * point.X + y.Z * point.Y) * IfcMetreScale));
+    private static bool TryWrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
+        ModelVector3D x, ModelVector3D y, out ModelVector3D written)
+    {
+        double px = (origin.X + x.X * point.X + y.X * point.Y) * IfcMetreScale;
+        double py = (origin.Y + x.Y * point.X + y.Y * point.Y) * IfcMetreScale;
+        double pz = (origin.Z + x.Z * point.X + y.Z * point.Y) * IfcMetreScale;
+        if (!double.IsFinite(px) || !double.IsFinite(py) || !double.IsFinite(pz))
+        {
+            written = default;
+            return false;
+        }
+        written = new(Written(px), Written(py), Written(pz));
+        return true;
+    }
 
     // The coordinate text StepWriter.Real writes for IFC points, read back as a double.
     private static double Written(double value)

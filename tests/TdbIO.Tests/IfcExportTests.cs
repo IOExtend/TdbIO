@@ -671,6 +671,29 @@ public sealed class IfcExportTests
         static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
     }
 
+    [Fact]
+    public void FallsBackToProxyBoxWhenPlacedStockCornerOverflows()
+    {
+        string height = "1" + new string('0', 308);
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1(
+            "", $"{height}*90", referenceY: 1.5e308));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var entities = ParseIfcEntities(model.ToIfc());
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var points = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .SelectMany(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',').Select(Reference))
+            .Distinct().Select(id => entities[id].Args[0].Trim('(', ')').Split(',')
+                .Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        Assert.Equal(8, points.Length);
+        Assert.All(points, point => Assert.True(
+            double.IsFinite(point[0]) && double.IsFinite(point[1]) && double.IsFinite(point[2])));
+        Assert.Contains(points, point => Math.Abs(Math.Abs(point[2]) - 0.075) < 1e-9);
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+    }
+
     [Theory]
     [InlineData(999.99853515625, false)]
     [InlineData(999.875, true)]
