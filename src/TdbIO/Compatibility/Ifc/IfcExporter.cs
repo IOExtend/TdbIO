@@ -17,6 +17,9 @@ namespace TdbIO.Internal.Export;
 internal static class IfcExporter
 {
     private const string DegreeInRadians = "0.017453292519943278";
+    // The precision of IFCGEOMETRICREPRESENTATIONCONTEXT, in output length units.
+    private const string RepresentationPrecisionText = "1.E-05";
+    private const double RepresentationPrecision = 1e-5;
 
     private static readonly string ApplicationVersion = typeof(IfcExporter).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
@@ -100,7 +103,7 @@ internal static class IfcExporter
             $"{StepWriter.Ref(originPointId)},{StepWriter.Ref(axisZId)},{StepWriter.Ref(axisXId)}");
 
         int mainContextId = w.Add("IFCGEOMETRICREPRESENTATIONCONTEXT",
-            $"$,'Model',3,1.E-05,{StepWriter.Ref(worldPlacement3dId)},$");
+            $"$,'Model',3,{RepresentationPrecisionText},{StepWriter.Ref(worldPlacement3dId)},$");
         int bodySubContextId = w.Add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT",
             $"'Body','Model',*,*,*,*,{StepWriter.Ref(mainContextId)},$,.MODEL_VIEW.,$");
 
@@ -460,7 +463,8 @@ internal static class IfcExporter
             member.WidthAxis, member.HeightAxis), scale);
     }
 
-    // A straight extrusion of a polygonal outline. Null, with nothing written, for an outline with holes or arcs.
+    // A straight extrusion of a polygonal outline. Null, with nothing written, for an outline with holes or arcs,
+    // or when the placed section or span collapses at the precision of the written representation.
     private static int? WriteOutlineFacetedBrep(StepWriter w, ModelCatalogOutlineMemberGeometry member, double scale)
     {
         var outline = member.Outline;
@@ -481,11 +485,17 @@ internal static class IfcExporter
 
         // Order the ring counterclockwise about the extrusion axis so that every face loop points outward.
         bool forward = area * handedness > 0;
+        var boundary = new ProfileCatalogPoint[count];
+        for (int i = 0; i < count; i++)
+            boundary[i] = outline.Boundary[forward ? i : count - 1 - i];
+        if (!SurvivesRepresentation(member, boundary, forward ? area : -area, scale))
+            return null;
+
         var start = new int[count];
         var end = new int[count];
         for (int i = 0; i < count; i++)
         {
-            var point = outline.Boundary[forward ? i : count - 1 - i];
+            var point = boundary[i];
             start[i] = AddOutlinePoint(member.StartOrigin, point);
             end[i] = AddOutlinePoint(member.EndOrigin, point);
         }
@@ -509,6 +519,66 @@ internal static class IfcExporter
             (origin.Y + x.Y * point.X + y.Y * point.Y) * scale,
             (origin.Z + x.Z * point.X + y.Z * point.Y) * scale);
     }
+
+    // Checks the placed corners and extrusion span after rounding to the coordinates StepWriter.Real writes.
+    private static bool SurvivesRepresentation(ModelCatalogOutlineMemberGeometry member,
+        IReadOnlyList<ProfileCatalogPoint> boundary, double signedArea, double scale)
+    {
+        ModelVector3D x = member.SectionXAxis, y = member.SectionYAxis;
+        int count = boundary.Count;
+        var start = new ModelVector3D[count];
+        var end = new ModelVector3D[count];
+        for (int i = 0; i < count; i++)
+        {
+            start[i] = WrittenPoint(member.StartOrigin, boundary[i], x, y, scale);
+            end[i] = WrittenPoint(member.EndOrigin, boundary[i], x, y, scale);
+        }
+
+        ModelVector3D first = start[0];
+        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        double area = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int next = (i + 1) % count;
+            if (!(Distance(start[i], start[next]) > RepresentationPrecision) ||
+                !(Distance(end[i], end[next]) > RepresentationPrecision) ||
+                !(Distance(start[i], end[i]) > RepresentationPrecision))
+                return false;
+
+            double ax = Project(start[i], first, x), ay = Project(start[i], first, y);
+            double bx = Project(start[next], first, x), by = Project(start[next], first, y);
+            area += ax * by - bx * ay;
+            minX = Math.Min(minX, ax);
+            maxX = Math.Max(maxX, ax);
+            minY = Math.Min(minY, ay);
+            maxY = Math.Max(maxY, ay);
+        }
+        return maxX - minX > RepresentationPrecision && maxY - minY > RepresentationPrecision &&
+            area * signedArea > 0;
+    }
+
+    private static ModelVector3D WrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
+        ModelVector3D x, ModelVector3D y, double scale) => new(
+        Written((origin.X + x.X * point.X + y.X * point.Y) * scale),
+        Written((origin.Y + x.Y * point.X + y.Y * point.Y) * scale),
+        Written((origin.Z + x.Z * point.X + y.Z * point.Y) * scale));
+
+    private static double Written(double value)
+    {
+        string text = StepWriter.Real(value);
+        if (text.EndsWith('.')) text += "0";
+        return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    private static double Project(ModelVector3D point, ModelVector3D origin, ModelVector3D axis)
+    {
+        double dx = point.X - origin.X, dy = point.Y - origin.Y, dz = point.Z - origin.Z;
+        return dx * axis.X + dy * axis.Y + dz * axis.Z;
+    }
+
+    private static double Distance(ModelVector3D a, ModelVector3D b) =>
+        double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z);
 
     private static int AddPoint(StepWriter w, double x, double y, double z) =>
         w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.Real(x), StepWriter.Real(y), StepWriter.Real(z)));
