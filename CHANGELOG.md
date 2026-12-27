@@ -6,6 +6,11 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- Export confirmed straight rectangular stock in its decoded position to IFC instead of an axis-centred proxy.
+  Cuts, fittings and bolt holes are not reconstructed by the IFC exporter.
+
 ### Fixed
 
 - Deterministic GlobalIds of negative element IDs are the same under every regional setting; some cultures wrote the minus sign differently and changed the ID.

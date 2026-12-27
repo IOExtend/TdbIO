@@ -17,6 +17,9 @@ namespace TdbIO.Internal.Export;
 internal static class IfcExporter
 {
     private const string DegreeInRadians = "0.017453292519943278";
+    // The precision of IFCGEOMETRICREPRESENTATIONCONTEXT, in output length units.
+    private const string RepresentationPrecisionText = "1.E-05";
+    private const double RepresentationPrecision = 1e-5;
 
     private static readonly string ApplicationVersion = typeof(IfcExporter).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
@@ -100,7 +103,7 @@ internal static class IfcExporter
             $"{StepWriter.Ref(originPointId)},{StepWriter.Ref(axisZId)},{StepWriter.Ref(axisXId)}");
 
         int mainContextId = w.Add("IFCGEOMETRICREPRESENTATIONCONTEXT",
-            $"$,'Model',3,1.E-05,{StepWriter.Ref(worldPlacement3dId)},$");
+            $"$,'Model',3,{RepresentationPrecisionText},{StepWriter.Ref(worldPlacement3dId)},$");
         int bodySubContextId = w.Add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT",
             $"'Body','Model',*,*,*,*,{StepWriter.Ref(mainContextId)},$,.MODEL_VIEW.,$");
 
@@ -156,7 +159,9 @@ internal static class IfcExporter
                 var p1 = part.EndPoint.Value;
                 int? brepId = part.ResolveParametricProfileMemberGeometry() is { } parametric
                     ? WriteOutlineFacetedBrep(w, parametric, scale)
-                    : null;
+                    : part.ResolveRectangularMemberGeometry() is { } rectangular
+                        ? WriteRectangularFacetedBrep(w, rectangular, scale)
+                        : null;
                 if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale)) is int geomId)
                 {
                     shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
@@ -449,8 +454,20 @@ internal static class IfcExporter
         return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
     }
 
-    // A straight extrusion of a polygonal outline. Null, with nothing written, for an outline with holes or arcs.
-    private static int? WriteOutlineFacetedBrep(StepWriter w, ModelCatalogOutlineMemberGeometry member, double scale)
+    private static int? WriteRectangularFacetedBrep(StepWriter w, ModelRectangularMemberGeometry member, double scale)
+    {
+        double h = member.Section.Height / 2, b = member.Section.Width / 2;
+        ProfileCatalogPoint[] corners = [new(-b, -h), new(b, -h), new(b, h), new(-b, h)];
+        var outline = new ProfileCatalogOutline(new(member.Section.Height, member.Section.Width), corners, [], null);
+        return WriteOutlineFacetedBrep(w, new(outline, member.StartCenter, member.EndCenter, member.Axis,
+            member.WidthAxis, member.HeightAxis), scale, requirePrecision: true);
+    }
+
+    // A straight extrusion of a polygonal outline. Null, with nothing written, for an outline with holes or arcs,
+    // or with a corner that is not finite. With requirePrecision also null when the placed section or span collapses
+    // at the precision of the written representation.
+    private static int? WriteOutlineFacetedBrep(StepWriter w, ModelCatalogOutlineMemberGeometry member, double scale,
+        bool requirePrecision = false)
     {
         var outline = member.Outline;
         int count = outline.Boundary.Count;
@@ -470,11 +487,17 @@ internal static class IfcExporter
 
         // Order the ring counterclockwise about the extrusion axis so that every face loop points outward.
         bool forward = area * handedness > 0;
+        var boundary = new ProfileCatalogPoint[count];
+        for (int i = 0; i < count; i++)
+            boundary[i] = outline.Boundary[forward ? i : count - 1 - i];
+        if (!SurvivesRepresentation(member, boundary, scale, requirePrecision))
+            return null;
+
         var start = new int[count];
         var end = new int[count];
         for (int i = 0; i < count; i++)
         {
-            var point = outline.Boundary[forward ? i : count - 1 - i];
+            var point = boundary[i];
             start[i] = AddOutlinePoint(member.StartOrigin, point);
             end[i] = AddOutlinePoint(member.EndOrigin, point);
         }
@@ -498,6 +521,88 @@ internal static class IfcExporter
             (origin.Y + x.Y * point.X + y.Y * point.Y) * scale,
             (origin.Z + x.Z * point.X + y.Z * point.Y) * scale);
     }
+
+    // Checks that the placed corners are finite and, with requirePrecision, that they and the extrusion span survive
+    // rounding to the coordinates StepWriter.Real writes. Parametric outlines keep edges shorter than the precision.
+    private static bool SurvivesRepresentation(ModelCatalogOutlineMemberGeometry member,
+        IReadOnlyList<ProfileCatalogPoint> boundary, double scale, bool requirePrecision)
+    {
+        ModelVector3D x = member.SectionXAxis, y = member.SectionYAxis;
+        int count = boundary.Count;
+        var start = new ModelVector3D[count];
+        var end = new ModelVector3D[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (!TryWrittenPoint(member.StartOrigin, boundary[i], x, y, scale, out start[i]) ||
+                !TryWrittenPoint(member.EndOrigin, boundary[i], x, y, scale, out end[i]))
+                return false;
+        }
+        if (!requirePrecision)
+            return true;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (!(Distance(start[i], end[i]) > RepresentationPrecision))
+                return false;
+        }
+
+        // Rounding depends on each cap's origin, so one cap can collapse while the other survives.
+        return CapSurvives(start, x, y, member.Axis) && CapSurvives(end, x, y, member.Axis);
+    }
+
+    private static bool CapSurvives(ModelVector3D[] cap, ModelVector3D x, ModelVector3D y, ModelVector3D axis)
+    {
+        ModelVector3D first = cap[0];
+        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        double area = 0;
+        for (int i = 0; i < cap.Length; i++)
+        {
+            var next = cap[(i + 1) % cap.Length];
+            if (!(Distance(cap[i], next) > RepresentationPrecision))
+                return false;
+
+            var a = RelativeTo(cap[i], first);
+            var b = RelativeTo(next, first);
+            // Cross the written offsets before projecting so a line does not gain area from projecting its points.
+            area += a.Cross(b).Dot(axis);
+            double ax = a.Dot(x), ay = a.Dot(y);
+            minX = Math.Min(minX, ax);
+            maxX = Math.Max(maxX, ax);
+            minY = Math.Min(minY, ay);
+            maxY = Math.Max(maxY, ay);
+        }
+        return maxX - minX > RepresentationPrecision && maxY - minY > RepresentationPrecision &&
+            area > 0;
+    }
+
+    private static bool TryWrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
+        ModelVector3D x, ModelVector3D y, double scale, out ModelVector3D written)
+    {
+        double px = (origin.X + x.X * point.X + y.X * point.Y) * scale;
+        double py = (origin.Y + x.Y * point.X + y.Y * point.Y) * scale;
+        double pz = (origin.Z + x.Z * point.X + y.Z * point.Y) * scale;
+        if (!double.IsFinite(px) || !double.IsFinite(py) || !double.IsFinite(pz))
+        {
+            written = default;
+            return false;
+        }
+        written = new(Written(px), Written(py), Written(pz));
+        return true;
+    }
+
+    private static double Written(double value)
+    {
+        string text = StepWriter.Real(value);
+        if (text.EndsWith('.')) text += "0";
+        return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    private static ModelVector3D RelativeTo(ModelVector3D point, ModelVector3D origin) =>
+        new(point.X - origin.X, point.Y - origin.Y, point.Z - origin.Z);
+
+    private static double Distance(ModelVector3D a, ModelVector3D b) =>
+        double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z);
 
     private static int AddPoint(StepWriter w, double x, double y, double z) =>
         w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.Real(x), StepWriter.Real(y), StepWriter.Real(z)));

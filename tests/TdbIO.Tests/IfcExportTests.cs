@@ -617,10 +617,157 @@ public sealed class IfcExportTests
     }
 
     [Theory]
+    [InlineData("IFC2X3", true, 1, 6)]
+    [InlineData("IFC4", true, 2, -6)]
+    [InlineData("IFC2X3", false, 2, -6)]
+    [InlineData("IFC4", false, 1, 6)]
+    public void WritesResolvedRectangularStockAtItsStoredDepth(string schema, bool metres, int depth, double centerZ)
+    {
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("PL", "90*12", depth: depth, frameZ: centerZ));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRectangularMemberGeometry());
+        var entities = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ConvertMmToMetres = metres }));
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var points = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .SelectMany(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',').Select(Reference))
+            .Distinct().Select(id => entities[id].Args[0].Trim('(', ')').Split(',')
+                .Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        double scale = metres ? .001 : 1;
+        Assert.Equal(8, points.Length);
+        foreach (double x in new[] { 0d, 1000 })
+            foreach (double y in new[] { -45d, 45 })
+                foreach (double z in new[] { centerZ - 6, centerZ + 6 })
+                    Assert.Contains(points, point => Math.Abs(point[0] - x * scale) < 1e-9 &&
+                        Math.Abs(point[1] - y * scale) < 1e-9 && Math.Abs(point[2] - z * scale) < 1e-9);
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData("90*0.0004", 0.045)]
+    [InlineData("90*0.1", 0.00005)]
+    public void WritesNumericRectangularStockOnlyWhenItsPlacedSectionSurvivesRepresentation(
+        string parameters, double halfThickness)
+    {
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("", parameters));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var entities = ParseIfcEntities(model.ToIfc());
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var points = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .SelectMany(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',').Select(Reference))
+            .Distinct().Select(id => entities[id].Args[0].Trim('(', ')').Split(',')
+                .Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        Assert.Equal(8, points.Length);
+        foreach (double x in new[] { 0d, 1 })
+            foreach (double y in new[] { -0.045, 0.045 })
+                foreach (double z in new[] { -halfThickness, halfThickness })
+                    Assert.Contains(points, point => Math.Abs(point[0] - x) < 1e-9 &&
+                        Math.Abs(point[1] - y) < 1e-9 && Math.Abs(point[2] - z) < 1e-9);
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void FallsBackToProxyBoxWhenPlacedStockCornerOverflows()
+    {
+        string height = "1" + new string('0', 308);
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1(
+            "", $"{height}*90", referenceY: 1.5e308));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var entities = ParseIfcEntities(model.ToIfc());
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var points = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .SelectMany(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',').Select(Reference))
+            .Distinct().Select(id => entities[id].Args[0].Trim('(', ')').Split(',')
+                .Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        Assert.Equal(8, points.Length);
+        Assert.All(points, point => Assert.True(
+            double.IsFinite(point[0]) && double.IsFinite(point[1]) && double.IsFinite(point[2])));
+        Assert.Contains(points, point => Math.Abs(Math.Abs(point[2]) - 0.075) < 1e-9);
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData(999.99853515625, false)]
+    [InlineData(999.875, true)]
+    public void WritesRectangularStockOutlineOnlyWhenItsPlacedSpanSurvivesRepresentation(
+        double startOffset, bool outline)
+    {
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1(
+            "PL", "90*12", depth: 1, frameZ: 6, startOffset: (float)startOffset));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var entities = ParseIfcEntities(model.ToIfc());
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var points = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .SelectMany(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',').Select(Reference))
+            .Distinct().Select(id => entities[id].Args[0].Trim('(', ')').Split(',')
+                .Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+        Assert.Equal(8, points.Length);
+        double[] xs = points.Select(point => point[0]).Distinct().Order().ToArray();
+        Assert.Equal(2, xs.Length);
+        Assert.Equal(outline ? 0.999875 : 0, xs[0], 9);
+        Assert.Equal(1, xs[1], 9);
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void WrittenRectangularStockHasTwoUsableCaps(bool distant, bool reverse)
+    {
+        using var stream = new MemoryStream(Synthetic.RolledRectangularStockDb1(distant, reverse));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRectangularMemberGeometry());
+        var entities = ParseIfcEntities(model.ToIfc());
+        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+        var shell = entities[Reference(brep.Args[0])];
+        var faces = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
+            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
+            .Select(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',')
+                .Select(Reference).Select(id => Point(entities[id].Args[0])).ToArray()).ToArray();
+        Assert.Equal(6, faces.Length);
+        foreach (var cap in faces.Take(2))
+        {
+            Assert.Equal(4, cap.Length);
+            // Subtract the written corner before taking cross products at this translation.
+            var a = Difference(cap[1], cap[0]);
+            var b = Difference(cap[2], cap[0]);
+            var c = Difference(cap[3], cap[0]);
+            Assert.NotNull(a.Cross(b).Unit());
+            Assert.NotNull(b.Cross(c).Unit());
+            Assert.Equal(distant ? 2 : 4, cap.Select(point => point.Z).Distinct().Count());
+        }
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+
+        static ModelVector3D Point(string list)
+        {
+            var values = list.Trim('(', ')').Split(',').Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+            return new(values[0], values[1], values[2]);
+        }
+
+        static ModelVector3D Difference(ModelVector3D a, ModelVector3D b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+    }
+
+    [Theory]
     [InlineData("HI", "400-15-20*300", 14, 17400)]
     [InlineData("C", "200*60*3", 10, 942)]
     [InlineData("Z", "200*60*3", 10, 771)]
     [InlineData("HK", "400-15-20*300-100", 6, 400 * 400)]
+    // The top flange overhangs the web by 0.005 mm per side, less than the representation precision.
+    [InlineData("HI", "400-299.99-20*300-20*350", 14, 120996.4)]
     public void WritesParametricOutlinesAsOutwardFacetedBreps(string prefix, string parameters, int faces, double area)
     {
         using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1(prefix, parameters));

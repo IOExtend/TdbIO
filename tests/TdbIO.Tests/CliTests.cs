@@ -52,6 +52,7 @@ public sealed class CliTests : IDisposable
     [Theory]
     [InlineData("HI", "400-15-20*300", false)]
     [InlineData("HK", "400-15-20*300-100", true)]
+    [InlineData("HI", "400-299.99-20*300-20*350", false)]
     public void ExportsDoNotCountParametricOutlinesAsProxyBoxes(string prefix, string parameters, bool proxy)
     {
         string model = File("parametric.db1", ParametricProfilePartDb1(prefix, parameters));
@@ -62,6 +63,81 @@ public sealed class CliTests : IDisposable
             Assert.Equal(Cli.ExitOk, exit);
             Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
         }
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(8, true)]
+    public void IfcReportsProxyOnlyWhenRectangularPlacementIsUnconfirmed(double centerZ, bool proxy)
+    {
+        string model = File("rectangular.db1", ParametricProfilePartDb1("PL", "90*12", depth: 0, frameZ: centerZ));
+        var (exit, _, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("90*0.0004")]
+    [InlineData("90*0.1")]
+    public void IfcReportsProxyOnlyWhenPlacedStockSurvivesItsWrittenRepresentation(string parameters)
+    {
+        string model = File("placed.db1", ParametricProfilePartDb1("", parameters));
+        var (exit, _, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(parameters == "90*0.0004",
+            err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void IfcReportsProxyWhenEitherPlacedStockCapCollapses(bool distant, bool reverse)
+    {
+        string model = File("rolled.db1", RolledRectangularStockDb1(distant, reverse));
+        var (exit, _, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(distant, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void IfcReportsProxyWhenPlacedStockOutlineUnderflowsToZeroArea()
+    {
+        string tiny = "0." + new string('0', 162) + "1";
+        string model = File("underflow.db1", ParametricProfilePartDb1("", $"{tiny}*{tiny}"));
+        var (exit, stdout, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.StartsWith("tdbio: warning: 1 of 1 part uses rectangular proxy boxes", Assert.Single(Lines(err)));
+        Assert.Equal(8, Lines(stdout).Count(line => line.Contains("=IFCCARTESIANPOINT((", StringComparison.Ordinal) &&
+            line.Contains("0.075", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void IfcReportsProxyWhenPlacedStockCornerOverflows()
+    {
+        string height = "1" + new string('0', 308);
+        string model = File("overflow.db1", ParametricProfilePartDb1("", $"{height}*90", referenceY: 1.5e308));
+        var (exit, stdout, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.StartsWith("tdbio: warning: 1 of 1 part uses rectangular proxy boxes", Assert.Single(Lines(err)));
+        Assert.Equal(8, Lines(stdout).Count(line => line.Contains("=IFCCARTESIANPOINT((", StringComparison.Ordinal) &&
+            line.Contains("0.075", StringComparison.Ordinal)));
+    }
+
+    // Only the second reference position puts a corner of the 2e307 mm high outline past the largest finite number.
+    [Theory]
+    [InlineData(1.5e308, false, 14)]
+    [InlineData(1.75e308, true, 6)]
+    public void IfcReportsProxyWhenParametricOutlineCornerOverflows(double referenceY, bool proxy, int faces)
+    {
+        string height = "2" + new string('0', 307);
+        string model = File("overflow.db1", ParametricProfilePartDb1("HI", $"{height}-1-1*2",
+            frameY: referenceY, referenceY: referenceY));
+        var (exit, stdout, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        Assert.Equal(faces, Lines(stdout).Count(line => line.Contains("=IFCFACEOUTERBOUND(", StringComparison.Ordinal)));
     }
 
     [Fact]

@@ -22,7 +22,7 @@ DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
   rows of the most used tables of a model database also as typed values.
 - Builds a read-only object model of parts, assemblies, bolts and welds, and reads reinforcement identities, numbering and host links.
 - Writes the object model as JSON, or as IFC (IFC2x3 and IFC4) with each part approximated by a box, except supported
-  parametric `HI`, `T`, `Z` and `C` profiles, which are extruded from their outline.
+  parametric `HI`, `T`, `Z` and `C` profiles and confirmed straight rectangular stock, which are extruded in their resolved placement (without cuts or fittings).
 - Turns the object model into an IOScene scene document in metres (`TdbIO.Scene`), which the command line tool also
   writes as a standalone HTML viewer.
 - Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.
@@ -253,7 +253,7 @@ Values that differ from the ones always seen are kept and reported in `Warnings`
 - Reading only. There is no support for writing or changing files.
 - Typed rows cover the most used tables of a model database and known `.db2` numbering series. All rows also expose
   their original bytes and offsets. Many section keys, descriptor words and row stamps still have unknown meanings.
-- The legacy IFC output uses rectangular proxies for straight parts. The scene adapter reconstructs supported
+- The IFC output uses rectangular proxies for parts without supported, resolved stock geometry. It does not reconstruct cuts, fittings or bolt holes. The scene adapter reconstructs supported
   sections, shapes and cuts and reports parts with approximate or missing geometry. See the
   [scene adapter API](docs/public-api.md#scene-adapter) for the supported geometry.
 - The text chains of model databases are given as bytes. The default decoder reads valid ASCII and UTF-8 values as

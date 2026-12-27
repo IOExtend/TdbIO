@@ -1293,14 +1293,153 @@ internal static class Cli
     }
 
     // The parts the IFC output gives a body: those with two points at least 0.001 mm apart.
-    // The IFC export draws a box for every exported part with an axis, except a confirmed parametric profile outline.
+    // The IFC export draws a box for every exported part with an axis, except a parametric profile outline with finite
+    // corners or placed rectangular stock whose outline survives the written representation at the default metre scale.
     private static bool HasIfcProxyBox(ModelPart part)
     {
-        if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end ||
-            part.ResolveParametricProfileMemberGeometry() is not null) return false;
+        if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
+        if (HasIfcOutlineBody(part)) return false;
         double dx = end.X - start.X, dy = end.Y - start.Y, dz = end.Z - start.Z;
         return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= 0.001;
     }
+
+    private const double IfcMetreScale = 0.001;
+    private const double IfcRepresentationPrecision = 1e-5;
+
+    // The exporter's outline acceptance decision for the default IFC options, including its fallback to the proxy box.
+    private static bool HasIfcOutlineBody(ModelPart part)
+    {
+        if (part.ResolveParametricProfileMemberGeometry() is { } parametric)
+        {
+            var outline = parametric.Outline;
+            int count = outline.Boundary.Count;
+            if (outline.OuterCircle is not null || outline.Holes.Count != 0 || count < 3)
+                return false;
+            double area = OutlineArea(outline.Boundary);
+            double handedness = CrossDot(parametric.SectionXAxis, parametric.SectionYAxis, parametric.Axis);
+            if (!(Math.Abs(area) > 0) || !(Math.Abs(handedness) > 0.5))
+                return false;
+            bool forward = area * handedness > 0;
+            return OutlineSurvives(parametric.StartOrigin, parametric.EndOrigin, parametric.SectionXAxis,
+                parametric.SectionYAxis, parametric.Axis, outline.Boundary, forward, requirePrecision: false);
+        }
+        if (part.ResolveRectangularMemberGeometry() is { } rectangular)
+        {
+            double h = rectangular.Section.Height / 2, b = rectangular.Section.Width / 2;
+            ProfileCatalogPoint[] boundary = [new(-b, -h), new(b, -h), new(b, h), new(-b, h)];
+            double area = OutlineArea(boundary);
+            double handedness = CrossDot(rectangular.WidthAxis, rectangular.HeightAxis, rectangular.Axis);
+            if (!(Math.Abs(area) > 0) || !(Math.Abs(handedness) > 0.5))
+                return false;
+            bool forward = area * handedness > 0;
+            return OutlineSurvives(rectangular.StartCenter, rectangular.EndCenter, rectangular.WidthAxis,
+                rectangular.HeightAxis, rectangular.Axis, boundary, forward, requirePrecision: true);
+        }
+        return false;
+    }
+
+    private static double OutlineArea(IReadOnlyList<ProfileCatalogPoint> boundary)
+    {
+        double area = 0;
+        int count = boundary.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var (a, b) = (boundary[i], boundary[(i + 1) % count]);
+            area += a.X * b.Y - b.X * a.Y;
+        }
+        return area;
+    }
+
+    private static double CrossDot(ModelVector3D first, ModelVector3D second, ModelVector3D axis)
+    {
+        double x = first.Y * second.Z - first.Z * second.Y;
+        double y = first.Z * second.X - first.X * second.Z;
+        double z = first.X * second.Y - first.Y * second.X;
+        return x * axis.X + y * axis.Y + z * axis.Z;
+    }
+
+    private static bool OutlineSurvives(ModelVector3D startOrigin, ModelVector3D endOrigin,
+        ModelVector3D x, ModelVector3D y, ModelVector3D axis, IReadOnlyList<ProfileCatalogPoint> boundary, bool forward,
+        bool requirePrecision)
+    {
+        int count = boundary.Count;
+        var start = new ModelVector3D[count];
+        var end = new ModelVector3D[count];
+        for (int i = 0; i < count; i++)
+        {
+            var point = boundary[forward ? i : count - 1 - i];
+            if (!TryWrittenPoint(startOrigin, point, x, y, out start[i]) ||
+                !TryWrittenPoint(endOrigin, point, x, y, out end[i]))
+                return false;
+        }
+        if (!requirePrecision)
+            return true;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (!(Distance(start[i], end[i]) > IfcRepresentationPrecision))
+                return false;
+        }
+
+        return CapSurvives(start, x, y, axis) && CapSurvives(end, x, y, axis);
+    }
+
+    private static bool CapSurvives(ModelVector3D[] cap, ModelVector3D x, ModelVector3D y, ModelVector3D axis)
+    {
+        ModelVector3D first = cap[0];
+        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        double area = 0;
+        for (int i = 0; i < cap.Length; i++)
+        {
+            var next = cap[(i + 1) % cap.Length];
+            if (!(Distance(cap[i], next) > IfcRepresentationPrecision))
+                return false;
+
+            var a = RelativeTo(cap[i], first);
+            var b = RelativeTo(next, first);
+            area += CrossDot(a, b, axis);
+            double ax = Dot(a, x), ay = Dot(a, y);
+            minX = Math.Min(minX, ax);
+            maxX = Math.Max(maxX, ax);
+            minY = Math.Min(minY, ay);
+            maxY = Math.Max(maxY, ay);
+        }
+        return maxX - minX > IfcRepresentationPrecision && maxY - minY > IfcRepresentationPrecision &&
+            area > 0;
+    }
+
+    private static bool TryWrittenPoint(ModelVector3D origin, ProfileCatalogPoint point,
+        ModelVector3D x, ModelVector3D y, out ModelVector3D written)
+    {
+        double px = (origin.X + x.X * point.X + y.X * point.Y) * IfcMetreScale;
+        double py = (origin.Y + x.Y * point.X + y.Y * point.Y) * IfcMetreScale;
+        double pz = (origin.Z + x.Z * point.X + y.Z * point.Y) * IfcMetreScale;
+        if (!double.IsFinite(px) || !double.IsFinite(py) || !double.IsFinite(pz))
+        {
+            written = default;
+            return false;
+        }
+        written = new(Written(px), Written(py), Written(pz));
+        return true;
+    }
+
+    // The coordinate text StepWriter.Real writes for IFC points, read back as a double.
+    private static double Written(double value)
+    {
+        string text = value.ToString("0.######", CultureInfo.InvariantCulture);
+        if (!text.Contains('.')) text += ".";
+        if (text.EndsWith('.')) text += "0";
+        return double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    private static ModelVector3D RelativeTo(ModelVector3D point, ModelVector3D origin) =>
+        new(point.X - origin.X, point.Y - origin.Y, point.Z - origin.Z);
+
+    private static double Dot(ModelVector3D a, ModelVector3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    private static double Distance(ModelVector3D a, ModelVector3D b) =>
+        double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z);
 
     // The warning lines for the geometry of a scene conversion: one line for the proxy boxes, then for the parts with
     // fallback dimensions and for those without a usable geometry a summary line and one detail line per part, up to
