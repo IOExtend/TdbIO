@@ -30,9 +30,27 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
             !(Distance(At(start, axis, depth), end) <= precision))
             return null;
 
-        // The local swept profile must also remain representable at the two model-space end centres.
-        if (!CapSurvives(start) || !CapSurvives(end)) return null;
+        // The local swept profile and the length between its caps must survive placement in model space.
+        if (!CapSurvives(start) || !CapSurvives(end) || !CapsStaySeparate()) return null;
         return new(start, axis, reference, radius, wall, depth);
+
+        bool CapsStaySeparate()
+        {
+            // Matching points of the two rims must not round together, even when the cap centres differ.
+            var height = member.HeightAxis;
+            return double.Hypot(double.Hypot(
+                Clearance(start.X, end.X, axis.X, reference.X, height.X),
+                Clearance(start.Y, end.Y, axis.Y, reference.Y, height.Y)),
+                Clearance(start.Z, end.Z, axis.Z, reference.Z, height.Z)) > precision;
+        }
+
+        double Clearance(double from, double to, double axisDirection, double widthDirection, double heightDirection)
+        {
+            double error = CoordinateError(Math.Max(Math.Abs(from), Math.Abs(to)), widthDirection, heightDirection);
+            // The section does not vary in this coordinate, so every rim point keeps the placed centre value.
+            // Otherwise, as for the section itself, two points may each round towards the other.
+            return error == 0 ? Math.Abs(to - from) : Math.Max(0, Math.Abs(axisDirection) * depth - error);
+        }
 
         bool CapSurvives(ModelVector3D center)
         {

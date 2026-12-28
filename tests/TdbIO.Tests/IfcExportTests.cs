@@ -715,6 +715,27 @@ public sealed class IfcExportTests
     }
 
     [Theory]
+    [InlineData(0, 0, 1, 2, true)]
+    [InlineData(1000.0 * (1L << 43), 1000.0 * (1L << 44), 1, 2, false)]
+    [InlineData(1000.0 * (1L << 44), 1000.0 * (1L << 43), 2, 1, false)]
+    [InlineData(1000.0 * (1L << 43), 1000.0 * (1L << 44), 8, 16, true)]
+    public void RoundStockRequiresSeparateCapRims(double x, double y, double dx, double dy, bool swept)
+    {
+        // Far from the origin the two cap centres can differ while matching rim points round together.
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("D", "24",
+            reference: (new(x, y, 0), new(x + dx, y + dy, 0), new(0, 0, 1))));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
+        foreach (bool metres in new[] { true, false })
+        {
+            var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = metres }));
+            var body = Assert.Single(entities.Values,
+                entity => entity.Type is "IFCEXTRUDEDAREASOLID" or "IFCFACETEDBREP");
+            Assert.Equal(swept ? "IFCEXTRUDEDAREASOLID" : "IFCFACETEDBREP", body.Type);
+        }
+    }
+
+    [Theory]
     [InlineData("IFC2X3", true)]
     [InlineData("IFC4", false)]
     public void RoundStockRequiresRepresentableWallInEveryRadialDirection(string schema, bool metres)
