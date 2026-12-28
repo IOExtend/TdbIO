@@ -14,7 +14,6 @@
     <ProjectReference Include="..\TdbIO\TdbIO.csproj" />
     <ProjectReference Include="..\TdbIO.Scene\TdbIO.Scene.csproj" />
     <PackageReference Include="IOViewer" />
-    <Compile Include="..\Export\IfcRoundStock.cs" Link="Export/IfcRoundStock.cs" />
   </ItemGroup>
 
   <ItemGroup>

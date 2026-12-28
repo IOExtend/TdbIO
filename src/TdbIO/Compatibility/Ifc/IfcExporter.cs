@@ -146,11 +146,13 @@ internal static class IfcExporter
         double scale = options.ConvertMmToMetres ? 0.001 : 1.0;
         var partStepIds = new Dictionary<int, int>();
         var standalonePartIds = new List<int>();
+        int partCount = 0, proxyBoxCount = 0, missingBodyCount = 0;
 
         foreach (var part in model.Parts)
         {
             if (part.IsCuttingOperand)
                 continue;
+            partCount++;
 
             int? shapeRepId = null;
             ModelVector3D? proxyOrigin = null;
@@ -171,8 +173,12 @@ internal static class IfcExporter
                         : part.ResolveRectangularMemberGeometry() is { } rectangular
                             ? WriteRectangularFacetedBrep(w, rectangular, scale)
                             : null;
-                    if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale, stationMismatch,
-                        out proxyOrigin)) is int geomId)
+                    if (brepId is null)
+                    {
+                        brepId = WritePartFacetedBrep(w, p0, p1, part.Profile, scale, stationMismatch, out proxyOrigin);
+                        if (brepId.HasValue) proxyBoxCount++;
+                    }
+                    if (brepId is int geomId)
                     {
                         shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
                             $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
@@ -180,6 +186,7 @@ internal static class IfcExporter
                 }
             }
 
+            if (shapeRepId is null) missingBodyCount++;
             int? prodShapeId = shapeRepId.HasValue
                 ? w.Add("IFCPRODUCTDEFINITIONSHAPE", $"$,$,({StepWriter.Ref(shapeRepId.Value)})")
                 : null;
@@ -331,6 +338,7 @@ internal static class IfcExporter
 
         // 10. Write complete STEP file
         w.WriteTo(writer, fileName, schemaName, viewDef, options.Application, options.Organization, options.Author);
+        if (options.ExportGeometry) options.ReportGeometry?.Invoke((partCount, proxyBoxCount, missingBodyCount));
     }
 
     private static string ClassifyPart(ModelPart part)

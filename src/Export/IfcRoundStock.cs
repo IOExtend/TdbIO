@@ -1,11 +1,9 @@
 namespace TdbIO.Internal.Export;
 
-// Shared by the IFC writer and CLI diagnostics, without exposing a format-specific public API.
+// Resolved in the IFC output unit before writing an analytic sweep.
 internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3D Axis, ModelVector3D Reference,
     double Radius, double? WallThickness, double Depth)
 {
-    internal static IfcRoundStock? Resolve(ModelPart part, bool metres) => Resolve(part, metres, out _);
-
     internal static IfcRoundStock? Resolve(ModelPart part, bool metres, out bool stationMismatch)
     {
         stationMismatch = false;

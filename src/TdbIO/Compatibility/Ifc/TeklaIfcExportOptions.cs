@@ -43,4 +43,10 @@ public sealed class TeklaIfcExportOptions
 
     /// <summary>Whether to convert Tekla model millimeters to IFC standard metres (0.001 scale factor). Default is true.</summary>
     public bool ConvertMmToMetres { get; set; } = true;
+
+    /// <summary>
+    /// Optional callback with the number of exported parts, parts written with a rectangular proxy,
+    /// and parts written without a body. Called once after writing when <see cref="ExportGeometry"/> is enabled.
+    /// </summary>
+    public Action<(int PartCount, int ProxyBoxCount, int MissingBodyCount)>? ReportGeometry { get; set; }
 }
