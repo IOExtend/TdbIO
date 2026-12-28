@@ -438,17 +438,29 @@ internal static class IfcExporter
         double y1 = p1.Y * scale;
         double z1 = p1.Z * scale;
 
+        ModelVector3D[] corners =
+        [
+            new(x0 - perpX * hw - vX * hh, y0 - perpY * hw - vY * hh, z0 - perpZ * hw - vZ * hh),
+            new(x0 + perpX * hw - vX * hh, y0 + perpY * hw - vY * hh, z0 + perpZ * hw - vZ * hh),
+            new(x0 + perpX * hw + vX * hh, y0 + perpY * hw + vY * hh, z0 + perpZ * hw + vZ * hh),
+            new(x0 - perpX * hw + vX * hh, y0 - perpY * hw + vY * hh, z0 - perpZ * hw + vZ * hh),
+            new(x1 - perpX * hw - vX * hh, y1 - perpY * hw - vY * hh, z1 - perpZ * hw - vZ * hh),
+            new(x1 + perpX * hw - vX * hh, y1 + perpY * hw - vY * hh, z1 + perpZ * hw - vZ * hh),
+            new(x1 + perpX * hw + vX * hh, y1 + perpY * hw + vY * hh, z1 + perpZ * hw + vZ * hh),
+            new(x1 - perpX * hw + vX * hh, y1 - perpY * hw + vY * hh, z1 - perpZ * hw + vZ * hh),
+        ];
+        // A closed shell needs two distinct caps; otherwise both caps collapse onto one plane.
+        var written = new ModelVector3D[corners.Length];
+        for (int i = 0; i < corners.Length; i++)
+            written[i] = new(Written(corners[i].X), Written(corners[i].Y), Written(corners[i].Z));
+        for (int i = 0; i < 4; i++)
+            for (int j = 4; j < written.Length; j++)
+                if (written[i] == written[j])
+                    return null;
+
         int[] pts = new int[8];
-        // At start p0
-        pts[0] = AddPoint(w, x0 - perpX * hw - vX * hh, y0 - perpY * hw - vY * hh, z0 - perpZ * hw - vZ * hh);
-        pts[1] = AddPoint(w, x0 + perpX * hw - vX * hh, y0 + perpY * hw - vY * hh, z0 + perpZ * hw - vZ * hh);
-        pts[2] = AddPoint(w, x0 + perpX * hw + vX * hh, y0 + perpY * hw + vY * hh, z0 + perpZ * hw + vZ * hh);
-        pts[3] = AddPoint(w, x0 - perpX * hw + vX * hh, y0 - perpY * hw + vY * hh, z0 - perpZ * hw + vZ * hh);
-        // At end p1
-        pts[4] = AddPoint(w, x1 - perpX * hw - vX * hh, y1 - perpY * hw - vY * hh, z1 - perpZ * hw - vZ * hh);
-        pts[5] = AddPoint(w, x1 + perpX * hw - vX * hh, y1 + perpY * hw - vY * hh, z1 + perpZ * hw - vZ * hh);
-        pts[6] = AddPoint(w, x1 + perpX * hw + vX * hh, y1 + perpY * hw + vY * hh, z1 + perpZ * hw + vZ * hh);
-        pts[7] = AddPoint(w, x1 - perpX * hw + vX * hh, y1 - perpY * hw + vY * hh, z1 - perpZ * hw + vZ * hh);
+        for (int i = 0; i < corners.Length; i++)
+            pts[i] = AddPoint(w, corners[i].X, corners[i].Y, corners[i].Z);
 
         // 6 faces (each as outer polyloop)
         var faces = new List<int>(6);

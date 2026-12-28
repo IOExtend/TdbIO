@@ -733,9 +733,15 @@ public sealed class IfcExportTests
         foreach (bool metres in new[] { true, false })
         {
             var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = metres }));
-            var body = Assert.Single(entities.Values,
-                entity => entity.Type is "IFCEXTRUDEDAREASOLID" or "IFCFACETEDBREP");
-            Assert.Equal(swept ? "IFCEXTRUDEDAREASOLID" : "IFCFACETEDBREP", body.Type);
+            if (swept)
+                Assert.Single(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
+            else
+            {
+                Assert.DoesNotContain(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
+                // The proxy caps also collapse, so no closed shell is emitted.
+                Assert.DoesNotContain(entities.Values, entity =>
+                    entity.Type is "IFCFACETEDBREP" or "IFCCLOSEDSHELL");
+            }
         }
     }
 
@@ -784,6 +790,21 @@ public sealed class IfcExportTests
                 double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
             return new(values[0], values[1], values[2]);
         }
+    }
+
+    [Theory]
+    [InlineData(0d, 1e-7)]
+    [InlineData(4398046511104016d, 0d)]
+    [InlineData(4398046511104016d, 1e-7)]
+    public void RoundStockSweepsSmallRadialExtentAtDistantPlacement(double startX, double endY)
+    {
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("D", "80",
+            reference: (new(startX, 0, 0), new(startX + 1, endY, 0), new(0, 0, 1))));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
+        var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = true }));
+        Assert.Single(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
+        Assert.DoesNotContain(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
     }
 
     [Theory]

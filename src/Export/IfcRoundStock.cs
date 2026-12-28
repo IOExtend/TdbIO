@@ -50,10 +50,14 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
 
         double Clearance(double from, double to, double axisDirection, double widthDirection, double heightDirection)
         {
-            double error = CoordinateError(Math.Max(Math.Abs(from), Math.Abs(to)), widthDirection, heightDirection);
-            // The section does not vary in this coordinate, so every rim point keeps the placed centre value.
-            // Otherwise, as for the section itself, two points may each round towards the other.
-            return error == 0 ? Math.Abs(to - from) : Math.Max(0, Math.Abs(axisDirection) * depth - error);
+            double radialExtent = radius * double.Hypot(widthDirection, heightDirection);
+            // When the radial contribution cannot move the rounded rim off either placed centre, every rim
+            // point keeps the centre coordinate in this axis. Otherwise two points may each round towards
+            // the other, as for the section itself.
+            if (RoundsToCentre(from, radialExtent) && RoundsToCentre(to, radialExtent))
+                return Math.Abs(to - from);
+            double error = CoordinateError(Math.Max(Math.Abs(from), Math.Abs(to)), radialExtent);
+            return Math.Max(0, Math.Abs(axisDirection) * depth - error);
         }
 
         bool CapSurvives(ModelVector3D center)
@@ -63,20 +67,24 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
             // varying coordinate to cover evaluation of the radial component and addition.
             var height = member.HeightAxis;
             double error = double.Hypot(double.Hypot(
-                CoordinateError(center.X, reference.X, height.X),
-                CoordinateError(center.Y, reference.Y, height.Y)),
-                CoordinateError(center.Z, reference.Z, height.Z));
+                CoordinateError(center.X, radius * double.Hypot(reference.X, height.X)),
+                CoordinateError(center.Y, radius * double.Hypot(reference.Y, height.Y))),
+                CoordinateError(center.Z, radius * double.Hypot(reference.Z, height.Z)));
             double separation = wall ?? radius;
             return separation - error > precision;
         }
 
-        double CoordinateError(double center, double widthDirection, double heightDirection)
+        double CoordinateError(double center, double radialExtent)
         {
-            double radialExtent = radius * double.Hypot(widthDirection, heightDirection);
             if (radialExtent == 0) return 0;
             double bound = Math.Abs(center) + radialExtent;
             return double.IsFinite(bound) ? 2 * (Math.BitIncrement(bound) - bound) : double.PositiveInfinity;
         }
+
+        // A rounded cap rim coordinate spans centre ± radialExtent; both ends returning the centre means
+        // the radial contribution cannot change that written coordinate.
+        static bool RoundsToCentre(double center, double radialExtent) =>
+            center - radialExtent == center && center + radialExtent == center;
 
         ModelVector3D Place(ModelVector3D p) => metres
             ? new(p.X / 1000, p.Y / 1000, p.Z / 1000)
