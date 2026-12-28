@@ -66,6 +66,21 @@ public sealed class CliTests : IDisposable
     }
 
     [Theory]
+    [InlineData("D", "80", 0, false)]
+    [InlineData("PD", "80*10", 0, false)]
+    [InlineData("D", "80", 1, true)]
+    [InlineData("D", "0.0004", 0, true)]
+    [InlineData("PD", "80*0.0004", 0, true)]
+    public void IfcReportsProxyOnlyWhenRoundStockCannotBeWritten(string prefix, string parameters, int depth, bool proxy)
+    {
+        string model = File("round.db1", ParametricProfilePartDb1(prefix, parameters, depth: depth));
+        var (exit, output, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        Assert.Equal(!proxy, output.Contains("IFCEXTRUDEDAREASOLID", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(0, false)]
     [InlineData(8, true)]
     public void IfcReportsProxyOnlyWhenRectangularPlacementIsUnconfirmed(double centerZ, bool proxy)
