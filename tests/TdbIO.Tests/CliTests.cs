@@ -82,6 +82,19 @@ public sealed class CliTests : IDisposable
 
     [Theory]
     [InlineData(0, false)]
+    [InlineData(1e16, true)]
+    public void IfcReportsProxyWhenTranslatedTubeWallCannotBeRepresented(double translation, bool proxy)
+    {
+        string model = File("round.db1", ParametricProfilePartDb1("PD", "2.4*0.4",
+            reference: (new(translation, translation, 0), new(translation, translation, 100), new(1, 0, 0))));
+        var (exit, output, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        Assert.Equal(!proxy, output.Contains("IFCEXTRUDEDAREASOLID", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
     [InlineData(8, true)]
     public void IfcReportsProxyOnlyWhenRectangularPlacementIsUnconfirmed(double centerZ, bool proxy)
     {

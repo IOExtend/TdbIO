@@ -699,6 +699,46 @@ public sealed class IfcExportTests
     }
 
     [Theory]
+    [InlineData("IFC2X3", true)]
+    [InlineData("IFC4", false)]
+    public void RoundStockKeepsIntrinsicLengthBeforeUnitScaling(string schema, bool metres)
+    {
+        var start = new ModelVector3D(1e16, 0, 0);
+        var end = new ModelVector3D(1e16 + 12, 0, 0);
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("D", "80",
+            reference: (start, end, new(0, 0, 1))));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
+        var entities = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ConvertMmToMetres = metres }));
+        var solid = Assert.Single(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
+        Assert.Equal(metres ? .012 : 12, double.Parse(solid.Args[3], CultureInfo.InvariantCulture), 12);
+    }
+
+    [Theory]
+    [InlineData("IFC2X3", true)]
+    [InlineData("IFC4", false)]
+    public void RoundStockRequiresRepresentableWallInEveryRadialDirection(string schema, bool metres)
+    {
+        foreach (double translation in new[] { 0d, 1e16 })
+        {
+            var start = new ModelVector3D(translation, translation, 0);
+            var end = new ModelVector3D(translation, translation, 100);
+            using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("PD", "2.4*0.4",
+                reference: (start, end, new(1, 0, 0))));
+            var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+            Assert.NotNull(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
+            var entities = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ConvertMmToMetres = metres }));
+            if (translation == 0)
+                Assert.Single(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
+            else
+            {
+                Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
+                Assert.DoesNotContain(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("D", "0.0004")]
     [InlineData("PD", "80*0.0004")]
     public void RoundStockPrecisionIsEvaluatedInTheWrittenUnit(string prefix, string parameters)
