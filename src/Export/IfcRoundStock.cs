@@ -18,16 +18,17 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
             return null;
 
         var start = Scale(member.StartCenter, scale);
-        var end = Scale(member.EndCenter, scale);
         var axis = member.Axis;
         var reference = member.WidthAxis;
         // The intrinsic length is the original displacement, not the difference of two separately
         // scaled (and possibly rounded) model-space coordinates. Round stock has no axial offsets.
         double depth = double.Hypot(double.Hypot(nativeEnd.X - nativeStart.X, nativeEnd.Y - nativeStart.Y),
             nativeEnd.Z - nativeStart.Z) * scale;
+        // The far cap is where a reader places the sweep. Do not compare it with a separately scaled end:
+        // the multiplication can round that point one spacing away from an equally valid sweep.
+        var end = At(start, axis, depth);
         if (!Finite(start) || !Finite(end) || !Finite(axis) || !Finite(reference) ||
-            !(depth > precision) || !double.IsFinite(depth) || !(Distance(start, end) > precision) ||
-            !(Distance(At(start, axis, depth), end) <= precision))
+            !(depth > precision) || !double.IsFinite(depth))
             return null;
 
         // The local swept profile and the length between its caps must survive placement in model space.
@@ -78,7 +79,5 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
         static ModelVector3D Scale(ModelVector3D p, double s) => new(p.X * s, p.Y * s, p.Z * s);
         static ModelVector3D At(ModelVector3D p, ModelVector3D axis, double d) =>
             new(p.X + axis.X * d, p.Y + axis.Y * d, p.Z + axis.Z * d);
-        static double Distance(ModelVector3D a, ModelVector3D b) =>
-            double.Hypot(double.Hypot(a.X - b.X, a.Y - b.Y), a.Z - b.Z);
     }
 }

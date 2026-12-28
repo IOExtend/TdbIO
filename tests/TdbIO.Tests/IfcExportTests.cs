@@ -699,19 +699,23 @@ public sealed class IfcExportTests
     }
 
     [Theory]
-    [InlineData("IFC2X3", true)]
-    [InlineData("IFC4", false)]
-    public void RoundStockKeepsIntrinsicLengthBeforeUnitScaling(string schema, bool metres)
+    [InlineData("IFC2X3", true, 1e16, 1e16 + 12)]
+    [InlineData("IFC4", false, 1e16, 1e16 + 12)]
+    // One millimetre at 2^42 metres: multiplying by 0.001 rounds one end a spacing away from the written sweep.
+    [InlineData("IFC2X3", true, 4398046511104016d, 4398046511104017d)]
+    [InlineData("IFC4", true, 4398046511104017d, 4398046511104016d)]
+    public void RoundStockKeepsIntrinsicLengthBeforeUnitScaling(string schema, bool metres, double startX, double endX)
     {
-        var start = new ModelVector3D(1e16, 0, 0);
-        var end = new ModelVector3D(1e16 + 12, 0, 0);
+        var start = new ModelVector3D(startX, 0, 0);
+        var end = new ModelVector3D(endX, 0, 0);
         using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("D", "80",
             reference: (start, end, new(0, 0, 1))));
         var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
         Assert.NotNull(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
         var entities = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ConvertMmToMetres = metres }));
         var solid = Assert.Single(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
-        Assert.Equal(metres ? .012 : 12, double.Parse(solid.Args[3], CultureInfo.InvariantCulture), 12);
+        Assert.Equal(Math.Abs(endX - startX) * (metres ? .001 : 1),
+            double.Parse(solid.Args[3], CultureInfo.InvariantCulture), 12);
     }
 
     [Theory]
