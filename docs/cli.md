@@ -274,7 +274,8 @@ viewer export build the scene of the `TdbIO.Scene` adapter and then also print, 
 part whose box has the default dimensions and one line per part with no usable geometry (no start or end point, or a
 degenerate axis). A part is named by its GUID, or `part:{id}` when it has none. Up to 20 parts per kind are listed; the
 summary line counts them all, and the full list is in `TdbSceneResult.GeometryDiagnostics`. The IFC export prints only
-the line with the number of boxes.
+the line with the number of boxes. Supported straight solid and hollow circular stock is exported as an IFC swept
+solid in its resolved placement, without reconstructing cuts or fittings.
 
 ## Exit codes
 
