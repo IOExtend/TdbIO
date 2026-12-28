@@ -22,7 +22,7 @@ DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
   rows of the most used tables of a model database also as typed values.
 - Builds a read-only object model of parts, assemblies, bolts and welds, and reads reinforcement identities, numbering and host links.
 - Writes the object model as JSON, or as IFC (IFC2x3 and IFC4) with each part approximated by a box, except supported
-  parametric `HI`, `T`, `Z` and `C` profiles and confirmed straight rectangular stock, which are extruded in their resolved placement (without cuts or fittings).
+  parametric `HI`, `T`, `Z` and `C` profiles and confirmed straight rectangular and circular stock, which are extruded in their resolved placement (without cuts or fittings). Circular solid and hollow stock use analytic IFC swept profiles.
 - Turns the object model into an IOScene scene document in metres (`TdbIO.Scene`), which the command line tool also
   writes as a standalone HTML viewer.
 - Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.

@@ -8,6 +8,9 @@ API between minor releases.
 
 ### Added
 
+- Export supported straight solid and hollow circular stock as analytic IFC swept solids at their resolved placement.
+  Unconfirmed or subprecision sections retain the rectangular proxy. Cuts and fittings are not reconstructed.
+
 - Export confirmed straight rectangular stock in its decoded position to IFC instead of an axis-centred proxy.
   Cuts, fittings and bolt holes are not reconstructed by the IFC exporter.
 
