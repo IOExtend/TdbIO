@@ -153,6 +153,7 @@ internal static class IfcExporter
                 continue;
 
             int? shapeRepId = null;
+            ModelVector3D? proxyOrigin = null;
             if (options.ExportGeometry && part.StartPoint.HasValue && part.EndPoint.HasValue)
             {
                 var p0 = part.StartPoint.Value;
@@ -170,7 +171,8 @@ internal static class IfcExporter
                         : part.ResolveRectangularMemberGeometry() is { } rectangular
                             ? WriteRectangularFacetedBrep(w, rectangular, scale)
                             : null;
-                    if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale, stationMismatch)) is int geomId)
+                    if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale, stationMismatch,
+                        out proxyOrigin)) is int geomId)
                     {
                         shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
                             $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
@@ -182,8 +184,15 @@ internal static class IfcExporter
                 ? w.Add("IFCPRODUCTDEFINITIONSHAPE", $"$,$,({StepWriter.Ref(shapeRepId.Value)})")
                 : null;
 
+            int partPlacementId = worldPlacement3dId;
+            if (proxyOrigin is { } origin)
+            {
+                int anchor = AddExactPoint(w, origin);
+                partPlacementId = w.Add("IFCAXIS2PLACEMENT3D",
+                    $"{StepWriter.Ref(anchor)},{StepWriter.Ref(axisZId)},{StepWriter.Ref(axisXId)}");
+            }
             int elemPlacementId = w.Add("IFCLOCALPLACEMENT",
-                $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(worldPlacement3dId)}");
+                $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(partPlacementId)}");
 
             string ifcType = ClassifyPart(part);
             string elemGuid = part.IfcGuid;
@@ -378,8 +387,9 @@ internal static class IfcExporter
 
     // Null, with nothing written, when the axis or written box cannot define a shell.
     private static int? WritePartFacetedBrep(StepWriter w, ModelPoint p0, ModelPoint p1, string profile, double scale,
-        bool exactStations)
+        bool exactStations, out ModelVector3D? localOrigin)
     {
+        localOrigin = null;
         // Vector along the beam axis
         double dx = (p1.X - p0.X) * scale;
         double dy = (p1.Y - p0.Y) * scale;
@@ -465,13 +475,26 @@ internal static class IfcExporter
         var axis = new ModelVector3D(dirX, dirY, dirZ);
         if (!CapHasArea(0) || !CapHasArea(4)) return null;
 
+        if (exactStations)
+        {
+            // Let consumers build the BREP close to zero before placing it. Subtract from the
+            // validated corners so the world cap uses the same station as an adjacent sweep.
+            var origin = new ModelVector3D(x0, y0, z0);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                var c = corners[i];
+                var local = RelativeTo(c, origin);
+                if (new ModelVector3D(origin.X + local.X, origin.Y + local.Y, origin.Z + local.Z) != c)
+                    return null;
+                corners[i] = local;
+            }
+            localOrigin = origin;
+        }
         int[] pts = new int[8];
         for (int i = 0; i < corners.Length; i++)
         {
             var c = corners[i];
-            pts[i] = exactStations
-                ? w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.RealExact(c.X), StepWriter.RealExact(c.Y), StepWriter.RealExact(c.Z)))
-                : AddPoint(w, c.X, c.Y, c.Z);
+            pts[i] = exactStations ? AddExactPoint(w, c) : AddPoint(w, c.X, c.Y, c.Z);
         }
 
         // 6 faces (each as outer polyloop)
@@ -677,6 +700,9 @@ internal static class IfcExporter
 
     private static int AddPoint(StepWriter w, double x, double y, double z) =>
         w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.Real(x), StepWriter.Real(y), StepWriter.Real(z)));
+
+    private static int AddExactPoint(StepWriter w, ModelVector3D point) =>
+        w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.RealExact(point.X), StepWriter.RealExact(point.Y), StepWriter.RealExact(point.Z)));
 
     private static int CreateFace(StepWriter w, params int[] points)
     {

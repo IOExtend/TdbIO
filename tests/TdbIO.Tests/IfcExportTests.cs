@@ -791,6 +791,9 @@ public sealed class IfcExportTests
                 }
 
                 Assert.Equal("IFCFACETEDBREP", body.Type);
+                var localPlacement = entities[Reference(member.Args[5])];
+                var proxyPlacement = entities[Reference(localPlacement.Args[1])];
+                double anchor = X(entities[Reference(proxyPlacement.Args[0])].Args[0]);
                 var shell = entities[Reference(body.Args[0])];
                 int[] faces = shell.Args[0].Trim('(', ')').Split(',').Select(Reference).ToArray();
                 return (Cap(faces[0]), Cap(faces[1]));
@@ -799,7 +802,7 @@ public sealed class IfcExportTests
                 {
                     var bound = entities[Reference(entities[faceId].Args[0])];
                     var loop = entities[Reference(bound.Args[0])];
-                    return Assert.Single(loop.Args[0].Trim('(', ')').Split(',').Select(Reference)
+                    return anchor + Assert.Single(loop.Args[0].Trim('(', ')').Split(',').Select(Reference)
                         .Select(pointId => X(entities[pointId].Args[0])).Distinct());
                 }
             }
@@ -960,26 +963,16 @@ public sealed class IfcExportTests
     }
 
     [Fact]
-    public void FallsBackToProxyBoxWhenPlacedStockCornerOverflows()
+    public void KeepsElementWithoutBodyWhenPlacedStockOverflowsAndProxyCollapses()
     {
         string height = "1" + new string('0', 308);
         using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1(
             "", $"{height}*90", referenceY: 1.5e308));
         var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
         var entities = ParseIfcEntities(model.ToIfc());
-        var brep = Assert.Single(entities.Values, entity => entity.Type == "IFCFACETEDBREP");
-        var shell = entities[Reference(brep.Args[0])];
-        var points = shell.Args[0].Trim('(', ')').Split(',').Select(Reference)
-            .Select(id => entities[Reference(entities[id].Args[0].Trim('(', ')'))])
-            .SelectMany(bound => entities[Reference(bound.Args[0])].Args[0].Trim('(', ')').Split(',').Select(Reference))
-            .Distinct().Select(id => entities[id].Args[0].Trim('(', ')').Split(',')
-                .Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray()).ToArray();
-        Assert.Equal(8, points.Length);
-        Assert.All(points, point => Assert.True(
-            double.IsFinite(point[0]) && double.IsFinite(point[1]) && double.IsFinite(point[2])));
-        Assert.Contains(points, point => Math.Abs(Math.Abs(point[2]) - 0.075) < 1e-9);
-
-        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+        Assert.DoesNotContain(entities.Values, entity => entity.Type is "IFCFACETEDBREP" or "IFCCLOSEDSHELL");
+        var member = Assert.Single(entities.Values, entity => entity.Type == "IFCMEMBER");
+        Assert.Equal("$", member.Args[6]);
     }
 
     [Theory]
