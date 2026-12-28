@@ -4,8 +4,11 @@ namespace TdbIO.Internal.Export;
 internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3D Axis, ModelVector3D Reference,
     double Radius, double? WallThickness, double Depth)
 {
-    internal static IfcRoundStock? Resolve(ModelPart part, bool metres)
+    internal static IfcRoundStock? Resolve(ModelPart part, bool metres) => Resolve(part, metres, out _);
+
+    internal static IfcRoundStock? Resolve(ModelPart part, bool metres, out bool stationMismatch)
     {
+        stationMismatch = false;
         // Match the IFC geometric representation context in the output length unit.
         const double precision = 1e-5;
         if (part.ResolveRoundMemberGeometry() is not { } member ||
@@ -27,8 +30,6 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
         // scaled (and possibly rounded) model-space coordinates. Round stock has no axial offsets.
         double depth = double.Hypot(double.Hypot(nativeEnd.X - nativeStart.X, nativeEnd.Y - nativeStart.Y),
             nativeEnd.Z - nativeStart.Z) * scale;
-        // The far cap is where a reader places the sweep. Do not compare it with a separately scaled end:
-        // the multiplication can round that point one spacing away from an equally valid sweep.
         var end = At(start, axis, depth);
         if (!Finite(start) || !Finite(end) || !Finite(axis) || !Finite(reference) ||
             !(depth > precision) || !double.IsFinite(depth))
@@ -36,6 +37,12 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
 
         // The local swept profile and the length between its caps must survive placement in model space.
         if (!CapSurvives(start) || !CapSurvives(end) || !CapsStaySeparate()) return null;
+        // Preserve the intrinsic depth, but do not emit a sweep that would miss the position used
+        // by another part starting at the same native station.
+        var station = Place(member.EndCenter);
+        stationMismatch = !(double.Hypot(double.Hypot(end.X - station.X, end.Y - station.Y),
+            end.Z - station.Z) <= precision);
+        if (stationMismatch) return null;
         return new(start, axis, reference, radius, wall, depth);
 
         bool CapsStaySeparate()
@@ -51,13 +58,14 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
         double Clearance(double from, double to, double axisDirection, double widthDirection, double heightDirection)
         {
             double radialExtent = radius * double.Hypot(widthDirection, heightDirection);
-            // When the radial contribution cannot move the rounded rim off either placed centre, every rim
-            // point keeps the centre coordinate in this axis. Otherwise two points may each round towards
-            // the other, as for the section itself.
-            if (RoundsToCentre(from, radialExtent) && RoundsToCentre(to, radialExtent))
+            double axialOffset = axisDirection * depth;
+            // Some readers combine axial and radial terms before applying the model translation.
+            // Only use the centre spacing if neither evaluation order can move a rim off its centre.
+            if (RoundsToCentre(from, radialExtent) && RoundsToCentre(to, radialExtent) &&
+                from + (axialOffset - radialExtent) == to && from + (axialOffset + radialExtent) == to)
                 return Math.Abs(to - from);
             double error = CoordinateError(Math.Max(Math.Abs(from), Math.Abs(to)), radialExtent);
-            return Math.Max(0, Math.Abs(axisDirection) * depth - error);
+            return Math.Max(0, Math.Abs(axialOffset) - error);
         }
 
         bool CapSurvives(ModelVector3D center)

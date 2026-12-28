@@ -746,9 +746,10 @@ public sealed class IfcExportTests
     }
 
     [Theory]
-    [InlineData(0d, 100d, 200d)]
-    [InlineData(10000000000000018d, 10000000000000118d, 10000000000000218d)]
-    public void RoundStockSweepsMeetAtSharedStation(double x0, double x1, double x2)
+    [InlineData(0d, 100d, 200d, true, true)]
+    [InlineData(10000000000000018d, 10000000000000118d, 10000000000000218d, true, false)]
+    [InlineData(10000000000000026d, 10000000000000126d, 10000000000000226d, false, true)]
+    public void RoundStockBodiesMeetAtSharedStation(double x0, double x1, double x2, bool firstSwept, bool secondSwept)
     {
         ModelPart Bar(int id, double startX, double endX) => new ModelPart(id, Guid.NewGuid(), 2, 0, 1, null, null,
             "Bar", "D80", "Steel", "", 1, 1, 1, "", new(1, startX, 0, 0), new(2, endX, 0, 0), endX - startX, null)
@@ -765,31 +766,77 @@ public sealed class IfcExportTests
         foreach (bool metres in new[] { true, false })
         {
             var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = metres }));
-            var solids = entities.Values.Where(entity => entity.Type == "IFCEXTRUDEDAREASOLID").ToArray();
-            Assert.Equal(2, solids.Length);
-            var (origin, axis, depth) = Solid(solids[0], entities);
-            var nextOrigin = Solid(solids[1], entities).Origin;
-            var far = new ModelVector3D(origin.X + axis.X * depth, origin.Y + axis.Y * depth, origin.Z + axis.Z * depth);
-            Assert.Equal(100 * (metres ? 0.001 : 1.0), depth, 12);
-            Assert.Equal(nextOrigin, far);
+            var firstCaps = Caps("'1'", firstSwept || !metres);
+            var secondCaps = Caps("'2'", secondSwept || !metres);
+            Assert.Equal(metres ? x0 / 1000 : x0, firstCaps.Near);
+            Assert.Equal(metres ? x1 / 1000 : x1, firstCaps.Far);
+            Assert.Equal(secondCaps.Near, firstCaps.Far);
+            Assert.Equal(metres ? x2 / 1000 : x2, secondCaps.Far);
+
+            (double Near, double Far) Caps(string tag, bool swept)
+            {
+                var member = Assert.Single(entities.Values, entity => entity.Type == "IFCMEMBER" && entity.Args[7] == tag);
+                var shape = entities[Reference(member.Args[6])];
+                var representation = entities[Reference(shape.Args[2])];
+                var body = entities[Reference(representation.Args[3])];
+                if (swept)
+                {
+                    Assert.Equal("IFCEXTRUDEDAREASOLID", body.Type);
+                    var placement = entities[Reference(body.Args[1])];
+                    double origin = X(entities[Reference(placement.Args[0])].Args[0]);
+                    double axis = X(entities[Reference(placement.Args[1])].Args[0]);
+                    double depth = double.Parse(body.Args[3], CultureInfo.InvariantCulture);
+                    Assert.Equal(metres ? 0.1 : 100, depth);
+                    return (origin, origin + axis * depth);
+                }
+
+                Assert.Equal("IFCFACETEDBREP", body.Type);
+                var shell = entities[Reference(body.Args[0])];
+                int[] faces = shell.Args[0].Trim('(', ')').Split(',').Select(Reference).ToArray();
+                return (Cap(faces[0]), Cap(faces[1]));
+
+                double Cap(int faceId)
+                {
+                    var bound = entities[Reference(entities[faceId].Args[0])];
+                    var loop = entities[Reference(bound.Args[0])];
+                    return Assert.Single(loop.Args[0].Trim('(', ')').Split(',').Select(Reference)
+                        .Select(pointId => X(entities[pointId].Args[0])).Distinct());
+                }
+            }
         }
 
-        static (ModelVector3D Origin, ModelVector3D Axis, double Depth) Solid((string Type, List<string> Args) solid,
-            Dictionary<int, (string Type, List<string> Args)> entities)
-        {
-            var placement = entities[Reference(solid.Args[1])];
-            return (Vector(entities[Reference(placement.Args[0])].Args[0]),
-                Vector(entities[Reference(placement.Args[1])].Args[0]),
-                double.Parse(solid.Args[3], CultureInfo.InvariantCulture));
-        }
+        static int Reference(string value) => int.Parse(value.Trim(' ', '(', ')', '#'), CultureInfo.InvariantCulture);
+        static double X(string list) => double.Parse(list.TrimStart('(').Split(',')[0], CultureInfo.InvariantCulture);
+    }
 
-        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
-        static ModelVector3D Vector(string list)
-        {
-            var values = list.Trim('(', ')').Split(',').Select(value =>
-                double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
-            return new(values[0], values[1], values[2]);
-        }
+    [Theory]
+    [InlineData(0d, 0d, 0.00390625, true)]
+    [InlineData(4398046511104016d, 34359738368100d, 0d, true)]
+    [InlineData(4398046511104016d, 34359738368100d, 0.00390625, false)]
+    public void RoundStockRimsStaySeparateWhenPlacedFromLocalCoordinates(double x, double y, double dy, bool swept)
+    {
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("D", "24",
+            reference: (new(x, y, 0), new(x + 0.5, y + dy, 0), new(0, 0, 1))));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.NotNull(Assert.Single(model.Parts).ResolveRoundMemberGeometry());
+        var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = true }));
+        Assert.Equal(swept, entities.Values.Any(entity => entity.Type == "IFCEXTRUDEDAREASOLID"));
+    }
+
+    [Theory]
+    [InlineData(0d, true)]
+    [InlineData(1e20, false)]
+    public void RoundStockProxyRequiresAreaOnBothWrittenCaps(double x, bool body)
+    {
+        // Force a proxy at both placements, keeping the same cross-section and axis direction.
+        using var stream = new MemoryStream(Synthetic.ParametricProfilePartDb1("D", "24", depth: 1,
+            reference: (new(x, 0, 0), new(x, 0, 100), new(1, 0, 0))));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = true }));
+        var member = Assert.Single(entities.Values, entity => entity.Type == "IFCMEMBER");
+        Assert.Equal(body, member.Args[6] != "$");
+        Assert.Equal(body, entities.Values.Any(entity => entity.Type == "IFCCLOSEDSHELL"));
+        Assert.DoesNotContain(entities.Values, entity => entity.Type == "IFCEXTRUDEDAREASOLID");
     }
 
     [Theory]

@@ -157,7 +157,7 @@ internal static class IfcExporter
             {
                 var p0 = part.StartPoint.Value;
                 var p1 = part.EndPoint.Value;
-                if (IfcRoundStock.Resolve(part, options.ConvertMmToMetres) is { } round)
+                if (IfcRoundStock.Resolve(part, options.ConvertMmToMetres, out bool stationMismatch) is { } round)
                 {
                     int solidId = WriteRoundStock(w, round, axisZId);
                     shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
@@ -170,7 +170,7 @@ internal static class IfcExporter
                         : part.ResolveRectangularMemberGeometry() is { } rectangular
                             ? WriteRectangularFacetedBrep(w, rectangular, scale)
                             : null;
-                    if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale)) is int geomId)
+                    if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale, stationMismatch)) is int geomId)
                     {
                         shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
                             $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
@@ -376,8 +376,9 @@ internal static class IfcExporter
         };
     }
 
-    // Null, with nothing written, when the axis is too short to give the box a direction.
-    private static int? WritePartFacetedBrep(StepWriter w, ModelPoint p0, ModelPoint p1, string profile, double scale)
+    // Null, with nothing written, when the axis or written box cannot define a shell.
+    private static int? WritePartFacetedBrep(StepWriter w, ModelPoint p0, ModelPoint p1, string profile, double scale,
+        bool exactStations)
     {
         // Vector along the beam axis
         double dx = (p1.X - p0.X) * scale;
@@ -431,12 +432,12 @@ internal static class IfcExporter
         double hh = halfHeightMm * scale;
 
         // 8 box vertices: 4 at p0, 4 at p1
-        double x0 = p0.X * scale;
-        double y0 = p0.Y * scale;
-        double z0 = p0.Z * scale;
-        double x1 = p1.X * scale;
-        double y1 = p1.Y * scale;
-        double z1 = p1.Z * scale;
+        double x0 = Coordinate(p0.X);
+        double y0 = Coordinate(p0.Y);
+        double z0 = Coordinate(p0.Z);
+        double x1 = Coordinate(p1.X);
+        double y1 = Coordinate(p1.Y);
+        double z1 = Coordinate(p1.Z);
 
         ModelVector3D[] corners =
         [
@@ -449,18 +450,29 @@ internal static class IfcExporter
             new(x1 + perpX * hw + vX * hh, y1 + perpY * hw + vY * hh, z1 + perpZ * hw + vZ * hh),
             new(x1 - perpX * hw + vX * hh, y1 - perpY * hw + vY * hh, z1 - perpZ * hw + vZ * hh),
         ];
-        // A closed shell needs two distinct caps; otherwise both caps collapse onto one plane.
-        var written = new ModelVector3D[corners.Length];
-        for (int i = 0; i < corners.Length; i++)
-            written[i] = new(Written(corners[i].X), Written(corners[i].Y), Written(corners[i].Z));
-        for (int i = 0; i < 4; i++)
-            for (int j = 4; j < written.Length; j++)
+        foreach (var c in corners)
+            if (!double.IsFinite(c.X) || !double.IsFinite(c.Y) || !double.IsFinite(c.Z))
+                return null;
+
+        // Check the actual written corners, not the unrounded box. Distinct cap planes alone do not
+        // prevent a cap from rounding to a segment or losing one of its corners.
+        var written = exactStations ? corners : corners.Select(c =>
+            new ModelVector3D(Written(c.X), Written(c.Y), Written(c.Z))).ToArray();
+        for (int i = 0; i < written.Length; i++)
+            for (int j = i + 1; j < written.Length; j++)
                 if (written[i] == written[j])
                     return null;
+        var axis = new ModelVector3D(dirX, dirY, dirZ);
+        if (!CapHasArea(0) || !CapHasArea(4)) return null;
 
         int[] pts = new int[8];
         for (int i = 0; i < corners.Length; i++)
-            pts[i] = AddPoint(w, corners[i].X, corners[i].Y, corners[i].Z);
+        {
+            var c = corners[i];
+            pts[i] = exactStations
+                ? w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.RealExact(c.X), StepWriter.RealExact(c.Y), StepWriter.RealExact(c.Z)))
+                : AddPoint(w, c.X, c.Y, c.Z);
+        }
 
         // 6 faces (each as outer polyloop)
         var faces = new List<int>(6);
@@ -473,6 +485,21 @@ internal static class IfcExporter
 
         int shellId = w.Add("IFCCLOSEDSHELL", StepWriter.List(faces.Select(StepWriter.Ref)));
         return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
+
+        // Match adjacent sweeps when this proxy replaces an extrusion that missed its station.
+        double Coordinate(double value) => exactStations && scale != 1.0 ? value / 1000 : value * scale;
+
+        bool CapHasArea(int offset)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                var a = written[offset + i];
+                var b = RelativeTo(written[offset + (i + 1) % 4], a);
+                var c = RelativeTo(written[offset + (i + 2) % 4], a);
+                if (!(b.Cross(c).Dot(axis) > 0)) return false;
+            }
+            return true;
+        }
     }
 
     // Circular stock uses its decoded centre and extrusion axis. The local profile represents a true circle,
