@@ -157,15 +157,24 @@ internal static class IfcExporter
             {
                 var p0 = part.StartPoint.Value;
                 var p1 = part.EndPoint.Value;
-                int? brepId = part.ResolveParametricProfileMemberGeometry() is { } parametric
-                    ? WriteOutlineFacetedBrep(w, parametric, scale)
-                    : part.ResolveRectangularMemberGeometry() is { } rectangular
-                        ? WriteRectangularFacetedBrep(w, rectangular, scale)
-                        : null;
-                if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale)) is int geomId)
+                if (IfcRoundStock.Resolve(part, scale) is { } round)
                 {
+                    int solidId = WriteRoundStock(w, round, axisZId);
                     shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
-                        $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
+                        $"{StepWriter.Ref(bodySubContextId)},'Body','SweptSolid',({StepWriter.Ref(solidId)})");
+                }
+                else
+                {
+                    int? brepId = part.ResolveParametricProfileMemberGeometry() is { } parametric
+                        ? WriteOutlineFacetedBrep(w, parametric, scale)
+                        : part.ResolveRectangularMemberGeometry() is { } rectangular
+                            ? WriteRectangularFacetedBrep(w, rectangular, scale)
+                            : null;
+                    if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale)) is int geomId)
+                    {
+                        shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
+                            $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
+                    }
                 }
             }
 
@@ -452,6 +461,29 @@ internal static class IfcExporter
 
         int shellId = w.Add("IFCCLOSEDSHELL", StepWriter.List(faces.Select(StepWriter.Ref)));
         return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
+    }
+
+    // Circular stock uses its decoded centre and extrusion axis. The local profile represents a true circle,
+    // including the through-hole of hollow stock; it does not replace the section with a tessellated box.
+    private static int WriteRoundStock(StepWriter w, IfcRoundStock stock, int localZId)
+    {
+        int profileOrigin = w.Add("IFCCARTESIANPOINT", "(0.,0.)");
+        int profilePlacement = w.Add("IFCAXIS2PLACEMENT2D", $"{StepWriter.Ref(profileOrigin)},$");
+        string args = $".AREA.,$,{StepWriter.Ref(profilePlacement)},{StepWriter.RealExact(stock.Radius)}";
+        int profile = stock.WallThickness is double wall
+            ? w.Add("IFCCIRCLEHOLLOWPROFILEDEF", $"{args},{StepWriter.RealExact(wall)}")
+            : w.Add("IFCCIRCLEPROFILEDEF", args);
+
+        int origin = w.Add("IFCCARTESIANPOINT", Vector(stock.Origin));
+        int axis = w.Add("IFCDIRECTION", Vector(stock.Axis));
+        int reference = w.Add("IFCDIRECTION", Vector(stock.Reference));
+        int placement = w.Add("IFCAXIS2PLACEMENT3D",
+            $"{StepWriter.Ref(origin)},{StepWriter.Ref(axis)},{StepWriter.Ref(reference)}");
+        return w.Add("IFCEXTRUDEDAREASOLID",
+            $"{StepWriter.Ref(profile)},{StepWriter.Ref(placement)},{StepWriter.Ref(localZId)},{StepWriter.RealExact(stock.Depth)}");
+
+        static string Vector(ModelVector3D point) =>
+            StepWriter.List(StepWriter.RealExact(point.X), StepWriter.RealExact(point.Y), StepWriter.RealExact(point.Z));
     }
 
     private static int? WriteRectangularFacetedBrep(StepWriter w, ModelRectangularMemberGeometry member, double scale)

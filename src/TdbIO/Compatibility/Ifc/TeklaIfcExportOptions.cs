@@ -38,7 +38,7 @@ public sealed class TeklaIfcExportOptions
     /// <summary>Whether to export welds as IFCFASTENER. Default is true.</summary>
     public bool ExportWelds { get; set; } = true;
 
-    /// <summary>Whether to export part geometry as IFC faceted BREPs. Default is true.</summary>
+    /// <summary>Whether to export part geometry as IFC swept solids or faceted BREPs. Default is true.</summary>
     public bool ExportGeometry { get; set; } = true;
 
     /// <summary>Whether to convert Tekla model millimeters to IFC standard metres (0.001 scale factor). Default is true.</summary>
