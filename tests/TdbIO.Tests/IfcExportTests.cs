@@ -740,6 +740,53 @@ public sealed class IfcExportTests
     }
 
     [Theory]
+    [InlineData(0d, 100d, 200d)]
+    [InlineData(10000000000000018d, 10000000000000118d, 10000000000000218d)]
+    public void RoundStockSweepsMeetAtSharedStation(double x0, double x1, double x2)
+    {
+        ModelPart Bar(int id, double startX, double endX) => new ModelPart(id, Guid.NewGuid(), 2, 0, 1, null, null,
+            "Bar", "D80", "Steel", "", 1, 1, 1, "", new(1, startX, 0, 0), new(2, endX, 0, 0), endX - startX, null)
+        {
+            LocalFrame = new(new(startX, 0, 0), new(3, new(1, 0, 0), new(0, 0, 1))),
+            RoundSection = new(80, 0),
+            ISectionPlacement = new(0, 0),
+        };
+        var first = Bar(1, x0, x1);
+        var second = Bar(2, x1, x2);
+        var doc = Db1Document.Create(Synthetic.Db1Payload([]));
+        var model = new TeklaModel(doc, Guid.Empty, assemblies: [], parts: [first, second], bolts: [], welds: [],
+            objects: [first, second]);
+        foreach (bool metres in new[] { true, false })
+        {
+            var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = metres }));
+            var solids = entities.Values.Where(entity => entity.Type == "IFCEXTRUDEDAREASOLID").ToArray();
+            Assert.Equal(2, solids.Length);
+            var (origin, axis, depth) = Solid(solids[0], entities);
+            var nextOrigin = Solid(solids[1], entities).Origin;
+            var far = new ModelVector3D(origin.X + axis.X * depth, origin.Y + axis.Y * depth, origin.Z + axis.Z * depth);
+            Assert.Equal(100 * (metres ? 0.001 : 1.0), depth, 12);
+            Assert.Equal(nextOrigin, far);
+        }
+
+        static (ModelVector3D Origin, ModelVector3D Axis, double Depth) Solid((string Type, List<string> Args) solid,
+            Dictionary<int, (string Type, List<string> Args)> entities)
+        {
+            var placement = entities[Reference(solid.Args[1])];
+            return (Vector(entities[Reference(placement.Args[0])].Args[0]),
+                Vector(entities[Reference(placement.Args[1])].Args[0]),
+                double.Parse(solid.Args[3], CultureInfo.InvariantCulture));
+        }
+
+        static int Reference(string value) => int.Parse(value.Trim().TrimStart('#'), CultureInfo.InvariantCulture);
+        static ModelVector3D Vector(string list)
+        {
+            var values = list.Trim('(', ')').Split(',').Select(value =>
+                double.Parse(value, CultureInfo.InvariantCulture)).ToArray();
+            return new(values[0], values[1], values[2]);
+        }
+    }
+
+    [Theory]
     [InlineData("IFC2X3", true)]
     [InlineData("IFC4", false)]
     public void RoundStockRequiresRepresentableWallInEveryRadialDirection(string schema, bool metres)

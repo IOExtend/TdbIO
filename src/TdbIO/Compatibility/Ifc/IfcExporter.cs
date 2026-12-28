@@ -157,7 +157,7 @@ internal static class IfcExporter
             {
                 var p0 = part.StartPoint.Value;
                 var p1 = part.EndPoint.Value;
-                if (IfcRoundStock.Resolve(part, scale) is { } round)
+                if (IfcRoundStock.Resolve(part, options.ConvertMmToMetres) is { } round)
                 {
                     int solidId = WriteRoundStock(w, round, axisZId);
                     shapeRepId = w.Add("IFCSHAPEREPRESENTATION",

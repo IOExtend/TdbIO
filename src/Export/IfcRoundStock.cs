@@ -4,12 +4,13 @@ namespace TdbIO.Internal.Export;
 internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3D Axis, ModelVector3D Reference,
     double Radius, double? WallThickness, double Depth)
 {
-    internal static IfcRoundStock? Resolve(ModelPart part, double scale)
+    internal static IfcRoundStock? Resolve(ModelPart part, bool metres)
     {
         // Match the IFC geometric representation context in the output length unit.
         const double precision = 1e-5;
         if (part.ResolveRoundMemberGeometry() is not { } member ||
             part.StartPoint is not { } nativeStart || part.EndPoint is not { } nativeEnd) return null;
+        double scale = metres ? 0.001 : 1.0;
         double radius = member.Section.OuterDiameter * (scale / 2);
         double inner = member.Section.InnerDiameter * (scale / 2);
         double? wall = member.Section.InnerDiameter == 0 ? null : radius - inner;
@@ -17,7 +18,9 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
             (wall.HasValue && (!(inner > precision) || !(wall.Value > precision))))
             return null;
 
-        var start = Scale(member.StartCenter, scale);
+        // Divide metre coordinates by 1000 rather than multiplying by the inexact 0.001 factor so parts
+        // sharing a native station round that placement coordinate to the same value.
+        var start = Place(member.StartCenter);
         var axis = member.Axis;
         var reference = member.WidthAxis;
         // The intrinsic length is the original displacement, not the difference of two separately
@@ -75,8 +78,11 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
             return double.IsFinite(bound) ? 2 * (Math.BitIncrement(bound) - bound) : double.PositiveInfinity;
         }
 
+        ModelVector3D Place(ModelVector3D p) => metres
+            ? new(p.X / 1000, p.Y / 1000, p.Z / 1000)
+            : p;
+
         static bool Finite(ModelVector3D p) => double.IsFinite(p.X) && double.IsFinite(p.Y) && double.IsFinite(p.Z);
-        static ModelVector3D Scale(ModelVector3D p, double s) => new(p.X * s, p.Y * s, p.Z * s);
         static ModelVector3D At(ModelVector3D p, ModelVector3D axis, double d) =>
             new(p.X + axis.X * d, p.Y + axis.Y * d, p.Z + axis.Z * d);
     }

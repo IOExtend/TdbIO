@@ -1298,7 +1298,7 @@ internal static class Cli
     private static bool HasIfcProxyBox(ModelPart part)
     {
         if (part.IsCuttingOperand || part.StartPoint is not { } start || part.EndPoint is not { } end) return false;
-        if (Internal.Export.IfcRoundStock.Resolve(part, IfcMetreScale) is not null || HasIfcOutlineBody(part)) return false;
+        if (Internal.Export.IfcRoundStock.Resolve(part, metres: true) is not null || HasIfcOutlineBody(part)) return false;
         double dx = end.X - start.X, dy = end.Y - start.Y, dz = end.Z - start.Z;
         return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= 0.001;
     }
