@@ -8,7 +8,8 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
     {
         // Match the IFC geometric representation context in the output length unit.
         const double precision = 1e-5;
-        if (part.ResolveRoundMemberGeometry() is not { } member) return null;
+        if (part.ResolveRoundMemberGeometry() is not { } member ||
+            part.StartPoint is not { } nativeStart || part.EndPoint is not { } nativeEnd) return null;
         double radius = member.Section.OuterDiameter * (scale / 2);
         double inner = member.Section.InnerDiameter * (scale / 2);
         double? wall = member.Section.InnerDiameter == 0 ? null : radius - inner;
@@ -20,9 +21,12 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
         var end = Scale(member.EndCenter, scale);
         var axis = member.Axis;
         var reference = member.WidthAxis;
-        double depth = Distance(start, end);
+        // The intrinsic length is the original displacement, not the difference of two separately
+        // scaled (and possibly rounded) model-space coordinates. Round stock has no axial offsets.
+        double depth = double.Hypot(double.Hypot(nativeEnd.X - nativeStart.X, nativeEnd.Y - nativeStart.Y),
+            nativeEnd.Z - nativeStart.Z) * scale;
         if (!Finite(start) || !Finite(end) || !Finite(axis) || !Finite(reference) ||
-            !(depth > precision) || !double.IsFinite(depth) ||
+            !(depth > precision) || !double.IsFinite(depth) || !(Distance(start, end) > precision) ||
             !(Distance(At(start, axis, depth), end) <= precision))
             return null;
 
@@ -30,17 +34,26 @@ internal readonly record struct IfcRoundStock(ModelVector3D Origin, ModelVector3
         if (!CapSurvives(start) || !CapSurvives(end)) return null;
         return new(start, axis, reference, radius, wall, depth);
 
-        bool CapSurvives(ModelVector3D center) =>
-            RadialSurvives(center, reference, 1) && RadialSurvives(center, reference, -1) &&
-            RadialSurvives(center, member.HeightAxis, 1) && RadialSurvives(center, member.HeightAxis, -1);
-
-        bool RadialSurvives(ModelVector3D center, ModelVector3D radial, int sign)
+        bool CapSurvives(ModelVector3D center)
         {
-            var outerPoint = At(center, radial, sign * radius);
-            if (!Finite(outerPoint) || !(Distance(center, outerPoint) > precision)) return false;
-            if (!wall.HasValue) return true;
-            var innerPoint = At(center, radial, sign * inner);
-            return Finite(innerPoint) && Distance(outerPoint, innerPoint) > precision;
+            // Bound the rounding of any radial point, not just the four axis extrema. Two
+            // distinct points may each round towards the other. Allow two spacings per
+            // varying coordinate to cover evaluation of the radial component and addition.
+            var height = member.HeightAxis;
+            double error = double.Hypot(double.Hypot(
+                CoordinateError(center.X, reference.X, height.X),
+                CoordinateError(center.Y, reference.Y, height.Y)),
+                CoordinateError(center.Z, reference.Z, height.Z));
+            double separation = wall ?? radius;
+            return separation - error > precision;
+        }
+
+        double CoordinateError(double center, double widthDirection, double heightDirection)
+        {
+            double radialExtent = radius * double.Hypot(widthDirection, heightDirection);
+            if (radialExtent == 0) return 0;
+            double bound = Math.Abs(center) + radialExtent;
+            return double.IsFinite(bound) ? 2 * (Math.BitIncrement(bound) - bound) : double.PositiveInfinity;
         }
 
         static bool Finite(ModelVector3D p) => double.IsFinite(p.X) && double.IsFinite(p.Y) && double.IsFinite(p.Z);
