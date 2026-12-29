@@ -91,6 +91,23 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.InRange(Vector3d.Distance(lines.Vertices[^1], smallLines.Vertices[^1]), 0, 1e-12);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1_000_000)]
+    public void IgnoresLegacyArcPlacementStretchPerpendicularToTheArcPlane(double zScale)
+    {
+        string path = CreateInput(writeCurrent: false,
+            host: Synthetic.ReferenceScenePayload(firstScale: 1, secondScale: 1));
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, null, 18));
+        File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceCurvesRecord(18)));
+        File.WriteAllBytes(Path.Combine(cache, "instances.tsfodat"),
+            Synthetic.Gzip(Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25, zScale: zScale)));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        var lines = Assert.Single(result.Document.Geometries, geometry => geometry.Topology == SceneTopology.Lines);
+        Assert.Equal(2 + 2 * 39, lines.Vertices.Count);
+    }
+
     [Fact]
     public void ExcludesSuppressedEnvelopeAxesFromSharedCurveSamplingScale()
     {

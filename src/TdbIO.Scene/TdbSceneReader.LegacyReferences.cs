@@ -246,14 +246,12 @@ public static partial class TdbSceneReader
                 if (curve.EnvelopeRadius.HasValue) axisDefinitions.Add(curve.Id, curve);
             }
             var curveIds = curves.Select(curve => curve.Id).ToHashSet();
-            var curveScales = new Dictionary<uint, double>();
+            var curvePlacements = new Dictionary<uint, List<CircularArcSampling.LinearAxes>>();
             foreach (var instance in instances)
             {
                 if (!curveIds.Contains(instance.DefinitionId) || gridInstances.Contains(instance) ||
                     axisDefinitions.ContainsKey(instance.DefinitionId)) continue;
-                double scale = CircularArcSampling.MaxStretch(ToSceneVector(instance.AxisX),
-                    ToSceneVector(instance.AxisY), ToSceneVector(instance.AxisZ));
-                curveScales[instance.DefinitionId] = Math.Max(curveScales.GetValueOrDefault(instance.DefinitionId), scale);
+                AddCurvePlacement(instance);
             }
             foreach (var curve in curves)
             {
@@ -268,9 +266,7 @@ public static partial class TdbSceneReader
                 {
                     if (!axisDefinitions.ContainsKey(instance.DefinitionId) || gridInstances.Contains(instance) ||
                         representedObjects.Contains(instance.ObjectId)) continue;
-                    double scale = CircularArcSampling.MaxStretch(ToSceneVector(instance.AxisX),
-                        ToSceneVector(instance.AxisY), ToSceneVector(instance.AxisZ));
-                    curveScales[instance.DefinitionId] = Math.Max(curveScales.GetValueOrDefault(instance.DefinitionId), scale);
+                    AddCurvePlacement(instance);
                 }
                 var usedAxisIds = instances.Where(instance => axisDefinitions.ContainsKey(instance.DefinitionId) &&
                     !representedObjects.Contains(instance.ObjectId)).Select(instance => instance.DefinitionId).Distinct();
@@ -349,11 +345,35 @@ public static partial class TdbSceneReader
                     string.Create(CultureInfo.InvariantCulture,
                         $"The older cache omitted {skippedInstances} instances without supported renderable geometry and {skippedFaces} faces that could not be triangulated.")));
 
+            void AddCurvePlacement(LegacyReferenceInstance instance)
+            {
+                if (!curvePlacements.TryGetValue(instance.DefinitionId, out var placements))
+                    curvePlacements[instance.DefinitionId] = placements = [];
+                placements.Add(new(ToSceneVector(instance.AxisX), ToSceneVector(instance.AxisY),
+                    ToSceneVector(instance.AxisZ)));
+            }
+
             void AddCurveDefinition(LegacyReferenceCurveSet curves)
             {
-                var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection, arc.Radius, arc.SweepRadians));
+                var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
+                    arc.Radius, arc.SweepRadians)).ToArray();
+                double[]? arcScales = null;
+                if (arcs.Length > 0)
+                {
+                    var radii = new (Vector3d X, Vector3d Y)[arcs.Length];
+                    var active = new bool[arcs.Length];
+                    for (int index = 0; index < arcs.Length; index++)
+                    {
+                        var arc = arcs[index];
+                        Vector3d radiusX = ToSceneVector(arc.StartDirection) * arc.Radius;
+                        radii[index] = (radiusX, Vector3d.Cross(ToSceneVector(arc.Normal), radiusX));
+                        active[index] = arc.Radius != 0 && arc.SweepRadians != 0;
+                    }
+                    arcScales = CircularArcSampling.MaxArcStretches(radii, active,
+                        curvePlacements.GetValueOrDefault(curves.Id) ?? []);
+                }
                 var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1,
-                    samplingScale * curveScales.GetValueOrDefault(curves.Id, 1));
+                    samplingScale, arcScales);
                 if (lines != null || points != null) geometries.Add(curves.Id, (null, lines, points));
             }
 
