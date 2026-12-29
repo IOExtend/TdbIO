@@ -339,23 +339,30 @@ public sealed class IfcExportTests
     }
 
     [Theory]
-    [InlineData("IFC2X3")]
-    [InlineData("IFC4")]
-    public void Ifc_PreservesResolvedNestedAssemblyHierarchy(string schema)
+    [InlineData("IFC2X3", false)]
+    [InlineData("IFC4", false)]
+    [InlineData("IFC2X3", true)]
+    [InlineData("IFC4", true)]
+    public void Ifc_PreservesResolvedNestedAssemblyHierarchy(string schema, bool duplicate)
     {
         // Child rows precede their parents. An unresolved parent and both members of a cycle
         // are roots; a separate child of a cycle member still has a resolved parent.
         (int Id, int Parent)[] assemblies = [(300, 200), (400, 100), (200, 100), (100, 100),
             (500, 999), (800, 600), (700, 600), (600, 700)];
         (int Id, int Assembly)[] parts = [(101, 100), (201, 200), (301, 300), (901, 0)];
+        var assemblyRows = assemblies.Select(a => Assembly(a.Id, a.Id == 200 ? "Canonical child" : "")).ToList();
+        if (duplicate) assemblyRows.Insert(0, Assembly(200, "Earlier duplicate"));
         using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(
             Synthetic.Db1Section(null, 4, [1]),
             Synthetic.Db1Section(1, 72, [1], assemblies.Select(a => Object(a.Id, a.Parent, 1))
                 .Concat(parts.Select(p => Object(p.Id, p.Assembly, 2))).ToArray()),
-            Synthetic.Db1Section(2, 92, [1], assemblies.Select(a => Row(92, a.Id)).ToArray()),
+            Synthetic.Db1Section(2, 92, [1], assemblyRows.ToArray()),
             Synthetic.Db1Section(10, 64, [1], parts.Select(p => Row(64, p.Id)).ToArray()))));
         var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
-        Assert.Equal([400, 200], model.FindAssembly(100)!.Subassemblies.Select(a => a.Id));
+        Assert.Equal(duplicate ? 9 : 8, model.Assemblies.Count);
+        Assert.Equal("Canonical child", model.FindAssembly(200)!.Name);
+        Assert.Equal([400, 200], model.FindAssembly(100)!.Subassemblies
+            .Where(a => ReferenceEquals(model.FindAssembly(a.Id), a)).Select(a => a.Id));
         Assert.Same(model.FindAssembly(200), model.FindAssembly(300)!.ParentAssembly);
         Assert.Null(model.FindAssembly(500)!.ParentAssembly);
         Assert.Null(model.FindAssembly(600)!.ParentAssembly);
@@ -365,6 +372,9 @@ public sealed class IfcExportTests
         var byTag = entities.Where(e => e.Value.Type is "IFCELEMENTASSEMBLY" or "IFCMEMBER")
             .ToDictionary(e => int.Parse(e.Value.Args[7].Trim('\''), CultureInfo.InvariantCulture), e => $"#{e.Key}");
         Assert.Equal(12, byTag.Count);
+        Assert.Equal("'Canonical child'", entities[Reference(byTag[200])].Args[2]);
+        var products = entities.Values.Where(e => e.Type is "IFCELEMENTASSEMBLY" or "IFCMEMBER").ToArray();
+        Assert.Equal(products.Length, products.Select(e => e.Args[0]).Distinct().Count());
         var aggregates = entities.Values.Where(e => e.Type == "IFCRELAGGREGATES").ToArray();
         AssertChildren(100, 101, 400, 200);
         AssertChildren(200, 201, 300);
@@ -375,6 +385,10 @@ public sealed class IfcExportTests
         Assert.Equal(new[] { 100, 500, 700, 600, 901 }.Select(id => byTag[id]).Order(),
             ParseStepArgs(contained.Args[4][1..^1]).Order());
 
+        string storeyPlacement = Assert.Single(entities.Values, e => e.Type == "IFCBUILDINGSTOREY").Args[5];
+        foreach (int id in new[] { 100, 500, 700, 600, 901 })
+            Assert.Equal(storeyPlacement, entities[Reference(Placement(id))].Args[0]);
+
         // Disabling assembly export keeps every part directly in the storey.
         var flat = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ExportGeometry = false, ExportAssemblies = false }));
         Assert.DoesNotContain(flat.Values, e => e.Type == "IFCELEMENTASSEMBLY");
@@ -382,11 +396,26 @@ public sealed class IfcExportTests
         var flatContained = Assert.Single(flat.Values, e => e.Type == "IFCRELCONTAINEDINSPATIALSTRUCTURE");
         Assert.Equal(flat.Where(e => e.Value.Type == "IFCMEMBER").Select(e => $"#{e.Key}").Order(),
             ParseStepArgs(flatContained.Args[4][1..^1]).Order());
+        string flatStoreyPlacement = Assert.Single(flat.Values, e => e.Type == "IFCBUILDINGSTOREY").Args[5];
+        foreach (var part in flat.Values.Where(e => e.Type == "IFCMEMBER"))
+            Assert.Equal(flatStoreyPlacement, flat[Reference(part.Args[5])].Args[0]);
+
+        string Placement(int id) => entities[Reference(byTag[id])].Args[5];
+        static int Reference(string value) => int.Parse(value.TrimStart('#'), CultureInfo.InvariantCulture);
 
         void AssertChildren(int parent, params int[] children)
         {
             var relation = Assert.Single(aggregates, e => e.Args[4] == byTag[parent]);
             Assert.Equal(children.Select(id => byTag[id]), ParseStepArgs(relation.Args[5][1..^1]));
+            foreach (int child in children)
+                Assert.Equal(Placement(parent), entities[Reference(Placement(child))].Args[0]);
+        }
+
+        static (byte, byte[], int, int) Assembly(int id, string name)
+        {
+            var row = Row(92, id);
+            Encoding.ASCII.GetBytes(name).CopyTo(row.Item2, 20);
+            return row;
         }
 
         static (byte, byte[], int, int) Row(int size, int id)
