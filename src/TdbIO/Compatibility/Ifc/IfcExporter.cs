@@ -142,8 +142,8 @@ internal static class IfcExporter
         // 4. Material Cache
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        // The native model retains duplicate assembly rows, and its ID lookup selects the last row.
-        // Export that same occurrence only, so parts and resolved parent links refer to one IFC product.
+        // The native model retains duplicate rows, and its ID lookups select the last row.
+        // Export those same occurrences only, so resolved links refer to unique IFC products.
         ModelAssembly[] assemblies = options.ExportAssemblies
             ? model.Assemblies.Where(asm => ReferenceEquals(model.FindAssembly(asm.Id), asm)).DistinctBy(asm => asm.Id).ToArray()
             : [];
@@ -157,7 +157,7 @@ internal static class IfcExporter
 
         foreach (var part in model.Parts)
         {
-            if (part.IsCuttingOperand)
+            if (!ReferenceEquals(model.FindPart(part.Id), part) || part.IsCuttingOperand || partStepIds.ContainsKey(part.Id))
                 continue;
             partCount++;
 
@@ -215,7 +215,7 @@ internal static class IfcExporter
             string elemTag = part.Id.ToString(CultureInfo.InvariantCulture);
 
             int partStepId = AddIfcProduct(w, ifcType, elemGuid, ownerHistoryId, elemName, elemPlacementId, prodShapeId, elemTag, isIfc4);
-            partStepIds[part.Id] = (partStepId, elemPlacementIndex, partPlacementId);
+            partStepIds.Add(part.Id, (partStepId, elemPlacementIndex, partPlacementId));
 
             // Material
             if (!string.IsNullOrEmpty(part.Material))
@@ -269,7 +269,9 @@ internal static class IfcExporter
 
                 // Relate parts to this assembly
                 var childPartStepIds = new List<int>();
-                foreach (var childPart in asm.Parts)
+                foreach (var childPart in asm.Parts
+                    .Where(part => ReferenceEquals(model.FindPart(part.Id), part) && ReferenceEquals(part.Assembly, asm))
+                    .DistinctBy(part => part.Id))
                 {
                     if (partStepIds.TryGetValue(childPart.Id, out var child))
                     {
