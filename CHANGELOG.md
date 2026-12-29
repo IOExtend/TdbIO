@@ -6,6 +6,8 @@ API between minor releases.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
 
 - Export supported straight solid and hollow circular stock as analytic IFC swept solids at their resolved placement.
