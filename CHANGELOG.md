@@ -6,6 +6,10 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve resolved nested assembly membership in IFC2x3 and IFC4: direct subassemblies and parts share their parent's aggregation relationship, and only root assemblies are contained in the storey. Unresolved parents remain roots.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
