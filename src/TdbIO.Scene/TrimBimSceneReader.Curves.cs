@@ -7,16 +7,13 @@ public static partial class TrimBimSceneReader
     private static void AddCurves(SceneDocument scene, TrimBimDocument document,
         TrimBimObjectPlacement[] placements, double metresPerUnit, double samplingScale, Action<int, string?> addLayer)
     {
-        var instances = document.ReadCurveSetInstances().ToArray();
-        var placedInstances = instances.ToLookup(instance => instance.CurveSetIndex, instance =>
-            placements[instance.ObjectIndex].ResolveGeometryPlacement(instance.Origin,
-                instance.AxisX, instance.AxisY, metresPerUnit));
+        var arcPlacements = ReadArcPlacements(document, placements, metresPerUnit);
         var ids = new Dictionary<int, (int? Lines, int? Points)>();
         foreach (var curves in document.ReadCurveSets())
         {
             var arcs = curves.Arcs.ToArray();
             double[]? arcScales = null;
-            if (arcs.Length > 0)
+            if (arcPlacements?.TryGetValue(curves.CurveSetIndex, out var placed) == true)
             {
                 var radii = new (Vector3d X, Vector3d Y)[arcs.Length];
                 var active = new bool[arcs.Length];
@@ -25,18 +22,16 @@ public static partial class TrimBimSceneReader
                     var arc = arcs[index];
                     Vector3d radiusX = Vector(arc.StartDirection) * (double)arc.Radius;
                     radii[index] = (radiusX, Vector3d.Cross(Vector(arc.Normal), radiusX));
-                    active[index] = arc.Radius != 0 && arc.SweepRadians != 0;
+                    active[index] = IsSampled(arc);
                 }
-                arcScales = CircularArcSampling.MaxArcStretches(radii, active,
-                    placedInstances[curves.CurveSetIndex].Select(placed => new CircularArcSampling.LinearAxes(
-                        Vector(placed.AxisX), Vector(placed.AxisY), Vector(placed.AxisZ))));
+                arcScales = CircularArcSampling.MaxArcStretches(radii, active, placed);
             }
             ids.Add(curves.CurveSetIndex, AddCurveGeometry(scene, curves.Segments,
                 arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
                     (double)arc.Radius, (double)arc.SweepRadians)), metresPerUnit, samplingScale, arcScales));
         }
 
-        foreach (var instance in instances)
+        foreach (var instance in document.ReadCurveSetInstances())
         {
             addLayer(instance.ObjectIndex, instance.LayerName);
             var (lines, points) = ids[instance.CurveSetIndex];
@@ -48,6 +43,28 @@ public static partial class TrimBimSceneReader
             => scene.Instances.Add(CreateInstance(id, placements[instance.ObjectIndex], instance.Origin,
                 instance.AxisX, instance.AxisY, instance.Color, metresPerUnit));
     }
+
+    // Only sets with arcs to sample need their placements, so other caches stay streamed.
+    private static Dictionary<int, HashSet<CircularArcSampling.LinearAxes>>? ReadArcPlacements(TrimBimDocument document,
+        TrimBimObjectPlacement[] placements, double metresPerUnit)
+    {
+        Dictionary<int, HashSet<CircularArcSampling.LinearAxes>>? sets = null;
+        foreach (var curves in document.ReadCurveSets())
+            if (curves.Arcs.Any(IsSampled))
+                (sets ??= []).Add(curves.CurveSetIndex, []);
+        if (sets == null) return null;
+
+        foreach (var instance in document.ReadCurveSetInstances())
+        {
+            if (!sets.TryGetValue(instance.CurveSetIndex, out var distinct)) continue;
+            var placed = placements[instance.ObjectIndex].ResolveGeometryPlacement(instance.Origin,
+                instance.AxisX, instance.AxisY, metresPerUnit);
+            distinct.Add(new(Vector(placed.AxisX), Vector(placed.AxisY), Vector(placed.AxisZ)));
+        }
+        return sets;
+    }
+
+    private static bool IsSampled(TrimBimCircularArc arc) => arc.Radius != 0 && arc.SweepRadians != 0;
 
     internal static (int? Lines, int? Points) AddCurveGeometry(SceneDocument scene, IEnumerable<TrimBimLineSegment> segments,
         IEnumerable<(ModelVector3D Center, ModelVector3D Normal, ModelVector3D StartDirection, double Radius, double SweepRadians)> arcs,

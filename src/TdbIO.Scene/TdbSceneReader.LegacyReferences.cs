@@ -245,11 +245,13 @@ public static partial class TdbSceneReader
             {
                 if (curve.EnvelopeRadius.HasValue) axisDefinitions.Add(curve.Id, curve);
             }
-            var curveIds = curves.Select(curve => curve.Id).ToHashSet();
-            var curvePlacements = new Dictionary<uint, List<CircularArcSampling.LinearAxes>>();
+            // Only sets with arcs to sample need their placements.
+            var arcIds = curves.Where(curve => curve.Arcs.Any(arc => arc.Radius != 0 && arc.SweepRadians != 0))
+                .Select(curve => curve.Id).ToHashSet();
+            var curvePlacements = new Dictionary<uint, HashSet<CircularArcSampling.LinearAxes>>();
             foreach (var instance in instances)
             {
-                if (!curveIds.Contains(instance.DefinitionId) || gridInstances.Contains(instance) ||
+                if (gridInstances.Contains(instance) ||
                     axisDefinitions.ContainsKey(instance.DefinitionId)) continue;
                 AddCurvePlacement(instance);
             }
@@ -347,6 +349,7 @@ public static partial class TdbSceneReader
 
             void AddCurvePlacement(LegacyReferenceInstance instance)
             {
+                if (!arcIds.Contains(instance.DefinitionId)) return;
                 if (!curvePlacements.TryGetValue(instance.DefinitionId, out var placements))
                     curvePlacements[instance.DefinitionId] = placements = [];
                 placements.Add(new(ToSceneVector(instance.AxisX), ToSceneVector(instance.AxisY),
@@ -358,7 +361,7 @@ public static partial class TdbSceneReader
                 var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
                     arc.Radius, arc.SweepRadians)).ToArray();
                 double[]? arcScales = null;
-                if (arcs.Length > 0)
+                if (arcIds.Contains(curves.Id))
                 {
                     var radii = new (Vector3d X, Vector3d Y)[arcs.Length];
                     var active = new bool[arcs.Length];
