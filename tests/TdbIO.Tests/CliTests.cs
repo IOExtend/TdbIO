@@ -609,7 +609,22 @@ public sealed class CliTests : IDisposable
             var lines = geometries[index];
             var point = geometries[index + 1];
             Assert.Equal((int)IOScene.SceneTopology.Lines, lines.GetProperty("Topology").GetInt32());
-            Assert.Equal(114, lines.GetProperty("Vertices").GetArrayLength());
+            double[] vertices = lines.GetProperty("Vertices").EnumerateArray().Select(v => v.GetDouble()).ToArray();
+            Assert.Equal(new[] { 0d, 0d, 0d, 1.234567890123, 0d, 0d }, vertices[..6]);
+            Assert.InRange((vertices.Length - 6) / 6, 1, 720);
+            Assert.Equal(0, vertices.Length % 6);
+            const double radius = 2.34567890123;
+            Assert.Equal(new[] { radius, 0d, 0d }, vertices[6..9]);
+            Assert.InRange(Math.Abs(vertices[^3]), 0, 1e-12);
+            Assert.Equal(-radius, vertices[^2], 12);
+            Assert.Equal(0d, vertices[^1]);
+            for (int i = 6; i < vertices.Length; i += 6)
+            {
+                if (i > 6) Assert.Equal(vertices[(i - 3)..i], vertices[i..(i + 3)]);
+                double x = (vertices[i] + vertices[i + 3]) * 0.5;
+                double y = (vertices[i + 1] + vertices[i + 4]) * 0.5;
+                Assert.InRange(radius - Math.Sqrt(x * x + y * y), 0, 0.0005);
+            }
             Assert.Equal((int)IOScene.SceneTopology.Points, point.GetProperty("Topology").GetInt32());
             Assert.Equal(new[] { 3d, 4d, 5d }, point.GetProperty("Vertices").EnumerateArray().Select(v => v.GetDouble()));
         }
