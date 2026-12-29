@@ -7,8 +7,9 @@ internal static class CircularArcSampling
     private const double ChordErrorMetres = 0.0005;
     // Matching every arc against every distinct placement is quadratic when many
     // differently oriented placements share one curve set. Past this many composed
-    // linear transforms, use one conservative envelope of them for the whole set.
+    // linear transforms, use conservative envelopes for the whole set.
     private const int MaxExactPlacementTransforms = 64;
+    private const double Roundoff = 32 * 2.2204460492503131e-16;
 
     internal readonly record struct LinearAxes(Vector3d X, Vector3d Y, Vector3d Z)
     {
@@ -50,12 +51,29 @@ internal static class CircularArcSampling
         Array.Fill(scales, 1);
         var distinct = new HashSet<LinearAxes>(placements);
         if (distinct.Count == 0) distinct.Add(LinearAxes.Identity);
-        var distinctHosts = new HashSet<LinearAxes>(hosts ?? []);
-        if (distinctHosts.Count == 0) distinctHosts.Add(LinearAxes.Identity);
+        var distinctHosts = HostStretches(hosts);
 
         bool exact = (long)distinct.Count * distinctHosts.Count <= MaxExactPlacementTransforms;
-        Envelope envelope = exact ? default
-            : Envelope.Of(distinct, Envelope.Of(distinctHosts, Envelope.Identity));
+        Envelope envelope = default, aligned = default;
+        LinearAxes frame = default;
+        double frameError = double.PositiveInfinity;
+        if (!exact)
+        {
+            Envelope outer = Envelope.Of(distinctHosts, Envelope.Identity);
+            envelope = Envelope.Of(distinct, outer);
+            for (int i = 0; i < radii.Count; i++)
+            {
+                if (!active[i] || !TryArcFrame(radii[i], out frame)) continue;
+                // Project the columns in vector space before they are squared. Use one
+                // extra frame for the whole set so work does not grow with arcs × placements.
+                aligned = Envelope.Of(distinct.Select(map => new LinearAxes(
+                    map.Apply(frame.X), map.Apply(frame.Y), map.Apply(frame.Z))), outer);
+                // Cover the rounding of both basis changes, including leakage onto a long axis.
+                frameError = distinct.Max(map => Roundoff * MaxStretch(map.X, map.Y, map.Z))
+                    * distinctHosts.Max(host => MaxStretch(host.X, host.Y, host.Z));
+                break;
+            }
+        }
 
         for (int i = 0; i < radii.Count; i++)
         {
@@ -80,10 +98,65 @@ internal static class CircularArcSampling
                             host.Apply(placement.Apply(radiusY)), Vector3d.Zero));
                 }
             }
-            else placed = envelope.MaxStretch(radiusX, radiusY);
+            else
+            {
+                placed = envelope.MaxStretch(radiusX, radiusY);
+                if (double.IsFinite(frameError))
+                    placed = Math.Min(placed, aligned.MaxStretch(InFrame(radiusX), InFrame(radiusY)) + frameError * local);
+            }
             scales[i] = placed / local;
         }
         return scales;
+
+        Vector3d InFrame(Vector3d v) => new(Vector3d.Dot(frame.X, v), Vector3d.Dot(frame.Y, v), Vector3d.Dot(frame.Z, v));
+    }
+
+    private static bool TryArcFrame((Vector3d X, Vector3d Y) radii, out LinearAxes frame)
+    {
+        Vector3d x = Unit(radii.X), normal = Vector3d.Cross(x, Unit(radii.Y));
+        Vector3d z = Unit(normal);
+        frame = new(x, Vector3d.Cross(z, x), z);
+        // A coordinate-plane arc needs no change of basis. Parallel radii
+        // also do not define a reliable frame for use by the other arcs.
+        return MaxComponent(normal) > 0.5 && MaxComponent(z) < 1;
+
+        static Vector3d Unit(Vector3d v)
+        {
+            double scale = MaxComponent(v);
+            if (scale == 0 || !double.IsFinite(scale)) return Vector3d.Zero;
+            v = new(v.X / scale, v.Y / scale, v.Z / scale);
+            return v * (1 / Math.Sqrt(Vector3d.Dot(v, v)));
+        }
+    }
+
+    private static HashSet<LinearAxes> HostStretches(IReadOnlyCollection<LinearAxes>? hosts)
+    {
+        var result = new HashSet<LinearAxes>();
+        double uniform = 0;
+        foreach (var host in hosts ?? [])
+        {
+            var (x, y, z) = host;
+            double a = Vector3d.Dot(x, x), b = Vector3d.Dot(y, y), c = Vector3d.Dot(z, z);
+            double xy = Math.Abs(Vector3d.Dot(x, y)), xz = Math.Abs(Vector3d.Dot(x, z)), yz = Math.Abs(Vector3d.Dot(y, z));
+            double upper = Math.Max(a + xy + xz, Math.Max(b + xy + yz, c + xz + yz));
+            double lower = Math.Min(a - xy - xz, Math.Min(b - xy - yz, c - xz - yz));
+            if (double.IsFinite(upper) && lower > 0 && upper - lower <= upper * Roundoff)
+            {
+                // Uniform scales (including rigid links) differ only in their scalar bound.
+                // Keep the largest one; allow for roundoff on a stored oblique frame.
+                bool axisAligned = a == b && b == c && xy == 0 && xz == 0 && yz == 0
+                    && IsOnAxis(x) && IsOnAxis(y) && IsOnAxis(z);
+                double scale = axisAligned ? Math.Max(MaxComponent(x), Math.Max(MaxComponent(y), MaxComponent(z)))
+                    : Math.Sqrt(upper) * (1 + Roundoff);
+                uniform = Math.Max(uniform, scale);
+            }
+            else result.Add(host);
+        }
+        if (uniform > 0) result.Add(new(new(uniform, 0, 0), new(0, uniform, 0), new(0, 0, uniform)));
+        if (result.Count == 0) result.Add(LinearAxes.Identity);
+        return result;
+
+        static bool IsOnAxis(Vector3d v) => (v.X != 0 ? 1 : 0) + (v.Y != 0 ? 1 : 0) + (v.Z != 0 ? 1 : 0) == 1;
     }
 
     internal static double MaxStep(double radiusMetres, double angleLimit)
@@ -95,15 +168,13 @@ internal static class CircularArcSampling
 
     private static double MaxComponent(Vector3d v) => Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)));
 
-    // Bounds the placed length of any local vector v under every transform of a set by
-    // (scale * v)^T Bound (scale * v). Scaling each local axis on its own keeps a long axis
-    // that an arc does not use from widening the bound for the axes it does use.
-    private readonly record struct Envelope(Vector3d Scale, SymmetricMatrix Bound)
+    // Per-axis normalization keeps Gram entries finite without suppressing short axes.
+    private readonly record struct Envelope(Vector3d Scale, SymmetricMatrix Center, SymmetricMatrix Spread)
     {
-        internal static Envelope Identity { get; } = new(new(1, 1, 1), new(1, 1, 1, 0, 0, 0));
+        internal static Envelope Identity { get; } = new(new(1, 1, 1), new(1, 1, 1, 0, 0, 0), default);
 
         /// <summary>Bounds every transform of <paramref name="maps"/> followed by those of <paramref name="outer"/>.</summary>
-        internal static Envelope Of(IReadOnlyCollection<LinearAxes> maps, Envelope outer)
+        internal static Envelope Of(IEnumerable<LinearAxes> maps, Envelope outer)
         {
             double x = 0, y = 0, z = 0;
             foreach (var map in maps)
@@ -113,29 +184,28 @@ internal static class CircularArcSampling
                 z = Math.Max(z, MaxComponent(outer.Scaled(map.Z)));
             }
 
-            var min = new SymmetricMatrix(double.MaxValue, double.MaxValue, double.MaxValue,
-                double.MaxValue, double.MaxValue, double.MaxValue);
-            var max = new SymmetricMatrix(double.MinValue, double.MinValue, double.MinValue,
-                double.MinValue, double.MinValue, double.MinValue);
+            var xx = new Range(); var yy = new Range(); var zz = new Range();
+            var xy = new Range(); var xz = new Range(); var yz = new Range();
+            // To compose envelopes without pairing up all the placements, dominate
+            // the outer off-diagonal ranges by adding their row sums to its diagonal.
+            var bound = outer.Center with
+            {
+                XX = outer.Center.XX + outer.Spread.XY + outer.Spread.XZ,
+                YY = outer.Center.YY + outer.Spread.XY + outer.Spread.YZ,
+                ZZ = outer.Center.ZZ + outer.Spread.XZ + outer.Spread.YZ,
+            };
             foreach (var map in maps)
             {
                 Vector3d a = Normalize(outer.Scaled(map.X), x);
                 Vector3d b = Normalize(outer.Scaled(map.Y), y);
                 Vector3d c = Normalize(outer.Scaled(map.Z), z);
-                var gram = new SymmetricMatrix(outer.Bound.Dot(a, a), outer.Bound.Dot(b, b), outer.Bound.Dot(c, c),
-                    outer.Bound.Dot(a, b), outer.Bound.Dot(a, c), outer.Bound.Dot(b, c));
-                min = new(Math.Min(min.XX, gram.XX), Math.Min(min.YY, gram.YY), Math.Min(min.ZZ, gram.ZZ),
-                    Math.Min(min.XY, gram.XY), Math.Min(min.XZ, gram.XZ), Math.Min(min.YZ, gram.YZ));
-                max = new(Math.Max(max.XX, gram.XX), Math.Max(max.YY, gram.YY), Math.Max(max.ZZ, gram.ZZ),
-                    Math.Max(max.XY, gram.XY), Math.Max(max.XZ, gram.XZ), Math.Max(max.YZ, gram.YZ));
+                xx.Include(bound, a, a); yy.Include(bound, b, b); zz.Include(bound, c, c);
+                xy.Include(bound, a, b); xz.Include(bound, a, c); yz.Include(bound, b, c);
             }
 
-            // Each matrix differs from the midpoint by at most the half range of every entry.
-            // Adding the row sums of those half ranges to the diagonal dominates any such difference.
-            double xy = (max.XY - min.XY) / 2, xz = (max.XZ - min.XZ) / 2, yz = (max.YZ - min.YZ) / 2;
-            var bound = new SymmetricMatrix(max.XX + xy + xz, max.YY + xy + yz, max.ZZ + xz + yz,
-                (max.XY + min.XY) / 2, (max.XZ + min.XZ) / 2, (max.YZ + min.YZ) / 2);
-            return new Envelope(new(x, y, z), bound);
+            // Raising the diagonal entries to their maxima already dominates each original matrix.
+            return new Envelope(new(x, y, z), new(xx.Max, yy.Max, zz.Max, xy.Center, xz.Center, yz.Center),
+                new(0, 0, 0, xy.Radius, xz.Radius, yz.Radius));
 
             static Vector3d Normalize(Vector3d v, double scale) =>
                 scale == 0 ? Vector3d.Zero : new(v.X / scale, v.Y / scale, v.Z / scale);
@@ -149,16 +219,45 @@ internal static class CircularArcSampling
             if (!double.IsFinite(scale)) return double.PositiveInfinity;
             u = new(u.X / scale, u.Y / scale, u.Z / scale);
             v = new(v.X / scale, v.Y / scale, v.Z / scale);
-            double bound = Math.Max(Bound.Dot(u, u), Bound.Dot(v, v)) + Math.Abs(Bound.Dot(u, v));
-            return scale * Math.Sqrt(bound);
+            // Restrict the entry ranges to the two arc directions before taking the
+            // row sum. In particular a changing cross term to an unused axis costs nothing.
+            double bound = Math.Max(Center.Dot(u, u) + Error(u, u), Center.Dot(v, v) + Error(v, v))
+                + Math.Abs(Center.Dot(u, v)) + Error(u, v);
+            return double.IsFinite(bound) ? scale * Math.Sqrt(Math.Max(0, bound)) : double.PositiveInfinity;
         }
 
         private Vector3d Scaled(Vector3d v) => new(Scale.X * v.X, Scale.Y * v.Y, Scale.Z * v.Z);
+
+        private double Error(Vector3d a, Vector3d b) => Center.Error(a, b) + Spread.Dot(Abs(a), Abs(b));
     }
+
+    private static Vector3d Abs(Vector3d v) => new(Math.Abs(v.X), Math.Abs(v.Y), Math.Abs(v.Z));
 
     private readonly record struct SymmetricMatrix(double XX, double YY, double ZZ, double XY, double XZ, double YZ)
     {
         internal double Dot(Vector3d a, Vector3d b) => a.X * (XX * b.X + XY * b.Y + XZ * b.Z) +
             a.Y * (XY * b.X + YY * b.Y + YZ * b.Z) + a.Z * (XZ * b.X + YZ * b.Y + ZZ * b.Z);
+
+        // Bound cancellation against the magnitude of the terms, not against the rounded dot product.
+        internal double Error(Vector3d a, Vector3d b) => Roundoff * new SymmetricMatrix(
+            Math.Abs(XX), Math.Abs(YY), Math.Abs(ZZ), Math.Abs(XY), Math.Abs(XZ), Math.Abs(YZ))
+            .Dot(Abs(a), Abs(b));
+    }
+
+    private struct Range
+    {
+        private double _min = double.PositiveInfinity;
+        internal double Max { get; private set; } = double.NegativeInfinity;
+        internal readonly double Radius => (Max - _min) / 2;
+        internal readonly double Center => (Max + _min) / 2;
+
+        public Range() { }
+
+        internal void Include(SymmetricMatrix matrix, Vector3d a, Vector3d b)
+        {
+            double value = matrix.Dot(a, b), error = matrix.Error(a, b);
+            _min = Math.Min(_min, value - error);
+            Max = Math.Max(Max, value + error);
+        }
     }
 }
