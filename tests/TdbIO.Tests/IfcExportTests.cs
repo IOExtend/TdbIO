@@ -435,6 +435,105 @@ public sealed class IfcExportTests
         }
     }
 
+    [Theory]
+    [InlineData("IFC2X3", true)]
+    [InlineData("IFC4", true)]
+    [InlineData("IFC2X3", false)]
+    [InlineData("IFC4", false)]
+    public void Ifc_DuplicatePartRowsUseCanonicalMeshAndMembership(string schema, bool exportAssemblies)
+    {
+        // Two active table-10 rows refer to different endpoints but share one object identity.
+        // The native model retains both; its lookup selects the last row.
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1], Object(100, 100, 1), Object(200, 100, 1), Object(201, 200, 2), Object(901, 0, 2)),
+            Synthetic.Db1Section(2, 92, [1], Row(92, 200), Row(92, 100)),
+            Synthetic.Db1Section(10, 64, [1], Part(201, 1, 2), Part(901, 5, 6), Part(201, 3, 4)),
+            Synthetic.Db1Section(13, 32, [1], Point(1, 0), Point(2, 1000), Point(3, 5000), Point(4, 7000),
+                Point(5, 10000), Point(6, 11000)))));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.Equal(3, model.Parts.Count);
+        Assert.Equal(5000, model.FindPart(201)!.StartPoint!.Value.X);
+        Assert.Equal(2, model.FindAssembly(200)!.Parts.Count);
+        (int PartCount, int ProxyBoxCount, int MissingBodyCount) counts = default;
+        var entities = ParseIfcEntities(model.ToIfc(new()
+        {
+            SchemaVersion = schema, ExportAssemblies = exportAssemblies, ReportGeometry = value => counts = value,
+        }));
+        var parts = entities.Where(e => e.Value.Type == "IFCMEMBER").ToArray();
+        Assert.Equal(2, parts.Length);
+        Assert.Equal(2, parts.Select(e => e.Value.Args[0]).Distinct().Count());
+        Assert.Equal(2, entities.Values.Count(e => e.Type == "IFCFACETEDBREP"));
+        Assert.Equal((2, 2, 0), counts);
+        var member = Assert.Single(parts, e => e.Value.Args[7] == "'201'");
+        var shape = entities[Reference(member.Value.Args[6])];
+        var representation = entities[Reference(shape.Args[2])];
+        var body = entities[Reference(representation.Args[3])];
+        Assert.Equal("IFCFACETEDBREP", body.Type);
+        var shell = entities[Reference(body.Args[0])];
+        var faceIds = ParseStepArgs(shell.Args[0][1..^1]).Select(Reference).ToArray();
+        Assert.Equal(5d, Cap(faceIds[0]));
+        Assert.Equal(7d, Cap(faceIds[1]));
+
+        string memberRef = $"#{member.Key}";
+        string storeyPlacement = Assert.Single(entities.Values, e => e.Type == "IFCBUILDINGSTOREY").Args[5];
+        string parentPlacement = storeyPlacement;
+        var contained = Assert.Single(entities.Values, e => e.Type == "IFCRELCONTAINEDINSPATIALSTRUCTURE");
+        var spatialChildren = ParseStepArgs(contained.Args[4][1..^1]);
+        Assert.Contains($"#{Assert.Single(parts, e => e.Value.Args[7] == "'901'").Key}", spatialChildren);
+        if (exportAssemblies)
+        {
+            var child = Assert.Single(entities, e => e.Value.Type == "IFCELEMENTASSEMBLY" && e.Value.Args[7] == "'200'");
+            var aggregate = Assert.Single(entities.Values, e => e.Type == "IFCRELAGGREGATES" && e.Args[4] == $"#{child.Key}");
+            Assert.Equal(memberRef, Assert.Single(ParseStepArgs(aggregate.Args[5][1..^1])));
+            Assert.DoesNotContain(memberRef, spatialChildren);
+            parentPlacement = child.Value.Args[5];
+        }
+        else
+        {
+            Assert.DoesNotContain(entities.Values, e => e.Type == "IFCELEMENTASSEMBLY");
+            Assert.Contains(memberRef, spatialChildren);
+        }
+        Assert.Equal(parentPlacement, entities[Reference(member.Value.Args[5])].Args[0]);
+
+        double Cap(int faceId)
+        {
+            var bound = entities[Reference(entities[faceId].Args[0])];
+            var loop = entities[Reference(bound.Args[0])];
+            return Assert.Single(ParseStepArgs(loop.Args[0][1..^1]).Select(Reference)
+                .Select(id => double.Parse(entities[id].Args[0].TrimStart('(').Split(',')[0], CultureInfo.InvariantCulture)).Distinct());
+        }
+
+        static int Reference(string value) => int.Parse(value.Trim(' ', '(', ')', '#'), CultureInfo.InvariantCulture);
+        static (byte, byte[], int, int) Row(int size, int id)
+        {
+            var body = new byte[size];
+            Synthetic.Le32(id).CopyTo(body, 0);
+            return (4, body, 1, 8);
+        }
+        static (byte, byte[], int, int) Object(int id, int assembly, int type)
+        {
+            var row = Row(72, id);
+            Synthetic.Le32(id).CopyTo(row.Item2, 4);
+            Synthetic.Le32(assembly).CopyTo(row.Item2, 8);
+            Synthetic.Le32(type).CopyTo(row.Item2, 28);
+            return row;
+        }
+        static (byte, byte[], int, int) Part(int id, int start, int end)
+        {
+            var row = Row(64, id);
+            Synthetic.Le32(start).CopyTo(row.Item2, 12);
+            Synthetic.Le32(end).CopyTo(row.Item2, 16);
+            return row;
+        }
+        static (byte, byte[], int, int) Point(int id, double x)
+        {
+            var row = Row(32, id);
+            System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(row.Item2.AsSpan(8), x);
+            return row;
+        }
+    }
+
     [Fact]
     public void Ifc_SchemaConformance_Ifc2x3()
     {
@@ -843,10 +942,14 @@ public sealed class IfcExportTests
     }
 
     [Theory]
-    [InlineData(0d, 100d, 200d, true, true)]
-    [InlineData(10000000000000018d, 10000000000000118d, 10000000000000218d, true, false)]
-    [InlineData(10000000000000026d, 10000000000000126d, 10000000000000226d, false, true)]
-    public void RoundStockBodiesMeetAtSharedStation(double x0, double x1, double x2, bool firstSwept, bool secondSwept)
+    [InlineData(0d, 100d, 200d, true, true, false, "IFC2X3")]
+    [InlineData(10000000000000018d, 10000000000000118d, 10000000000000218d, true, false, false, "IFC2X3")]
+    [InlineData(10000000000000026d, 10000000000000126d, 10000000000000226d, false, true, false, "IFC2X3")]
+    [InlineData(10000000000000018d, 10000000000000118d, 10000000000000218d, true, false, true, "IFC2X3")]
+    [InlineData(10000000000000026d, 10000000000000126d, 10000000000000226d, false, true, true, "IFC2X3")]
+    [InlineData(10000000000000018d, 10000000000000118d, 10000000000000218d, true, false, true, "IFC4")]
+    [InlineData(10000000000000026d, 10000000000000126d, 10000000000000226d, false, true, true, "IFC4")]
+    public void RoundStockBodiesMeetAtSharedStation(double x0, double x1, double x2, bool firstSwept, bool secondSwept, bool nested, string schema)
     {
         ModelPart Bar(int id, double startX, double endX) => new ModelPart(id, Guid.NewGuid(), 2, 0, 1, null, null,
             "Bar", "D80", "Steel", "", 1, 1, 1, "", new(1, startX, 0, 0), new(2, endX, 0, 0), endX - startX, null)
@@ -858,11 +961,31 @@ public sealed class IfcExportTests
         var first = Bar(1, x0, x1);
         var second = Bar(2, x1, x2);
         var doc = Db1Document.Create(Synthetic.Db1Payload([]));
-        var model = new TeklaModel(doc, Guid.Empty, assemblies: [], parts: [first, second], bolts: [], welds: [],
-            objects: [first, second]);
+        ModelAssembly[] assemblies = [];
+        if (nested)
+        {
+            var root = new ModelAssembly(100, Guid.Empty, 1, 0, 1, null, "Root", "", 0, 0, 0, 0);
+            var child = new ModelAssembly(200, Guid.Empty, 1, 0, 1, null, "Child", "", 0, 0, 0, 0) { ParentAssembly = root };
+            root.Subassemblies = [child];
+            child.Parts = [first, second];
+            first.Assembly = second.Assembly = child;
+            assemblies = [child, root];
+        }
+        var model = new TeklaModel(doc, Guid.Empty, assemblies: assemblies, parts: [first, second], bolts: [], welds: [],
+            objects: [first, second, .. assemblies]);
         foreach (bool metres in new[] { true, false })
         {
-            var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = metres }));
+            var entities = ParseIfcEntities(model.ToIfc(new() { ConvertMmToMetres = metres, SchemaVersion = schema }));
+            string storeyPlacement = Assert.Single(entities.Values, e => e.Type == "IFCBUILDINGSTOREY").Args[5];
+            string parentPlacement = storeyPlacement;
+            if (nested)
+            {
+                var child = Assert.Single(entities.Values, e => e.Type == "IFCELEMENTASSEMBLY" && e.Args[7] == "'200'");
+                var root = Assert.Single(entities.Values, e => e.Type == "IFCELEMENTASSEMBLY" && e.Args[7] == "'100'");
+                parentPlacement = child.Args[5];
+                Assert.Equal(root.Args[5], entities[Reference(parentPlacement)].Args[0]);
+                Assert.Equal(storeyPlacement, entities[Reference(root.Args[5])].Args[0]);
+            }
             var firstCaps = Caps("'1'", firstSwept || !metres);
             var secondCaps = Caps("'2'", secondSwept || !metres);
             Assert.Equal(metres ? x0 / 1000 : x0, firstCaps.Near);
@@ -876,11 +999,14 @@ public sealed class IfcExportTests
                 var shape = entities[Reference(member.Args[6])];
                 var representation = entities[Reference(shape.Args[2])];
                 var body = entities[Reference(representation.Args[3])];
+                var localPlacement = entities[Reference(member.Args[5])];
+                Assert.Equal(parentPlacement, localPlacement.Args[0]);
+                double anchor = PlacementX(member.Args[5]);
                 if (swept)
                 {
                     Assert.Equal("IFCEXTRUDEDAREASOLID", body.Type);
                     var placement = entities[Reference(body.Args[1])];
-                    double origin = X(entities[Reference(placement.Args[0])].Args[0]);
+                    double origin = anchor + X(entities[Reference(placement.Args[0])].Args[0]);
                     double axis = X(entities[Reference(placement.Args[1])].Args[0]);
                     double depth = double.Parse(body.Args[3], CultureInfo.InvariantCulture);
                     Assert.Equal(metres ? 0.1 : 100, depth);
@@ -888,9 +1014,7 @@ public sealed class IfcExportTests
                 }
 
                 Assert.Equal("IFCFACETEDBREP", body.Type);
-                var localPlacement = entities[Reference(member.Args[5])];
-                var proxyPlacement = entities[Reference(localPlacement.Args[1])];
-                double anchor = X(entities[Reference(proxyPlacement.Args[0])].Args[0]);
+
                 var shell = entities[Reference(body.Args[0])];
                 int[] faces = shell.Args[0].Trim('(', ')').Split(',').Select(Reference).ToArray();
                 return (Cap(faces[0]), Cap(faces[1]));
@@ -902,6 +1026,14 @@ public sealed class IfcExportTests
                     return anchor + Assert.Single(loop.Args[0].Trim('(', ')').Split(',').Select(Reference)
                         .Select(pointId => X(entities[pointId].Args[0])).Distinct());
                 }
+            }
+
+            double PlacementX(string reference)
+            {
+                if (reference == "$") return 0;
+                var local = entities[Reference(reference)];
+                var axis = entities[Reference(local.Args[1])];
+                return PlacementX(local.Args[0]) + X(entities[Reference(axis.Args[0])].Args[0]);
             }
         }
 
