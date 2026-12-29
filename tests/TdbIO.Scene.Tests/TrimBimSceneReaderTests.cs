@@ -248,6 +248,52 @@ public sealed class TrimBimSceneReaderTests
     }
 
     [Theory]
+    [InlineData(2, MathF.PI / 2, 1d)]
+    [InlineData(25, -MathF.PI / 2, 1d)]
+    [InlineData(25, MathF.Tau, 1d)]
+    [InlineData(25000, MathF.Tau, 0.001)]
+    public void KeepsReferenceArcChordErrorBelowHalfAMillimetre(float radius, float sweep, double metresPerUnit)
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(radius: radius, sweep: sweep));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var scene = TrimBimSceneReader.Read(source, "arc.trb", metresPerUnit).Document;
+        var lines = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Lines);
+        var center = new Vector3d(5 * metresPerUnit, 0, 0);
+        double radiusMetres = radius * metresPerUnit;
+        Vector3d start = center + new Vector3d(radiusMetres, 0, 0);
+        Assert.Equal(start, lines.Vertices[2]);
+        int count = (lines.Vertices.Count - 2) / 2;
+        Assert.InRange(count, 1, 720);
+        for (int i = 2; i < lines.Vertices.Count; i += 2)
+        {
+            if (i > 2) Assert.Equal(lines.Vertices[i - 1], lines.Vertices[i]);
+            Vector3d a = lines.Vertices[i], b = lines.Vertices[i + 1];
+            Assert.InRange(Math.Abs(Vector3d.Distance(center, a) - radiusMetres), 0, 1e-10);
+            Assert.InRange(Math.Abs(Vector3d.Distance(center, b) - radiusMetres), 0, 1e-10);
+            double chordError = radiusMetres - Vector3d.Distance(center, (a + b) * 0.5);
+            Assert.InRange(chordError, 0, 0.0005);
+        }
+        if (Math.Abs(sweep) == MathF.Tau)
+            Assert.Equal(start, lines.Vertices[^1]);
+        else
+        {
+            var expected = center + new Vector3d(radiusMetres * Math.Cos(sweep), radiusMetres * Math.Sin(sweep), 0);
+            Assert.InRange(Vector3d.Distance(expected, lines.Vertices[^1]), 0, 1e-10);
+        }
+    }
+
+    [Fact]
+    public void RetainsBoundedSamplingForVeryLargeReferenceArcs()
+    {
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(radius: 1000, sweep: MathF.Tau));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var scene = TrimBimSceneReader.Read(source, "arc.trb").Document;
+        var lines = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Lines);
+        Assert.Equal(2 + 2 * 720, lines.Vertices.Count);
+        Assert.Equal(lines.Vertices[2], lines.Vertices[^1]);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void PreservesDistinctGeometryLayersOnObjectsSharingMesh(bool generateGeometry)
