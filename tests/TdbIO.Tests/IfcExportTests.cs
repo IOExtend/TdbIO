@@ -338,6 +338,74 @@ public sealed class IfcExportTests
         Assert.Equal(small, parsed);
     }
 
+    [Theory]
+    [InlineData("IFC2X3")]
+    [InlineData("IFC4")]
+    public void Ifc_PreservesResolvedNestedAssemblyHierarchy(string schema)
+    {
+        // Child rows precede their parents. An unresolved parent and both members of a cycle
+        // are roots; a separate child of a cycle member still has a resolved parent.
+        (int Id, int Parent)[] assemblies = [(300, 200), (400, 100), (200, 100), (100, 100),
+            (500, 999), (800, 600), (700, 600), (600, 700)];
+        (int Id, int Assembly)[] parts = [(101, 100), (201, 200), (301, 300), (901, 0)];
+        using var stream = new MemoryStream(Synthetic.Gzip(Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1], assemblies.Select(a => Object(a.Id, a.Parent, 1))
+                .Concat(parts.Select(p => Object(p.Id, p.Assembly, 2))).ToArray()),
+            Synthetic.Db1Section(2, 92, [1], assemblies.Select(a => Row(92, a.Id)).ToArray()),
+            Synthetic.Db1Section(10, 64, [1], parts.Select(p => Row(64, p.Id)).ToArray()))));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        Assert.Equal([400, 200], model.FindAssembly(100)!.Subassemblies.Select(a => a.Id));
+        Assert.Same(model.FindAssembly(200), model.FindAssembly(300)!.ParentAssembly);
+        Assert.Null(model.FindAssembly(500)!.ParentAssembly);
+        Assert.Null(model.FindAssembly(600)!.ParentAssembly);
+        Assert.Null(model.FindAssembly(700)!.ParentAssembly);
+
+        var entities = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ExportGeometry = false }));
+        var byTag = entities.Where(e => e.Value.Type is "IFCELEMENTASSEMBLY" or "IFCMEMBER")
+            .ToDictionary(e => int.Parse(e.Value.Args[7].Trim('\''), CultureInfo.InvariantCulture), e => $"#{e.Key}");
+        Assert.Equal(12, byTag.Count);
+        var aggregates = entities.Values.Where(e => e.Type == "IFCRELAGGREGATES").ToArray();
+        AssertChildren(100, 101, 400, 200);
+        AssertChildren(200, 201, 300);
+        AssertChildren(300, 301);
+        AssertChildren(600, 800);
+        Assert.Equal(7, aggregates.Length); // three spatial relations, four assembly relations
+        var contained = Assert.Single(entities.Values, e => e.Type == "IFCRELCONTAINEDINSPATIALSTRUCTURE");
+        Assert.Equal(new[] { 100, 500, 700, 600, 901 }.Select(id => byTag[id]).Order(),
+            ParseStepArgs(contained.Args[4][1..^1]).Order());
+
+        // Disabling assembly export keeps every part directly in the storey.
+        var flat = ParseIfcEntities(model.ToIfc(new() { SchemaVersion = schema, ExportGeometry = false, ExportAssemblies = false }));
+        Assert.DoesNotContain(flat.Values, e => e.Type == "IFCELEMENTASSEMBLY");
+        Assert.Equal(3, flat.Values.Count(e => e.Type == "IFCRELAGGREGATES"));
+        var flatContained = Assert.Single(flat.Values, e => e.Type == "IFCRELCONTAINEDINSPATIALSTRUCTURE");
+        Assert.Equal(flat.Where(e => e.Value.Type == "IFCMEMBER").Select(e => $"#{e.Key}").Order(),
+            ParseStepArgs(flatContained.Args[4][1..^1]).Order());
+
+        void AssertChildren(int parent, params int[] children)
+        {
+            var relation = Assert.Single(aggregates, e => e.Args[4] == byTag[parent]);
+            Assert.Equal(children.Select(id => byTag[id]), ParseStepArgs(relation.Args[5][1..^1]));
+        }
+
+        static (byte, byte[], int, int) Row(int size, int id)
+        {
+            var body = new byte[size];
+            Synthetic.Le32(id).CopyTo(body, 0);
+            return (4, body, 1, 8);
+        }
+
+        static (byte, byte[], int, int) Object(int id, int assembly, int type)
+        {
+            var row = Row(72, id);
+            Synthetic.Le32(id).CopyTo(row.Item2, 4);
+            Synthetic.Le32(assembly).CopyTo(row.Item2, 8);
+            Synthetic.Le32(type).CopyTo(row.Item2, 28);
+            return row;
+        }
+    }
+
     [Fact]
     public void Ifc_SchemaConformance_Ifc2x3()
     {
