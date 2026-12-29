@@ -70,7 +70,7 @@ public static partial class TrimBimSceneReader
             return;
         }
 
-        const double maxStep = Math.PI / 36;
+        double maxStep = CircularArcSampling.MaxStep(arc.Radius * metresPerUnit, Math.PI / 36);
         const int maxSegments = 720;
         int segments = (int)Math.Clamp(Math.Ceiling(Math.Abs(arc.SweepRadians) / maxStep), 1, maxSegments);
         bool closed = Math.Abs(arc.SweepRadians) is Math.Tau or MathF.Tau;
