@@ -25,7 +25,7 @@ public static partial class TdbSceneReader
     }
 
     private static TrimBimSceneResult ReadLegacyReference(string directory, string name, bool generateGeometry,
-        HashSet<string> cacheFiles, bool includeGridAxes = false)
+        HashSet<string> cacheFiles, bool includeGridAxes = false, double samplingScale = 1)
     {
         var source = new SceneDocument { Title = name };
         var diagnostics = new List<SceneDiagnostic>();
@@ -240,6 +240,16 @@ public static partial class TdbSceneReader
             foreach (var mesh in zkit?.Meshes ?? [])
                 if (mesh.TriangleCornerIndices.Count > 0)
                     geometries.Add(mesh.Id, AddZKitMesh(source, mesh));
+            var curveIds = curves.Select(curve => curve.Id).ToHashSet();
+            var curveScales = new Dictionary<uint, double>();
+            foreach (var instance in instances)
+            {
+                if (!curveIds.Contains(instance.DefinitionId) || gridInstances.Contains(instance)) continue;
+                double scale = CircularArcSampling.MaxStretch(ToSceneVector(instance.AxisX),
+                    ToSceneVector(instance.AxisY), ToSceneVector(instance.AxisZ));
+                curveScales[instance.DefinitionId] = Math.Max(curveScales.GetValueOrDefault(instance.DefinitionId), scale);
+            }
+
             var axisDefinitions = new Dictionary<uint, LegacyReferenceCurveSet>();
             foreach (var curve in curves)
             {
@@ -331,7 +341,8 @@ public static partial class TdbSceneReader
             void AddCurveDefinition(LegacyReferenceCurveSet curves)
             {
                 var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection, arc.Radius, arc.SweepRadians));
-                var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1);
+                var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1,
+                    samplingScale * curveScales.GetValueOrDefault(curves.Id, 1));
                 if (lines != null || points != null) geometries.Add(curves.Id, (null, lines, points));
             }
 

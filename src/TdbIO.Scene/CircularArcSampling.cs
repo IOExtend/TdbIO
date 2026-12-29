@@ -1,8 +1,32 @@
+using IOScene;
+
 namespace TdbIO.Scene;
 
 internal static class CircularArcSampling
 {
     private const double ChordErrorMetres = 0.0005;
+
+    internal static double MaxStretch(Vector3d x, Vector3d y, Vector3d z)
+    {
+        // The largest absolute row sum of A^T A bounds its largest eigenvalue.
+        // Unlike a column-length maximum, this also bounds shear; normalize first
+        // to avoid overflow or underflow when forming dot products.
+        double scale = Math.Max(MaxComponent(x), Math.Max(MaxComponent(y), MaxComponent(z)));
+        if (scale == 0) return 0;
+        if (!double.IsFinite(scale)) return double.PositiveInfinity;
+        x = Normalize(x);
+        y = Normalize(y);
+        z = Normalize(z);
+        double xy = Math.Abs(Vector3d.Dot(x, y));
+        double xz = Math.Abs(Vector3d.Dot(x, z));
+        double yz = Math.Abs(Vector3d.Dot(y, z));
+        double bound = Math.Max(Vector3d.Dot(x, x) + xy + xz,
+            Math.Max(Vector3d.Dot(y, y) + xy + yz, Vector3d.Dot(z, z) + xz + yz));
+        return scale * Math.Sqrt(bound);
+
+        Vector3d Normalize(Vector3d v) => new(v.X / scale, v.Y / scale, v.Z / scale);
+        static double MaxComponent(Vector3d v) => Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)));
+    }
 
     internal static double MaxStep(double radiusMetres, double angleLimit)
     {

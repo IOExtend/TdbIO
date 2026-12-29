@@ -5,13 +5,23 @@ namespace TdbIO.Scene;
 public static partial class TrimBimSceneReader
 {
     private static void AddCurves(SceneDocument scene, TrimBimDocument document,
-        TrimBimObjectPlacement[] placements, double metresPerUnit, Action<int, string?> addLayer)
+        TrimBimObjectPlacement[] placements, double metresPerUnit, double samplingScale, Action<int, string?> addLayer)
     {
+        var scales = new Dictionary<int, double>();
+        foreach (var instance in document.ReadCurveSetInstances())
+        {
+            var placed = placements[instance.ObjectIndex].ResolveGeometryPlacement(instance.Origin,
+                instance.AxisX, instance.AxisY, metresPerUnit);
+            double scale = CircularArcSampling.MaxStretch(Vector(placed.AxisX), Vector(placed.AxisY), Vector(placed.AxisZ));
+            scales[instance.CurveSetIndex] = Math.Max(scales.GetValueOrDefault(instance.CurveSetIndex), scale);
+        }
+
         var ids = new Dictionary<int, (int? Lines, int? Points)>();
         foreach (var curves in document.ReadCurveSets())
             ids.Add(curves.CurveSetIndex, AddCurveGeometry(scene, curves.Segments,
                 curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
-                    (double)arc.Radius, (double)arc.SweepRadians)), metresPerUnit));
+                    (double)arc.Radius, (double)arc.SweepRadians)), metresPerUnit,
+                samplingScale * scales.GetValueOrDefault(curves.CurveSetIndex, 1)));
 
         foreach (var instance in document.ReadCurveSetInstances())
         {
@@ -28,7 +38,7 @@ public static partial class TrimBimSceneReader
 
     internal static (int? Lines, int? Points) AddCurveGeometry(SceneDocument scene, IEnumerable<TrimBimLineSegment> segments,
         IEnumerable<(ModelVector3D Center, ModelVector3D Normal, ModelVector3D StartDirection, double Radius, double SweepRadians)> arcs,
-        double metresPerUnit)
+        double metresPerUnit, double samplingScale = 1)
     {
         var lines = new List<Vector3d>();
         var points = new List<Vector3d>();
@@ -43,7 +53,7 @@ public static partial class TrimBimSceneReader
             }
         }
         foreach (var arc in arcs)
-            AddArc(arc, metresPerUnit, lines, points);
+            AddArc(arc, metresPerUnit, samplingScale, lines, points);
 
         return (AddGeometry(SceneTopology.Lines, lines), AddGeometry(SceneTopology.Points, points));
 
@@ -58,7 +68,7 @@ public static partial class TrimBimSceneReader
 
     private static void AddArc(
         (ModelVector3D Center, ModelVector3D Normal, ModelVector3D StartDirection, double Radius, double SweepRadians) arc,
-        double metresPerUnit, List<Vector3d> lines, List<Vector3d> points)
+        double metresPerUnit, double samplingScale, List<Vector3d> lines, List<Vector3d> points)
     {
         Vector3d center = Vector(arc.Center) * metresPerUnit;
         Vector3d axisX = Vector(arc.StartDirection) * (arc.Radius * metresPerUnit);
@@ -70,7 +80,11 @@ public static partial class TrimBimSceneReader
             return;
         }
 
-        double maxStep = CircularArcSampling.MaxStep(arc.Radius * metresPerUnit, Math.PI / 36);
+        double radius = CircularArcSampling.MaxStretch(axisX, axisY, Vector3d.Zero);
+        double placedRadius = radius * samplingScale;
+        // A nonfinite bound cannot justify a coarser approximation.
+        if (!double.IsFinite(placedRadius)) placedRadius = double.PositiveInfinity;
+        double maxStep = CircularArcSampling.MaxStep(placedRadius, Math.PI / 36);
         const int maxSegments = 720;
         int segments = (int)Math.Clamp(Math.Ceiling(Math.Abs(arc.SweepRadians) / maxStep), 1, maxSegments);
         bool closed = Math.Abs(arc.SweepRadians) is Math.Tau or MathF.Tau;
