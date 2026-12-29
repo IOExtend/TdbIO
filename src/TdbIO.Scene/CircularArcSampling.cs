@@ -5,6 +5,20 @@ namespace TdbIO.Scene;
 internal static class CircularArcSampling
 {
     private const double ChordErrorMetres = 0.0005;
+    // Matching every arc against every distinct placement is quadratic when many
+    // differently oriented placements share one curve set. Past this many distinct
+    // linear transforms, use one conservative stretch bound for the whole set.
+    private const int MaxDistinctPlacementTransforms = 64;
+
+    internal readonly record struct LinearAxes(Vector3d X, Vector3d Y, Vector3d Z)
+    {
+        internal Vector3d Apply(Vector3d value) => new(
+            X.X * value.X + Y.X * value.Y + Z.X * value.Z,
+            X.Y * value.X + Y.Y * value.Y + Z.Y * value.Z,
+            X.Z * value.X + Y.Z * value.Y + Z.Z * value.Z);
+
+        internal double Stretch() => MaxStretch(X, Y, Z);
+    }
 
     internal static double MaxStretch(Vector3d x, Vector3d y, Vector3d z)
     {
@@ -28,21 +42,47 @@ internal static class CircularArcSampling
         static double MaxComponent(Vector3d v) => Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)));
     }
 
-    internal static double MaxArcStretch(Vector3d axisX, Vector3d axisY, Vector3d axisZ,
-        Vector3d radiusX, Vector3d radiusY)
+    internal static double[] MaxArcStretches(IReadOnlyList<(Vector3d X, Vector3d Y)> radii,
+        IReadOnlyList<bool> active, IEnumerable<LinearAxes> placements)
     {
-        // An arc moves in the plane of its two radius vectors, so stretch normal to
-        // that plane does not change its chord deviation. The ratio cancels the
-        // placement-independent radius so it can scale the local radius bound.
-        double local = MaxStretch(radiusX, radiusY, Vector3d.Zero);
-        if (!double.IsFinite(local) || local == 0) return local;
-        double placed = MaxStretch(Apply(radiusX), Apply(radiusY), Vector3d.Zero);
-        return placed / local;
+        var scales = new double[radii.Count];
+        Array.Fill(scales, 1);
+        var distinct = new HashSet<LinearAxes>();
+        foreach (var placement in placements) distinct.Add(placement);
+        if (distinct.Count == 0) return scales;
 
-        Vector3d Apply(Vector3d value) => new(
-            axisX.X * value.X + axisY.X * value.Y + axisZ.X * value.Z,
-            axisX.Y * value.X + axisY.Y * value.Y + axisZ.Y * value.Z,
-            axisX.Z * value.X + axisY.Z * value.Y + axisZ.Z * value.Z);
+        if (distinct.Count > MaxDistinctPlacementTransforms)
+        {
+            double stretch = 0;
+            foreach (var placement in distinct)
+                stretch = Math.Max(stretch, placement.Stretch());
+            for (int i = 0; i < scales.Length; i++)
+                if (active[i]) scales[i] = stretch;
+            return scales;
+        }
+
+        for (int i = 0; i < radii.Count; i++)
+        {
+            if (!active[i]) continue;
+            var (radiusX, radiusY) = radii[i];
+            // An arc moves in the plane of its two radius vectors, so stretch normal to
+            // that plane does not change its chord deviation. The ratio cancels the
+            // placement-independent radius so it can scale the local radius bound.
+            double local = MaxStretch(radiusX, radiusY, Vector3d.Zero);
+            if (!double.IsFinite(local) || local == 0)
+            {
+                scales[i] = local;
+                continue;
+            }
+            double best = 0;
+            foreach (var placement in distinct)
+            {
+                double placed = MaxStretch(placement.Apply(radiusX), placement.Apply(radiusY), Vector3d.Zero);
+                best = Math.Max(best, placed / local);
+            }
+            scales[i] = best;
+        }
+        return scales;
     }
 
     internal static double MaxStep(double radiusMetres, double angleLimit)

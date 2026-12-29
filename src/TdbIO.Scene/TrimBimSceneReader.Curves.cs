@@ -11,34 +11,29 @@ public static partial class TrimBimSceneReader
         var placedInstances = instances.ToLookup(instance => instance.CurveSetIndex, instance =>
             placements[instance.ObjectIndex].ResolveGeometryPlacement(instance.Origin,
                 instance.AxisX, instance.AxisY, metresPerUnit));
-        var scales = new Dictionary<int, double>();
         var ids = new Dictionary<int, (int? Lines, int? Points)>();
         foreach (var curves in document.ReadCurveSets())
         {
             var arcs = curves.Arcs.ToArray();
-            double scale = 0;
-            bool hasInstance = false;
+            double[]? arcScales = null;
             if (arcs.Length > 0)
             {
-                var arcRadii = arcs.Select(arc =>
+                var radii = new (Vector3d X, Vector3d Y)[arcs.Length];
+                var active = new bool[arcs.Length];
+                for (int index = 0; index < arcs.Length; index++)
                 {
+                    var arc = arcs[index];
                     Vector3d radiusX = Vector(arc.StartDirection) * (double)arc.Radius;
-                    return (X: radiusX, Y: Vector3d.Cross(Vector(arc.Normal), radiusX));
-                }).ToArray();
-                foreach (var placed in placedInstances[curves.CurveSetIndex])
-                {
-                    hasInstance = true;
-                    Vector3d axisX = Vector(placed.AxisX), axisY = Vector(placed.AxisY), axisZ = Vector(placed.AxisZ);
-                    foreach (var radius in arcRadii)
-                        scale = Math.Max(scale, CircularArcSampling.MaxArcStretch(axisX, axisY, axisZ,
-                            radius.X, radius.Y));
+                    radii[index] = (radiusX, Vector3d.Cross(Vector(arc.Normal), radiusX));
+                    active[index] = arc.Radius != 0 && arc.SweepRadians != 0;
                 }
+                arcScales = CircularArcSampling.MaxArcStretches(radii, active,
+                    placedInstances[curves.CurveSetIndex].Select(placed => new CircularArcSampling.LinearAxes(
+                        Vector(placed.AxisX), Vector(placed.AxisY), Vector(placed.AxisZ))));
             }
-            if (hasInstance) scales[curves.CurveSetIndex] = scale;
             ids.Add(curves.CurveSetIndex, AddCurveGeometry(scene, curves.Segments,
                 arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
-                    (double)arc.Radius, (double)arc.SweepRadians)), metresPerUnit,
-                samplingScale * scales.GetValueOrDefault(curves.CurveSetIndex, 1)));
+                    (double)arc.Radius, (double)arc.SweepRadians)), metresPerUnit, samplingScale, arcScales));
         }
 
         foreach (var instance in instances)
@@ -56,7 +51,7 @@ public static partial class TrimBimSceneReader
 
     internal static (int? Lines, int? Points) AddCurveGeometry(SceneDocument scene, IEnumerable<TrimBimLineSegment> segments,
         IEnumerable<(ModelVector3D Center, ModelVector3D Normal, ModelVector3D StartDirection, double Radius, double SweepRadians)> arcs,
-        double metresPerUnit, double samplingScale = 1)
+        double metresPerUnit, double samplingScale = 1, IReadOnlyList<double>? arcSamplingScales = null)
     {
         var lines = new List<Vector3d>();
         var points = new List<Vector3d>();
@@ -70,8 +65,13 @@ public static partial class TrimBimSceneReader
                 lines.Add(Vector(segment.End) * metresPerUnit);
             }
         }
+        int arcIndex = 0;
         foreach (var arc in arcs)
-            AddArc(arc, metresPerUnit, samplingScale, lines, points);
+        {
+            double scale = arcSamplingScales is null ? samplingScale : samplingScale * arcSamplingScales[arcIndex];
+            AddArc(arc, metresPerUnit, scale, lines, points);
+            arcIndex++;
+        }
 
         return (AddGeometry(SceneTopology.Lines, lines), AddGeometry(SceneTopology.Points, points));
 

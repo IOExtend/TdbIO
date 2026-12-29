@@ -340,6 +340,21 @@ public sealed class TrimBimSceneReaderTests
         }
     }
 
+    [Theory]
+    [InlineData(0f, 0)]
+    [InlineData(MathF.PI / 2, 72)]
+    public void BoundsEachArcInAMixedPlaneCurveSetIndependently(float extraSweep, int extraVertices)
+    {
+        const double radius = 0.002;
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(radius: (float)radius,
+            instanceScale: 1000,
+            extraArcs: [Synthetic.TrimBimArc(0.000002f, extraSweep, normalY: -1, normalZ: 0)]));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var scene = TrimBimSceneReader.Read(source, "mixed-planes.trb").Document;
+        var lines = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Lines);
+        Assert.Equal(2 + 2 * 36 + extraVertices, lines.Vertices.Count);
+    }
+
     [Fact]
     public void RetainsBoundedSamplingForVeryLargeReferenceArcs()
     {
