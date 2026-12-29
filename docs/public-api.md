@@ -1104,7 +1104,9 @@ Arc parameters are stored in local coordinates with a sweep in radians.
 `ReadCurveSetInstances()` links a curve set to its object, local placement and color.
 Resolve its placement with the same method as a polygon mesh instance.
 `TrimBimSceneReader.Read(path)` in `TdbIO.Scene` converts polygon meshes and curve
-sets to an IOScene document. The adapter preserves shared meshes, holes,
+sets to an IOScene document. TrimBIM and older reference arcs are sampled
+with a maximum 5-degree step and a 0.5 mm chord-error target in scene metres,
+subject to the existing cap of 720 segments per arc. The adapter preserves shared meshes, holes,
 instance placement, RGBA, vertex normals and embedded textures. It uses source
 IFC GlobalIds for identity, saved names for display, and source classes as
 scene categories. Saved descriptions appear in the TrimBIM property set.
