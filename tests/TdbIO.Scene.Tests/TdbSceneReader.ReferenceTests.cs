@@ -37,6 +37,60 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(0, result.PartCount);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SamplesSharedReferenceArcsForTheLargestPlacedScale(bool legacy, bool largerFirst)
+    {
+        double radius = legacy ? 2.34567890123 : 2;
+        var center = legacy ? Vector3d.Zero : new Vector3d(5, 0, 0);
+        string path = CreateInput(writeCurrent: !legacy, currentCache: Synthetic.TrimBimCurvePayload(),
+            host: Synthetic.ReferenceScenePayload(firstScale: largerFirst ? 2 : 1, secondScale: largerFirst ? 1 : 2));
+        if (legacy)
+        {
+            string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, null, 18));
+            File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceCurvesRecord(18)));
+            File.WriteAllBytes(Path.Combine(cache, "instances.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25)));
+        }
+
+        var all = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true }).Document;
+        var lines = Assert.Single(all.Geometries, geometry => geometry.Topology == SceneTopology.Lines);
+        var placed = all.Instances.Where(instance => instance.GeometryId == lines.Id).ToArray();
+        Assert.Equal(2, placed.Length);
+        Assert.Equal(2, all.Geometries.Count);
+        int segments = (lines.Vertices.Count - 2) / 2;
+        Assert.Equal(legacy ? 54 : 50, segments);
+        foreach (var instance in placed)
+        {
+            var transform = instance.Transform ?? Transform3d.Identity;
+            Vector3d placedCenter = transform.Apply(center);
+            double placedRadius = Vector3d.Distance(placedCenter, transform.Apply(center + new Vector3d(radius, 0, 0)));
+            for (int i = 2; i < lines.Vertices.Count; i += 2)
+            {
+                Vector3d a = transform.Apply(lines.Vertices[i]);
+                Vector3d b = transform.Apply(lines.Vertices[i + 1]);
+                Assert.InRange(Math.Abs(Vector3d.Distance(placedCenter, a) - placedRadius), 0, 1e-10);
+                Assert.InRange(placedRadius - Vector3d.Distance(placedCenter, (a + b) * 0.5), 0, 0.0005);
+            }
+        }
+
+        Guid small = largerFirst ? Synthetic.SecondReferenceGuid : Synthetic.FirstReferenceGuid;
+        var visible = TdbSceneReader.Read(path, new()
+        {
+            IncludeReferenceModels = true,
+            VisibleReferenceModelGuids = new HashSet<Guid> { small },
+        }).Document;
+        var smallLines = Assert.Single(visible.Geometries, geometry => geometry.Topology == SceneTopology.Lines);
+        Assert.Equal(legacy ? 39 : 36, (smallLines.Vertices.Count - 2) / 2);
+        var smallInstance = Assert.Single(visible.Instances, instance => instance.GeometryId == smallLines.Id);
+        Assert.Equal(Assert.Single(placed, instance => instance.Transform ==
+            smallInstance.Transform).Transform, smallInstance.Transform);
+        Assert.Equal(lines.Vertices[2], smallLines.Vertices[2]);
+        Assert.InRange(Vector3d.Distance(lines.Vertices[^1], smallLines.Vertices[^1]), 0, 1e-12);
+    }
+
     [Fact]
     public void RestoresIncludedReferenceObjectsFromEachSavedView()
     {

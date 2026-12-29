@@ -283,6 +283,29 @@ public sealed class TrimBimSceneReaderTests
     }
 
     [Fact]
+    public void BoundsPlacedArcDeviationUnderCacheInstanceShear()
+    {
+        const double radius = 2;
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(instanceShear: 1));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var scene = TrimBimSceneReader.Read(source, "shear.trb").Document;
+        var lines = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Lines);
+        var instance = Assert.Single(scene.Instances, i => i.GeometryId == lines.Id);
+        var transform = instance.Transform ?? Transform3d.Identity;
+        var center = new Vector3d(5, 0, 0);
+        int segments = (lines.Vertices.Count - 2) / 2;
+        Assert.InRange(segments, 46, 720);
+        for (int i = 0; i < segments; i++)
+        {
+            double angle = MathF.PI / 2 * (i + 0.5) / segments;
+            Vector3d analytic = center + new Vector3d(radius * Math.Cos(angle), radius * Math.Sin(angle), 0);
+            Vector3d a = transform.Apply(lines.Vertices[2 + 2 * i]);
+            Vector3d b = transform.Apply(lines.Vertices[3 + 2 * i]);
+            Assert.InRange(Vector3d.Distance(transform.Apply(analytic), (a + b) * 0.5), 0, 0.0005);
+        }
+    }
+
+    [Fact]
     public void RetainsBoundedSamplingForVeryLargeReferenceArcs()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(radius: 1000, sweep: MathF.Tau));
