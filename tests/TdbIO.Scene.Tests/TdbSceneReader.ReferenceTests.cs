@@ -92,6 +92,27 @@ public sealed class TdbSceneReferenceTests : IDisposable
     }
 
     [Fact]
+    public void ExcludesSuppressedEnvelopeAxesFromSharedCurveSamplingScale()
+    {
+        string path = CreateInput(writeCurrent: false,
+            host: Synthetic.ReferenceScenePayload(firstScale: 1, secondScale: 1));
+        string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, null),
+            Synthetic.LegacyReferenceObjectRecord(26, null));
+        File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
+            Synthetic.LegacyReferenceMeshRecord(17), Synthetic.LegacyReferenceCurvesRecord(18, envelope: 0.125))));
+        File.WriteAllBytes(Path.Combine(cache, "instances.tsfodat"), Synthetic.Gzip(Synthetic.Concat(
+            Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25),
+            Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 26, scale: 1000),
+            Synthetic.LegacyReferenceInstanceRecord(17, 5, 3, 26))));
+
+        var result = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true });
+        var scene = result.Document;
+        var lines = Assert.Single(scene.Geometries, geometry => geometry.Topology == SceneTopology.Lines);
+        Assert.Equal(2 + 2 * 39, lines.Vertices.Count);
+        Assert.Equal(2, scene.Instances.Count(instance => instance.GeometryId == lines.Id));
+    }
+
+    [Fact]
     public void RestoresIncludedReferenceObjectsFromEachSavedView()
     {
         const ModelViewObjectTypes references = ModelViewObjectTypes.ReferenceObjects;

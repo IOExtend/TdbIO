@@ -240,27 +240,38 @@ public static partial class TdbSceneReader
             foreach (var mesh in zkit?.Meshes ?? [])
                 if (mesh.TriangleCornerIndices.Count > 0)
                     geometries.Add(mesh.Id, AddZKitMesh(source, mesh));
-            var curveIds = curves.Select(curve => curve.Id).ToHashSet();
-            var curveScales = new Dictionary<uint, double>();
-            foreach (var instance in instances)
-            {
-                if (!curveIds.Contains(instance.DefinitionId) || gridInstances.Contains(instance)) continue;
-                double scale = CircularArcSampling.MaxStretch(ToSceneVector(instance.AxisX),
-                    ToSceneVector(instance.AxisY), ToSceneVector(instance.AxisZ));
-                curveScales[instance.DefinitionId] = Math.Max(curveScales.GetValueOrDefault(instance.DefinitionId), scale);
-            }
-
             var axisDefinitions = new Dictionary<uint, LegacyReferenceCurveSet>();
             foreach (var curve in curves)
             {
                 if (curve.EnvelopeRadius.HasValue) axisDefinitions.Add(curve.Id, curve);
-                else AddCurveDefinition(curve);
+            }
+            var curveIds = curves.Select(curve => curve.Id).ToHashSet();
+            var curveScales = new Dictionary<uint, double>();
+            foreach (var instance in instances)
+            {
+                if (!curveIds.Contains(instance.DefinitionId) || gridInstances.Contains(instance) ||
+                    axisDefinitions.ContainsKey(instance.DefinitionId)) continue;
+                double scale = CircularArcSampling.MaxStretch(ToSceneVector(instance.AxisX),
+                    ToSceneVector(instance.AxisY), ToSceneVector(instance.AxisZ));
+                curveScales[instance.DefinitionId] = Math.Max(curveScales.GetValueOrDefault(instance.DefinitionId), scale);
+            }
+            foreach (var curve in curves)
+            {
+                if (!curve.EnvelopeRadius.HasValue) AddCurveDefinition(curve);
             }
             HashSet<uint> representedObjects = [];
             if (axisDefinitions.Count > 0)
             {
                 representedObjects = instances.Where(instance => geometries.ContainsKey(instance.DefinitionId) ||
                     gridInstances.Contains(instance)).Select(instance => instance.ObjectId).ToHashSet();
+                foreach (var instance in instances)
+                {
+                    if (!axisDefinitions.ContainsKey(instance.DefinitionId) || gridInstances.Contains(instance) ||
+                        representedObjects.Contains(instance.ObjectId)) continue;
+                    double scale = CircularArcSampling.MaxStretch(ToSceneVector(instance.AxisX),
+                        ToSceneVector(instance.AxisY), ToSceneVector(instance.AxisZ));
+                    curveScales[instance.DefinitionId] = Math.Max(curveScales.GetValueOrDefault(instance.DefinitionId), scale);
+                }
                 var usedAxisIds = instances.Where(instance => axisDefinitions.ContainsKey(instance.DefinitionId) &&
                     !representedObjects.Contains(instance.ObjectId)).Select(instance => instance.DefinitionId).Distinct();
                 foreach (uint id in usedAxisIds)

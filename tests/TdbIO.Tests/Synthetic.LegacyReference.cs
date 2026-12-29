@@ -257,9 +257,10 @@ internal static partial class Synthetic
     internal static byte[] LegacyReferenceImageRecord(uint id, byte[] data)
         => LegacyReferenceRecord(id, Concat(Le32(1), Le32(data.Length), data));
 
-    internal static byte[] LegacyReferenceInstanceRecord(uint definition, uint materialId, uint layerId, uint objectId)
+    internal static byte[] LegacyReferenceInstanceRecord(uint definition, uint materialId, uint layerId, uint objectId,
+        double scale = 1)
         => LegacyReferenceRecord(definition, Concat(Le32(materialId), Le32(layerId), Le32(objectId),
-            LegacyDoubles(1.25, -7.5, 13, 0, 1, 0, -1, 0, 0, 0, 0, 1), new byte[12]));
+            LegacyDoubles(1.25, -7.5, 13, 0, scale, 0, -scale, 0, 0, 0, 0, scale), new byte[12]));
 
     internal static byte[] LegacyReferenceObjectRecord(uint id, string? ifcGlobalId, params uint[] geometryKeys)
     {
