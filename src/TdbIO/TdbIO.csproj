@@ -24,6 +24,7 @@
 
   <ItemGroup Condition="'$(BuildNativeCoreOnly)' != 'true'">
     <Compile Include="..\Export\ProxyProfileDimensions.cs" Link="Compatibility/Ifc/ProxyProfileDimensions.cs" />
+    <Compile Include="..\Export\IfcRoundStock.cs" Link="Compatibility/Ifc/IfcRoundStock.cs" />
   </ItemGroup>
 
   <ItemGroup>

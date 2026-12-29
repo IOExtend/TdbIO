@@ -237,7 +237,8 @@ the profile name in Scene, HTML and IFC, without a catalog, when the saved origi
 IFC writes them as faceted BREPs without cuts or fittings. It also writes confirmed straight rectangular stock
 from its positioned centers and section axes rather than the proxy between the unshifted reference endpoints.
 The remaining parts in Scene and IFC use rectangular proxies between part endpoints. They estimate the width and height from the profile name, with a default of 150 mm × 150 mm.
-The proxy requires two endpoints at least 0.001 mm apart. IFC keeps the element when it has no body.
+The proxy requires two endpoints at least 0.001 mm apart. IFC also requires distinct box corners and nonzero cap area
+in the written coordinates. It keeps the element when it has no body.
 On reconstructed straight sections, Scene and HTML fit the nearer end of the stored axis to a resolved fitting
 plane. The new end can be skew or extend the section. The most recently created fitting relationship
 on each end takes precedence. Conflicting planes with indistinguishable creation times leave that end
@@ -273,8 +274,10 @@ All three exports report the number of proxy boxes when any are used. The scene 
 viewer export build the scene of the `TdbIO.Scene` adapter and then also print, each after a summary line, one line per
 part whose box has the default dimensions and one line per part with no usable geometry (no start or end point, or a
 degenerate axis). A part is named by its GUID, or `part:{id}` when it has none. Up to 20 parts per kind are listed; the
-summary line counts them all, and the full list is in `TdbSceneResult.GeometryDiagnostics`. The IFC export prints only
-the line with the number of boxes.
+summary line counts them all, and the full list is in `TdbSceneResult.GeometryDiagnostics`. The IFC export reports the
+number of proxy boxes actually written and separately counts parts with no body. Supported straight solid and hollow
+circular stock is exported as an IFC swept solid in its resolved placement when the written caps remain distinct and
+the extrusion reaches its end station, without reconstructing cuts or fittings.
 
 ## Exit codes
 

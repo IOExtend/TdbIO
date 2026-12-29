@@ -66,6 +66,51 @@ public sealed class CliTests : IDisposable
     }
 
     [Theory]
+    [InlineData("D", "80", 0, false)]
+    [InlineData("PD", "80*10", 0, false)]
+    [InlineData("D", "80", 1, true)]
+    [InlineData("D", "0.0004", 0, true)]
+    [InlineData("PD", "80*0.0004", 0, true)]
+    public void IfcReportsProxyOnlyWhenRoundStockCannotBeWritten(string prefix, string parameters, int depth, bool proxy)
+    {
+        string model = File("round.db1", ParametricProfilePartDb1(prefix, parameters, depth: depth));
+        var (exit, output, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        Assert.Equal(!proxy, output.Contains("IFCEXTRUDEDAREASOLID", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IfcReportsMissingBodyInsteadOfAnUnwrittenProxy(bool toFile)
+    {
+        const double x = 1000.0 * (1L << 43), y = 1000.0 * (1L << 44);
+        string input = File("round.db1", ParametricProfilePartDb1("D", "24",
+            reference: (new(x, y, 0), new(x + 1, y + 2, 0), new(0, 0, 1))));
+        string outputPath = Path.Combine(_folder, "round.ifc");
+        var (exit, stdout, err) = toFile ? Run("export", input, outputPath) : Run("export", input, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        string ifc = toFile ? System.IO.File.ReadAllText(outputPath) : stdout;
+        Assert.Contains("=IFCMEMBER(", ifc, StringComparison.Ordinal);
+        Assert.DoesNotContain("=IFCPRODUCTDEFINITIONSHAPE(", ifc, StringComparison.Ordinal);
+        Assert.Equal("tdbio: warning: 1 of 1 part has no usable IFC geometry.", Assert.Single(Lines(err)));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1e16, true)]
+    public void IfcReportsProxyWhenTranslatedTubeWallCannotBeRepresented(double translation, bool proxy)
+    {
+        string model = File("round.db1", ParametricProfilePartDb1("PD", "2.4*0.4",
+            reference: (new(translation, translation, 0), new(translation, translation, 100), new(1, 0, 0))));
+        var (exit, output, err) = Run("export", model, "--ifc");
+        Assert.Equal(Cli.ExitOk, exit);
+        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        Assert.Equal(!proxy, output.Contains("IFCEXTRUDEDAREASOLID", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(0, false)]
     [InlineData(8, true)]
     public void IfcReportsProxyOnlyWhenRectangularPlacementIsUnconfirmed(double centerZ, bool proxy)
@@ -114,29 +159,28 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void IfcReportsProxyWhenPlacedStockCornerOverflows()
+    public void IfcReportsMissingBodyWhenPlacedStockOverflowsAndProxyCollapses()
     {
         string height = "1" + new string('0', 308);
         string model = File("overflow.db1", ParametricProfilePartDb1("", $"{height}*90", referenceY: 1.5e308));
         var (exit, stdout, err) = Run("export", model, "--ifc");
         Assert.Equal(Cli.ExitOk, exit);
-        Assert.StartsWith("tdbio: warning: 1 of 1 part uses rectangular proxy boxes", Assert.Single(Lines(err)));
-        Assert.Equal(8, Lines(stdout).Count(line => line.Contains("=IFCCARTESIANPOINT((", StringComparison.Ordinal) &&
-            line.Contains("0.075", StringComparison.Ordinal)));
+        Assert.Equal("tdbio: warning: 1 of 1 part has no usable IFC geometry.", Assert.Single(Lines(err)));
+        Assert.DoesNotContain("=IFCPRODUCTDEFINITIONSHAPE(", stdout, StringComparison.Ordinal);
     }
 
     // Only the second reference position puts a corner of the 2e307 mm high outline past the largest finite number.
     [Theory]
     [InlineData(1.5e308, false, 14)]
-    [InlineData(1.75e308, true, 6)]
-    public void IfcReportsProxyWhenParametricOutlineCornerOverflows(double referenceY, bool proxy, int faces)
+    [InlineData(1.75e308, true, 0)]
+    public void IfcReportsMissingBodyWhenParametricOutlineOverflowsAndProxyCollapses(double referenceY, bool missing, int faces)
     {
         string height = "2" + new string('0', 307);
         string model = File("overflow.db1", ParametricProfilePartDb1("HI", $"{height}-1-1*2",
             frameY: referenceY, referenceY: referenceY));
         var (exit, stdout, err) = Run("export", model, "--ifc");
         Assert.Equal(Cli.ExitOk, exit);
-        Assert.Equal(proxy, err.Contains("1 of 1 part uses rectangular proxy boxes", StringComparison.Ordinal));
+        Assert.Equal(missing ? "tdbio: warning: 1 of 1 part has no usable IFC geometry." : "", err.TrimEnd());
         Assert.Equal(faces, Lines(stdout).Count(line => line.Contains("=IFCFACEOUTERBOUND(", StringComparison.Ordinal)));
     }
 
@@ -1581,7 +1625,7 @@ public sealed class CliTests : IDisposable
         string ifcOut = Path.Combine(_folder, "model.ifc");
         var (ifcExit, _, ifcErr) = Run("export", okFile, ifcOut);
         Assert.Equal(Cli.ExitOk, ifcExit);
-        Assert.Empty(ifcErr);
+        Assert.Equal("tdbio: warning: 1 of 1 part has no usable IFC geometry.", Assert.Single(Lines(ifcErr)));
         Assert.True(System.IO.File.Exists(ifcOut));
         Assert.Contains("ISO-10303-21;", System.IO.File.ReadAllText(ifcOut));
 
@@ -1618,7 +1662,7 @@ public sealed class CliTests : IDisposable
         // 4. Export IFC to stdout
         var (stdoutIfcExit, stdoutIfc, stdoutIfcErr) = Run("export", okFile, "--ifc");
         Assert.Equal(Cli.ExitOk, stdoutIfcExit);
-        Assert.Empty(stdoutIfcErr);
+        Assert.Equal(ifcErr, stdoutIfcErr);
         Assert.StartsWith("ISO-10303-21;", stdoutIfc);
     }
 
@@ -2545,8 +2589,9 @@ public sealed class CliTests : IDisposable
 
         var (ifcExit, ifcOut, ifcErr) = Run("export", path, "--ifc");
         Assert.Equal(Cli.ExitOk, ifcExit);
-        string warning = Assert.Single(Lines(ifcErr));
-        Assert.StartsWith("tdbio: warning: 1 of 2 parts uses rectangular proxy boxes", warning);
+        Assert.Collection(Lines(ifcErr),
+            warning => Assert.StartsWith("tdbio: warning: 1 of 2 parts uses rectangular proxy boxes", warning),
+            warning => Assert.Equal("tdbio: warning: 1 of 2 parts has no usable IFC geometry.", warning));
         Assert.Single(Lines(ifcOut), line => line.Contains("IFCFACETEDBREP(", StringComparison.Ordinal));
         // Both parts stay, each with its ID as the tag; only the first one refers to a shape.
         string[] elements = Lines(ifcOut).Where(line => line.Contains("=IFCMEMBER(", StringComparison.Ordinal)).ToArray();
@@ -2556,7 +2601,7 @@ public sealed class CliTests : IDisposable
 
         var (sceneExit, _, sceneErr) = Run("export", path, "--scene-json");
         Assert.Equal(Cli.ExitOk, sceneExit);
-        Assert.Equal(warning, Lines(sceneErr)[0]);
+        Assert.Equal(Lines(ifcErr)[0], Lines(sceneErr)[0]);
     }
 
     private static void AssertInputError(params string[] args)

@@ -146,35 +146,60 @@ internal static class IfcExporter
         double scale = options.ConvertMmToMetres ? 0.001 : 1.0;
         var partStepIds = new Dictionary<int, int>();
         var standalonePartIds = new List<int>();
+        int partCount = 0, proxyBoxCount = 0, missingBodyCount = 0;
 
         foreach (var part in model.Parts)
         {
             if (part.IsCuttingOperand)
                 continue;
+            partCount++;
 
             int? shapeRepId = null;
+            ModelVector3D? proxyOrigin = null;
             if (options.ExportGeometry && part.StartPoint.HasValue && part.EndPoint.HasValue)
             {
                 var p0 = part.StartPoint.Value;
                 var p1 = part.EndPoint.Value;
-                int? brepId = part.ResolveParametricProfileMemberGeometry() is { } parametric
-                    ? WriteOutlineFacetedBrep(w, parametric, scale)
-                    : part.ResolveRectangularMemberGeometry() is { } rectangular
-                        ? WriteRectangularFacetedBrep(w, rectangular, scale)
-                        : null;
-                if ((brepId ?? WritePartFacetedBrep(w, p0, p1, part.Profile, scale)) is int geomId)
+                if (IfcRoundStock.Resolve(part, options.ConvertMmToMetres, out bool stationMismatch) is { } round)
                 {
+                    int solidId = WriteRoundStock(w, round, axisZId);
                     shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
-                        $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
+                        $"{StepWriter.Ref(bodySubContextId)},'Body','SweptSolid',({StepWriter.Ref(solidId)})");
+                }
+                else
+                {
+                    int? brepId = part.ResolveParametricProfileMemberGeometry() is { } parametric
+                        ? WriteOutlineFacetedBrep(w, parametric, scale)
+                        : part.ResolveRectangularMemberGeometry() is { } rectangular
+                            ? WriteRectangularFacetedBrep(w, rectangular, scale)
+                            : null;
+                    if (brepId is null)
+                    {
+                        brepId = WritePartFacetedBrep(w, p0, p1, part.Profile, scale, stationMismatch, out proxyOrigin);
+                        if (brepId.HasValue) proxyBoxCount++;
+                    }
+                    if (brepId is int geomId)
+                    {
+                        shapeRepId = w.Add("IFCSHAPEREPRESENTATION",
+                            $"{StepWriter.Ref(bodySubContextId)},'Body','Brep',({StepWriter.Ref(geomId)})");
+                    }
                 }
             }
 
+            if (shapeRepId is null) missingBodyCount++;
             int? prodShapeId = shapeRepId.HasValue
                 ? w.Add("IFCPRODUCTDEFINITIONSHAPE", $"$,$,({StepWriter.Ref(shapeRepId.Value)})")
                 : null;
 
+            int partPlacementId = worldPlacement3dId;
+            if (proxyOrigin is { } origin)
+            {
+                int anchor = AddExactPoint(w, origin);
+                partPlacementId = w.Add("IFCAXIS2PLACEMENT3D",
+                    $"{StepWriter.Ref(anchor)},{StepWriter.Ref(axisZId)},{StepWriter.Ref(axisXId)}");
+            }
             int elemPlacementId = w.Add("IFCLOCALPLACEMENT",
-                $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(worldPlacement3dId)}");
+                $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(partPlacementId)}");
 
             string ifcType = ClassifyPart(part);
             string elemGuid = part.IfcGuid;
@@ -313,6 +338,7 @@ internal static class IfcExporter
 
         // 10. Write complete STEP file
         w.WriteTo(writer, fileName, schemaName, viewDef, options.Application, options.Organization, options.Author);
+        if (options.ExportGeometry) options.ReportGeometry?.Invoke((partCount, proxyBoxCount, missingBodyCount));
     }
 
     private static string ClassifyPart(ModelPart part)
@@ -367,9 +393,11 @@ internal static class IfcExporter
         };
     }
 
-    // Null, with nothing written, when the axis is too short to give the box a direction.
-    private static int? WritePartFacetedBrep(StepWriter w, ModelPoint p0, ModelPoint p1, string profile, double scale)
+    // Null, with nothing written, when the axis or written box cannot define a shell.
+    private static int? WritePartFacetedBrep(StepWriter w, ModelPoint p0, ModelPoint p1, string profile, double scale,
+        bool exactStations, out ModelVector3D? localOrigin)
     {
+        localOrigin = null;
         // Vector along the beam axis
         double dx = (p1.X - p0.X) * scale;
         double dy = (p1.Y - p0.Y) * scale;
@@ -422,24 +450,60 @@ internal static class IfcExporter
         double hh = halfHeightMm * scale;
 
         // 8 box vertices: 4 at p0, 4 at p1
-        double x0 = p0.X * scale;
-        double y0 = p0.Y * scale;
-        double z0 = p0.Z * scale;
-        double x1 = p1.X * scale;
-        double y1 = p1.Y * scale;
-        double z1 = p1.Z * scale;
+        double x0 = Coordinate(p0.X);
+        double y0 = Coordinate(p0.Y);
+        double z0 = Coordinate(p0.Z);
+        double x1 = Coordinate(p1.X);
+        double y1 = Coordinate(p1.Y);
+        double z1 = Coordinate(p1.Z);
 
+        ModelVector3D[] corners =
+        [
+            new(x0 - perpX * hw - vX * hh, y0 - perpY * hw - vY * hh, z0 - perpZ * hw - vZ * hh),
+            new(x0 + perpX * hw - vX * hh, y0 + perpY * hw - vY * hh, z0 + perpZ * hw - vZ * hh),
+            new(x0 + perpX * hw + vX * hh, y0 + perpY * hw + vY * hh, z0 + perpZ * hw + vZ * hh),
+            new(x0 - perpX * hw + vX * hh, y0 - perpY * hw + vY * hh, z0 - perpZ * hw + vZ * hh),
+            new(x1 - perpX * hw - vX * hh, y1 - perpY * hw - vY * hh, z1 - perpZ * hw - vZ * hh),
+            new(x1 + perpX * hw - vX * hh, y1 + perpY * hw - vY * hh, z1 + perpZ * hw - vZ * hh),
+            new(x1 + perpX * hw + vX * hh, y1 + perpY * hw + vY * hh, z1 + perpZ * hw + vZ * hh),
+            new(x1 - perpX * hw + vX * hh, y1 - perpY * hw + vY * hh, z1 - perpZ * hw + vZ * hh),
+        ];
+        foreach (var c in corners)
+            if (!double.IsFinite(c.X) || !double.IsFinite(c.Y) || !double.IsFinite(c.Z))
+                return null;
+
+        // Check the actual written corners, not the unrounded box. Distinct cap planes alone do not
+        // prevent a cap from rounding to a segment or losing one of its corners.
+        var written = exactStations ? corners : corners.Select(c =>
+            new ModelVector3D(Written(c.X), Written(c.Y), Written(c.Z))).ToArray();
+        for (int i = 0; i < written.Length; i++)
+            for (int j = i + 1; j < written.Length; j++)
+                if (written[i] == written[j])
+                    return null;
+        var axis = new ModelVector3D(dirX, dirY, dirZ);
+        if (!CapHasArea(0) || !CapHasArea(4)) return null;
+
+        if (exactStations)
+        {
+            // Let consumers build the BREP close to zero before placing it. Subtract from the
+            // validated corners so the world cap uses the same station as an adjacent sweep.
+            var origin = new ModelVector3D(x0, y0, z0);
+            for (int i = 0; i < corners.Length; i++)
+            {
+                var c = corners[i];
+                var local = RelativeTo(c, origin);
+                if (new ModelVector3D(origin.X + local.X, origin.Y + local.Y, origin.Z + local.Z) != c)
+                    return null;
+                corners[i] = local;
+            }
+            localOrigin = origin;
+        }
         int[] pts = new int[8];
-        // At start p0
-        pts[0] = AddPoint(w, x0 - perpX * hw - vX * hh, y0 - perpY * hw - vY * hh, z0 - perpZ * hw - vZ * hh);
-        pts[1] = AddPoint(w, x0 + perpX * hw - vX * hh, y0 + perpY * hw - vY * hh, z0 + perpZ * hw - vZ * hh);
-        pts[2] = AddPoint(w, x0 + perpX * hw + vX * hh, y0 + perpY * hw + vY * hh, z0 + perpZ * hw + vZ * hh);
-        pts[3] = AddPoint(w, x0 - perpX * hw + vX * hh, y0 - perpY * hw + vY * hh, z0 - perpZ * hw + vZ * hh);
-        // At end p1
-        pts[4] = AddPoint(w, x1 - perpX * hw - vX * hh, y1 - perpY * hw - vY * hh, z1 - perpZ * hw - vZ * hh);
-        pts[5] = AddPoint(w, x1 + perpX * hw - vX * hh, y1 + perpY * hw - vY * hh, z1 + perpZ * hw - vZ * hh);
-        pts[6] = AddPoint(w, x1 + perpX * hw + vX * hh, y1 + perpY * hw + vY * hh, z1 + perpZ * hw + vZ * hh);
-        pts[7] = AddPoint(w, x1 - perpX * hw + vX * hh, y1 - perpY * hw + vY * hh, z1 - perpZ * hw + vZ * hh);
+        for (int i = 0; i < corners.Length; i++)
+        {
+            var c = corners[i];
+            pts[i] = exactStations ? AddExactPoint(w, c) : AddPoint(w, c.X, c.Y, c.Z);
+        }
 
         // 6 faces (each as outer polyloop)
         var faces = new List<int>(6);
@@ -452,6 +516,44 @@ internal static class IfcExporter
 
         int shellId = w.Add("IFCCLOSEDSHELL", StepWriter.List(faces.Select(StepWriter.Ref)));
         return w.Add("IFCFACETEDBREP", StepWriter.Ref(shellId));
+
+        // Match adjacent sweeps when this proxy replaces an extrusion that missed its station.
+        double Coordinate(double value) => exactStations && scale != 1.0 ? value / 1000 : value * scale;
+
+        bool CapHasArea(int offset)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                var a = written[offset + i];
+                var b = RelativeTo(written[offset + (i + 1) % 4], a);
+                var c = RelativeTo(written[offset + (i + 2) % 4], a);
+                if (!(b.Cross(c).Dot(axis) > 0)) return false;
+            }
+            return true;
+        }
+    }
+
+    // Circular stock uses its decoded centre and extrusion axis. The local profile represents a true circle,
+    // including the through-hole of hollow stock; it does not replace the section with a tessellated box.
+    private static int WriteRoundStock(StepWriter w, IfcRoundStock stock, int localZId)
+    {
+        int profileOrigin = w.Add("IFCCARTESIANPOINT", "(0.,0.)");
+        int profilePlacement = w.Add("IFCAXIS2PLACEMENT2D", $"{StepWriter.Ref(profileOrigin)},$");
+        string args = $".AREA.,$,{StepWriter.Ref(profilePlacement)},{StepWriter.RealExact(stock.Radius)}";
+        int profile = stock.WallThickness is double wall
+            ? w.Add("IFCCIRCLEHOLLOWPROFILEDEF", $"{args},{StepWriter.RealExact(wall)}")
+            : w.Add("IFCCIRCLEPROFILEDEF", args);
+
+        int origin = w.Add("IFCCARTESIANPOINT", Vector(stock.Origin));
+        int axis = w.Add("IFCDIRECTION", Vector(stock.Axis));
+        int reference = w.Add("IFCDIRECTION", Vector(stock.Reference));
+        int placement = w.Add("IFCAXIS2PLACEMENT3D",
+            $"{StepWriter.Ref(origin)},{StepWriter.Ref(axis)},{StepWriter.Ref(reference)}");
+        return w.Add("IFCEXTRUDEDAREASOLID",
+            $"{StepWriter.Ref(profile)},{StepWriter.Ref(placement)},{StepWriter.Ref(localZId)},{StepWriter.RealExact(stock.Depth)}");
+
+        static string Vector(ModelVector3D point) =>
+            StepWriter.List(StepWriter.RealExact(point.X), StepWriter.RealExact(point.Y), StepWriter.RealExact(point.Z));
     }
 
     private static int? WriteRectangularFacetedBrep(StepWriter w, ModelRectangularMemberGeometry member, double scale)
@@ -606,6 +708,9 @@ internal static class IfcExporter
 
     private static int AddPoint(StepWriter w, double x, double y, double z) =>
         w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.Real(x), StepWriter.Real(y), StepWriter.Real(z)));
+
+    private static int AddExactPoint(StepWriter w, ModelVector3D point) =>
+        w.Add("IFCCARTESIANPOINT", StepWriter.List(StepWriter.RealExact(point.X), StepWriter.RealExact(point.Y), StepWriter.RealExact(point.Z)));
 
     private static int CreateFace(StepWriter w, params int[] points)
     {

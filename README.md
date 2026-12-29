@@ -22,7 +22,7 @@ DSTV NC files (`.nc1`), templates (`.tpl`, `.rpt`) and reports (`.xsr`).
   rows of the most used tables of a model database also as typed values.
 - Builds a read-only object model of parts, assemblies, bolts and welds, and reads reinforcement identities, numbering and host links.
 - Writes the object model as JSON, or as IFC (IFC2x3 and IFC4) with each part approximated by a box, except supported
-  parametric `HI`, `T`, `Z` and `C` profiles and confirmed straight rectangular stock, which are extruded in their resolved placement (without cuts or fittings).
+  parametric `HI`, `T`, `Z` and `C` profiles and confirmed straight rectangular and circular stock, which are extruded in their resolved placement (without cuts or fittings). Circular solid and hollow stock use analytic IFC swept profiles.
 - Turns the object model into an IOScene scene document in metres (`TdbIO.Scene`), which the command line tool also
   writes as a standalone HTML viewer.
 - Reads named sizes, table sets, table references and placement in version 7.98 and 9.52 drawing layouts.
@@ -152,8 +152,8 @@ tdbio export sheet.dg.dpm sheet.json
 With `--scene-json` and no output path, the CLI streams the scene JSON to standard output.
 
 Every command takes `--json` to write one JSON object instead of text. Warnings go to standard error and do not change
-the exit code. The IFC, scene and HTML exports warn on standard error how many parts are drawn as proxy boxes; the
-scene and HTML exports also name the parts whose box has the default dimensions and the parts with no usable geometry.
+the exit code. The IFC, scene and HTML exports warn on standard error how many parts are drawn as proxy boxes or lack
+usable geometry. Scene and HTML also name parts with no usable geometry and those whose box uses the default dimensions.
 The outputs above come from small synthetic files; the values are made up. Run `tdbio --help` for the usage, and see
 [the command line](docs/cli.md) for every key, column and JSON property.
 
