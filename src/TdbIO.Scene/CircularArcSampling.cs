@@ -28,6 +28,23 @@ internal static class CircularArcSampling
         static double MaxComponent(Vector3d v) => Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)));
     }
 
+    internal static double MaxArcStretch(Vector3d axisX, Vector3d axisY, Vector3d axisZ,
+        Vector3d radiusX, Vector3d radiusY)
+    {
+        // An arc moves in the plane of its two radius vectors, so stretch normal to
+        // that plane does not change its chord deviation. The ratio cancels the
+        // placement-independent radius so it can scale the local radius bound.
+        double local = MaxStretch(radiusX, radiusY, Vector3d.Zero);
+        if (!double.IsFinite(local) || local == 0) return local;
+        double placed = MaxStretch(Apply(radiusX), Apply(radiusY), Vector3d.Zero);
+        return placed / local;
+
+        Vector3d Apply(Vector3d value) => new(
+            axisX.X * value.X + axisY.X * value.Y + axisZ.X * value.Z,
+            axisX.Y * value.X + axisY.Y * value.Y + axisZ.Y * value.Z,
+            axisX.Z * value.X + axisY.Z * value.Y + axisZ.Z * value.Z);
+    }
+
     internal static double MaxStep(double radiusMetres, double angleLimit)
     {
         // Sagitta = 2 * radius * sin(step / 4)^2.

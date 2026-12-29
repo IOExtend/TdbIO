@@ -7,23 +7,41 @@ public static partial class TrimBimSceneReader
     private static void AddCurves(SceneDocument scene, TrimBimDocument document,
         TrimBimObjectPlacement[] placements, double metresPerUnit, double samplingScale, Action<int, string?> addLayer)
     {
+        var instances = document.ReadCurveSetInstances().ToArray();
+        var placedInstances = instances.ToLookup(instance => instance.CurveSetIndex, instance =>
+            placements[instance.ObjectIndex].ResolveGeometryPlacement(instance.Origin,
+                instance.AxisX, instance.AxisY, metresPerUnit));
         var scales = new Dictionary<int, double>();
-        foreach (var instance in document.ReadCurveSetInstances())
-        {
-            var placed = placements[instance.ObjectIndex].ResolveGeometryPlacement(instance.Origin,
-                instance.AxisX, instance.AxisY, metresPerUnit);
-            double scale = CircularArcSampling.MaxStretch(Vector(placed.AxisX), Vector(placed.AxisY), Vector(placed.AxisZ));
-            scales[instance.CurveSetIndex] = Math.Max(scales.GetValueOrDefault(instance.CurveSetIndex), scale);
-        }
-
         var ids = new Dictionary<int, (int? Lines, int? Points)>();
         foreach (var curves in document.ReadCurveSets())
+        {
+            var arcs = curves.Arcs.ToArray();
+            double scale = 0;
+            bool hasInstance = false;
+            if (arcs.Length > 0)
+            {
+                var arcRadii = arcs.Select(arc =>
+                {
+                    Vector3d radiusX = Vector(arc.StartDirection) * (double)arc.Radius;
+                    return (X: radiusX, Y: Vector3d.Cross(Vector(arc.Normal), radiusX));
+                }).ToArray();
+                foreach (var placed in placedInstances[curves.CurveSetIndex])
+                {
+                    hasInstance = true;
+                    Vector3d axisX = Vector(placed.AxisX), axisY = Vector(placed.AxisY), axisZ = Vector(placed.AxisZ);
+                    foreach (var radius in arcRadii)
+                        scale = Math.Max(scale, CircularArcSampling.MaxArcStretch(axisX, axisY, axisZ,
+                            radius.X, radius.Y));
+                }
+            }
+            if (hasInstance) scales[curves.CurveSetIndex] = scale;
             ids.Add(curves.CurveSetIndex, AddCurveGeometry(scene, curves.Segments,
-                curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
+                arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
                     (double)arc.Radius, (double)arc.SweepRadians)), metresPerUnit,
                 samplingScale * scales.GetValueOrDefault(curves.CurveSetIndex, 1)));
+        }
 
-        foreach (var instance in document.ReadCurveSetInstances())
+        foreach (var instance in instances)
         {
             addLayer(instance.ObjectIndex, instance.LayerName);
             var (lines, points) = ids[instance.CurveSetIndex];

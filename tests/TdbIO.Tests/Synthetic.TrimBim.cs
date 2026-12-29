@@ -225,7 +225,7 @@ internal static partial class Synthetic
     }
 
     internal static byte[] TrimBimCurvePayload(string[]? layers = null, float radius = 2, float sweep = MathF.PI / 2,
-        float instanceShear = 0)
+        float instanceShear = 0, float instanceScale = 1, int arcCount = 1, float? secondInstanceScale = null)
     {
         byte[] header = Concat(
             Le32(20), Ascii("TRB8"), [10, 0, 12, 0, 4, 0, 0, 0, 8, 0, 0, 0],
@@ -240,16 +240,27 @@ internal static partial class Synthetic
         BinaryPrimitives.WriteDoubleLittleEndian(origin, 8);
         var vectors = new List<byte[]> { header };
         int offset = header.Length;
-        AppendVector(36, Concat(Le32(1), Le32(1), new byte[36], axes));
-        AppendVector(56, Concat(Le32(1), origin, Floats(1, 0, 0, instanceShear, 1, 0)));
+        byte[] placement = Concat(Le32(1), new byte[36], axes);
+        AppendVector(36, secondInstanceScale.HasValue
+            ? Concat(Le32(2), placement, placement)
+            : Concat(Le32(1), placement));
+        byte[] transform = Concat(origin, Floats(instanceScale, 0, 0, instanceShear, instanceScale, 0));
+        byte[] transforms = secondInstanceScale is float second
+            ? Concat(Le32(2), transform, Concat(origin, Floats(second, 0, 0, 0, second, 0)))
+            : Concat(Le32(1), transform);
+        AppendVector(56, transforms);
         AppendVector(60, Concat(Le32(1), [9, 50, 200, 180], new byte[16]));
         if (layers != null) AppendVector(64, TrimBimStrings(layers));
         AppendVector(68, Concat(Le32(1), Le32(5), Le32(0), new byte[24]));
-        AppendVector(72, Concat(Le32(1), new byte[20]));
+        AppendVector(72, secondInstanceScale.HasValue
+            ? Concat(Le32(2), new byte[20], Concat(Le32(1), Le32(1), new byte[12]))
+            : Concat(Le32(1), new byte[20]));
+        byte[] arc = Floats(5, 0, 0, 0, 0, 1, 1, 0, 0, radius, sweep);
+        byte[] arcVector = arcCount == 1 ? arc : Enumerable.Repeat(arc, arcCount).SelectMany(item => item).ToArray();
         AppendVector(112, Concat(Le32(1), Le32(12), [8, 0, 12, 0, 4, 0, 8, 0],
             Le32(8), Le32(8), Le32(56),
             Le32(2), Floats(0, 0, 0, 1, 2, 3, 4, 5, 6, 4, 5, 6),
-            Le32(1), Floats(5, 0, 0, 0, 0, 1, 1, 0, 0, radius, sweep)));
+            Le32(arcCount), arcVector));
         return Concat(vectors.ToArray());
 
         void AppendVector(int field, byte[] value)

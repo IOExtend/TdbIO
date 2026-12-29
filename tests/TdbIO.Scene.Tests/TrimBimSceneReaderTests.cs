@@ -306,6 +306,41 @@ public sealed class TrimBimSceneReaderTests
     }
 
     [Fact]
+    public void BoundsPlacedArcDeviationUnderPlanarInstanceScale()
+    {
+        const double radius = 0.002;
+        const int arcCount = 100;
+        using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(radius: (float)radius,
+            instanceScale: 1000, secondInstanceScale: 1, arcCount: arcCount));
+        var source = Assert.IsType<TrimBimDocument>(TdbFile.Open(stream));
+        var scene = TrimBimSceneReader.Read(source, "planar-scale.trb").Document;
+        var lines = Assert.Single(scene.Geometries, g => g.Topology == SceneTopology.Lines);
+        Assert.Equal(2 + arcCount * 2 * 36, lines.Vertices.Count);
+        var instances = scene.Instances.Where(i => i.GeometryId == lines.Id).ToArray();
+        Assert.Equal(2, instances.Length);
+        foreach (var instance in instances)
+        {
+            var transform = instance.Transform ?? Transform3d.Identity;
+            var center = new Vector3d(5, 0, 0);
+            Vector3d placedCenter = transform.Apply(center);
+            double placedRadius = Vector3d.Distance(placedCenter, transform.Apply(center + new Vector3d(radius, 0, 0)));
+            for (int arc = 0; arc < arcCount; arc++)
+            {
+                int start = 2 + arc * 2 * 36;
+                for (int i = 0; i < 36; i++)
+                {
+                    double angle = MathF.PI / 2 * (i + 0.5) / 36;
+                    Vector3d analytic = center + new Vector3d(radius * Math.Cos(angle), radius * Math.Sin(angle), 0);
+                    Vector3d a = transform.Apply(lines.Vertices[start + 2 * i]);
+                    Vector3d b = transform.Apply(lines.Vertices[start + 2 * i + 1]);
+                    Assert.InRange(Vector3d.Distance(transform.Apply(analytic), (a + b) * 0.5), 0, 0.0005);
+                    Assert.InRange(Math.Abs(Vector3d.Distance(placedCenter, a) - placedRadius), 0, 1e-6);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void RetainsBoundedSamplingForVeryLargeReferenceArcs()
     {
         using var stream = new MemoryStream(Synthetic.TrimBimCurvePayload(radius: 1000, sweep: MathF.Tau));
