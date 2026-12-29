@@ -31,15 +31,16 @@ public static partial class TdbSceneReader
             bool hasPlacement = reference.TryGetPlacement(out var placement);
             return (Reference: reference, Revision: revision, HasPlacement: hasPlacement, Placement: placement);
         }).ToArray();
-        var cacheScales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        // The whole linear placements are kept, so each arc is measured in its own placed plane.
+        var cacheHosts = new Dictionary<string, HashSet<CircularArcSampling.LinearAxes>>(StringComparer.OrdinalIgnoreCase);
         if (options.GenerateGeometry)
         {
             foreach (var (_, revision, hasPlacement, placement) in references)
             {
                 if (!hasPlacement || revision.CachedTrimBimRelativePath is not string path) continue;
-                double scale = CircularArcSampling.MaxStretch(ToSceneVector(placement.AxisX),
-                    ToSceneVector(placement.AxisY), ToSceneVector(placement.AxisZ));
-                cacheScales[path] = Math.Max(cacheScales.GetValueOrDefault(path), scale);
+                if (!cacheHosts.TryGetValue(path, out var hosts)) cacheHosts.Add(path, hosts = []);
+                hosts.Add(new(ToSceneVector(placement.AxisX), ToSceneVector(placement.AxisY),
+                    ToSceneVector(placement.AxisZ)));
             }
         }
 
@@ -65,7 +66,7 @@ public static partial class TdbSceneReader
             {
                 try
                 {
-                    var result = ReadCache(relativePath, revision.Hash, name, cacheScales.GetValueOrDefault(relativePath, 1));
+                    var result = ReadCache(relativePath, revision.Hash, name, cacheHosts.GetValueOrDefault(relativePath));
                     if (result.Diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
                         throw new InvalidDataException(error.Message);
                     foreach (var diagnostic in result.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning))
@@ -174,7 +175,8 @@ public static partial class TdbSceneReader
         void Warn(string name, string code, string message)
             => diagnostics.Add(new(SceneSeverity.Warning, code, $"{name}: {message}"));
 
-        TrimBimSceneResult ReadCache(string relativePath, string hash, string name, double samplingScale)
+        TrimBimSceneResult ReadCache(string relativePath, string hash, string name,
+            IReadOnlyCollection<CircularArcSampling.LinearAxes>? hostPlacements)
         {
             string path = Path.Combine(modelDirectory, relativePath);
             try
@@ -182,13 +184,14 @@ public static partial class TdbSceneReader
                 var cache = TdbFile.Open(path) as TrimBimDocument
                     ?? throw new InvalidDataException("The saved cache is not a TRB8 file.");
                 cacheFiles.Add(path);
-                return TrimBimSceneReader.ReadReference(cache, name, options.GenerateGeometry, samplingScale);
+                return TrimBimSceneReader.ReadReference(cache, name, options.GenerateGeometry, hostPlacements);
             }
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
             {
                 string? legacy = FindLegacyReferenceCache(modelDirectory, hash);
                 if (legacy == null) throw;
-                return ReadLegacyReference(legacy, name, options.GenerateGeometry, cacheFiles, options.IncludeReferenceGridAxes, samplingScale);
+                return ReadLegacyReference(legacy, name, options.GenerateGeometry, cacheFiles, options.IncludeReferenceGridAxes,
+                    hostPlacements);
             }
         }
 

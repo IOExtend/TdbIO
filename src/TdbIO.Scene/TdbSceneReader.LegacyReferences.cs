@@ -25,7 +25,8 @@ public static partial class TdbSceneReader
     }
 
     private static TrimBimSceneResult ReadLegacyReference(string directory, string name, bool generateGeometry,
-        HashSet<string> cacheFiles, bool includeGridAxes = false, double samplingScale = 1)
+        HashSet<string> cacheFiles, bool includeGridAxes = false,
+        IReadOnlyCollection<CircularArcSampling.LinearAxes>? hostPlacements = null)
     {
         var source = new SceneDocument { Title = name };
         var diagnostics = new List<SceneDiagnostic>();
@@ -373,10 +374,10 @@ public static partial class TdbSceneReader
                         active[index] = arc.Radius != 0 && arc.SweepRadians != 0;
                     }
                     arcScales = CircularArcSampling.MaxArcStretches(radii, active,
-                        curvePlacements.GetValueOrDefault(curves.Id) ?? []);
+                        curvePlacements.GetValueOrDefault(curves.Id) ?? [], hostPlacements);
                 }
                 var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1,
-                    samplingScale, arcScales);
+                    arcScales);
                 if (lines != null || points != null) geometries.Add(curves.Id, (null, lines, points));
             }
 

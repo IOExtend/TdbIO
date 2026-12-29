@@ -32,11 +32,11 @@ public static partial class TrimBimSceneReader
         => Convert(document, modelKey, null, metresPerUnit);
 
     internal static TrimBimSceneResult ReadReference(TrimBimDocument document, string key, bool generateGeometry,
-        double samplingScale = 1)
-        => Convert(document, key, null, metresPerUnit: 1, generateGeometry, samplingScale);
+        IReadOnlyCollection<CircularArcSampling.LinearAxes>? hostPlacements = null)
+        => Convert(document, key, null, metresPerUnit: 1, generateGeometry, hostPlacements);
 
     private static TrimBimSceneResult Convert(TrimBimDocument document, string key, string? path, double metresPerUnit,
-        bool generateGeometry = true, double samplingScale = 1)
+        bool generateGeometry = true, IReadOnlyCollection<CircularArcSampling.LinearAxes>? hostPlacements = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrEmpty(key);
@@ -158,7 +158,7 @@ public static partial class TrimBimSceneReader
             }
             scene.Instances.Add(placed);
         }
-        AddCurves(scene, document, placements, metresPerUnit, samplingScale, AddLayer);
+        AddCurves(scene, document, placements, metresPerUnit, hostPlacements, AddLayer);
         diagnostics.AddRange(scene.Validate());
         return new TrimBimSceneResult(scene, diagnostics);
 

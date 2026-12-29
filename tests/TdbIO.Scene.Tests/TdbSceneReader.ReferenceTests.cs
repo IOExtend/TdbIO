@@ -108,6 +108,41 @@ public sealed class TdbSceneReferenceTests : IDisposable
         Assert.Equal(2 + 2 * 39, lines.Vertices.Count);
     }
 
+    // The host's derived Z axis is as long as X times Y, and a planar arc never moves along it.
+    [Theory]
+    [InlineData(false, 0.002, 1000, 36)]
+    [InlineData(false, 2, 10, 112)]
+    [InlineData(true, 2.34567890123, 10, 121)]
+    public void IgnoresHostStretchPerpendicularToTheArcPlane(bool legacy, double radius, double axisLength, int expected)
+    {
+        var center = legacy ? Vector3d.Zero : new Vector3d(5, 0, 0);
+        string path = CreateInput(writeCurrent: !legacy, currentCache: Synthetic.TrimBimCurvePayload(radius: (float)radius),
+            host: Synthetic.ReferenceScenePayload(firstScale: 1, secondScale: 1, axisLength: axisLength));
+        if (legacy)
+        {
+            string cache = CreateLegacyCache(Synthetic.LegacyReferenceObjectRecord(25, null, 18));
+            File.WriteAllBytes(Path.Combine(cache, "definitions.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceCurvesRecord(18)));
+            File.WriteAllBytes(Path.Combine(cache, "instances.tsfodat"), Synthetic.Gzip(Synthetic.LegacyReferenceInstanceRecord(18, 5, 3, 25)));
+        }
+
+        var scene = TdbSceneReader.Read(path, new() { IncludeReferenceModels = true }).Document;
+        var lines = Assert.Single(scene.Geometries, geometry => geometry.Topology == SceneTopology.Lines);
+        Assert.Equal(expected, (lines.Vertices.Count - 2) / 2);
+        var placed = scene.Instances.Where(instance => instance.GeometryId == lines.Id).ToArray();
+        Assert.Equal(2, placed.Length);
+        foreach (var instance in placed)
+        {
+            var transform = instance.Transform ?? Transform3d.Identity;
+            Vector3d placedCenter = transform.Apply(center);
+            double placedRadius = Vector3d.Distance(placedCenter, transform.Apply(center + new Vector3d(radius, 0, 0)));
+            for (int i = 2; i < lines.Vertices.Count; i += 2)
+            {
+                Vector3d middle = (transform.Apply(lines.Vertices[i]) + transform.Apply(lines.Vertices[i + 1])) * 0.5;
+                Assert.InRange(placedRadius - Vector3d.Distance(placedCenter, middle), 0, 0.0005);
+            }
+        }
+    }
+
     [Fact]
     public void ExcludesSuppressedEnvelopeAxesFromSharedCurveSamplingScale()
     {
