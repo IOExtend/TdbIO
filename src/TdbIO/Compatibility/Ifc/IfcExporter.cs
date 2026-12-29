@@ -234,9 +234,16 @@ internal static class IfcExporter
         }
 
         // 6. Assemblies Mapping
-        var assemblyStepIds = new List<int>();
+        var rootAssemblyStepIds = new List<int>();
         if (options.ExportAssemblies)
         {
+            // Use resolved parent links only: the native reader has already omitted missing parents and cycles.
+            var exportedAssemblies = model.Assemblies.ToHashSet();
+            var subassemblies = model.Assemblies
+                .Where(asm => asm.ParentAssembly is { } parent && exportedAssemblies.Contains(parent))
+                .ToLookup(asm => asm.ParentAssembly!.Id);
+            var assemblyStepIds = new Dictionary<int, int>();
+            var deferred = new List<(int AssemblyId, List<int> PartIds)>();
             foreach (var asm in model.Assemblies)
             {
                 int asmPlacementId = w.Add("IFCLOCALPLACEMENT",
@@ -248,7 +255,9 @@ internal static class IfcExporter
 
                 int asmStepId = w.Add("IFCELEMENTASSEMBLY",
                     $"{StepWriter.Str(asmGuid)},{StepWriter.Ref(ownerHistoryId)},{StepWriter.Str(asmName)},$,$,{StepWriter.Ref(asmPlacementId)},$,{StepWriter.Str(asmTag)},.NOTDEFINED.,.NOTDEFINED.");
-                assemblyStepIds.Add(asmStepId);
+                assemblyStepIds.Add(asm.Id, asmStepId);
+                if (asm.ParentAssembly is not { } parent || !exportedAssemblies.Contains(parent))
+                    rootAssemblyStepIds.Add(asmStepId);
 
                 // Relate parts to this assembly
                 var childPartStepIds = new List<int>();
@@ -260,16 +269,30 @@ internal static class IfcExporter
                     }
                 }
 
-                if (childPartStepIds.Count > 0)
-                {
-                    w.Add("IFCRELAGGREGATES",
-                        $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,{StepWriter.Ref(asmStepId)},{StepWriter.List(childPartStepIds.Select(StepWriter.Ref))}");
-                }
+                // Children may appear later in the model. Defer only these aggregates, retaining
+                // one relationship containing both direct parts and direct subassemblies.
+                if (subassemblies.Contains(asm.Id))
+                    deferred.Add((asm.Id, childPartStepIds));
+                else
+                    AddAssemblyAggregate(asmStepId, childPartStepIds);
 
                 if (options.ExportProperties)
                 {
                     WriteAssemblyProperties(w, asmStepId, asm, ownerHistoryId);
                 }
+            }
+
+            foreach (var (assemblyId, partIds) in deferred)
+            {
+                partIds.AddRange(subassemblies[assemblyId].Select(child => assemblyStepIds[child.Id]));
+                AddAssemblyAggregate(assemblyStepIds[assemblyId], partIds);
+            }
+
+            void AddAssemblyAggregate(int parent, List<int> children)
+            {
+                if (children.Count > 0)
+                    w.Add("IFCRELAGGREGATES",
+                        $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,{StepWriter.Ref(parent)},{StepWriter.List(children.Select(StepWriter.Ref))}");
             }
         }
 
@@ -325,7 +348,7 @@ internal static class IfcExporter
 
         // 9. Spatial Containment in Storey
         var containedIds = new List<int>();
-        containedIds.AddRange(assemblyStepIds);
+        containedIds.AddRange(rootAssemblyStepIds);
         containedIds.AddRange(standalonePartIds);
         containedIds.AddRange(boltStepIds);
         containedIds.AddRange(weldStepIds);
