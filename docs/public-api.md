@@ -2138,6 +2138,11 @@ reconstructed solid. These cuts belong to part geometry and are independent of
 the bolt group visibility option.
 It adds the split-plate segments after the base geometry segments so existing scene
 identifiers stay stable. A bolt group without a confirmed segment still appears in the hierarchy.
+For a uniquely resolved stored bolt attribute record, the Bolt Group property set also exposes the
+saved catalog standard, stored point count, positive nominal bolt diameter, signed hole tolerance,
+and configured round hole diameter when available. Measurements use metres with millimetre display
+text. The configured round diameter does not describe the dimensions of a slot or an actual cut.
+Unavailable or invalid fields are omitted; this metadata does not depend on geometry generation.
 
 `ReinforcementCatalog.Read(path)` and `Read(stream)` read the grade, size, nominal diameter and
 actual diameter from `rebar_database.inp`. `Entries` preserves file order and reports diameters
