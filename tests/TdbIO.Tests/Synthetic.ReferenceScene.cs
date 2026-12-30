@@ -10,7 +10,7 @@ internal static partial class Synthetic
 
     internal static byte[] ReferenceScenePayload(bool tiltSecond = false, double firstZ = 0, double secondZ = 0,
         (int OwnerId, Guid ObjectGuid, string IfcGlobalId)[]? identities = null, byte[][]? additionalSections = null,
-        double secondScale = 0.5)
+        double secondScale = 0.5, double firstScale = 2, double axisLength = 1)
     {
         string otherHash = new('c', 40);
         identities ??= [];
@@ -23,15 +23,15 @@ internal static partial class Synthetic
         ];
         return Gzip(Db1TablesPayload([
             Db1Section(null, 4, [1]),
-            Db1Section(55, 361, [1], (4, Reference(11, 51, 2), 5, 8),
+            Db1Section(55, 361, [1], (4, Reference(11, 51, firstScale), 5, 8),
                 (4, Reference(12, 52, secondScale), 5, 8)),
             Db1Section(1, 72, [1], [(4, Object(11, FirstReferenceGuid), 5, 8),
                 (4, Object(12, SecondReferenceGuid), 5, 8),
                 .. identities.Select((identity, index) => ((byte)4, Object(101 + index, identity.ObjectGuid), 5, 8))]),
             Db1Section(3, 40, [1], (4, Coordinates(11, 21, 1000, 2000, firstZ), 5, 8),
                 (4, Coordinates(12, 22, -4000, 5000, secondZ), 5, 8)),
-            Db1Section(47, 52, [1], (4, Axes(21, rotate: true), 5, 8),
-                (4, Axes(22, rotate: false, tilt: tiltSecond), 5, 8)),
+            Db1Section(47, 52, [1], (4, Axes(21, rotate: true, length: axisLength), 5, 8),
+                (4, Axes(22, rotate: false, tilt: tiltSecond, length: axisLength), 5, 8)),
             Db1Section(102, 60, [1], (4, Revisions(51, 31, 32), 5, 8),
                 (4, Revisions(52, 33), 5, 8)),
             Db1Section(123, 142, [1], (4, Revision(31, ReferenceSceneHash), 5, 8),
@@ -84,12 +84,12 @@ internal static partial class Synthetic
         return body;
     }
 
-    private static byte[] Axes(int id, bool rotate, bool tilt = false)
+    private static byte[] Axes(int id, bool rotate, bool tilt = false, double length = 1)
     {
         var body = new byte[52];
-        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(rotate ? 8 : 0), 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(rotate ? 8 : 0), length);
         int yAxisComponent = rotate ? 24 : tilt ? 40 : 32;
-        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(yAxisComponent), rotate ? -1 : 1);
+        BinaryPrimitives.WriteDoubleLittleEndian(body.AsSpan(yAxisComponent), rotate ? -length : length);
         Le32(id).CopyTo(body, 48);
         return body;
     }

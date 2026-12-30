@@ -18,6 +18,7 @@ API between minor releases.
 
 ### Fixed
 
+- TrimBIM and legacy reference arcs use a 0.5 mm chord-error target in placed scene metres, accounting for shared reference placements and retaining the 720-segment cap for very large arcs.
 - Deterministic GlobalIds of negative element IDs are the same under every regional setting; some cultures wrote the minus sign differently and changed the ID.
 - TrimBIM scene exports preserve the saved geometry layer names on objects with polygon mesh or curve set instances.
 - Scene exports format the part length display text consistently across regional settings.

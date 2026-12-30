@@ -25,7 +25,8 @@ public static partial class TdbSceneReader
     }
 
     private static TrimBimSceneResult ReadLegacyReference(string directory, string name, bool generateGeometry,
-        HashSet<string> cacheFiles, bool includeGridAxes = false)
+        HashSet<string> cacheFiles, bool includeGridAxes = false,
+        IReadOnlyCollection<CircularArcSampling.LinearAxes>? hostPlacements = null)
     {
         var source = new SceneDocument { Title = name };
         var diagnostics = new List<SceneDiagnostic>();
@@ -244,13 +245,32 @@ public static partial class TdbSceneReader
             foreach (var curve in curves)
             {
                 if (curve.EnvelopeRadius.HasValue) axisDefinitions.Add(curve.Id, curve);
-                else AddCurveDefinition(curve);
+            }
+            // Only sets with arcs to sample need their placements.
+            var arcIds = curves.Where(curve => curve.Arcs.Any(arc => arc.Radius != 0 && arc.SweepRadians != 0))
+                .Select(curve => curve.Id).ToHashSet();
+            var curvePlacements = new Dictionary<uint, HashSet<CircularArcSampling.LinearAxes>>();
+            foreach (var instance in instances)
+            {
+                if (gridInstances.Contains(instance) ||
+                    axisDefinitions.ContainsKey(instance.DefinitionId)) continue;
+                AddCurvePlacement(instance);
+            }
+            foreach (var curve in curves)
+            {
+                if (!curve.EnvelopeRadius.HasValue) AddCurveDefinition(curve);
             }
             HashSet<uint> representedObjects = [];
             if (axisDefinitions.Count > 0)
             {
                 representedObjects = instances.Where(instance => geometries.ContainsKey(instance.DefinitionId) ||
                     gridInstances.Contains(instance)).Select(instance => instance.ObjectId).ToHashSet();
+                foreach (var instance in instances)
+                {
+                    if (!axisDefinitions.ContainsKey(instance.DefinitionId) || gridInstances.Contains(instance) ||
+                        representedObjects.Contains(instance.ObjectId)) continue;
+                    AddCurvePlacement(instance);
+                }
                 var usedAxisIds = instances.Where(instance => axisDefinitions.ContainsKey(instance.DefinitionId) &&
                     !representedObjects.Contains(instance.ObjectId)).Select(instance => instance.DefinitionId).Distinct();
                 foreach (uint id in usedAxisIds)
@@ -328,10 +348,36 @@ public static partial class TdbSceneReader
                     string.Create(CultureInfo.InvariantCulture,
                         $"The older cache omitted {skippedInstances} instances without supported renderable geometry and {skippedFaces} faces that could not be triangulated.")));
 
+            void AddCurvePlacement(LegacyReferenceInstance instance)
+            {
+                if (!arcIds.Contains(instance.DefinitionId)) return;
+                if (!curvePlacements.TryGetValue(instance.DefinitionId, out var placements))
+                    curvePlacements[instance.DefinitionId] = placements = [];
+                placements.Add(new(ToSceneVector(instance.AxisX), ToSceneVector(instance.AxisY),
+                    ToSceneVector(instance.AxisZ)));
+            }
+
             void AddCurveDefinition(LegacyReferenceCurveSet curves)
             {
-                var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection, arc.Radius, arc.SweepRadians));
-                var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1);
+                var arcs = curves.Arcs.Select(arc => (arc.Center, arc.Normal, arc.StartDirection,
+                    arc.Radius, arc.SweepRadians)).ToArray();
+                double[]? arcScales = null;
+                if (arcIds.Contains(curves.Id))
+                {
+                    var radii = new (Vector3d X, Vector3d Y)[arcs.Length];
+                    var active = new bool[arcs.Length];
+                    for (int index = 0; index < arcs.Length; index++)
+                    {
+                        var arc = arcs[index];
+                        Vector3d radiusX = ToSceneVector(arc.StartDirection) * arc.Radius;
+                        radii[index] = (radiusX, Vector3d.Cross(ToSceneVector(arc.Normal), radiusX));
+                        active[index] = arc.Radius != 0 && arc.SweepRadians != 0;
+                    }
+                    arcScales = CircularArcSampling.MaxArcStretches(radii, active,
+                        curvePlacements.GetValueOrDefault(curves.Id) ?? [], hostPlacements);
+                }
+                var (lines, points) = TrimBimSceneReader.AddCurveGeometry(source, curves.Segments, arcs, metresPerUnit: 1,
+                    arcScales);
                 if (lines != null || points != null) geometries.Add(curves.Id, (null, lines, points));
             }
 

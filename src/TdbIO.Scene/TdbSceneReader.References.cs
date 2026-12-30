@@ -23,13 +23,29 @@ public static partial class TdbSceneReader
         int levelId = scene.Levels.Select(level => level.Id).DefaultIfEmpty().Max() + 1;
         bool identityReaderAvailable = true;
         var linkedIdentities = new List<(SceneElement Element, Guid Guid)>();
-        foreach (var reference in model.ReferenceModels)
+        // A cache is tessellated once, so account for every visible placement before reading it.
+        var references = model.ReferenceModels.Where(reference => options.VisibleReferenceModelGuids is not { } visible ||
+            (reference.ObjectGuid is Guid guid && visible.Contains(guid))).Select(reference =>
         {
-            if (options.VisibleReferenceModelGuids is { } visible &&
-                (reference.ObjectGuid is not Guid guid || !visible.Contains(guid)))
-                continue;
-
             var revision = model.GetReferenceModelRevisions(reference.Id).FirstOrDefault(r => r.IsCurrentRevision);
+            bool hasPlacement = reference.TryGetPlacement(out var placement);
+            return (Reference: reference, Revision: revision, HasPlacement: hasPlacement, Placement: placement);
+        }).ToArray();
+        // The whole linear placements are kept, so each arc is measured in its own placed plane.
+        var cacheHosts = new Dictionary<string, HashSet<CircularArcSampling.LinearAxes>>(StringComparer.OrdinalIgnoreCase);
+        if (options.GenerateGeometry)
+        {
+            foreach (var (_, revision, hasPlacement, placement) in references)
+            {
+                if (!hasPlacement || revision.CachedTrimBimRelativePath is not string path) continue;
+                if (!cacheHosts.TryGetValue(path, out var hosts)) cacheHosts.Add(path, hosts = []);
+                hosts.Add(new(ToSceneVector(placement.AxisX), ToSceneVector(placement.AxisY),
+                    ToSceneVector(placement.AxisZ)));
+            }
+        }
+
+        foreach (var (reference, revision, hasPlacement, placement) in references)
+        {
             string? relativePath = revision.CachedTrimBimRelativePath;
             string name = string.IsNullOrEmpty(revision.FileName)
                 ? string.Create(CultureInfo.InvariantCulture, $"Reference {reference.Id}") : revision.FileName;
@@ -38,7 +54,7 @@ public static partial class TdbSceneReader
                 Warn(name, "reference-revision", "The current revision does not identify a supported TrimBIM cache.");
                 continue;
             }
-            if (!reference.TryGetPlacement(out var placement))
+            if (!hasPlacement)
             {
                 Warn(name, "reference-placement", "The saved placement or scale is invalid or unresolved.");
                 continue;
@@ -50,7 +66,7 @@ public static partial class TdbSceneReader
             {
                 try
                 {
-                    var result = ReadCache(relativePath, revision.Hash, name);
+                    var result = ReadCache(relativePath, revision.Hash, name, cacheHosts.GetValueOrDefault(relativePath));
                     if (result.Diagnostics.FirstOrDefault(d => d.Severity == SceneSeverity.Error) is { } error)
                         throw new InvalidDataException(error.Message);
                     foreach (var diagnostic in result.Diagnostics.Where(d => d.Severity == SceneSeverity.Warning))
@@ -159,7 +175,8 @@ public static partial class TdbSceneReader
         void Warn(string name, string code, string message)
             => diagnostics.Add(new(SceneSeverity.Warning, code, $"{name}: {message}"));
 
-        TrimBimSceneResult ReadCache(string relativePath, string hash, string name)
+        TrimBimSceneResult ReadCache(string relativePath, string hash, string name,
+            IReadOnlyCollection<CircularArcSampling.LinearAxes>? hostPlacements)
         {
             string path = Path.Combine(modelDirectory, relativePath);
             try
@@ -167,13 +184,14 @@ public static partial class TdbSceneReader
                 var cache = TdbFile.Open(path) as TrimBimDocument
                     ?? throw new InvalidDataException("The saved cache is not a TRB8 file.");
                 cacheFiles.Add(path);
-                return TrimBimSceneReader.ReadReference(cache, name, options.GenerateGeometry);
+                return TrimBimSceneReader.ReadReference(cache, name, options.GenerateGeometry, hostPlacements);
             }
             catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
             {
                 string? legacy = FindLegacyReferenceCache(modelDirectory, hash);
                 if (legacy == null) throw;
-                return ReadLegacyReference(legacy, name, options.GenerateGeometry, cacheFiles, options.IncludeReferenceGridAxes);
+                return ReadLegacyReference(legacy, name, options.GenerateGeometry, cacheFiles, options.IncludeReferenceGridAxes,
+                    hostPlacements);
             }
         }
 
