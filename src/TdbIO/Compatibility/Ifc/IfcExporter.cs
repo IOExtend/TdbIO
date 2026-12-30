@@ -322,7 +322,7 @@ internal static class IfcExporter
         var boltStepIds = new List<int>();
         if (options.ExportBolts)
         {
-            foreach (var bolt in model.Bolts)
+            foreach (var bolt in model.Bolts.Where(bolt => ReferenceEquals(model.FindBolt(bolt.Id), bolt)).DistinctBy(bolt => bolt.Id))
             {
                 int boltPlacementId = w.Add("IFCLOCALPLACEMENT",
                     $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(worldPlacement3dId)}");
@@ -347,7 +347,7 @@ internal static class IfcExporter
         var weldStepIds = new List<int>();
         if (options.ExportWelds)
         {
-            foreach (var weld in model.Welds)
+            foreach (var weld in model.Welds.Where(weld => ReferenceEquals(model.FindWeld(weld.Id), weld)).DistinctBy(weld => weld.Id))
             {
                 int weldPlacementId = w.Add("IFCLOCALPLACEMENT",
                     $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(worldPlacement3dId)}");
