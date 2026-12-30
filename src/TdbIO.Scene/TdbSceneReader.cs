@@ -138,8 +138,11 @@ public static partial class TdbSceneReader
         int bentReinforcementGroupCount = 0;
         int boltPassageGroupCount = 0;
         var boltElements = new List<(long ElementId, ModelBolt Bolt)>();
+        // Keep native rows intact, but resolve each bolt once for geometry, cuts and scene identity.
+        var bolts = model.Bolts.Where(bolt => ReferenceEquals(model.FindBolt(bolt.Id), bolt))
+            .DistinctBy(bolt => bolt.Id).ToArray();
         var boltGeometries = options.GenerateGeometry
-            ? model.Bolts.ToDictionary(bolt => bolt.Id, bolt => bolt.ResolveHoleGeometry(options.ProfileCatalog))
+            ? bolts.ToDictionary(bolt => bolt.Id, bolt => bolt.ResolveHoleGeometry(options.ProfileCatalog))
             : null;
         var boltRimsByPart = boltGeometries?.SelectMany(group =>
                 BoltHoleOutline.ReadPairedRims(group.Value).Select(rim => (BoltId: group.Key, Rim: rim)))
@@ -370,7 +373,7 @@ public static partial class TdbSceneReader
             }
             bool hasSlots = boltSlotsByPart?.Contains(part.Id) == true;
             if (part.GetCenteredPlateGeometry(options.ProfileCatalog) is { } plate &&
-                (plate.ChamferCrossing is null || !model.Bolts.Any(bolt =>
+                (plate.ChamferCrossing is null || !bolts.Any(bolt =>
                     bolt.Penetrations.Any(hole => hole.First.PartId == part.Id || hole.Second.PartId == part.Id))) &&
                 CenteredPlateMesh.TryCreate(nextGeomId, plate, part.GeometryOperations, part.PlaneOperations,
                     options.ProfileCatalog, hasSlots ? [] : boltRimsByPart?[part.Id].Select(entry => entry.Rim) ?? [],
@@ -592,7 +595,7 @@ public static partial class TdbSceneReader
         // 3. Bolts
         if (options.IncludeBolts)
         {
-            foreach (var bolt in model.Bolts)
+            foreach (var bolt in bolts)
             {
                 long boltId = nextElemId++;
                 convertedElements++;
@@ -647,7 +650,7 @@ public static partial class TdbSceneReader
         // 4. Welds
         if (options.IncludeWelds)
         {
-            foreach (var weld in model.Welds)
+            foreach (var weld in model.Welds.Where(weld => ReferenceEquals(model.FindWeld(weld.Id), weld)).DistinctBy(weld => weld.Id))
             {
                 long weldId = nextElemId++;
                 convertedElements++;
