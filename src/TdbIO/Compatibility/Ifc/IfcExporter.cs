@@ -142,15 +142,22 @@ internal static class IfcExporter
         // 4. Material Cache
         var materialCache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        // The native model retains duplicate rows, and its ID lookups select the last row.
+        // Export those same occurrences only, so resolved links refer to unique IFC products.
+        ModelAssembly[] assemblies = options.ExportAssemblies
+            ? model.Assemblies.Where(asm => ReferenceEquals(model.FindAssembly(asm.Id), asm)).DistinctBy(asm => asm.Id).ToArray()
+            : [];
+        var exportedAssemblies = assemblies.ToHashSet();
+
         // 5. Parts Mapping
         double scale = options.ConvertMmToMetres ? 0.001 : 1.0;
-        var partStepIds = new Dictionary<int, int>();
+        var partStepIds = new Dictionary<int, (int Product, int PlacementIndex, int RelativePlacement)>();
         var standalonePartIds = new List<int>();
         int partCount = 0, proxyBoxCount = 0, missingBodyCount = 0;
 
         foreach (var part in model.Parts)
         {
-            if (part.IsCuttingOperand)
+            if (!ReferenceEquals(model.FindPart(part.Id), part) || part.IsCuttingOperand || partStepIds.ContainsKey(part.Id))
                 continue;
             partCount++;
 
@@ -198,6 +205,7 @@ internal static class IfcExporter
                 partPlacementId = w.Add("IFCAXIS2PLACEMENT3D",
                     $"{StepWriter.Ref(anchor)},{StepWriter.Ref(axisZId)},{StepWriter.Ref(axisXId)}");
             }
+            int elemPlacementIndex = w.EntityCount;
             int elemPlacementId = w.Add("IFCLOCALPLACEMENT",
                 $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(partPlacementId)}");
 
@@ -207,7 +215,7 @@ internal static class IfcExporter
             string elemTag = part.Id.ToString(CultureInfo.InvariantCulture);
 
             int partStepId = AddIfcProduct(w, ifcType, elemGuid, ownerHistoryId, elemName, elemPlacementId, prodShapeId, elemTag, isIfc4);
-            partStepIds[part.Id] = partStepId;
+            partStepIds.Add(part.Id, (partStepId, elemPlacementIndex, partPlacementId));
 
             // Material
             if (!string.IsNullOrEmpty(part.Material))
@@ -227,18 +235,25 @@ internal static class IfcExporter
                 WritePartProperties(w, partStepId, part, ownerHistoryId, scale);
             }
 
-            if (!options.ExportAssemblies || part.Assembly == null)
+            if (part.Assembly is null || !exportedAssemblies.Contains(part.Assembly))
             {
                 standalonePartIds.Add(partStepId);
             }
         }
 
         // 6. Assemblies Mapping
-        var assemblyStepIds = new List<int>();
+        var rootAssemblyStepIds = new List<int>();
         if (options.ExportAssemblies)
         {
-            foreach (var asm in model.Assemblies)
+            // Use resolved parent links only: the native reader has already omitted missing parents and cycles.
+            var subassemblies = assemblies
+                .Where(asm => asm.ParentAssembly is { } parent && exportedAssemblies.Contains(parent))
+                .ToLookup(asm => asm.ParentAssembly!.Id);
+            var assemblyStepIds = new Dictionary<int, (int Product, int Placement, int PlacementIndex)>();
+            var deferred = new List<(int AssemblyId, List<int> PartIds)>();
+            foreach (var asm in assemblies)
             {
+                int asmPlacementIndex = w.EntityCount;
                 int asmPlacementId = w.Add("IFCLOCALPLACEMENT",
                     $"{StepWriter.Ref(storeyPlacementId)},{StepWriter.Ref(worldPlacement3dId)}");
 
@@ -248,28 +263,58 @@ internal static class IfcExporter
 
                 int asmStepId = w.Add("IFCELEMENTASSEMBLY",
                     $"{StepWriter.Str(asmGuid)},{StepWriter.Ref(ownerHistoryId)},{StepWriter.Str(asmName)},$,$,{StepWriter.Ref(asmPlacementId)},$,{StepWriter.Str(asmTag)},.NOTDEFINED.,.NOTDEFINED.");
-                assemblyStepIds.Add(asmStepId);
+                assemblyStepIds.Add(asm.Id, (asmStepId, asmPlacementId, asmPlacementIndex));
+                if (asm.ParentAssembly is not { } parent || !exportedAssemblies.Contains(parent))
+                    rootAssemblyStepIds.Add(asmStepId);
 
                 // Relate parts to this assembly
                 var childPartStepIds = new List<int>();
-                foreach (var childPart in asm.Parts)
+                foreach (var childPart in asm.Parts
+                    .Where(part => ReferenceEquals(model.FindPart(part.Id), part) && ReferenceEquals(part.Assembly, asm))
+                    .DistinctBy(part => part.Id))
                 {
-                    if (partStepIds.TryGetValue(childPart.Id, out int childStepId))
+                    if (partStepIds.TryGetValue(childPart.Id, out var child))
                     {
-                        childPartStepIds.Add(childStepId);
+                        childPartStepIds.Add(child.Product);
+                        // Assembly placements are identity transforms. Keep the part's relative axis
+                        // (including the exact proxy anchor), but attach it to its aggregate parent.
+                        w.ReplaceArgs(child.PlacementIndex,
+                            $"{StepWriter.Ref(asmPlacementId)},{StepWriter.Ref(child.RelativePlacement)}");
                     }
                 }
 
-                if (childPartStepIds.Count > 0)
-                {
-                    w.Add("IFCRELAGGREGATES",
-                        $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,{StepWriter.Ref(asmStepId)},{StepWriter.List(childPartStepIds.Select(StepWriter.Ref))}");
-                }
+                // Children may appear later in the model. Defer only these aggregates, retaining
+                // one relationship containing both direct parts and direct subassemblies.
+                if (subassemblies.Contains(asm.Id))
+                    deferred.Add((asm.Id, childPartStepIds));
+                else
+                    AddAssemblyAggregate(asmStepId, childPartStepIds);
 
                 if (options.ExportProperties)
                 {
                     WriteAssemblyProperties(w, asmStepId, asm, ownerHistoryId);
                 }
+            }
+
+            foreach (var (assemblyId, partIds) in deferred)
+            {
+                var parent = assemblyStepIds[assemblyId];
+                foreach (var childAssembly in subassemblies[assemblyId])
+                {
+                    var child = assemblyStepIds[childAssembly.Id];
+                    partIds.Add(child.Product);
+                    // Children may precede their parent in STEP order; patch the placement once both IDs are known.
+                    w.ReplaceArgs(child.PlacementIndex,
+                        $"{StepWriter.Ref(parent.Placement)},{StepWriter.Ref(worldPlacement3dId)}");
+                }
+                AddAssemblyAggregate(parent.Product, partIds);
+            }
+
+            void AddAssemblyAggregate(int parent, List<int> children)
+            {
+                if (children.Count > 0)
+                    w.Add("IFCRELAGGREGATES",
+                        $"{StepWriter.Str(IfcGuid.NewGuid())},{StepWriter.Ref(ownerHistoryId)},$,$,{StepWriter.Ref(parent)},{StepWriter.List(children.Select(StepWriter.Ref))}");
             }
         }
 
@@ -325,7 +370,7 @@ internal static class IfcExporter
 
         // 9. Spatial Containment in Storey
         var containedIds = new List<int>();
-        containedIds.AddRange(assemblyStepIds);
+        containedIds.AddRange(rootAssemblyStepIds);
         containedIds.AddRange(standalonePartIds);
         containedIds.AddRange(boltStepIds);
         containedIds.AddRange(weldStepIds);

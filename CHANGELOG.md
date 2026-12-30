@@ -6,6 +6,10 @@ API between minor releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve resolved nested assembly membership in IFC2x3 and IFC4: direct subassemblies and parts share their parent's aggregation relationship, and only root assemblies are contained in the storey. Unresolved parents remain roots. Child placements refer to their aggregate parent so moving an assembly also moves its nested assemblies and parts without changing their initial world geometry. Duplicate assembly and part IDs use the canonical rows returned by the model lookups; duplicate parts are handled even when assembly export is disabled.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added
