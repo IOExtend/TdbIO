@@ -2192,11 +2192,13 @@ public sealed partial class TdbSceneReaderTests
     }
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, true, true)]
-    public void TriangulatesBothSignedLoopsOfACrossedChamfer(bool mirror, bool boltLink, bool penetration)
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, true, false, true)]
+    public void TriangulatesBothSignedLoopsOfACrossedChamfer(bool mirror, bool boltLink, bool penetration,
+        bool stalePenetration)
     {
         int sign = mirror ? -1 : 1;
         ModelVector3D[] boundary = [new(40, 0, 0), new(80, 40 * sign, 0), new(80, 30 * sign, 0),
@@ -2216,10 +2218,23 @@ public sealed partial class TdbSceneReaderTests
                 ConnectedParts = [part],
                 Penetrations = penetration ? [new(first, second)] : [],
             };
-            model = new TeklaModel(model.Document, model.ModelGuid, [], [part], [bolt], [], [part, bolt]);
+            IReadOnlyList<ModelBolt> bolts = [bolt];
+            if (stalePenetration)
+            {
+                // A repeated bolt ID: the earlier row carries a penetration, the last row (canonical) does not.
+                var stale = new ModelBolt(301, Guid.NewGuid(), 1, 0, 1, null, null, null, null, [first, second], [])
+                {
+                    ConnectedParts = [part],
+                    Penetrations = [new(first, second)],
+                };
+                bolts = [stale, bolt];
+            }
+            model = new TeklaModel(model.Document, model.ModelGuid, [], [part], bolts, [], [part, .. bolts]);
         }
 
-        var result = TdbSceneReader.Read(model, new TdbSceneOptions { ModelKey = "crossed-chamfer" });
+        // The stale-only case checks the plate without bolt elements; the guard must still ignore the stale row.
+        var options = new TdbSceneOptions { ModelKey = "crossed-chamfer", IncludeBolts = !stalePenetration };
+        var result = TdbSceneReader.Read(model, options);
         if (penetration)
         {
             Assert.Equal(0, result.CenteredPlateCount);
