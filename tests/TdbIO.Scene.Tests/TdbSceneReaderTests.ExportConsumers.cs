@@ -63,6 +63,25 @@ public sealed partial class TdbSceneReaderTests
         Assert.Contains($"'Tekla_PartMark',$,IFCLABEL('{expectedMark}'),$", model.ToIfc(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("IFC2X3")]
+    [InlineData("IFC4")]
+    public void IfcExportsCanonicalBoltAndWeldRows(string schema)
+    {
+        using var input = new MemoryStream(DuplicateFastenerBytes(duplicate: true));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(input)).ReadModel();
+        Assert.Equal(3, model.Bolts.Count);
+        Assert.Equal(3, model.Welds.Count);
+        string ifc = model.ToIfc(new TeklaIfcExportOptions { SchemaVersion = schema });
+        var lines = ifc.Split('\n');
+        Assert.Equal(2, lines.Count(line => line.Contains("=IFCMECHANICALFASTENER(", StringComparison.Ordinal)));
+        Assert.Equal(2, lines.Count(line => line.Contains("=IFCFASTENER(", StringComparison.Ordinal)));
+        foreach (var item in new ModelObject[] { model.FindBolt(201)!, model.FindBolt(202)!, model.FindWeld(301)!, model.FindWeld(302)! })
+            Assert.Single(lines, line => line.Contains($"('{item.IfcGuid}',", StringComparison.Ordinal));
+        Assert.Contains("'Tekla_CommonAttrId',$,IFCINTEGER(72),$", ifc, StringComparison.Ordinal);
+        Assert.DoesNotContain("'Tekla_CommonAttrId',$,IFCINTEGER(71),$", ifc, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void IfcOmitsLinkedCutOperands()
     {

@@ -81,6 +81,89 @@ public sealed partial class TdbSceneReaderTests
         Assert.Equal(generateGeometry ? 1 : 0, result.ElementsWithGeometry);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_UsesCanonicalBoltAndWeldRows(bool generateGeometry)
+    {
+        using var stream = new MemoryStream(DuplicateFastenerBytes(duplicate: true));
+        using var controlStream = new MemoryStream(DuplicateFastenerBytes(duplicate: false));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(stream)).ReadModel();
+        var control = Assert.IsType<Db1Document>(TdbFile.Open(controlStream)).ReadModel();
+        Assert.Equal(3, model.Bolts.Count);
+        Assert.Equal(3, model.Welds.Count);
+        Assert.Equal(5000, model.FindBolt(201)!.FirstPoint!.Value.X);
+        Assert.Equal(72, model.FindWeld(301)!.CommonAttrId);
+        var options = new TdbSceneOptions { ModelKey = "fasteners.db1", GenerateGeometry = generateGeometry };
+        var result = TdbSceneReader.Read(model, options);
+        Assert.Equal(4, result.ElementCount);
+        Assert.Equal(["bolt:202", "bolt:201", "weld:302", "weld:301"],
+            result.Document.Elements.Where(e => e.SourceId is not null).Select(e => e.SourceId));
+        var weld = Assert.Single(result.Document.Elements, e => e.SourceId == "weld:301");
+        var properties = Assert.Single(result.Document.PropertySets, p => weld.PropertySetIds.Contains(p.Id));
+        Assert.Equal(72, Assert.Single(properties.Properties, p => p.Name == "Common Attr Id").Value.Integer);
+        Assert.Empty(result.Document.Validate());
+        using var actual = new MemoryStream();
+        using var expected = new MemoryStream();
+        SceneJson.Write(result.Document, actual);
+        SceneJson.Write(TdbSceneReader.Read(control, options).Document, expected);
+        Assert.Equal(expected.ToArray(), actual.ToArray());
+    }
+
+    [Fact]
+    public void Read_DuplicateBoltCannotReplaceCanonicalPassageGeometry()
+    {
+        var control = CreateModelWithBoltPassages(includeRoundDiameter: true);
+        var earlier = new ModelBolt(control.Bolts[0].Id, Guid.Empty, 9, 0, 1, null, null, null, null, [], []);
+        var model = new TeklaModel(control.Document, control.ModelGuid, control.Assemblies, control.Parts,
+            [earlier, .. control.Bolts], control.Welds, [earlier, .. control.Objects]);
+        Assert.Same(control.Bolts[0], model.FindBolt(earlier.Id));
+        var options = new TdbSceneOptions { ModelKey = "passages.db1" };
+        var expected = TdbSceneReader.Read(control, options);
+        var actual = TdbSceneReader.Read(model, options);
+        Assert.True(expected.BoltPassageGroupCount > 0);
+        using var a = new MemoryStream();
+        using var b = new MemoryStream();
+        SceneJson.Write(actual.Document, a);
+        SceneJson.Write(expected.Document, b);
+        Assert.Equal(b.ToArray(), a.ToArray());
+    }
+
+    private static byte[] DuplicateFastenerBytes(bool duplicate)
+    {
+        var bolts = new List<(byte, byte[], int, int)> { Row(24, 202, (12, 3), (16, 4)), Row(24, 201, (12, 3), (16, 4)) };
+        var welds = new List<(byte, byte[], int, int)> { Row(24, 302, (4, 73)), Row(24, 301, (4, 72)) };
+        if (duplicate)
+        {
+            bolts.Insert(0, Row(24, 201, (12, 1), (16, 2)));
+            welds.Insert(0, Row(24, 301, (4, 71)));
+        }
+
+        return Synthetic.Gzip(Synthetic.Db1TablesPayload(
+            Synthetic.Db1Section(null, 4, [1]),
+            Synthetic.Db1Section(1, 72, [1], Row(72, 201, (4, 201), (28, 9)), Row(72, 202, (4, 202), (28, 9)),
+                Row(72, 301, (4, 301), (28, 13)), Row(72, 302, (4, 302), (28, 13))),
+            Synthetic.Db1Section(13, 32, [1], Point(1, 0), Point(2, 1000), Point(3, 5000), Point(4, 7000)),
+            Synthetic.Db1Section(BoltRow.TableKey, BoltRow.ExpectedRowSize, [1], bolts.ToArray()),
+            Synthetic.Db1Section(WeldingRow.TableKey, WeldingRow.ExpectedRowSize, [1], welds.ToArray())));
+
+        static (byte, byte[], int, int) Row(int size, int id, params (int Offset, int Value)[] fields)
+        {
+            var body = new byte[size];
+            Synthetic.Le32(id).CopyTo(body, 0);
+            foreach (var (offset, value) in fields)
+                Synthetic.Le32(value).CopyTo(body, offset);
+            return (4, body, 1, 8);
+        }
+
+        static (byte, byte[], int, int) Point(int id, double x)
+        {
+            var row = Row(32, id);
+            BinaryPrimitives.WriteDoubleLittleEndian(row.Item2.AsSpan(8), x);
+            return row;
+        }
+    }
+
     private static TeklaModel ReadDuplicateRows(bool duplicate)
     {
         var assemblies = new List<(byte, byte[], int, int)> { Assembly(200, "Canonical child"), Assembly(300, "Grandchild"), Assembly(100, "Root") };
