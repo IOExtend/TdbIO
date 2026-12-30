@@ -158,15 +158,17 @@ public static partial class TdbSceneReader
         int proxyBoxCount = 0;
         var geometryDiagnostics = new List<TdbGeometryDiagnostic>();
 
-        // Assign the IDs in file order before resolving parent links.
-        long assemblyElementId = nextElemId;
-        foreach (var assembly in model.Assemblies)
-            asmElementMap[assembly.Id] = nextElemId++;
+        // The native model retains duplicate stored rows. Use the same occurrences as its ID lookups
+        // (and IFC export), assigning scene IDs only to the resolved assemblies in file order.
+        var assemblies = model.Assemblies.Where(asm => ReferenceEquals(model.FindAssembly(asm.Id), asm))
+            .DistinctBy(asm => asm.Id).ToArray();
+        foreach (var assembly in assemblies)
+            asmElementMap.Add(assembly.Id, nextElemId++);
 
         // 1. Assemblies
-        foreach (var asm in model.Assemblies)
+        foreach (var asm in assemblies)
         {
-            long asmId = assemblyElementId++;
+            long asmId = asmElementMap[asm.Id];
             var parent = asm.ParentAssembly;
             long parentId = parent is not null && asmElementMap.TryGetValue(parent.Id, out var parentIdValue)
                 ? parentIdValue
@@ -203,9 +205,11 @@ public static partial class TdbSceneReader
                     SceneValue.FromInteger(savedParentId, savedParentId.ToString(CultureInfo.InvariantCulture)));
             if (parent is not null)
                 AddProp("Parent Assembly", "tekla:assembly:parent_name", SceneValue.FromText(AssemblyDisplayName(parent)));
-            if (asm.Subassemblies.Count > 0)
+            int subassemblyCount = asm.Subassemblies.Count(child =>
+                ReferenceEquals(model.FindAssembly(child.Id), child) && ReferenceEquals(child.ParentAssembly, asm));
+            if (subassemblyCount > 0)
                 AddProp("Subassembly Count", "tekla:assembly:subassembly_count",
-                    SceneValue.FromInteger(asm.Subassemblies.Count, asm.Subassemblies.Count.ToString(CultureInfo.InvariantCulture)));
+                    SceneValue.FromInteger(subassemblyCount, subassemblyCount.ToString(CultureInfo.InvariantCulture)));
 
             foreach (var (k, v) in asm.StringAttributes)
             {
@@ -232,7 +236,7 @@ public static partial class TdbSceneReader
         // 2. Parts
         foreach (var part in model.Parts)
         {
-            if (part.IsCuttingOperand || joinedOperands?.Contains(part.Id) == true)
+            if (!ReferenceEquals(model.FindPart(part.Id), part) || part.IsCuttingOperand || joinedOperands?.Contains(part.Id) == true)
                 continue;
 
             partCount++;
