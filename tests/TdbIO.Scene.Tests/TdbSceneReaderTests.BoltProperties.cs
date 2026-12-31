@@ -7,6 +7,91 @@ namespace TdbIO.Scene.Tests;
 
 public sealed partial class TdbSceneReaderTests
 {
+    [Fact]
+    public void BoltDisplaysSinglePrecisionWithoutChangingMetres()
+    {
+        using var input = new MemoryStream(BoltPropertyDb1(1, "CAT", 17.2f, 0.1f, 1));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(input)).ReadModel();
+        var props = Assert.Single(TdbSceneReader.Read(model).Document.PropertySets, p => p.Key == "tekla:bolt").Properties;
+        Check("nominal_diameter", 17.2f, "17.2 mm");
+        Check("hole_tolerance", 0.1f, "0.1 mm");
+        Check("configured_round_hole_diameter", (double)17.2f + 0.1f, "17.3 mm");
+
+        void Check(string key, double mm, string display)
+        {
+            var value = Assert.Single(props, p => p.Key == $"tekla:bolt:{key}").Value;
+            Assert.Equal(mm * 0.001, value.Number);
+            Assert.Equal(display, value.Text);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ConnectionsKeepNumericAttributesOnTheirOwnElements(bool geometry)
+    {
+        using var input = new MemoryStream(ConnectionAttributesDb1());
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(input)).ReadModel();
+        Assert.Equal(-3.25, Assert.Single(model.Bolts).GetNumericAttribute("FACTOR"));
+        Assert.Equal(0, Assert.Single(model.Welds).GetNumericAttribute("FACTOR"));
+        var scene = TdbSceneReader.Read(model, new() { GenerateGeometry = geometry }).Document;
+        Assert.Empty(scene.Validate());
+        Check("tekla:bolt", -3.25, "-3.25");
+        Check("tekla:weld", 0, "0");
+
+        void Check(string key, double expected, string display)
+        {
+            var props = Assert.Single(scene.PropertySets, p => p.Key == key).Properties;
+            var value = Assert.Single(props, p => p.Key == "tekla:attr:FACTOR").Value;
+            Assert.Equal(expected, value.Number);
+            Assert.Null(value.Unit);
+            Assert.Equal(display, value.Text);
+            if (key == "tekla:weld")
+            {
+                Assert.Equal("A", Assert.Single(props, p => p.Key == "tekla:attr:CODE").Value.Text);
+                Assert.Equal(4, Assert.Single(props, p => p.Key == "tekla:numattr:CODE").Value.Number);
+            }
+            else
+                Assert.DoesNotContain(props, p => p.Name == "CODE");
+        }
+    }
+
+    private static byte[] ConnectionAttributesDb1()
+    {
+        static byte[] Row(int size, params int[] fields)
+        {
+            var bytes = new byte[size];
+            for (int i = 0; i < fields.Length; i++)
+                Le32(fields[i]).CopyTo(bytes, 4 * i);
+            return bytes;
+        }
+
+        static byte[] Number(int id, double value, string name)
+        {
+            var bytes = Row(NumAttrAttrRow.ExpectedRowSize, id);
+            System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(8), value);
+            Encoding.ASCII.GetBytes(name).CopyTo(bytes, 16);
+            return bytes;
+        }
+
+        var text = Row(StrAttrAttrRow.ExpectedRowSize, 61);
+        Encoding.ASCII.GetBytes("CODE").CopyTo(text, 8);
+        text[29] = (byte)'A';
+        int size = NumAttrRow.ExpectedRowSize;
+        return Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
+            Db1Section(BoltRow.TableKey, BoltRow.ExpectedRowSize, [1], (4, Row(BoltRow.ExpectedRowSize, 20), 1, 1)),
+            Db1Section(WeldingRow.TableKey, WeldingRow.ExpectedRowSize, [1], (4, Row(WeldingRow.ExpectedRowSize, 30), 1, 1)),
+            Db1Section(StrAttrAttrRow.TableKey, text.Length, [1], (4, text, 1, 1)),
+            Db1Section(StrAttrRow.TableKey, StrAttrRow.ExpectedRowSize, [1],
+                (4, Row(StrAttrRow.ExpectedRowSize, 62, 61, 30), 1, 1)),
+            Db1Section(NumAttrAttrRow.TableKey, NumAttrAttrRow.ExpectedRowSize, [1],
+                (4, Number(41, -3.25, "FACTOR"), 1, 1), (4, Number(42, 0, "FACTOR"), 2, 2),
+                (4, Number(43, 4, "CODE"), 3, 3)),
+            Db1Section(NumAttrRow.TableKey, size, [1],
+                (4, Row(size, 51, 41, 20), 1, 1), (4, Row(size, 52, 42, 30), 2, 2),
+                (4, Row(size, 53, 43, 30), 3, 3))));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
