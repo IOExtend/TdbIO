@@ -637,18 +637,17 @@ public static partial class TdbSceneReader
                         AddBoltDimension("Hole Tolerance", "hole_tolerance", saved.HoleTolerance);
                     // This is the configured round size, not a measurement of every actual opening.
                     if (saved.RoundHoleDiameter is double roundDiameter)
-                        AddBoltDimension("Configured Round Hole Diameter", "configured_round_hole_diameter", roundDiameter);
+                        AddBoltDimension("Configured Round Hole Diameter", "configured_round_hole_diameter", roundDiameter, calculated: true);
                 }
 
-                void AddBoltDimension(string name, string key, double millimetres)
+                void AddBoltDimension(string name, string key, double millimetres, bool calculated = false)
                     => boltProps.Add(new SceneProperty { Name = name, Key = $"tekla:bolt:{key}",
                         Value = SceneValue.FromNumber(millimetres * SectionExtrusionFrame.MetresPerMillimetre, SceneUnits.Metre,
-                            FormattableString.Invariant($"{millimetres:G9} mm")) });
+                            calculated
+                                ? FormattableString.Invariant($"{millimetres:G7} mm")
+                                : FormattableString.Invariant($"{(float)millimetres:R} mm")) });
 
-                foreach (var (k, v) in bolt.StringAttributes)
-                {
-                    boltProps.Add(new SceneProperty { Name = k, Key = $"tekla:attr:{k}", Value = SceneValue.FromText(v) });
-                }
+                AddConnectionAttributes(bolt, boltProps);
 
                 var boltPset = new ScenePropertySet
                 {
@@ -707,10 +706,7 @@ public static partial class TdbSceneReader
                         Name = "Reference Text", Key = "tekla:weld:reference_text", Value = SceneValue.FromText(weld.ReferenceText),
                     });
 
-                foreach (var (k, v) in weld.StringAttributes)
-                {
-                    weldProps.Add(new SceneProperty { Name = k, Key = $"tekla:attr:{k}", Value = SceneValue.FromText(v) });
-                }
+                AddConnectionAttributes(weld, weldProps);
 
                 var weldPset = new ScenePropertySet
                 {
@@ -1215,6 +1211,19 @@ public static partial class TdbSceneReader
             ViewpointHiddenElements = viewpointHiddenElements,
             ReferenceCacheFiles = referenceCacheFiles.ToArray(),
         };
+    }
+
+    private static void AddConnectionAttributes(ModelObject connection, List<SceneProperty> properties)
+    {
+        foreach (var (name, text) in connection.StringAttributes)
+            properties.Add(new SceneProperty { Name = name, Key = $"tekla:attr:{name}", Value = SceneValue.FromText(text) });
+
+        foreach (var (name, number) in connection.NumericAttributes)
+        {
+            // Numeric keys never depend on a text row with the same name, so a saved lookup stays stable.
+            properties.Add(new SceneProperty { Name = name, Key = $"tekla:numattr:{name}",
+                Value = SceneValue.FromNumber(number, null, number.ToString("G", CultureInfo.InvariantCulture)) });
+        }
     }
 
     private static void AppendRoundHoleRim(List<Vector3d> vertices, ModelBoltRoundHoleRim rim)
