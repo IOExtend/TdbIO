@@ -12,6 +12,8 @@ API between minor releases.
 
 ### Fixed
 
+- Preserve finite numeric attributes on bolts and welds in scenes and avoid single-precision noise in bolt dimension labels.
+
 - Preserve resolved nested assembly membership in IFC2x3 and IFC4: direct subassemblies and parts share their parent's aggregation relationship, and only root assemblies are contained in the storey. Unresolved parents remain roots. Child placements refer to their aggregate parent so moving an assembly also moves its nested assemblies and parts without changing their initial world geometry. Duplicate assembly and part IDs use the canonical rows returned by the model lookups; duplicate parts are handled even when assembly export is disabled.
 - Keep one scene element for each resolved assembly and part ID, using the same canonical rows as IFC export and preserving the resolved hierarchy and subassembly counts.
 
