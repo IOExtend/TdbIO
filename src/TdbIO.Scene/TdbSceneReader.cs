@@ -624,6 +624,27 @@ public static partial class TdbSceneReader
                     new() { Name = "Phase", Key = "tekla:bolt:phase", Value = SceneValue.FromInteger(bolt.Phase, bolt.Phase.ToString(CultureInfo.InvariantCulture)) }
                 };
 
+                if (bolt.StoredAttributes is { } saved)
+                {
+                    if (!string.IsNullOrWhiteSpace(saved.Standard))
+                        boltProps.Add(new SceneProperty { Name = "Bolt Standard", Key = "tekla:bolt:standard", Value = SceneValue.FromText(saved.Standard) });
+                    if (saved.PointCount >= 0)
+                        boltProps.Add(new SceneProperty { Name = "Stored Point Count", Key = "tekla:bolt:stored_point_count",
+                            Value = SceneValue.FromInteger(saved.PointCount, saved.PointCount.ToString(CultureInfo.InvariantCulture)) });
+                    if (float.IsFinite(saved.Diameter) && saved.Diameter > 0)
+                        AddBoltDimension("Nominal Bolt Diameter", "nominal_diameter", saved.Diameter);
+                    if (float.IsFinite(saved.HoleTolerance))
+                        AddBoltDimension("Hole Tolerance", "hole_tolerance", saved.HoleTolerance);
+                    // This is the configured round size, not a measurement of every actual opening.
+                    if (saved.RoundHoleDiameter is double roundDiameter)
+                        AddBoltDimension("Configured Round Hole Diameter", "configured_round_hole_diameter", roundDiameter);
+                }
+
+                void AddBoltDimension(string name, string key, double millimetres)
+                    => boltProps.Add(new SceneProperty { Name = name, Key = $"tekla:bolt:{key}",
+                        Value = SceneValue.FromNumber(millimetres * SectionExtrusionFrame.MetresPerMillimetre, SceneUnits.Metre,
+                            FormattableString.Invariant($"{millimetres:G9} mm")) });
+
                 foreach (var (k, v) in bolt.StringAttributes)
                 {
                     boltProps.Add(new SceneProperty { Name = k, Key = $"tekla:attr:{k}", Value = SceneValue.FromText(v) });
