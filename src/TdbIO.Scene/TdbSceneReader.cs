@@ -1220,9 +1220,8 @@ public static partial class TdbSceneReader
 
         foreach (var (name, number) in connection.NumericAttributes)
         {
-            // Keep the existing text key when both attribute tables use the same name.
-            string key = connection.StringAttributes.ContainsKey(name) ? $"tekla:numattr:{name}" : $"tekla:attr:{name}";
-            properties.Add(new SceneProperty { Name = name, Key = key,
+            // Numeric keys never depend on a text row with the same name, so a saved lookup stays stable.
+            properties.Add(new SceneProperty { Name = name, Key = $"tekla:numattr:{name}",
                 Value = SceneValue.FromNumber(number, null, number.ToString("G", CultureInfo.InvariantCulture)) });
         }
     }

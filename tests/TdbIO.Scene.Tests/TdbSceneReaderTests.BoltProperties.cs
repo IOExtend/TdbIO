@@ -30,7 +30,7 @@ public sealed partial class TdbSceneReaderTests
     [InlineData(false)]
     public void ConnectionsKeepNumericAttributesOnTheirOwnElements(bool geometry)
     {
-        using var input = new MemoryStream(ConnectionAttributesDb1());
+        using var input = new MemoryStream(ConnectionAttributesDb1("CODE"));
         var model = Assert.IsType<Db1Document>(TdbFile.Open(input)).ReadModel();
         Assert.Equal(-3.25, Assert.Single(model.Bolts).GetNumericAttribute("FACTOR"));
         Assert.Equal(0, Assert.Single(model.Welds).GetNumericAttribute("FACTOR"));
@@ -42,10 +42,11 @@ public sealed partial class TdbSceneReaderTests
         void Check(string key, double expected, string display)
         {
             var props = Assert.Single(scene.PropertySets, p => p.Key == key).Properties;
-            var value = Assert.Single(props, p => p.Key == "tekla:attr:FACTOR").Value;
+            var value = Assert.Single(props, p => p.Key == "tekla:numattr:FACTOR").Value;
             Assert.Equal(expected, value.Number);
             Assert.Null(value.Unit);
             Assert.Equal(display, value.Text);
+            Assert.DoesNotContain(props, p => p.Key == "tekla:attr:FACTOR");
             if (key == "tekla:weld")
             {
                 Assert.Equal("A", Assert.Single(props, p => p.Key == "tekla:attr:CODE").Value.Text);
@@ -56,7 +57,21 @@ public sealed partial class TdbSceneReaderTests
         }
     }
 
-    private static byte[] ConnectionAttributesDb1()
+    [Fact]
+    public void NumericConnectionKeyDoesNotDependOnTextHomonym()
+    {
+        // Same numeric row as the first test; only the text row is renamed from CODE to NOTE.
+        using var input = new MemoryStream(ConnectionAttributesDb1("NOTE"));
+        var model = Assert.IsType<Db1Document>(TdbFile.Open(input)).ReadModel();
+        var scene = TdbSceneReader.Read(model).Document;
+        var props = Assert.Single(scene.PropertySets, p => p.Key == "tekla:weld").Properties;
+
+        Assert.Equal(4, Assert.Single(props, p => p.Key == "tekla:numattr:CODE").Value.Number);
+        Assert.DoesNotContain(props, p => p.Key == "tekla:attr:CODE");
+        Assert.Equal("A", Assert.Single(props, p => p.Key == "tekla:attr:NOTE").Value.Text);
+    }
+
+    private static byte[] ConnectionAttributesDb1(string textName)
     {
         static byte[] Row(int size, params int[] fields)
         {
@@ -75,7 +90,7 @@ public sealed partial class TdbSceneReaderTests
         }
 
         var text = Row(StrAttrAttrRow.ExpectedRowSize, 61);
-        Encoding.ASCII.GetBytes("CODE").CopyTo(text, 8);
+        Encoding.ASCII.GetBytes(textName).CopyTo(text, 8);
         text[29] = (byte)'A';
         int size = NumAttrRow.ExpectedRowSize;
         return Gzip(Db1TablesPayload(Db1Section(null, 4, [1]),
